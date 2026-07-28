@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Sparkles,
 } from 'lucide-react';
+import { SiproLogo } from './SiproLogo';
 
 interface LandingPageProps {
   onOpenLogin: () => void;
@@ -20,10 +21,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       {/* Fixed Navigation Bar */}
       <nav className="fixed top-0 left-0 right-0 z-40 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-6 sm:px-10 h-16 flex items-center justify-between shadow-lg">
         <a href="#" className="flex items-center space-x-3 text-white font-extrabold tracking-tight">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
-            <Shield className="w-5 h-5 text-white" />
-          </div>
-          <span className="text-lg font-black tracking-wide text-white">SIPRO+</span>
+          <SiproLogo size="sm" theme="dark" />
         </a>
 
         <button

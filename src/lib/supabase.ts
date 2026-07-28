@@ -7,6 +7,9 @@ import { INITIAL_TURMAS, INITIAL_DISCIPLINAS } from '../data/mockAvaliacao';
 const LOCAL_STORAGE_URL_KEY = 'sipro_supabase_url';
 const LOCAL_STORAGE_ANON_KEY = 'sipro_supabase_key';
 
+export const DEFAULT_SUPABASE_URL = 'https://biocjxggjjfeqmpuysik.supabase.co';
+export const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJpb2NqeGdnampmZXFtcHV5c2lrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQxODUwOTQsImV4cCI6MjA4OTc2MTA5NH0.3bL3dKqiWGoHROE6vSzf-7Orp0GLcLpn4mHtUSwC0dU';
+
 export function getStoredSupabaseConfig() {
   const metaEnv = (import.meta as any).env || {};
   const envUrl = metaEnv.VITE_SUPABASE_URL || '';
@@ -15,10 +18,10 @@ export function getStoredSupabaseConfig() {
   const localUrl = localStorage.getItem(LOCAL_STORAGE_URL_KEY) || '';
   const localKey = localStorage.getItem(LOCAL_STORAGE_ANON_KEY) || '';
 
-  const url = localUrl || (envUrl.includes('your-project') ? '' : envUrl);
-  const key = localKey || (envKey.includes('your-anon-key') ? '' : envKey);
+  const url = localUrl || (envUrl && !envUrl.includes('your-project') ? envUrl : DEFAULT_SUPABASE_URL);
+  const key = localKey || (envKey && !envKey.includes('your-anon-key') ? envKey : DEFAULT_SUPABASE_ANON_KEY);
 
-  return { url, key, isFromEnv: Boolean(envUrl && !envUrl.includes('your-project')) };
+  return { url, key, isFromEnv: Boolean((envUrl && !envUrl.includes('your-project')) || (!localUrl && DEFAULT_SUPABASE_URL)) };
 }
 
 let supabaseInstance: SupabaseClient | null = null;

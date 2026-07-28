@@ -21,6 +21,7 @@ import {
   findUserByGoogleEmail,
   updateUserEmailInSupabase
 } from '../lib/supabase';
+import { SiproLogo } from './SiproLogo';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -202,12 +203,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </button>
           
           <div className="flex items-center gap-3 mb-2">
-            <div className="p-2.5 bg-sky-500/20 rounded-xl border border-sky-400/30">
-              <Shield className="w-6 h-6 text-sky-400" />
+            <div className="p-2 bg-white/10 backdrop-blur-md rounded-xl border border-white/20">
+              <SiproLogo size="md" theme="dark" />
             </div>
             <div>
-              <h2 className="text-xl font-bold tracking-tight">Portal SIPRO+</h2>
-              <p className="text-xs text-slate-300">Autenticação do Sistema Escolar</p>
+              <p className="text-xs text-sky-200 font-semibold">Autenticação do Sistema Escolar</p>
             </div>
           </div>
         </div>

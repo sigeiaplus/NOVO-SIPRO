@@ -1,6 +1,7 @@
 import React from 'react';
 import { Menu, Building2, ChevronDown, Bell, HelpCircle, Lock, User, LogOut, ShieldCheck } from 'lucide-react';
 import { School, SiproUser } from '../types/student';
+import { SiproLogo } from './SiproLogo';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -72,9 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
 
             <div className="flex items-center space-x-3">
-              <div className="bg-sky-600 text-white font-black px-2.5 py-1 rounded-lg text-lg tracking-wider shadow-2xs">
-                SIPRO+
-              </div>
+              <SiproLogo size="sm" theme="light" />
               <div className="hidden md:block h-5 w-px bg-sky-300" />
               <div className="hidden md:block">
                 <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">SIGEA+ Rede Escolar</span>
