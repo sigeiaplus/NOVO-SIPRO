@@ -148,7 +148,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={docs.cpf}
+              value={docs.cpf || ''}
               onChange={(e) => updateDocs({ cpf: e.target.value })}
               placeholder="000.000.000-00"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-mono font-semibold"
@@ -208,7 +208,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
                 type="text"
                 disabled={isReadOnly || isSearchingCep}
                 maxLength={9}
-                value={address.cep}
+                value={address.cep || ''}
                 onChange={handleCepChange}
                 placeholder="00000-000"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white disabled:bg-slate-100 font-mono font-bold text-slate-800"
@@ -216,7 +216,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
               {!isReadOnly && (
                 <button
                   type="button"
-                  onClick={() => performCepLookup(address.cep)}
+                  onClick={() => performCepLookup(address.cep || '')}
                   disabled={isSearchingCep || !address.cep || address.cep.length < 8}
                   className="px-2.5 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 text-white rounded-lg text-xs font-semibold flex items-center shrink-0 transition-colors"
                   title="Buscar Endereço pelo CEP"
@@ -249,7 +249,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={address.logradouro}
+              value={address.logradouro || ''}
               onChange={(e) => updateAddress({ logradouro: e.target.value })}
               placeholder="Nome da rua ou avenida"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800 font-medium"
@@ -264,7 +264,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={address.numero}
+              value={address.numero || ''}
               onChange={(e) => updateAddress({ numero: e.target.value })}
               placeholder="Ex: 100, S/N"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800 font-medium"
@@ -279,7 +279,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={address.bairro}
+              value={address.bairro || ''}
               onChange={(e) => updateAddress({ bairro: e.target.value })}
               placeholder="Nome do bairro"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800"
@@ -294,7 +294,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={address.municipio}
+              value={address.municipio || ''}
               onChange={(e) => updateAddress({ municipio: e.target.value })}
               placeholder="Ex: Belo Horizonte"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800"
@@ -308,7 +308,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={address.uf}
+              value={address.uf || 'MG'}
               onChange={(e) => updateAddress({ uf: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >

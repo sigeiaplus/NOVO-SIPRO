@@ -58,7 +58,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
             </label>
             <select
               disabled={isReadOnly || isExclusivoEspecial}
-              value={mat.anoLetivo}
+              value={mat.anoLetivo || '2026'}
               onChange={(e) => updateMat({ anoLetivo: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-bold"
             >
@@ -74,7 +74,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
             </label>
             <select
               disabled={isReadOnly || isExclusivoEspecial}
-              value={mat.etapaModalidade}
+              value={mat.etapaModalidade || 'Ensino Fundamental I'}
               onChange={(e) => updateMat({ etapaModalidade: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -93,7 +93,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
             </label>
             <select
               disabled={isReadOnly || isExclusivoEspecial}
-              value={mat.anoSeriePretendida}
+              value={mat.anoSeriePretendida || '1º Ano'}
               onChange={(e) => updateMat({ anoSeriePretendida: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -116,7 +116,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
             </label>
             <select
               disabled={isReadOnly || isExclusivoEspecial}
-              value={mat.turnoPreferencial}
+              value={mat.turnoPreferencial || 'Matutino'}
               onChange={(e) => updateMat({ turnoPreferencial: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -134,7 +134,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
             </label>
             <select
               disabled={isReadOnly || isExclusivoEspecial}
-              value={mat.situacaoMatricula}
+              value={mat.situacaoMatricula || 'Ativa'}
               onChange={(e) => updateMat({ situacaoMatricula: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-bold"
             >

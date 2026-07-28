@@ -740,15 +740,15 @@ export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: bool
 
 // Format Student object to Supabase database row format for 'alunos' or 'students'
 function studentToAlunosRow(student: Student) {
-  const mae = student.filiacao?.find((f) => f.tipo === 'Mãe' || f.tipo === 'MÃE')?.nome || student.filiacao?.[0]?.nome || '';
-  const pai = student.filiacao?.find((f) => f.tipo === 'Pai' || f.tipo === 'PAI')?.nome || '';
+  const mae = student.filiacao?.find((f) => (f.tipo as string) === 'Mãe' || (f.tipo as string) === 'MÃE')?.nome || student.filiacao?.[0]?.nome || '';
+  const pai = student.filiacao?.find((f) => (f.tipo as string) === 'Pai' || (f.tipo as string) === 'PAI')?.nome || '';
 
   // Extract or default turma_id (avoids not-null constraint error on Supabase alunos table)
   const mat = student.matricula as any;
   const turmaId = mat?.turmaId || mat?.turma || 'TURMA-01';
 
   const end = typeof student.endereco === 'object' ? (student.endereco as any) : {};
-  const ne = student.necessidadesEspeciais || {};
+  const ne = (student.necessidadesEspeciais || {}) as any;
 
   return {
     id: student.id,

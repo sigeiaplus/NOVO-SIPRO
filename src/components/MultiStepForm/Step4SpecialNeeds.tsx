@@ -95,7 +95,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={ne.necessidadeEspecialOpcao}
+              value={ne.necessidadeEspecialOpcao || ''}
               onChange={(e) => updateNe({ necessidadeEspecialOpcao: e.target.value })}
               className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl bg-white disabled:bg-slate-100 text-slate-800 font-medium focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
             >
@@ -119,7 +119,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
               </label>
               <select
                 disabled={isReadOnly}
-                value={ne.transtornoEspectroAutista}
+                value={ne.transtornoEspectroAutista || ''}
                 onChange={(e) => updateNe({ transtornoEspectroAutista: e.target.value })}
                 className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl bg-white disabled:bg-slate-100 text-slate-800 font-medium focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
               >
@@ -139,7 +139,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
               </label>
               <select
                 disabled={isReadOnly}
-                value={ne.altasHabilidadesSuperdotacao}
+                value={ne.altasHabilidadesSuperdotacao || ''}
                 onChange={(e) => updateNe({ altasHabilidadesSuperdotacao: e.target.value })}
                 className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl bg-white disabled:bg-slate-100 text-slate-800 font-medium focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
               >
@@ -161,7 +161,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={ne.outrosNecessidades}
+              value={ne.outrosNecessidades || ''}
               onChange={(e) => updateNe({ outrosNecessidades: e.target.value })}
               className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl bg-white disabled:bg-slate-100 text-slate-800 font-medium focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
             >
@@ -182,7 +182,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
             <textarea
               rows={3}
               disabled={isReadOnly}
-              value={ne.observacoes}
+              value={ne.observacoes || ''}
               onChange={(e) => updateNe({ observacoes: e.target.value })}
               placeholder="Observações..."
               className="w-full p-3 text-xs border border-slate-300 rounded-xl bg-white disabled:bg-slate-100 text-slate-800 font-medium focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
@@ -344,7 +344,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
               <input
                 type="text"
                 disabled={isReadOnly}
-                value={ne.cidMedico}
+                value={ne.cidMedico || ''}
                 onChange={(e) => updateNe({ cidMedico: e.target.value })}
                 placeholder="Ex: F84.0, H54.1"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 font-mono"
@@ -358,7 +358,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
               <input
                 type="text"
                 disabled={isReadOnly}
-                value={ne.nomeMedicoCrm}
+                value={ne.nomeMedicoCrm || ''}
                 onChange={(e) => updateNe({ nomeMedicoCrm: e.target.value })}
                 placeholder="Ex: Dr. Silva - CRM 12345"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100"

@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Save,
   X,
+  XCircle,
   CheckCircle2,
   AlertCircle,
   FileSpreadsheet,

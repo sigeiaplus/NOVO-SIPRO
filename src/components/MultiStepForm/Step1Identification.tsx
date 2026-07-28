@@ -67,7 +67,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
               type="text"
               required
               disabled={isReadOnly}
-              value={formData.nomeCompleto}
+              value={formData.nomeCompleto || ''}
               onChange={(e) => onChange({ nomeCompleto: e.target.value })}
               placeholder="Digite o nome civil completo"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-semibold"
@@ -100,7 +100,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
                 required
                 maxLength={10}
                 disabled={isReadOnly}
-                value={formData.dataNascimento}
+                value={formData.dataNascimento || ''}
                 onChange={handleDateTextChange}
                 placeholder="Ex: 15/03/2014"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-semibold font-mono pr-10"
@@ -137,7 +137,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={formData.sexo}
+              value={formData.sexo || 'Masculino'}
               onChange={(e) => onChange({ sexo: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -154,7 +154,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={formData.corRaca}
+              value={formData.corRaca || 'Não declarada'}
               onChange={(e) => onChange({ corRaca: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -185,7 +185,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={formData.nacionalidade}
+              value={formData.nacionalidade || 'Brasileira'}
               onChange={(e) => onChange({ nacionalidade: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -202,7 +202,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={formData.ufNascimento}
+              value={formData.ufNascimento || 'MG'}
               onChange={(e) => onChange({ ufNascimento: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -222,7 +222,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={formData.municipioNascimento}
+              value={formData.municipioNascimento || ''}
               onChange={(e) => onChange({ municipioNascimento: e.target.value })}
               placeholder="Ex: Belo Horizonte"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"

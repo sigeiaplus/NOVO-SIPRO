@@ -195,7 +195,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={filiacao1.nome}
+              value={filiacao1.nome || ''}
               onChange={(e) => updateFiliacao(0, { nome: e.target.value })}
               placeholder="Nome completo da mãe ou responsável"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-semibold"
@@ -208,7 +208,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={filiacao1.tipo}
+              value={filiacao1.tipo || 'Mãe'}
               onChange={(e) => updateFiliacao(0, { tipo: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -226,7 +226,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={filiacao1.cpf}
+              value={filiacao1.cpf || ''}
               onChange={(e) => updateFiliacao(0, { cpf: e.target.value })}
               placeholder="000.000.000-00"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-mono"
@@ -240,7 +240,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={filiacao1.telefone}
+              value={filiacao1.telefone || ''}
               onChange={(e) => updateFiliacao(0, { telefone: e.target.value })}
               placeholder="(00) 00000-0000"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
@@ -270,7 +270,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="checkbox"
               disabled={isReadOnly}
-              checked={filiacao1.resideComAluno}
+              checked={!!filiacao1.resideComAluno}
               onChange={(e) => updateFiliacao(0, { resideComAluno: e.target.checked })}
               className="sr-only peer"
             />
@@ -294,7 +294,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={filiacao2.nome}
+              value={filiacao2.nome || ''}
               onChange={(e) => updateFiliacao(1, { nome: e.target.value })}
               placeholder="Nome completo do pai ou segundo responsável (se houver)"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-semibold"
@@ -307,7 +307,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             </label>
             <select
               disabled={isReadOnly}
-              value={filiacao2.tipo}
+              value={filiacao2.tipo || 'Pai'}
               onChange={(e) => updateFiliacao(1, { tipo: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
@@ -325,7 +325,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={filiacao2.cpf}
+              value={filiacao2.cpf || ''}
               onChange={(e) => updateFiliacao(1, { cpf: e.target.value })}
               placeholder="000.000.000-00"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-mono"
@@ -339,7 +339,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <input
               type="text"
               disabled={isReadOnly}
-              value={filiacao2.telefone}
+              value={filiacao2.telefone || ''}
               onChange={(e) => updateFiliacao(1, { telefone: e.target.value })}
               placeholder="(00) 00000-0000"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
