@@ -70,7 +70,15 @@ export const SUPABASE_SCHEMA_SQL = `-- EXECUTE ESTE SCRIPT NO SUPABASE SQL EDITO
 -- 1. Tabela de Alunos (Ajuste de restrições caso a coluna turma_id seja obrigatória)
 ALTER TABLE IF EXISTS public.alunos ALTER COLUMN turma_id DROP NOT NULL;
 
--- Adição de colunas de Transporte Escolar e Necessidades Especiais (caso a tabela alunos já exista)
+-- Adição de colunas de Cadastro, Filiação, Acessibilidade, Matrícula e Transporte Escolar
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS sexo TEXT DEFAULT 'Outro';
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS cor_raca TEXT DEFAULT 'Não declarada';
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS filiacao JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS irmaos JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS documentos JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS necessidades_especiais JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS matricula JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS nivel_ensino TEXT;
 ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS atendimento_hospitalar_domiciliar TEXT DEFAULT 'Não recebe';
 ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS transporte_escolar TEXT DEFAULT 'Não utiliza';
 ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS poder_publico_transporte TEXT DEFAULT 'Municipal';
@@ -91,8 +99,10 @@ CREATE TABLE IF NOT EXISTS public.alunos (
   codigo_simade TEXT,
   codigo_inep TEXT,
   data_nascimento DATE,
+  sexo TEXT DEFAULT 'Outro',
+  cor_raca TEXT DEFAULT 'Não declarada',
   escola_id TEXT,
-  turma_id TEXT DEFAULT 'TURMA-01',
+  turma_id TEXT,
   cpf TEXT,
   nome_mae TEXT,
   nome_pai TEXT,
@@ -100,8 +110,14 @@ CREATE TABLE IF NOT EXISTS public.alunos (
   uf_naturalidade TEXT,
   situacao_final TEXT DEFAULT 'Ativo',
   etapa TEXT,
+  nivel_ensino TEXT,
   turno TEXT,
   endereco TEXT,
+  filiacao JSONB DEFAULT '[]'::jsonb,
+  irmaos JSONB DEFAULT '[]'::jsonb,
+  documentos JSONB DEFAULT '{}'::jsonb,
+  necessidades_especiais JSONB DEFAULT '{}'::jsonb,
+  matricula JSONB DEFAULT '{}'::jsonb,
   transporte_escolar TEXT DEFAULT 'Não utiliza',
   opcao_transporte TEXT DEFAULT 'Não informado',
   necessidade_especial_opcao TEXT,
@@ -394,25 +410,64 @@ ALTER TABLE public.matrizes_curriculares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.componentes_curriculares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matriculas ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Acesso público alunos" ON public.alunos;
 CREATE POLICY "Acesso público alunos" ON public.alunos FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público escolas" ON public.escolas;
 CREATE POLICY "Acesso público escolas" ON public.escolas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público students" ON public.students;
 CREATE POLICY "Acesso público students" ON public.students FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público turmas" ON public.turmas;
 CREATE POLICY "Acesso público turmas" ON public.turmas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público disciplinas" ON public.disciplinas;
 CREATE POLICY "Acesso público disciplinas" ON public.disciplinas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público turma_disciplinas" ON public.turma_disciplinas;
 CREATE POLICY "Acesso público turma_disciplinas" ON public.turma_disciplinas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público avaliacoes" ON public.avaliacoes;
 CREATE POLICY "Acesso público avaliacoes" ON public.avaliacoes FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público notas" ON public.notas;
 CREATE POLICY "Acesso público notas" ON public.notas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público aulas" ON public.aulas;
 CREATE POLICY "Acesso público aulas" ON public.aulas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público chamadas" ON public.chamadas;
 CREATE POLICY "Acesso público chamadas" ON public.chamadas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público metas_aulas" ON public.metas_aulas;
 CREATE POLICY "Acesso público metas_aulas" ON public.metas_aulas FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público totais_disciplina_trimestre" ON public.totais_disciplina_trimestre;
 CREATE POLICY "Acesso público totais_disciplina_trimestre" ON public.totais_disciplina_trimestre FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público sipro_totais_secretaria" ON public.sipro_totais_secretaria;
 CREATE POLICY "Acesso público sipro_totais_secretaria" ON public.sipro_totais_secretaria FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público periodos_letivos" ON public.periodos_letivos;
 CREATE POLICY "Acesso público periodos_letivos" ON public.periodos_letivos FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público divisoes" ON public.divisoes;
 CREATE POLICY "Acesso público divisoes" ON public.divisoes FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público parametros" ON public.parametros;
 CREATE POLICY "Acesso público parametros" ON public.parametros FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público parametro_divisoes" ON public.parametro_divisoes;
 CREATE POLICY "Acesso público parametro_divisoes" ON public.parametro_divisoes FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público matrizes_curriculares" ON public.matrizes_curriculares;
 CREATE POLICY "Acesso público matrizes_curriculares" ON public.matrizes_curriculares FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público componentes_curriculares" ON public.componentes_curriculares;
 CREATE POLICY "Acesso público componentes_curriculares" ON public.componentes_curriculares FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público matriculas" ON public.matriculas;
 CREATE POLICY "Acesso público matriculas" ON public.matriculas FOR ALL USING (true);
 -- 5. Tabelas do Módulo Transporte Escolar
 CREATE TABLE IF NOT EXISTS public.sipro_transporte_declaracao (
@@ -504,9 +559,16 @@ ALTER TABLE public.bairros_transporte ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.veiculos_transporte ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rotas_transporte ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Acesso público sipro_transporte_declaracao" ON public.sipro_transporte_declaracao;
 CREATE POLICY "Acesso público sipro_transporte_declaracao" ON public.sipro_transporte_declaracao FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público bairros_transporte" ON public.bairros_transporte;
 CREATE POLICY "Acesso público bairros_transporte" ON public.bairros_transporte FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público veiculos_transporte" ON public.veiculos_transporte;
 CREATE POLICY "Acesso público veiculos_transporte" ON public.veiculos_transporte FOR ALL USING (true);
+
+DROP POLICY IF EXISTS "Acesso público rotas_transporte" ON public.rotas_transporte;
 CREATE POLICY "Acesso público rotas_transporte" ON public.rotas_transporte FOR ALL USING (true);
 `;
 
@@ -587,8 +649,16 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
       } else if (Array.isArray(item.filiacao)) {
         filiacaoArr = item.filiacao;
       } else {
-        if (item.nome_mae) filiacaoArr.push({ id: '1', nome: item.nome_mae, tipo: 'MÃE', principalResponsavel: true });
-        if (item.nome_pai) filiacaoArr.push({ id: '2', nome: item.nome_pai, tipo: 'PAI', principalResponsavel: false });
+        if (item.nome_mae) filiacaoArr.push({ id: '1', nome: item.nome_mae, tipo: 'MÃE', principalResponsavel: true, resideComAluno: true });
+        if (item.nome_pai) filiacaoArr.push({ id: '2', nome: item.nome_pai, tipo: 'PAI', principalResponsavel: false, resideComAluno: false });
+      }
+
+      // Parse irmaos
+      let irmaosArr = [];
+      if (typeof item.irmaos === 'string') {
+        try { irmaosArr = JSON.parse(item.irmaos); } catch { irmaosArr = []; }
+      } else if (Array.isArray(item.irmaos)) {
+        irmaosArr = item.irmaos;
       }
 
       // Parse endereco
@@ -652,6 +722,18 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
       }
       if (item.cpf && !docObj.cpf) docObj.cpf = item.cpf;
 
+      // Parse matricula
+      let matObj: any = {};
+      if (typeof item.matricula === 'string') {
+        try { matObj = JSON.parse(item.matricula); } catch { matObj = {}; }
+      } else if (typeof item.matricula === 'object' && item.matricula !== null) {
+        matObj = item.matricula;
+      }
+      if (!matObj.etapaModalidade && item.nivel_ensino) matObj.etapaModalidade = item.nivel_ensino;
+      if (!matObj.anoSeriePretendida && item.etapa) matObj.anoSeriePretendida = item.etapa;
+      if (!matObj.turmaId && item.turma_id) matObj.turmaId = item.turma_id;
+      if (!matObj.turnoPreferencial && item.turno) matObj.turnoPreferencial = item.turno;
+
       return {
         id: item.id,
         codigoSimade: item.codigo_simade || item.codigoSimade || '',
@@ -670,12 +752,11 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
         arquivoPermanente: item.arquivo_permanente ?? item.arquivoPermanente ?? false,
         averbadoNome: item.averbado_nome ?? item.averbadoNome ?? false,
         filiacao: filiacaoArr,
+        irmaos: irmaosArr,
         documentos: docObj,
         endereco: endObj,
         necessidadesEspeciais: neObj,
-        matricula: typeof item.matricula === 'string'
-          ? JSON.parse(item.matricula)
-          : (item.matricula || { turmaId: item.turma_id }),
+        matricula: matObj,
         dataCriacao: item.created_at || item.data_criacao || new Date().toISOString().split('T')[0],
         ultimaAtualizacao: item.created_at || item.ultima_atualizacao || new Date().toISOString().split('T')[0],
       };
@@ -804,9 +885,9 @@ function studentToAlunosRow(student: Student) {
   const mae = student.filiacao?.find((f) => (f.tipo as string) === 'Mãe' || (f.tipo as string) === 'MÃE')?.nome || student.filiacao?.[0]?.nome || '';
   const pai = student.filiacao?.find((f) => (f.tipo as string) === 'Pai' || (f.tipo as string) === 'PAI')?.nome || '';
 
-  // Extract or default turma_id (avoids not-null constraint error on Supabase alunos table)
-  const mat = student.matricula as any;
-  const turmaId = mat?.turmaId || mat?.turma || 'TURMA-01';
+  // Extract or default turma_id
+  const mat = (student.matricula || {}) as any;
+  const turmaId = mat?.turmaId || mat?.turma || null;
 
   const end = typeof student.endereco === 'object' ? (student.endereco as any) : {};
   const ne = (student.necessidadesEspeciais || {}) as any;
@@ -817,6 +898,8 @@ function studentToAlunosRow(student: Student) {
     codigo_simade: student.codigoSimade || null,
     codigo_inep: student.codigoInep || null,
     data_nascimento: student.dataNascimento || null,
+    sexo: student.sexo || 'Outro',
+    cor_raca: student.corRaca || 'Não declarada',
     escola_id: student.escolaAtualId || null,
     turma_id: turmaId,
     cpf: student.documentos?.cpf || null,
@@ -825,9 +908,15 @@ function studentToAlunosRow(student: Student) {
     naturalidade: student.municipioNascimento || null,
     uf_naturalidade: student.ufNascimento || null,
     situacao_final: student.situacaoCadastral || 'Ativo',
-    etapa: student.matricula?.etapaModalidade || null,
+    etapa: student.matricula?.anoSeriePretendida || student.matricula?.etapaModalidade || null,
+    nivel_ensino: student.matricula?.etapaModalidade || null,
     turno: student.matricula?.turnoPreferencial || null,
-    endereco: typeof student.endereco === 'object' ? JSON.stringify(student.endereco) : student.endereco,
+    filiacao: typeof student.filiacao === 'object' ? JSON.stringify(student.filiacao || []) : student.filiacao,
+    irmaos: typeof student.irmaos === 'object' ? JSON.stringify(student.irmaos || []) : student.irmaos,
+    documentos: typeof student.documentos === 'object' ? JSON.stringify(student.documentos || {}) : student.documentos,
+    endereco: typeof student.endereco === 'object' ? JSON.stringify(student.endereco || {}) : student.endereco,
+    necessidades_especiais: typeof student.necessidadesEspeciais === 'object' ? JSON.stringify(student.necessidadesEspeciais || {}) : student.necessidadesEspeciais,
+    matricula: typeof student.matricula === 'object' ? JSON.stringify(student.matricula || {}) : student.matricula,
     atendimento_hospitalar_domiciliar: end?.atendimentoHospitalarDomiciliar || 'Não recebe',
     transporte_escolar: end?.transporteEscolar || 'Não utiliza',
     poder_publico_transporte: end?.poderPublicoTransporte || 'Municipal',

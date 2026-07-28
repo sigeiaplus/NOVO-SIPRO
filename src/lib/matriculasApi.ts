@@ -47,9 +47,9 @@ export interface SchoolTurmaOption {
 export async function fetchTurmasDaEscola(escolaId: string): Promise<SchoolTurmaOption[]> {
   const turmasMap = new Map<string, SchoolTurmaOption>();
 
-  // 1. Check INITIAL_TURMAS matching escolaId
+  // 1. Check INITIAL_TURMAS matching escolaId strictly
   INITIAL_TURMAS.forEach((t) => {
-    if (t.escolaId === escolaId || !t.escolaId) {
+    if (t.escolaId === escolaId) {
       turmasMap.set(t.id, { id: t.id, nome: t.nome, serie: t.etapa });
     }
   });
@@ -61,7 +61,7 @@ export async function fetchTurmasDaEscola(escolaId: string): Promise<SchoolTurma
       const { data } = await client
         .from('turmas')
         .select('id, nome, etapa, escola_id')
-        .or(`escola_id.eq.${escolaId},escola_id.is.null`);
+        .eq('escola_id', escolaId);
 
       if (data && data.length > 0) {
         data.forEach((t: any) => {
