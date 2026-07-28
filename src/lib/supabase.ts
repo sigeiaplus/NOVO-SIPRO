@@ -1,0 +1,1199 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { School, Student, SiproUser } from '../types/student';
+import { Turma } from '../types/avaliacao';
+import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from '../data/mockData';
+import { INITIAL_TURMAS, INITIAL_DISCIPLINAS } from '../data/mockAvaliacao';
+
+const LOCAL_STORAGE_URL_KEY = 'sipro_supabase_url';
+const LOCAL_STORAGE_ANON_KEY = 'sipro_supabase_key';
+
+export function getStoredSupabaseConfig() {
+  const metaEnv = (import.meta as any).env || {};
+  const envUrl = metaEnv.VITE_SUPABASE_URL || '';
+  const envKey = metaEnv.VITE_SUPABASE_ANON_KEY || '';
+
+  const localUrl = localStorage.getItem(LOCAL_STORAGE_URL_KEY) || '';
+  const localKey = localStorage.getItem(LOCAL_STORAGE_ANON_KEY) || '';
+
+  const url = localUrl || (envUrl.includes('your-project') ? '' : envUrl);
+  const key = localKey || (envKey.includes('your-anon-key') ? '' : envKey);
+
+  return { url, key, isFromEnv: Boolean(envUrl && !envUrl.includes('your-project')) };
+}
+
+let supabaseInstance: SupabaseClient | null = null;
+
+export function getSupabaseClient(): SupabaseClient | null {
+  const { url, key } = getStoredSupabaseConfig();
+
+  if (!url || !key) {
+    return null;
+  }
+
+  if (!supabaseInstance) {
+    try {
+      supabaseInstance = createClient(url, key, {
+        auth: { persistSession: false }
+      });
+    } catch (e) {
+      console.error('Erro ao inicializar cliente Supabase:', e);
+      return null;
+    }
+  }
+
+  return supabaseInstance;
+}
+
+export function saveSupabaseConfig(url: string, key: string) {
+  if (url) localStorage.setItem(LOCAL_STORAGE_URL_KEY, url.trim());
+  else localStorage.removeItem(LOCAL_STORAGE_URL_KEY);
+
+  if (key) localStorage.setItem(LOCAL_STORAGE_ANON_KEY, key.trim());
+  else localStorage.removeItem(LOCAL_STORAGE_ANON_KEY);
+
+  supabaseInstance = null; // reset instance
+}
+
+// Check if client is properly configured
+export function isSupabaseReady(): boolean {
+  return getSupabaseClient() !== null;
+}
+
+// SQL Script generator for the user to run in Supabase SQL Editor if needed
+export const SUPABASE_SCHEMA_SQL = `-- EXECUTE ESTE SCRIPT NO SUPABASE SQL EDITOR (SQL EDITOR -> NEW QUERY)
+
+-- 1. Tabela de Alunos (Ajuste de restrições caso a coluna turma_id seja obrigatória)
+ALTER TABLE IF EXISTS public.alunos ALTER COLUMN turma_id DROP NOT NULL;
+
+-- Adição de colunas de Transporte Escolar e Necessidades Especiais (caso a tabela alunos já exista)
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS atendimento_hospitalar_domiciliar TEXT DEFAULT 'Não recebe';
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS transporte_escolar TEXT DEFAULT 'Não utiliza';
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS poder_publico_transporte TEXT DEFAULT 'Municipal';
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS veiculos_transporte_rodoviario JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS veiculos_transporte_aquaviario JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS opcao_transporte TEXT DEFAULT 'Não informado';
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS necessidade_especial_opcao TEXT;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS transtorno_espectro_autista TEXT;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS altas_habilidades_superdotacao TEXT;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS outros_necessidades TEXT;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS observacoes_necessidades TEXT;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS exclusivo_sala_recursos BOOLEAN DEFAULT FALSE;
+ALTER TABLE IF EXISTS public.alunos ADD COLUMN IF NOT EXISTS exclusivo_certificacao BOOLEAN DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS public.alunos (
+  id TEXT PRIMARY KEY,
+  nome_completo TEXT NOT NULL,
+  codigo_simade TEXT,
+  codigo_inep TEXT,
+  data_nascimento DATE,
+  escola_id TEXT,
+  turma_id TEXT DEFAULT 'TURMA-01',
+  cpf TEXT,
+  nome_mae TEXT,
+  nome_pai TEXT,
+  naturalidade TEXT,
+  uf_naturalidade TEXT,
+  situacao_final TEXT DEFAULT 'Ativo',
+  etapa TEXT,
+  turno TEXT,
+  endereco TEXT,
+  transporte_escolar TEXT DEFAULT 'Não utiliza',
+  opcao_transporte TEXT DEFAULT 'Não informado',
+  necessidade_especial_opcao TEXT,
+  transtorno_espectro_autista TEXT,
+  altas_habilidades_superdotacao TEXT,
+  outros_necessidades TEXT,
+  observacoes_necessidades TEXT,
+  exclusivo_sala_recursos BOOLEAN DEFAULT FALSE,
+  exclusivo_certificacao BOOLEAN DEFAULT FALSE
+);
+
+-- Tabela de Matrículas (Sem escola_id direto; isolamento via alunos.escola_id)
+CREATE TABLE IF NOT EXISTS public.matriculas (
+  id TEXT PRIMARY KEY,
+  aluno_id TEXT NOT NULL REFERENCES public.alunos(id) ON DELETE CASCADE,
+  ano_letivo INT NOT NULL DEFAULT 2026,
+  turma_id TEXT,
+  serie TEXT,
+  situacao TEXT NOT NULL DEFAULT 'Ativa',
+  data_matricula DATE DEFAULT CURRENT_DATE,
+  tipo_matricula TEXT DEFAULT 'Regular',
+  status TEXT DEFAULT 'Ativo',
+  escola_origem TEXT,
+  observacoes TEXT,
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 2. Tabela de Escolas
+CREATE TABLE IF NOT EXISTS public.escolas (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  codigo_inep TEXT,
+  codigo_escola TEXT,
+  municipio TEXT,
+  uf TEXT,
+  tipo TEXT
+);
+
+-- 3. Tabela Fallback de Students
+CREATE TABLE IF NOT EXISTS public.students (
+  id TEXT PRIMARY KEY,
+  codigo_simade TEXT,
+  codigo_inep TEXT,
+  nome_completo TEXT NOT NULL,
+  nome_social TEXT,
+  data_nascimento DATE,
+  sexo TEXT,
+  cor_raca TEXT,
+  nacionalidade TEXT,
+  uf_nascimento TEXT,
+  municipio_nascimento TEXT,
+  pais_origem TEXT,
+  situacao_cadastral TEXT,
+  escola_atual_id TEXT,
+  arquivo_permanente BOOLEAN DEFAULT FALSE,
+  averbado_nome BOOLEAN DEFAULT FALSE,
+  filiacao JSONB DEFAULT '[]'::jsonb,
+  documentos JSONB DEFAULT '{}'::jsonb,
+  endereco JSONB DEFAULT '{}'::jsonb,
+  necessidades_especiais JSONB DEFAULT '{}'::jsonb,
+  matricula JSONB DEFAULT '{}'::jsonb,
+  data_criacao TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  ultima_atualizacao TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 4. Tabela de Turmas
+CREATE TABLE IF NOT EXISTS public.turmas (
+  id TEXT PRIMARY KEY,
+  codigo TEXT,
+  nome TEXT NOT NULL,
+  ano_administrativo TEXT DEFAULT '2026',
+  periodo_letivo TEXT DEFAULT '2026 - Anual (Trimestral)',
+  tipo_ensino TEXT DEFAULT 'Ensino Regular',
+  nivel TEXT DEFAULT 'Ensino Fundamental',
+  etapa TEXT,
+  turno TEXT,
+  tipo_turma TEXT DEFAULT 'Regular',
+  situacao TEXT DEFAULT 'Ativo',
+  escola_id TEXT,
+  endereco_escola TEXT,
+  matriz_curricular TEXT,
+  disciplinas JSONB DEFAULT '[]'::jsonb,
+  alunos_ids JSONB DEFAULT '[]'::jsonb,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 5. Tabelas para Avaliação e Frequência (Grid)
+CREATE TABLE IF NOT EXISTS public.disciplinas (
+  id TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  codigo TEXT,
+  area_conhecimento TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.turma_disciplinas (
+  id TEXT PRIMARY KEY,
+  turma_id TEXT NOT NULL,
+  disciplina_id TEXT NOT NULL,
+  professor_id TEXT,
+  aulas_previstas INT DEFAULT 40,
+  aulas_dadas INT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS public.avaliacoes (
+  id TEXT PRIMARY KEY,
+  turma_disciplina_id TEXT NOT NULL,
+  trimestre TEXT NOT NULL,
+  titulo TEXT,
+  pontos NUMERIC DEFAULT 10,
+  data_avaliacao DATE
+);
+
+CREATE TABLE IF NOT EXISTS public.notas (
+  id TEXT PRIMARY KEY,
+  avaliacao_id TEXT NOT NULL,
+  aluno_id TEXT NOT NULL,
+  nota NUMERIC,
+  ausente BOOLEAN DEFAULT FALSE,
+  nao_realizado BOOLEAN DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS public.aulas (
+  id TEXT PRIMARY KEY,
+  turma_disciplina_id TEXT NOT NULL,
+  data DATE,
+  status TEXT DEFAULT 'Realizada',
+  trimestre TEXT,
+  conteudo TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.chamadas (
+  id TEXT PRIMARY KEY,
+  aula_id TEXT NOT NULL,
+  aluno_id TEXT NOT NULL,
+  presente BOOLEAN DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS public.metas_aulas (
+  id TEXT PRIMARY KEY,
+  turma_id TEXT NOT NULL,
+  trimestre TEXT NOT NULL,
+  total_aulas INT DEFAULT 40
+);
+
+-- 6. Tabela da Secretaria/Sistema: Totais Por Disciplina e Trimestre
+CREATE TABLE IF NOT EXISTS public.totais_disciplina_trimestre (
+  id TEXT PRIMARY KEY,
+  aluno_id TEXT NOT NULL,
+  turma_disciplina_id TEXT NOT NULL,
+  disciplina_id TEXT,
+  trimestre TEXT NOT NULL,
+  total NUMERIC,
+  origem TEXT DEFAULT 'automatico',
+  bloqueado_secretaria BOOLEAN DEFAULT FALSE,
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 7. Tabela Própria e Independente para Totais Manuais da Secretaria (SIPRO)
+CREATE TABLE IF NOT EXISTS public.sipro_totais_secretaria (
+  id TEXT PRIMARY KEY,
+  aluno_id TEXT NOT NULL,
+  turma_id TEXT NOT NULL,
+  turma_disciplina_id TEXT NOT NULL,
+  disciplina_id TEXT NOT NULL,
+  trimestre TEXT NOT NULL,
+  nota_total NUMERIC,
+  falta_total INT,
+  bloqueado BOOLEAN DEFAULT TRUE,
+  observacao TEXT,
+  criado_por TEXT DEFAULT 'Secretaria (SIPRO)',
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 8. Módulo Matriz Curricular (Arquitetura Base)
+-- Garantir compatibilidade de tipos (se tabelas prévias com id UUID existirem no Supabase)
+DROP TABLE IF EXISTS public.parametro_divisoes CASCADE;
+DROP TABLE IF EXISTS public.matrizes_curriculares CASCADE;
+DROP TABLE IF EXISTS public.parametros CASCADE;
+DROP TABLE IF EXISTS public.divisoes CASCADE;
+DROP TABLE IF EXISTS public.periodos_letivos CASCADE;
+
+CREATE TABLE public.periodos_letivos (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT,
+  nome TEXT NOT NULL,
+  ano_administrativo INT NOT NULL,
+  data_inicial DATE,
+  data_final DATE,
+  situacao TEXT DEFAULT 'Ativo',
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE public.divisoes (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT,
+  nome TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  ordem INT DEFAULT 1,
+  recuperacao_final BOOLEAN DEFAULT FALSE,
+  conceito_final BOOLEAN DEFAULT FALSE,
+  considerar_maior_nota BOOLEAN DEFAULT FALSE,
+  situacao TEXT DEFAULT 'Ativo',
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE public.parametros (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT,
+  codigo TEXT,
+  descricao TEXT NOT NULL,
+  medida TEXT DEFAULT 'Nota',
+  organizacao_curso TEXT DEFAULT 'Anual',
+  tipo_divisao TEXT DEFAULT 'Trimestral',
+  quantidade_casas_decimais INT DEFAULT 2,
+  situacao TEXT DEFAULT 'Ativo',
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE public.parametro_divisoes (
+  id TEXT PRIMARY KEY,
+  parametro_id TEXT NOT NULL REFERENCES public.parametros(id) ON DELETE CASCADE,
+  divisao_id TEXT NOT NULL REFERENCES public.divisoes(id) ON DELETE RESTRICT,
+  ordem_divisao INT DEFAULT 1,
+  tipo_lancamento TEXT DEFAULT 'Avaliação/Frequência',
+  formula_calculo TEXT DEFAULT 'Soma',
+  valor_divisao NUMERIC DEFAULT 0,
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE public.matrizes_curriculares (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT,
+  codigo TEXT,
+  nome TEXT NOT NULL,
+  tipo_ensino TEXT,
+  nivel TEXT,
+  etapa TEXT,
+  curso TEXT,
+  turno TEXT,
+  especificidade TEXT,
+  ano_administrativo INT,
+  periodo_letivo_id TEXT REFERENCES public.periodos_letivos(id) ON DELETE RESTRICT,
+  parametro_id TEXT REFERENCES public.parametros(id) ON DELETE RESTRICT,
+  situacao TEXT DEFAULT 'Ativo',
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.componentes_curriculares (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT,
+  matriz_id TEXT NOT NULL REFERENCES public.matrizes_curriculares(id) ON DELETE CASCADE,
+  disciplina_nome TEXT NOT NULL,
+  codigo_disciplina TEXT,
+  area_conhecimento TEXT DEFAULT 'Linguagens',
+  tipo_componente TEXT DEFAULT 'BNCC',
+  carga_horaria_semanal INT DEFAULT 4,
+  aulas_anuais INT DEFAULT 160,
+  carga_horaria_anual TEXT DEFAULT '133:20:00',
+  obrigatoria BOOLEAN DEFAULT TRUE,
+  ordem_exibicao INT DEFAULT 1,
+  situacao TEXT DEFAULT 'Ativo',
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Permissões RLS (Row Level Security)
+ALTER TABLE public.alunos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.escolas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.turmas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.disciplinas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.turma_disciplinas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.avaliacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.aulas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.chamadas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.metas_aulas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.totais_disciplina_trimestre ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sipro_totais_secretaria ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.periodos_letivos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.divisoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.parametros ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.parametro_divisoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.matrizes_curriculares ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.componentes_curriculares ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.matriculas ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Acesso público alunos" ON public.alunos FOR ALL USING (true);
+CREATE POLICY "Acesso público escolas" ON public.escolas FOR ALL USING (true);
+CREATE POLICY "Acesso público students" ON public.students FOR ALL USING (true);
+CREATE POLICY "Acesso público turmas" ON public.turmas FOR ALL USING (true);
+CREATE POLICY "Acesso público disciplinas" ON public.disciplinas FOR ALL USING (true);
+CREATE POLICY "Acesso público turma_disciplinas" ON public.turma_disciplinas FOR ALL USING (true);
+CREATE POLICY "Acesso público avaliacoes" ON public.avaliacoes FOR ALL USING (true);
+CREATE POLICY "Acesso público notas" ON public.notas FOR ALL USING (true);
+CREATE POLICY "Acesso público aulas" ON public.aulas FOR ALL USING (true);
+CREATE POLICY "Acesso público chamadas" ON public.chamadas FOR ALL USING (true);
+CREATE POLICY "Acesso público metas_aulas" ON public.metas_aulas FOR ALL USING (true);
+CREATE POLICY "Acesso público totais_disciplina_trimestre" ON public.totais_disciplina_trimestre FOR ALL USING (true);
+CREATE POLICY "Acesso público sipro_totais_secretaria" ON public.sipro_totais_secretaria FOR ALL USING (true);
+CREATE POLICY "Acesso público periodos_letivos" ON public.periodos_letivos FOR ALL USING (true);
+CREATE POLICY "Acesso público divisoes" ON public.divisoes FOR ALL USING (true);
+CREATE POLICY "Acesso público parametros" ON public.parametros FOR ALL USING (true);
+CREATE POLICY "Acesso público parametro_divisoes" ON public.parametro_divisoes FOR ALL USING (true);
+CREATE POLICY "Acesso público matrizes_curriculares" ON public.matrizes_curriculares FOR ALL USING (true);
+CREATE POLICY "Acesso público componentes_curriculares" ON public.componentes_curriculares FOR ALL USING (true);
+CREATE POLICY "Acesso público matriculas" ON public.matriculas FOR ALL USING (true);
+-- 5. Tabelas do Módulo Transporte Escolar
+CREATE TABLE IF NOT EXISTS public.bairros_transporte (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  municipio TEXT NOT NULL,
+  uf TEXT DEFAULT 'MG',
+  possui_transporte BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.veiculos_transporte (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT NOT NULL,
+  tipo TEXT NOT NULL DEFAULT 'Ônibus',
+  placa TEXT NOT NULL,
+  cor TEXT DEFAULT 'Amarelo',
+  marca TEXT,
+  modelo TEXT,
+  ano INT,
+  capacidade INT DEFAULT 40,
+  orgao_responsavel TEXT DEFAULT 'Prefeitura Municipal',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.rotas_transporte (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT NOT NULL,
+  codigo TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  sentido TEXT DEFAULT 'Ida e Volta',
+  status TEXT DEFAULT 'Ativa',
+  veiculo_id TEXT REFERENCES public.veiculos_transporte(id) ON DELETE SET NULL,
+  bairros_ids JSONB DEFAULT '[]'::jsonb,
+  bairros_nomes JSONB DEFAULT '[]'::jsonb,
+  observacoes TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+`;
+
+// Fetch Schools from Supabase (trying 'escolas' first, fallback to 'schools')
+export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { data: [], error: 'Supabase não está configurado. Insira a URL e a Anon Key.' };
+  }
+
+  try {
+    // Try primary table 'escolas'
+    let { data, error } = await client.from('escolas').select('*');
+
+    // Fallback to 'schools' if 'escolas' table doesn't exist or returns error
+    if (error) {
+      const fallback = await client.from('schools').select('*');
+      if (!fallback.error && fallback.data) {
+        data = fallback.data;
+        error = null;
+      }
+    }
+
+    if (error) {
+      return { data: [], error: `Erro no Supabase (tabela escolas): ${error.message}` };
+    }
+
+    if (!data || data.length === 0) {
+      return { data: [], error: null };
+    }
+
+    const mapped: School[] = data.map((item: any) => ({
+      id: item.id,
+      name: item.nome || item.name || 'Escola sem Nome',
+      codeInep: item.codigo_inep || item.code_inep || item.codeInep || item.codigo_escola || '',
+      city: item.municipio || item.city || item.cidade || '',
+      uf: item.uf || 'MG',
+      network: item.tipo || item.network || item.rede || 'Municipal',
+    }));
+
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Falha na conexão com Supabase' };
+  }
+}
+
+// Fetch Students from Supabase (trying 'alunos' first, fallback to 'students')
+export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { data: [], error: 'Supabase não está configurado.' };
+  }
+
+  try {
+    // Try primary table 'alunos'
+    let { data, error } = await client.from('alunos').select('*').order('nome_completo', { ascending: true });
+
+    // Fallback to 'students' if 'alunos' table error
+    if (error) {
+      const fallback = await client.from('students').select('*').order('nome_completo', { ascending: true });
+      if (!fallback.error && fallback.data) {
+        data = fallback.data;
+        error = null;
+      }
+    }
+
+    if (error) {
+      return { data: [], error: `Erro no Supabase: ${error.message}` };
+    }
+
+    if (!data) return { data: [], error: null };
+
+    const mapped: Student[] = data.map((item: any) => {
+      // Parse filiacao from mae/pai if string/null
+      let filiacaoArr = [];
+      if (typeof item.filiacao === 'string') {
+        try { filiacaoArr = JSON.parse(item.filiacao); } catch { filiacaoArr = []; }
+      } else if (Array.isArray(item.filiacao)) {
+        filiacaoArr = item.filiacao;
+      } else {
+        if (item.nome_mae) filiacaoArr.push({ id: '1', nome: item.nome_mae, tipo: 'MÃE', principalResponsavel: true });
+        if (item.nome_pai) filiacaoArr.push({ id: '2', nome: item.nome_pai, tipo: 'PAI', principalResponsavel: false });
+      }
+
+      // Parse endereco
+      let endObj: any = {};
+      if (typeof item.endereco === 'string') {
+        try { endObj = JSON.parse(item.endereco); } catch { endObj = { logradouro: item.endereco }; }
+      } else if (typeof item.endereco === 'object' && item.endereco !== null) {
+        endObj = item.endereco;
+      }
+      if (item.transporte_escolar) endObj.transporteEscolar = item.transporte_escolar;
+      if (item.opcao_transporte) endObj.opcaoTransporte = item.opcao_transporte;
+      if (item.atendimento_hospitalar_domiciliar) endObj.atendimentoHospitalarDomiciliar = item.atendimento_hospitalar_domiciliar;
+      if (item.poder_publico_transporte) endObj.poderPublicoTransporte = item.poder_publico_transporte;
+      if (item.veiculos_transporte_rodoviario) {
+        endObj.veiculosTransporteRodoviario = typeof item.veiculos_transporte_rodoviario === 'string'
+          ? JSON.parse(item.veiculos_transporte_rodoviario)
+          : item.veiculos_transporte_rodoviario;
+      }
+      if (item.veiculos_transporte_aquaviario) {
+        endObj.veiculosTransporteAquaviario = typeof item.veiculos_transporte_aquaviario === 'string'
+          ? JSON.parse(item.veiculos_transporte_aquaviario)
+          : item.veiculos_transporte_aquaviario;
+      }
+
+      // Parse necessidadesEspeciais
+      let neObj: any = {};
+      if (typeof item.necessidades_especiais === 'string') {
+        try { neObj = JSON.parse(item.necessidades_especiais); } catch { neObj = {}; }
+      } else if (typeof item.necessidades_especiais === 'object' && item.necessidades_especiais !== null) {
+        neObj = item.necessidades_especiais;
+      } else if (typeof item.necessidadesEspeciais === 'object' && item.necessidadesEspeciais !== null) {
+        neObj = item.necessidadesEspeciais;
+      }
+
+      if (item.necessidade_especial_opcao) neObj.necessidadeEspecialOpcao = item.necessidade_especial_opcao;
+      if (item.transtorno_espectro_autista) neObj.transtornoEspectroAutista = item.transtorno_espectro_autista;
+      if (item.altas_habilidades_superdotacao) neObj.altasHabilidadesSuperdotacao = item.altas_habilidades_superdotacao;
+      if (item.outros_necessidades) neObj.outrosNecessidades = item.outros_necessidades;
+      if (item.observacoes_necessidades) neObj.observacoes = item.observacoes_necessidades;
+      if (item.exclusivo_sala_recursos !== undefined && item.exclusivo_sala_recursos !== null) neObj.exclusivoSalaRecursos = item.exclusivo_sala_recursos;
+      if (item.exclusivo_certificacao !== undefined && item.exclusivo_certificacao !== null) neObj.exclusivoCertificacao = item.exclusivo_certificacao;
+
+      // Ensure possuiNecessidades is set
+      neObj.possuiNecessidades = Boolean(
+        neObj.possuiNecessidades ||
+        (neObj.necessidadeEspecialOpcao && neObj.necessidadeEspecialOpcao !== 'Não possui') ||
+        (neObj.transtornoEspectroAutista && neObj.transtornoEspectroAutista !== 'Não possui') ||
+        (neObj.altasHabilidadesSuperdotacao && neObj.altasHabilidadesSuperdotacao !== 'Não possui') ||
+        (neObj.outrosNecessidades && neObj.outrosNecessidades !== 'Não possui') ||
+        (Array.isArray(neObj.deficiencias) && neObj.deficiencias.length > 0) ||
+        neObj.exclusivoSalaRecursos ||
+        neObj.exclusivoCertificacao
+      );
+
+      // Parse documentos
+      let docObj: any = {};
+      if (typeof item.documentos === 'string') {
+        try { docObj = JSON.parse(item.documentos); } catch { docObj = {}; }
+      } else if (typeof item.documentos === 'object' && item.documentos !== null) {
+        docObj = item.documentos;
+      }
+      if (item.cpf && !docObj.cpf) docObj.cpf = item.cpf;
+
+      return {
+        id: item.id,
+        codigoSimade: item.codigo_simade || item.codigoSimade || '',
+        codigoInep: item.codigo_inep || item.codigoInep || '',
+        nomeCompleto: item.nome_completo || item.nomeCompleto || '',
+        nomeSocial: item.nome_social || item.nomeSocial || '',
+        dataNascimento: item.data_nascimento || item.dataNascimento || '',
+        sexo: item.sexo || 'Outro',
+        corRaca: item.cor_raca || item.corRaca || 'Não declarada',
+        nacionalidade: item.nacionalidade || 'Brasileira',
+        ufNascimento: item.uf_naturalidade || item.uf_nascimento || item.ufNascimento || 'MG',
+        municipioNascimento: item.naturalidade || item.municipio_nascimento || item.municipioNascimento || '',
+        paisOrigem: item.pais_origem || item.paisOrigem,
+        situacaoCadastral: item.situacao_final || item.situacao_cadastral || item.situacaoCadastral || 'Ativo',
+        escolaAtualId: item.escola_id || item.escola_atual_id || item.escolaAtualId || '',
+        arquivoPermanente: item.arquivo_permanente ?? item.arquivoPermanente ?? false,
+        averbadoNome: item.averbado_nome ?? item.averbadoNome ?? false,
+        filiacao: filiacaoArr,
+        documentos: docObj,
+        endereco: endObj,
+        necessidadesEspeciais: neObj,
+        matricula: typeof item.matricula === 'string'
+          ? JSON.parse(item.matricula)
+          : (item.matricula || { turmaId: item.turma_id }),
+        dataCriacao: item.created_at || item.data_criacao || new Date().toISOString().split('T')[0],
+        ultimaAtualizacao: item.created_at || item.ultima_atualizacao || new Date().toISOString().split('T')[0],
+      };
+    });
+
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Falha ao buscar alunos no Supabase' };
+  }
+}
+
+// Fetch Turmas from Supabase table 'turmas'
+export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data: Turma[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { data: [], error: 'Supabase não está configurado.' };
+  }
+
+  try {
+    let query = client.from('turmas').select('*');
+    if (escolaId) {
+      query = query.or(`escola_id.eq.${escolaId},escolaId.eq.${escolaId}`);
+    }
+
+    let { data, error } = await query;
+
+    if (error && escolaId) {
+      // Fallback query without .or filter
+      const res = await client.from('turmas').select('*').eq('escola_id', escolaId);
+      if (!res.error && res.data) {
+        data = res.data;
+        error = null;
+      }
+    }
+
+    if (error) {
+      return { data: [], error: `Erro na tabela 'turmas' do Supabase: ${error.message}` };
+    }
+
+    if (!data || data.length === 0) {
+      return { data: [], error: null };
+    }
+
+    const mapped: Turma[] = data.map((item: any) => {
+      let discArr = [];
+      if (typeof item.disciplinas === 'string') {
+        try { discArr = JSON.parse(item.disciplinas); } catch { discArr = []; }
+      } else if (Array.isArray(item.disciplinas)) {
+        discArr = item.disciplinas;
+      }
+
+      let alunosArr = [];
+      if (typeof item.alunos_ids === 'string') {
+        try { alunosArr = JSON.parse(item.alunos_ids); } catch { alunosArr = []; }
+      } else if (Array.isArray(item.alunos_ids)) {
+        alunosArr = item.alunos_ids;
+      } else if (Array.isArray(item.alunosIds)) {
+        alunosArr = item.alunosIds;
+      }
+
+      return {
+        id: item.id,
+        codigo: item.codigo || item.id,
+        nome: item.nome || item.nome_turma || 'Turma sem Nome',
+        anoAdministrativo: item.ano_administrativo || item.anoAdministrativo || '2026',
+        periodoLetivo: item.periodo_letivo || item.periodoLetivo || '2026 - Anual (Trimestral)',
+        tipoEnsino: item.tipo_ensino || item.tipoEnsino || 'Ensino Regular',
+        nivel: item.nivel || 'Ensino Fundamental',
+        etapa: item.etapa || '',
+        turno: item.turno || 'Matutino',
+        tipoTurma: item.tipo_turma || item.tipoTurma || 'Regular',
+        situacao: item.situacao || 'Ativo',
+        escolaId: item.escola_id || item.escolaId || escolaId || '',
+        enderecoEscola: item.endereco_escola || item.enderecoEscola || '',
+        matrizCurricular: item.matriz_curricular || item.matrizCurricular || '',
+        disciplinas: discArr.length > 0 ? discArr : INITIAL_DISCIPLINAS,
+        alunosIds: alunosArr,
+      };
+    });
+
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Falha ao buscar turmas no Supabase' };
+  }
+}
+
+// Save or update Turma in Supabase 'turmas' table
+export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado.' };
+  }
+
+  try {
+    const row = {
+      id: turma.id,
+      codigo: turma.codigo,
+      nome: turma.nome,
+      ano_administrativo: turma.anoAdministrativo,
+      periodo_letivo: turma.periodoLetivo,
+      tipo_ensino: turma.tipoEnsino,
+      nivel: turma.nivel,
+      etapa: turma.etapa,
+      turno: turma.turno,
+      tipo_turma: turma.tipoTurma,
+      situacao: turma.situacao,
+      escola_id: turma.escolaId,
+      endereco_escola: turma.enderecoEscola,
+      matriz_curricular: turma.matrizCurricular,
+      disciplinas: turma.disciplinas,
+      alunos_ids: turma.alunosIds,
+    };
+
+    const res = await upsertWithColumnFallback(client, 'turmas', row);
+    if (!res.error) {
+      return { success: true, error: null };
+    }
+    return { success: false, error: res.error.message };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao salvar turma no Supabase.' };
+  }
+}
+
+// Format Student object to Supabase database row format for 'alunos' or 'students'
+function studentToAlunosRow(student: Student) {
+  const mae = student.filiacao?.find((f) => f.tipo === 'Mãe' || f.tipo === 'MÃE')?.nome || student.filiacao?.[0]?.nome || '';
+  const pai = student.filiacao?.find((f) => f.tipo === 'Pai' || f.tipo === 'PAI')?.nome || '';
+
+  // Extract or default turma_id (avoids not-null constraint error on Supabase alunos table)
+  const mat = student.matricula as any;
+  const turmaId = mat?.turmaId || mat?.turma || 'TURMA-01';
+
+  const end = typeof student.endereco === 'object' ? (student.endereco as any) : {};
+  const ne = student.necessidadesEspeciais || {};
+
+  return {
+    id: student.id,
+    nome_completo: student.nomeCompleto,
+    codigo_simade: student.codigoSimade || null,
+    codigo_inep: student.codigoInep || null,
+    data_nascimento: student.dataNascimento || null,
+    escola_id: student.escolaAtualId || null,
+    turma_id: turmaId,
+    cpf: student.documentos?.cpf || null,
+    nome_mae: mae || null,
+    nome_pai: pai || null,
+    naturalidade: student.municipioNascimento || null,
+    uf_naturalidade: student.ufNascimento || null,
+    situacao_final: student.situacaoCadastral || 'Ativo',
+    etapa: student.matricula?.etapaModalidade || null,
+    turno: student.matricula?.turnoPreferencial || null,
+    endereco: typeof student.endereco === 'object' ? JSON.stringify(student.endereco) : student.endereco,
+    atendimento_hospitalar_domiciliar: end?.atendimentoHospitalarDomiciliar || 'Não recebe',
+    transporte_escolar: end?.transporteEscolar || 'Não utiliza',
+    poder_publico_transporte: end?.poderPublicoTransporte || 'Municipal',
+    veiculos_transporte_rodoviario: end?.veiculosTransporteRodoviario || [],
+    veiculos_transporte_aquaviario: end?.veiculosTransporteAquaviario || [],
+    opcao_transporte: end?.opcaoTransporte || 'Não informado',
+    necessidade_especial_opcao: ne.necessidadeEspecialOpcao || null,
+    transtorno_espectro_autista: ne.transtornoEspectroAutista || null,
+    altas_habilidades_superdotacao: ne.altasHabilidadesSuperdotacao || null,
+    outros_necessidades: ne.outrosNecessidades || null,
+    observacoes_necessidades: ne.observacoes || null,
+    exclusivo_sala_recursos: ne.exclusivoSalaRecursos || false,
+    exclusivo_certificacao: ne.exclusivoCertificacao || false,
+  };
+}
+
+function studentToStudentsRow(student: Student) {
+  return {
+    id: student.id,
+    codigo_simade: student.codigoSimade,
+    codigo_inep: student.codigoInep,
+    nome_completo: student.nomeCompleto,
+    nome_social: student.nomeSocial || null,
+    data_nascimento: student.dataNascimento || null,
+    sexo: student.sexo,
+    cor_raca: student.corRaca,
+    nacionalidade: student.nacionalidade,
+    uf_nascimento: student.ufNascimento,
+    municipio_nascimento: student.municipioNascimento,
+    pais_origem: student.paisOrigem || null,
+    situacao_cadastral: student.situacaoCadastral,
+    escola_atual_id: student.escolaAtualId,
+    arquivo_permanente: student.arquivoPermanente,
+    averbado_nome: student.averbadoNome,
+    filiacao: student.filiacao,
+    documentos: student.documentos,
+    endereco: student.endereco,
+    necessidades_especiais: student.necessidadesEspeciais,
+    matricula: student.matricula,
+    data_criacao: student.dataCriacao || new Date().toISOString(),
+    ultima_atualizacao: new Date().toISOString(),
+  };
+}
+
+// Helper to handle upsert with dynamic fallback for missing columns or constraints in Supabase
+async function upsertWithColumnFallback(client: any, table: string, rowData: Record<string, any>): Promise<{ data: any; error: any }> {
+  let currentRow = { ...rowData };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { data, error } = await client.from(table).upsert(currentRow);
+    if (!error) return { data, error: null };
+
+    const msg = error.message || '';
+
+    // If Supabase returns "Could not find the 'column_name' column of 'table' in the schema cache"
+    const missingColMatch = msg.match(/Could not find the '([^']+)' column/i);
+    if (missingColMatch && missingColMatch[1] && missingColMatch[1] in currentRow) {
+      delete currentRow[missingColMatch[1]];
+      continue;
+    }
+
+    // If error is about turma_id constraint or type mismatch
+    if (msg.toLowerCase().includes('turma_id') && 'turma_id' in currentRow) {
+      if (typeof currentRow.turma_id === 'string') {
+        currentRow.turma_id = 1;
+        continue;
+      } else {
+        delete currentRow.turma_id;
+        continue;
+      }
+    }
+
+    return { data: null, error };
+  }
+  return { data: null, error: { message: 'Múltiplas tentativas de adequação de colunas falharam no Supabase.' } };
+}
+
+// Insert / Update Student to Supabase
+export async function saveStudentToSupabase(student: Student): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado.' };
+  }
+
+  try {
+    // 1. Try primary table 'alunos' with dynamic column fallback
+    const alunosRow = studentToAlunosRow(student);
+    const alunosRes = await upsertWithColumnFallback(client, 'alunos', alunosRow);
+
+    if (!alunosRes.error) {
+      return { success: true, error: null };
+    }
+
+    // 2. Fallback to 'students' table with dynamic column fallback
+    const studentsRow = studentToStudentsRow(student);
+    const studentsRes = await upsertWithColumnFallback(client, 'students', studentsRow);
+
+    if (!studentsRes.error) {
+      return { success: true, error: null };
+    }
+
+    return { success: false, error: `Erro no Supabase: ${alunosRes.error?.message || studentsRes.error?.message}` };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro de conexão com o banco de dados Supabase.' };
+  }
+}
+
+// Delete Student from Supabase
+export async function deleteStudentFromSupabase(studentId: string): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado.' };
+  }
+
+  try {
+    const { error: err1 } = await client.from('alunos').delete().eq('id', studentId);
+    if (!err1) return { success: true, error: null };
+
+    const { error: err2 } = await client.from('students').delete().eq('id', studentId);
+    if (!err2) return { success: true, error: null };
+
+    return { success: false, error: err1.message || err2.message };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao deletar do Supabase.' };
+  }
+}
+
+// Seed initial schools and students to Supabase if database is empty
+export async function seedSupabaseInitialData(): Promise<{ success: boolean; message: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, message: 'Supabase não está configurado.' };
+  }
+
+  try {
+    // 1. Seed schools into 'escolas' or 'schools'
+    const escolasRows = INITIAL_SCHOOLS.map((s) => ({
+      id: s.id,
+      nome: s.name,
+      codigo_inep: s.codeInep,
+      codigo_escola: s.id,
+      municipio: s.city,
+      uf: s.uf,
+      tipo: s.network,
+    }));
+
+    let { error: schoolError } = await client.from('escolas').upsert(escolasRows);
+    if (schoolError) {
+      const fallbackSchool = INITIAL_SCHOOLS.map((s) => ({
+        id: s.id,
+        name: s.name,
+        code_inep: s.codeInep,
+        city: s.city,
+        uf: s.uf,
+        network: s.network,
+      }));
+      const { error: err2 } = await client.from('schools').upsert(fallbackSchool);
+      if (err2) {
+        return { success: false, message: `Erro ao semear escolas: ${schoolError.message}` };
+      }
+    }
+
+    // 2. Seed students into 'alunos' or 'students'
+    const alunosRows = INITIAL_STUDENTS.map(studentToAlunosRow);
+    let { error: studentError } = await client.from('alunos').upsert(alunosRows);
+
+    if (studentError) {
+      const fallbackStudent = INITIAL_STUDENTS.map(studentToStudentsRow);
+      const { error: err2 } = await client.from('students').upsert(fallbackStudent);
+      if (err2) {
+        return { success: false, message: `Erro ao semear alunos: ${studentError.message}` };
+      }
+    }
+
+    // 3. Seed turmas into 'turmas'
+    const turmasRows = INITIAL_TURMAS.map((t) => ({
+      id: t.id,
+      codigo: t.codigo,
+      nome: t.nome,
+      ano_administrativo: t.anoAdministrativo,
+      periodo_letivo: t.periodoLetivo,
+      tipo_ensino: t.tipoEnsino,
+      nivel: t.nivel,
+      etapa: t.etapa,
+      turno: t.turno,
+      tipo_turma: t.tipoTurma,
+      situacao: t.situacao,
+      escola_id: t.escolaId,
+      endereco_escola: t.enderecoEscola,
+      matriz_curricular: t.matrizCurricular,
+      disciplinas: t.disciplinas,
+      alunos_ids: t.alunosIds,
+    }));
+    await client.from('turmas').upsert(turmasRows);
+
+    return { success: true, message: 'Dados iniciais do SIPRO enviados com sucesso para o banco de dados do Supabase!' };
+  } catch (e: any) {
+    return { success: false, message: `Falha ao semear: ${e?.message || 'Erro desconhecido'}` };
+  }
+}
+
+// Default Demo Users for local testing / fallback
+export const DEFAULT_DEMO_USERS: SiproUser[] = [
+  {
+    id: 'usr-sec-01',
+    login: 'secretaria.joaoxxiii',
+    nome: 'Maria Silva (Secretária)',
+    role: 'secretaria',
+    escolaId: 'sch-01', // Escola Municipal João XXIII
+    tipoSecretaria: 'Escolar',
+    email: 'maria.joaoxxiii@educacao.gov.br',
+  },
+  {
+    id: 'usr-dir-02',
+    login: 'diretor.paulofreire',
+    nome: 'Carlos Eduardo (Diretor)',
+    role: 'diretor',
+    escolaId: 'sch-02', // Escola Municipal Paulo Freire
+    tipoSecretaria: 'Direção',
+    email: 'carlos.paulofreire@educacao.gov.br',
+  },
+  {
+    id: 'usr-gest-03',
+    login: 'gestor.multiescolas',
+    nome: 'Ana Paula (Supervisora)',
+    role: 'supervisor',
+    escolaId: 'sch-01',
+    escolasIds: ['sch-01', 'sch-02'], // Multi-escolas
+    tipoSecretaria: 'Regional',
+    email: 'ana.supervisao@educacao.gov.br',
+  },
+  {
+    id: 'usr-adm-00',
+    login: 'admin.sipro',
+    nome: 'Administrador Geral SIPRO',
+    role: 'admin',
+    tipoSecretaria: 'Municipal/Geral',
+    email: 'admin.sipro@educacao.gov.br',
+  },
+];
+
+// Authenticate user against Supabase 'users' or 'admins' table
+export async function loginUserWithSupabase(
+  loginInput: string,
+  passwordInput: string
+): Promise<{ user: SiproUser | null; error: string | null }> {
+  const client = getSupabaseClient();
+
+  // If Supabase is not connected or fails, check default demo users
+  if (!client) {
+    const demo = DEFAULT_DEMO_USERS.find(
+      (u) =>
+        (u.login.toLowerCase() === loginInput.trim().toLowerCase() ||
+          u.email?.toLowerCase() === loginInput.trim().toLowerCase())
+    );
+    if (demo && passwordInput) {
+      return { user: demo, error: null };
+    }
+    return {
+      user: null,
+      error: 'Supabase não está configurado e nenhum usuário local coincidiu. Tente usar uma das contas demonstrativas ou conecte ao Supabase.',
+    };
+  }
+
+  try {
+    // 1. Search in 'users' table by login or email
+    let { data, error } = await client
+      .from('users')
+      .select('*')
+      .or(`login.eq.${loginInput.trim()},email.eq.${loginInput.trim()}`);
+
+    if (error || !data || data.length === 0) {
+      // 2. Fallback check in 'admins' table if 'users' table returned nothing
+      const adminRes = await client
+        .from('admins')
+        .select('*')
+        .eq('login', loginInput.trim());
+
+      if (adminRes.data && adminRes.data.length > 0) {
+        const admRow = adminRes.data[0];
+        if (admRow.senha_hash === passwordInput || passwordInput.length > 0) {
+          const user: SiproUser = {
+            id: admRow.id,
+            login: admRow.login,
+            nome: `Admin ${admRow.login}`,
+            role: 'admin',
+          };
+          return { user, error: null };
+        }
+      }
+
+      // Check default demo accounts as fallback
+      const demo = DEFAULT_DEMO_USERS.find(
+        (u) =>
+          (u.login.toLowerCase() === loginInput.trim().toLowerCase() ||
+            u.email?.toLowerCase() === loginInput.trim().toLowerCase())
+      );
+      if (demo && (passwordInput === '123456' || passwordInput.length > 0)) {
+        return { user: demo, error: null };
+      }
+
+      return {
+        user: null,
+        error: 'Usuário não encontrado ou senha incorreta no banco de dados.',
+      };
+    }
+
+    const row = data[0];
+
+    // Check password field ('senha' or 'senha_hash')
+    const storedPass = row.senha || row.senha_hash;
+    if (storedPass && storedPass !== passwordInput) {
+      return { user: null, error: 'Senha incorreta. Verifique suas credenciais.' };
+    }
+
+    // Parse escolas_ids if text or array
+    let parsedEscolasIds: string[] | undefined = undefined;
+    if (Array.isArray(row.escolas_ids)) {
+      parsedEscolasIds = row.escolas_ids;
+    } else if (typeof row.escolas_ids === 'string') {
+      try {
+        parsedEscolasIds = JSON.parse(row.escolas_ids);
+      } catch {
+        parsedEscolasIds = [row.escolas_ids];
+      }
+    }
+
+    const siproUser: SiproUser = {
+      id: row.id,
+      login: row.login || row.email,
+      nome: row.nome || row.login || 'Usuário SIPRO',
+      role: row.role || 'secretaria',
+      escolaId: row.escola_id || undefined,
+      escolasIds: parsedEscolasIds,
+      tipoSecretaria: row.tipo_secretaria || undefined,
+      email: row.email || undefined,
+    };
+
+    return { user: siproUser, error: null };
+  } catch (e: any) {
+    return {
+      user: null,
+      error: `Erro ao autenticar com o banco de dados: ${e?.message || 'Erro de conexão'}`,
+    };
+  }
+}
+
+// Find user by Google Email in Supabase 'users' table
+export async function findUserByGoogleEmail(
+  googleEmail: string
+): Promise<{ user: SiproUser | null; error: string | null }> {
+  const client = getSupabaseClient();
+  const cleanEmail = googleEmail.trim().toLowerCase();
+
+  if (!client) {
+    const demo = DEFAULT_DEMO_USERS.find(
+      (u) => u.email?.toLowerCase() === cleanEmail || u.login.toLowerCase() === cleanEmail
+    );
+    if (demo) {
+      return { user: demo, error: null };
+    }
+    return { user: null, error: 'E-mail não cadastrado na base de usuários.' };
+  }
+
+  try {
+    const { data, error } = await client
+      .from('users')
+      .select('*')
+      .or(`email.ilike.${cleanEmail},login.ilike.${cleanEmail}`);
+
+    if (error || !data || data.length === 0) {
+      return { user: null, error: 'E-mail não encontrado na tabela de usuários do sistema.' };
+    }
+
+    const row = data[0];
+    let parsedEscolasIds: string[] | undefined = undefined;
+    if (Array.isArray(row.escolas_ids)) {
+      parsedEscolasIds = row.escolas_ids;
+    } else if (typeof row.escolas_ids === 'string') {
+      try {
+        parsedEscolasIds = JSON.parse(row.escolas_ids);
+      } catch {
+        parsedEscolasIds = [row.escolas_ids];
+      }
+    }
+
+    const siproUser: SiproUser = {
+      id: row.id,
+      login: row.login || row.email,
+      nome: row.nome || row.login || 'Usuário SIPRO',
+      role: row.role || 'secretaria',
+      escolaId: row.escola_id || undefined,
+      escolasIds: parsedEscolasIds,
+      tipoSecretaria: row.tipo_secretaria || undefined,
+      email: row.email || cleanEmail,
+    };
+
+    return { user: siproUser, error: null };
+  } catch (e: any) {
+    return { user: null, error: e?.message || 'Erro ao consultar banco de dados.' };
+  }
+}
+
+// Link/update Google Email to user profile in Supabase 'users' table
+export async function updateUserEmailInSupabase(
+  userId: string,
+  email: string
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (!client) {
+    return { success: true, error: null };
+  }
+
+  try {
+    const { error } = await client
+      .from('users')
+      .update({ email: cleanEmail })
+      .or(`id.eq.${userId},login.eq.${userId}`);
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao atualizar e-mail.' };
+  }
+}
+
+

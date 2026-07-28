@@ -1,0 +1,211 @@
+import React, { useState } from 'react';
+import { Home, Users, GraduationCap, School, FileText, Settings, Layers3, Building2, Bus, ChevronDown, ChevronRight, X } from 'lucide-react';
+
+interface SidebarProps {
+  isOpen: boolean;
+  onClose: () => void;
+  currentView: string;
+  onNavigate: (view: string) => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  isOpen,
+  onClose,
+  currentView,
+  onNavigate,
+}) => {
+  // Expandable menu accordions default to open so sub-items are immediately visible
+  const [expandedMenus, setExpandedMenus] = useState<string[]>([
+    'matriz-curricular',
+    'aluno',
+    'escola',
+    'secretaria',
+  ]);
+
+  if (!isOpen) return null;
+
+  const toggleAccordion = (menuId: string) => {
+    setExpandedMenus((prev) =>
+      prev.includes(menuId) ? prev.filter((id) => id !== menuId) : [...prev, menuId]
+    );
+  };
+
+  const handleItemClick = (item: { id: string; subItems?: { id: string; title: string }[] }) => {
+    if (item.subItems && item.subItems.length > 0) {
+      toggleAccordion(item.id);
+    } else {
+      onNavigate(item.id);
+      if (window.innerWidth < 1024) {
+        onClose();
+      }
+    }
+  };
+
+  const handleSubItemClick = (subId: string) => {
+    onNavigate(subId);
+    if (window.innerWidth < 1024) {
+      onClose();
+    }
+  };
+
+  const menuItems = [
+    {
+      title: '🏠 Início',
+      icon: Home,
+      id: 'inicio',
+    },
+    {
+      title: 'Matriz Curricular',
+      icon: Layers3,
+      id: 'matriz-curricular',
+      subItems: [
+        { title: 'Matriz Curricular', id: 'matriz-matriz' },
+        { title: 'Componentes (Grade)', id: 'matriz-componentes' },
+        { title: 'Parâmetros', id: 'matriz-parametro' },
+        { title: 'Divisões', id: 'matriz-divisao' },
+        { title: 'Período Letivo', id: 'matriz-periodo' },
+      ],
+    },
+    {
+      title: 'Aluno',
+      icon: Users,
+      id: 'aluno',
+      subItems: [
+        { title: 'Pesquisar Aluno', id: 'pesquisar-aluno' },
+        { title: 'Matrículas', id: 'matriculas' },
+        { title: 'Avaliação/Frequência', id: 'avaliacao-frequencia' },
+      ],
+    },
+    {
+      title: 'ESCOLA',
+      icon: School,
+      id: 'escola',
+      subItems: [
+        { title: 'Transporte Escolar', id: 'transporte-escolar' },
+      ],
+    },
+    {
+      title: 'Secretaria',
+      icon: Building2,
+      id: 'secretaria',
+      subItems: [
+        { title: 'Matrículas', id: 'matriculas' },
+        { title: 'Relatórios', id: 'relatorios' },
+      ],
+    },
+    {
+      title: 'Turma / Enturmação',
+      icon: School,
+      id: 'turma',
+    },
+    {
+      title: 'Matrícula & Vínculo',
+      icon: GraduationCap,
+      id: 'matriculas',
+    },
+    {
+      title: 'Relatórios da Secretaria',
+      icon: FileText,
+      id: 'relatorios',
+    },
+    {
+      title: 'Configurações',
+      icon: Settings,
+      id: 'configuracoes',
+    },
+  ];
+
+  return (
+    <>
+      {/* Backdrop for mobile overlays */}
+      <div
+        className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-40 lg:hidden"
+        onClick={onClose}
+      />
+
+      <aside className="fixed top-16 left-0 bottom-0 w-64 bg-sky-50 text-sky-950 border-r border-sky-200 z-50 flex flex-col shadow-xl transition-all duration-300">
+        <div className="p-3.5 border-b border-sky-200 bg-sky-100/80 flex items-center justify-between">
+          <div>
+            <p className="text-[10px] font-black text-sky-800 uppercase tracking-wider">
+              Menu de Navegação SIPRO
+            </p>
+            <span className="text-[11px] font-bold text-sky-950">Sistema Integrado SIGEA+</span>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1 text-sky-700 hover:text-sky-950 rounded-lg hover:bg-sky-200/80 cursor-pointer lg:hidden"
+            title="Fechar Menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          {menuItems.map((item) => {
+            const Icon = item.icon;
+            const isExpanded = expandedMenus.includes(item.id);
+            const isChildActive = item.subItems && item.subItems.some((sub) => sub.id === currentView);
+            const isDirectActive = currentView === item.id;
+            const isSelected = isDirectActive || isChildActive;
+
+            return (
+              <div key={item.id} className="space-y-1">
+                <button
+                  onClick={() => handleItemClick(item)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-sky-200/90 text-sky-950 border border-sky-300/80 shadow-2xs font-extrabold'
+                      : 'text-sky-900 hover:bg-sky-100 hover:text-sky-950'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <Icon className={`h-4 w-4 shrink-0 ${isSelected ? 'text-sky-700' : 'text-sky-600'}`} />
+                    <span className="truncate">{item.title}</span>
+                  </div>
+                  {item.subItems && item.subItems.length > 0 && (
+                    <div className="p-0.5 rounded-md text-sky-700">
+                      {isExpanded ? (
+                        <ChevronDown className="h-4 w-4 text-sky-700" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-sky-600" />
+                      )}
+                    </div>
+                  )}
+                </button>
+
+                {/* Sub-items accordion rendering */}
+                {item.subItems && isExpanded && (
+                  <div className="pl-6 space-y-1 pt-0.5 pb-1 border-l-2 border-sky-200 ml-3">
+                    {item.subItems.map((sub) => {
+                      const isSubActive = currentView === sub.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          onClick={() => handleSubItemClick(sub.id)}
+                          className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center space-x-2 cursor-pointer ${
+                            isSubActive
+                              ? 'bg-sky-600 text-white font-extrabold shadow-xs'
+                              : 'text-sky-800 hover:text-sky-950 hover:bg-sky-200/60 font-medium'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSubActive ? 'bg-white' : 'bg-sky-500'}`}></span>
+                          <span className="truncate">{sub.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="p-3.5 border-t border-sky-200 bg-sky-100/70 text-[11px] text-sky-800">
+          <p className="font-extrabold text-sky-950">SIPRO v2.5 - SIGEA+</p>
+          <p className="text-[10px] text-sky-700 mt-0.5">Rede Municipal de Ensino</p>
+        </div>
+      </aside>
+    </>
+  );
+};
+

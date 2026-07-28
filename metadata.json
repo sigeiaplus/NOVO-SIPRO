@@ -1,0 +1,6 @@
+{
+  "name": "SIPRO - Gestão de Alunos",
+  "description": "Módulo Aluno do SIPRO: Pesquisa de alunos na rede multi-escolas, inclusão de novos alunos, associação e cadastro em formulário multi-etapas com matrícula e AEE.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
