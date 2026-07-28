@@ -3,6 +3,8 @@ import { School, Student, SiproUser } from '../types/student';
 import { Turma } from '../types/avaliacao';
 import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from '../data/mockData';
 import { INITIAL_TURMAS, INITIAL_DISCIPLINAS } from '../data/mockAvaliacao';
+import { DeclaracaoTransporteEscolar, BairroTransporte, VeiculoTransporte, RotaTransporte } from '../types/transporteEscolar';
+import { INITIAL_DECLARACAO, INITIAL_BAIRROS, INITIAL_VEICULOS, INITIAL_ROTAS } from '../data/mockTransporteEscolar';
 
 const LOCAL_STORAGE_URL_KEY = 'sipro_supabase_url';
 const LOCAL_STORAGE_ANON_KEY = 'sipro_supabase_key';
@@ -413,6 +415,36 @@ CREATE POLICY "Acesso público matrizes_curriculares" ON public.matrizes_curricu
 CREATE POLICY "Acesso público componentes_curriculares" ON public.componentes_curriculares FOR ALL USING (true);
 CREATE POLICY "Acesso público matriculas" ON public.matriculas FOR ALL USING (true);
 -- 5. Tabelas do Módulo Transporte Escolar
+CREATE TABLE IF NOT EXISTS public.sipro_transporte_declaracao (
+  id TEXT PRIMARY KEY,
+  escola_id TEXT NOT NULL,
+  respondido BOOLEAN DEFAULT TRUE,
+  data_resposta TEXT,
+  possui_transporte TEXT DEFAULT 'Sim',
+  orgao_responsavel TEXT DEFAULT 'Município',
+  orgao_responsavel_outro TEXT,
+  bairros_municipio_atendidos TEXT,
+  numero_rotas_aproximado INT DEFAULT 0,
+  possui_contrato_ativo TEXT DEFAULT 'Não',
+  detalhes_contrato TEXT,
+  raio_atendimento_km NUMERIC DEFAULT 0,
+  pago_valor_escola_orgao TEXT DEFAULT 'Não',
+  detalhes_valor_orgao TEXT,
+  controla_quem_usa TEXT DEFAULT 'Sim',
+  como_faz_controle TEXT,
+  uso_de_acordo_com_endereco TEXT DEFAULT 'Sim',
+  quem_pode_utilizar TEXT,
+  existe_documento_autorizacao TEXT DEFAULT 'Sim',
+  detalhes_autorizacao TEXT,
+  rota_atende_mais_de_um_bairro TEXT DEFAULT 'Sim',
+  veiculo_possui_mais_de_uma_rota TEXT DEFAULT 'Sim',
+  existe_aluno_residente_nao_utiliza TEXT DEFAULT 'Não',
+  pais_pagam_valor TEXT DEFAULT 'Não',
+  detalhes_pagamento_pais TEXT,
+  observacoes_adicionais TEXT,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS public.bairros_transporte (
   id TEXT PRIMARY KEY,
   escola_id TEXT NOT NULL,
@@ -420,6 +452,9 @@ CREATE TABLE IF NOT EXISTS public.bairros_transporte (
   municipio TEXT NOT NULL,
   uf TEXT DEFAULT 'MG',
   possui_transporte BOOLEAN DEFAULT TRUE,
+  ponto_referencia TEXT,
+  lat NUMERIC,
+  lng NUMERIC,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -432,7 +467,12 @@ CREATE TABLE IF NOT EXISTS public.veiculos_transporte (
   marca TEXT,
   modelo TEXT,
   ano INT,
-  capacidade INT DEFAULT 40,
+  capacidade_sentados INT DEFAULT 40,
+  capacidade_em_pe INT DEFAULT 0,
+  capacidade_total INT DEFAULT 40,
+  status TEXT DEFAULT 'Ativo',
+  motorista_nome TEXT,
+  motorista_contato TEXT,
   orgao_responsavel TEXT DEFAULT 'Prefeitura Municipal',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -445,8 +485,16 @@ CREATE TABLE IF NOT EXISTS public.rotas_transporte (
   sentido TEXT DEFAULT 'Ida e Volta',
   status TEXT DEFAULT 'Ativa',
   veiculo_id TEXT REFERENCES public.veiculos_transporte(id) ON DELETE SET NULL,
+  bairros_ida_ids JSONB DEFAULT '[]'::jsonb,
+  bairros_ida_nomes JSONB DEFAULT '[]'::jsonb,
+  bairros_volta_ids JSONB DEFAULT '[]'::jsonb,
+  bairros_volta_nomes JSONB DEFAULT '[]'::jsonb,
   bairros_ids JSONB DEFAULT '[]'::jsonb,
   bairros_nomes JSONB DEFAULT '[]'::jsonb,
+  horario_ida_turno TEXT,
+  horario_ida_inicio TEXT,
+  horario_volta_turno TEXT,
+  horario_volta_inicio TEXT,
   observacoes TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -1198,5 +1246,373 @@ export async function updateUserEmailInSupabase(
     return { success: false, error: e?.message || 'Erro ao atualizar e-mail.' };
   }
 }
+
+// ==========================================
+// MÓDULO DE TRANSPORTE ESCOLAR - PERSISTÊNCIA
+// ==========================================
+
+const LOCAL_KEY_DECLARACAO = 'sipro_transporte_declaracao_';
+const LOCAL_KEY_BAIRROS = 'sipro_transporte_bairros_';
+const LOCAL_KEY_VEICULOS = 'sipro_transporte_veiculos_';
+const LOCAL_KEY_ROTAS = 'sipro_transporte_rotas_';
+
+export async function fetchTransporteData(escolaId: string): Promise<{
+  declaracao: DeclaracaoTransporteEscolar | null;
+  bairros: BairroTransporte[];
+  veiculos: VeiculoTransporte[];
+  rotas: RotaTransporte[];
+}> {
+  const client = getSupabaseClient();
+
+  // 1. Try local storage first as fast cache/fallback
+  let cachedDeclaracao: DeclaracaoTransporteEscolar | null = null;
+  let cachedBairros: BairroTransporte[] | null = null;
+  let cachedVeiculos: VeiculoTransporte[] | null = null;
+  let cachedRotas: RotaTransporte[] | null = null;
+
+  try {
+    const decRaw = localStorage.getItem(LOCAL_KEY_DECLARACAO + escolaId);
+    if (decRaw) cachedDeclaracao = JSON.parse(decRaw);
+
+    const baiRaw = localStorage.getItem(LOCAL_KEY_BAIRROS + escolaId);
+    if (baiRaw) cachedBairros = JSON.parse(baiRaw);
+
+    const veiRaw = localStorage.getItem(LOCAL_KEY_VEICULOS + escolaId);
+    if (veiRaw) cachedVeiculos = JSON.parse(veiRaw);
+
+    const rotRaw = localStorage.getItem(LOCAL_KEY_ROTAS + escolaId);
+    if (rotRaw) cachedRotas = JSON.parse(rotRaw);
+  } catch (e) {
+    console.warn('Erro ao ler cache de transporte do localStorage:', e);
+  }
+
+  // Initial defaults if nothing stored
+  let declaracao = cachedDeclaracao || (escolaId === 'sch-001' ? INITIAL_DECLARACAO : null);
+  let bairros = cachedBairros || INITIAL_BAIRROS.filter((b) => b.escolaId === escolaId || !b.escolaId);
+  let veiculos = cachedVeiculos || INITIAL_VEICULOS.filter((v) => v.escolaId === escolaId || !v.escolaId);
+  let rotas = cachedRotas || INITIAL_ROTAS.filter((r) => r.escolaId === escolaId || !r.escolaId);
+
+  // 2. Fetch from Supabase if connected
+  if (client) {
+    try {
+      // Declaracao
+      const { data: decData } = await client
+        .from('sipro_transporte_declaracao')
+        .select('*')
+        .eq('escola_id', escolaId)
+        .maybeSingle();
+
+      if (decData) {
+        declaracao = {
+          id: decData.id,
+          escolaId: decData.escola_id,
+          respondido: decData.respondido ?? true,
+          dataResposta: decData.data_resposta,
+          possuiTransporte: decData.possui_transporte || 'Sim',
+          orgaoResponsavel: decData.orgao_responsavel || 'Município',
+          orgaoResponsavelOutro: decData.orgao_responsavel_outro || '',
+          bairrosEMunicipioAtendidos: decData.bairros_municipio_atendidos || '',
+          numeroRotasAproximado: decData.numero_rotas_aproximado || 0,
+          possuiContratoAtivo: decData.possui_contrato_ativo || 'Não',
+          detalhesContrato: decData.detalhes_contrato || '',
+          raioAtendimentoKm: decData.raio_atendimento_km || 0,
+          pagoValorEscolaOrgao: decData.pago_valor_escola_orgao || 'Não',
+          detalhesValorOrgao: decData.detalhes_valor_orgao || '',
+          controlaQuemUsa: decData.controla_quem_usa || 'Sim',
+          comoFazControle: decData.como_faz_controle || '',
+          usoDeAcordoComEndereco: decData.uso_de_acordo_com_endereco || 'Sim',
+          quemPodeUtilizar: decData.quem_pode_utilizar || '',
+          existeDocumentoAutorizacao: decData.existe_documento_autorizacao || 'Sim',
+          detalhesAutorizacao: decData.detalhes_autorizacao || '',
+          rotaAtendeMaisDeUmBairro: decData.rota_atende_mais_de_um_bairro || 'Sim',
+          veiculoPossuiMaisDeUmaRota: decData.veiculo_possui_mais_de_uma_rota || 'Sim',
+          existeAlunoResidenteNaoUtiliza: decData.existe_aluno_residente_nao_utiliza || 'Não',
+          paisPagamValor: decData.pais_pagam_valor || 'Não',
+          detalhesPagamentoPais: decData.detalhes_pagamento_pais || '',
+          observacoesAdicionais: decData.observacoes_adicionais || '',
+          atualizadoEm: decData.updated_at,
+        };
+      }
+
+      // Bairros
+      const { data: baiData } = await client
+        .from('bairros_transporte')
+        .select('*')
+        .eq('escola_id', escolaId);
+
+      if (baiData && baiData.length > 0) {
+        bairros = baiData.map((b) => ({
+          id: b.id,
+          escolaId: b.escola_id,
+          nome: b.nome,
+          municipio: b.municipio,
+          uf: b.uf || 'MG',
+          possuiTransporte: b.possui_transporte ?? true,
+          pontoReferencia: b.ponto_referencia || '',
+          lat: b.lat ? Number(b.lat) : undefined,
+          lng: b.lng ? Number(b.lng) : undefined,
+        }));
+      }
+
+      // Veículos
+      const { data: veiData } = await client
+        .from('veiculos_transporte')
+        .select('*')
+        .eq('escola_id', escolaId);
+
+      if (veiData && veiData.length > 0) {
+        veiculos = veiData.map((v) => ({
+          id: v.id,
+          escolaId: v.escola_id,
+          tipo: v.tipo || 'Ônibus',
+          placa: v.placa,
+          cor: v.cor || '',
+          marca: v.marca || '',
+          modelo: v.modelo || '',
+          ano: v.ano || new Date().getFullYear(),
+          capacidadeSentados: v.capacidade_sentados ?? (v.capacidade || 40),
+          capacidadeEmPe: v.capacidade_em_pe ?? 0,
+          capacidadeTotal: v.capacidade_total ?? (v.capacidade || 40),
+          status: (v.status as 'Ativo' | 'Inativo') || 'Ativo',
+          motoristaNome: v.motorista_nome || '',
+          motoristaContato: v.motorista_contato || '',
+          orgaoResponsavel: v.orgao_responsavel || 'Prefeitura Municipal',
+        }));
+      }
+
+      // Rotas
+      const { data: rotData } = await client
+        .from('rotas_transporte')
+        .select('*')
+        .eq('escola_id', escolaId);
+
+      if (rotData && rotData.length > 0) {
+        rotas = rotData.map((r) => {
+          const matchingVeiculo = veiculos.find((v) => v.id === r.veiculo_id);
+          return {
+            id: r.id,
+            escolaId: r.escola_id,
+            codigo: r.codigo,
+            nome: r.nome,
+            sentido: r.sentido || 'Ida e Volta',
+            status: r.status || 'Ativa',
+            veiculoId: r.veiculo_id,
+            veiculo: matchingVeiculo,
+            bairrosIdaIds: r.bairros_ida_ids || [],
+            bairrosIdaNomes: r.bairros_ida_nomes || [],
+            bairrosVoltaIds: r.bairros_volta_ids || [],
+            bairrosVoltaNomes: r.bairros_volta_nomes || [],
+            bairrosIds: r.bairros_ids || [],
+            bairrosNomes: r.bairros_nomes || [],
+            horarioIdaTurno: r.horario_ida_turno || 'Manhã',
+            horarioIdaInicio: r.horario_ida_inicio || '',
+            horarioVoltaTurno: r.horario_volta_turno || 'Manhã',
+            horarioVoltaInicio: r.horario_volta_inicio || '',
+            observacoes: r.observacoes || '',
+          };
+        });
+      }
+    } catch (e) {
+      console.warn('Erro ao consultar tabelas de transporte no Supabase:', e);
+    }
+  }
+
+  return { declaracao, bairros, veiculos, rotas };
+}
+
+export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteEscolar): Promise<boolean> {
+  // Save to localStorage
+  try {
+    localStorage.setItem(LOCAL_KEY_DECLARACAO + declaracao.escolaId, JSON.stringify(declaracao));
+  } catch (e) {
+    console.error('Erro ao salvar declaracao no localStorage:', e);
+  }
+
+  // Save to Supabase
+  const client = getSupabaseClient();
+  if (!client) return true;
+
+  try {
+    const { error } = await client.from('sipro_transporte_declaracao').upsert({
+      id: declaracao.id,
+      escola_id: declaracao.escolaId,
+      respondido: declaracao.respondido,
+      data_resposta: declaracao.dataResposta || new Date().toISOString().split('T')[0],
+      possui_transporte: declaracao.possuiTransporte,
+      orgao_responsavel: declaracao.orgaoResponsavel,
+      orgao_responsavel_outro: declaracao.orgaoResponsavelOutro,
+      bairros_municipio_atendidos: declaracao.bairrosEMunicipioAtendidos,
+      numero_rotas_aproximado: declaracao.numeroRotasAproximado,
+      possui_contrato_ativo: declaracao.possuiContratoAtivo,
+      detalhes_contrato: declaracao.detalhesContrato,
+      raio_atendimento_km: declaracao.raioAtendimentoKm,
+      pago_valor_escola_orgao: declaracao.pagoValorEscolaOrgao,
+      detalhes_valor_orgao: declaracao.detalhesValorOrgao,
+      controla_quem_usa: declaracao.controlaQuemUsa,
+      como_faz_controle: declaracao.comoFazControle,
+      uso_de_acordo_com_endereco: declaracao.usoDeAcordoComEndereco,
+      quem_pode_utilizar: declaracao.quemPodeUtilizar,
+      existe_documento_autorizacao: declaracao.existeDocumentoAutorizacao,
+      detalhes_autorizacao: declaracao.detalhesAutorizacao,
+      rota_atende_mais_de_um_bairro: declaracao.rotaAtendeMaisDeUmBairro,
+      veiculo_possui_mais_de_uma_rota: declaracao.veiculoPossuiMaisDeUmaRota,
+      existe_aluno_residente_nao_utiliza: declaracao.existeAlunoResidenteNaoUtiliza,
+      pais_pagam_valor: declaracao.paisPagamValor,
+      detalhes_pagamento_pais: declaracao.detalhesPagamentoPais,
+      observacoes_adicionais: declaracao.observacoesAdicionais,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      console.warn('Erro upsert sipro_transporte_declaracao:', error);
+    }
+  } catch (e) {
+    console.error('Erro de rede ao salvar declaracao:', e);
+  }
+
+  return true;
+}
+
+export async function saveBairrosTransporteList(escolaId: string, list: BairroTransporte[]): Promise<boolean> {
+  try {
+    localStorage.setItem(LOCAL_KEY_BAIRROS + escolaId, JSON.stringify(list));
+  } catch (e) {
+    console.error(e);
+  }
+
+  const client = getSupabaseClient();
+  if (!client) return true;
+
+  try {
+    const payload = list.map((b) => ({
+      id: b.id,
+      escola_id: b.escolaId,
+      nome: b.nome,
+      municipio: b.municipio,
+      uf: b.uf || 'MG',
+      possui_transporte: b.possuiTransporte,
+      ponto_referencia: b.pontoReferencia || '',
+      lat: b.lat ?? null,
+      lng: b.lng ?? null,
+    }));
+    await client.from('bairros_transporte').upsert(payload);
+  } catch (e) {
+    console.warn('Erro ao salvar lista de bairros:', e);
+  }
+
+  return true;
+}
+
+export async function saveVeiculosTransporteList(escolaId: string, list: VeiculoTransporte[]): Promise<boolean> {
+  try {
+    localStorage.setItem(LOCAL_KEY_VEICULOS + escolaId, JSON.stringify(list));
+  } catch (e) {
+    console.error(e);
+  }
+
+  const client = getSupabaseClient();
+  if (!client) return true;
+
+  try {
+    const payload = list.map((v) => ({
+      id: v.id,
+      escola_id: v.escolaId,
+      tipo: v.tipo,
+      placa: v.placa,
+      cor: v.cor || '',
+      marca: v.marca || '',
+      modelo: v.modelo || '',
+      ano: v.ano || new Date().getFullYear(),
+      capacidade_sentados: v.capacidadeSentados,
+      capacidade_em_pe: v.capacidadeEmPe,
+      capacidade_total: v.capacidadeTotal,
+      status: v.status,
+      motorista_nome: v.motoristaNome || '',
+      motorista_contato: v.motoristaContato || '',
+      orgao_responsavel: v.orgaoResponsavel,
+    }));
+    await client.from('veiculos_transporte').upsert(payload);
+  } catch (e) {
+    console.warn('Erro ao salvar lista de veiculos:', e);
+  }
+
+  return true;
+}
+
+export async function saveRotasTransporteList(escolaId: string, list: RotaTransporte[]): Promise<boolean> {
+  try {
+    localStorage.setItem(LOCAL_KEY_ROTAS + escolaId, JSON.stringify(list));
+  } catch (e) {
+    console.error(e);
+  }
+
+  const client = getSupabaseClient();
+  if (!client) return true;
+
+  try {
+    const payload = list.map((r) => ({
+      id: r.id,
+      escola_id: r.escolaId,
+      codigo: r.codigo,
+      nome: r.nome,
+      sentido: r.sentido,
+      status: r.status,
+      veiculo_id: r.veiculoId || r.veiculo?.id || null,
+      bairros_ida_ids: r.bairrosIdaIds || [],
+      bairros_ida_nomes: r.bairrosIdaNomes || [],
+      bairros_volta_ids: r.bairrosVoltaIds || [],
+      bairros_volta_nomes: r.bairrosVoltaNomes || [],
+      bairros_ids: r.bairrosIds || [],
+      bairros_nomes: r.bairrosNomes || [],
+      horario_ida_turno: r.horarioIdaTurno || 'Manhã',
+      horario_ida_inicio: r.horarioIdaInicio || '',
+      horario_volta_turno: r.horarioVoltaTurno || 'Manhã',
+      horario_volta_inicio: r.horarioVoltaInicio || '',
+      observacoes: r.observacoes || '',
+    }));
+    await client.from('rotas_transporte').upsert(payload);
+  } catch (e) {
+    console.warn('Erro ao salvar lista de rotas:', e);
+  }
+
+  return true;
+}
+
+export async function deleteBairroTransporteFromSupabase(id: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      await client.from('bairros_transporte').delete().eq('id', id);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return true;
+}
+
+export async function deleteVeiculoTransporteFromSupabase(id: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      await client.from('veiculos_transporte').delete().eq('id', id);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return true;
+}
+
+export async function deleteRotaTransporteFromSupabase(id: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (client) {
+    try {
+      await client.from('rotas_transporte').delete().eq('id', id);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  return true;
+}
+
 
 

@@ -1,7 +1,23 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { School, Student } from '../../types/student';
-import { BairroTransporte, VeiculoTransporte, RotaTransporte } from '../../types/transporteEscolar';
-import { INITIAL_BAIRROS, INITIAL_VEICULOS, INITIAL_ROTAS } from '../../data/mockTransporteEscolar';
+import {
+  BairroTransporte,
+  VeiculoTransporte,
+  RotaTransporte,
+  DeclaracaoTransporteEscolar,
+} from '../../types/transporteEscolar';
+import {
+  fetchTransporteData,
+  saveDeclaracaoTransporte,
+  saveBairrosTransporteList,
+  saveVeiculosTransporteList,
+  saveRotasTransporteList,
+  deleteBairroTransporteFromSupabase,
+  deleteVeiculoTransporteFromSupabase,
+  deleteRotaTransporteFromSupabase,
+} from '../../lib/supabase';
+import { DeclaracaoTransporteModal } from './DeclaracaoTransporteModal';
+import { BairroMapPicker } from './BairroMapPicker';
 import {
   Bus,
   MapPin,
@@ -22,6 +38,12 @@ import {
   X,
   Check,
   Building2,
+  FileText,
+  Clock,
+  Compass,
+  Database,
+  Save,
+  HelpCircle,
 } from 'lucide-react';
 
 interface TransporteEscolarMainProps {
@@ -38,10 +60,12 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
   // Active Tab: 'rotas' | 'bairros' | 'veiculos'
   const [activeTab, setActiveTab] = useState<'rotas' | 'bairros' | 'veiculos'>('rotas');
 
-  // State scoped per school
-  const [bairros, setBairros] = useState<BairroTransporte[]>(INITIAL_BAIRROS);
-  const [veiculos, setVeiculos] = useState<VeiculoTransporte[]>(INITIAL_VEICULOS);
-  const [rotas, setRotas] = useState<RotaTransporte[]>(INITIAL_ROTAS);
+  // Async state loaded from Supabase / localStorage
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [declaracao, setDeclaracao] = useState<DeclaracaoTransporteEscolar | null>(null);
+  const [bairros, setBairros] = useState<BairroTransporte[]>([]);
+  const [veiculos, setVeiculos] = useState<VeiculoTransporte[]>([]);
+  const [rotas, setRotas] = useState<RotaTransporte[]>([]);
 
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -50,6 +74,8 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
   const [filterOrgao, setFilterOrgao] = useState<string>('TODOS');
 
   // Modal States
+  const [isDeclaracaoModalOpen, setIsDeclaracaoModalOpen] = useState<boolean>(false);
+
   const [isRotaModalOpen, setIsRotaModalOpen] = useState<boolean>(false);
   const [editingRota, setEditingRota] = useState<RotaTransporte | null>(null);
   const [viewingRota, setViewingRota] = useState<RotaTransporte | null>(null);
@@ -66,6 +92,25 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     id: string;
     title: string;
   } | null>(null);
+
+  // Load Data on Mount and when activeSchool changes
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoading(true);
+
+    fetchTransporteData(activeSchool.id).then((data) => {
+      if (!isMounted) return;
+      setDeclaracao(data.declaracao);
+      setBairros(data.bairros);
+      setVeiculos(data.veiculos);
+      setRotas(data.rotas);
+      setIsLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeSchool.id]);
 
   // Filter lists by active school
   const currentSchoolBairros = useMemo(() => {
@@ -109,16 +154,13 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     sentido: 'Ida' | 'Volta' | 'Ida e Volta';
     status: 'Ativa' | 'Inativa';
     veiculoId: string;
-    // inline vehicle fields if creating new
-    inlineTipo: string;
-    inlinePlaca: string;
-    inlineCor: string;
-    inlineMarca: string;
-    inlineModelo: string;
-    inlineAno: number;
-    inlineCapacidade: number;
-    inlineOrgao: string;
+    bairrosIdaIds: string[];
+    bairrosVoltaIds: string[];
     bairrosIds: string[];
+    horarioIdaTurno: 'Manhã' | 'Tarde' | 'Noite' | 'Outro';
+    horarioIdaInicio: string;
+    horarioVoltaTurno: 'Manhã' | 'Tarde' | 'Noite' | 'Outro';
+    horarioVoltaInicio: string;
     observacoes: string;
   }>({
     codigo: '',
@@ -126,30 +168,17 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     sentido: 'Ida e Volta',
     status: 'Ativa',
     veiculoId: '',
-    inlineTipo: 'Ônibus',
-    inlinePlaca: '',
-    inlineCor: 'Amarelo',
-    inlineMarca: '',
-    inlineModelo: '',
-    inlineAno: new Date().getFullYear(),
-    inlineCapacidade: 40,
-    inlineOrgao: 'Prefeitura Municipal',
+    bairrosIdaIds: [],
+    bairrosVoltaIds: [],
     bairrosIds: [],
+    horarioIdaTurno: 'Manhã',
+    horarioIdaInicio: '06:30',
+    horarioVoltaTurno: 'Manhã',
+    horarioVoltaInicio: '12:15',
     observacoes: '',
   });
 
-  // Form State for Bairro Modal
-  const [bairroForm, setBairroForm] = useState<{
-    nome: string;
-    municipio: string;
-    possuiTransporte: boolean;
-  }>({
-    nome: '',
-    municipio: activeSchool.city || 'Belo Horizonte',
-    possuiTransporte: true,
-  });
-
-  // Form State for Veiculo Modal
+  // Form State for Veículo Modal
   const [veiculoForm, setVeiculoForm] = useState<{
     tipo: string;
     placa: string;
@@ -157,7 +186,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     marca: string;
     modelo: string;
     ano: number;
-    capacidade: number;
+    capacidadeSentados: number;
+    capacidadeEmPe: number;
+    status: 'Ativo' | 'Inativo';
+    motoristaNome: string;
+    motoristaContato: string;
     orgaoResponsavel: string;
   }>({
     tipo: 'Ônibus',
@@ -166,28 +199,57 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     marca: '',
     modelo: '',
     ano: new Date().getFullYear(),
-    capacidade: 40,
+    capacidadeSentados: 40,
+    capacidadeEmPe: 10,
+    status: 'Ativo',
+    motoristaNome: '',
+    motoristaContato: '',
     orgaoResponsavel: 'Prefeitura Municipal',
   });
+
+  // Form State for Bairro Modal
+  const [bairroForm, setBairroForm] = useState<{
+    nome: string;
+    municipio: string;
+    uf: string;
+    possuiTransporte: boolean;
+    pontoReferencia: string;
+    lat: number;
+    lng: number;
+  }>({
+    nome: '',
+    municipio: activeSchool.city || 'Belo Horizonte',
+    uf: 'MG',
+    possuiTransporte: true,
+    pontoReferencia: '',
+    lat: -19.9167,
+    lng: -43.9345,
+  });
+
+  // Handlers for Declaracao
+  const handleSaveDeclaracao = async (updatedDecl: DeclaracaoTransporteEscolar) => {
+    setDeclaracao(updatedDecl);
+    await saveDeclaracaoTransporte(updatedDecl);
+    onShowToast('Declaração de Transporte Escolar salva no banco de dados!', 'success');
+  };
 
   // Open Modals Helpers
   const handleOpenNewRota = () => {
     setEditingRota(null);
+    const nextCodeNum = currentSchoolRotas.length + 1;
     setRotaForm({
-      codigo: String(currentSchoolRotas.length + 1).padStart(3, '0'),
+      codigo: `ROTA-${String(nextCodeNum).padStart(3, '0')}`,
       nome: '',
       sentido: 'Ida e Volta',
       status: 'Ativa',
       veiculoId: currentSchoolVeiculos[0]?.id || '',
-      inlineTipo: 'Ônibus',
-      inlinePlaca: '',
-      inlineCor: 'Amarelo',
-      inlineMarca: '',
-      inlineModelo: '',
-      inlineAno: 2023,
-      inlineCapacidade: 40,
-      inlineOrgao: 'Prefeitura Municipal',
+      bairrosIdaIds: currentSchoolBairros.filter((b) => b.possuiTransporte).slice(0, 2).map((b) => b.id),
+      bairrosVoltaIds: currentSchoolBairros.filter((b) => b.possuiTransporte).slice(0, 2).map((b) => b.id),
       bairrosIds: currentSchoolBairros.filter((b) => b.possuiTransporte).slice(0, 2).map((b) => b.id),
+      horarioIdaTurno: 'Manhã',
+      horarioIdaInicio: '06:30',
+      horarioVoltaTurno: 'Manhã',
+      horarioVoltaInicio: '12:15',
       observacoes: '',
     });
     setIsRotaModalOpen(true);
@@ -200,16 +262,14 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       nome: rota.nome,
       sentido: rota.sentido,
       status: rota.status,
-      veiculoId: rota.veiculo.id || '',
-      inlineTipo: rota.veiculo.tipo,
-      inlinePlaca: rota.veiculo.placa,
-      inlineCor: rota.veiculo.cor || '',
-      inlineMarca: rota.veiculo.marca || '',
-      inlineModelo: rota.veiculo.modelo || '',
-      inlineAno: rota.veiculo.ano || 2022,
-      inlineCapacidade: rota.veiculo.capacidade || 40,
-      inlineOrgao: rota.veiculo.orgaoResponsavel || 'Prefeitura Municipal',
+      veiculoId: rota.veiculoId || rota.veiculo?.id || '',
+      bairrosIdaIds: rota.bairrosIdaIds || rota.bairrosIds || [],
+      bairrosVoltaIds: rota.bairrosVoltaIds || rota.bairrosIds || [],
       bairrosIds: rota.bairrosIds || [],
+      horarioIdaTurno: rota.horarioIdaTurno || 'Manhã',
+      horarioIdaInicio: rota.horarioIdaInicio || '06:30',
+      horarioVoltaTurno: rota.horarioVoltaTurno || 'Manhã',
+      horarioVoltaInicio: rota.horarioVoltaInicio || '12:15',
       observacoes: rota.observacoes || '',
     });
     setIsRotaModalOpen(true);
@@ -220,7 +280,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     setBairroForm({
       nome: '',
       municipio: activeSchool.city || 'Belo Horizonte',
+      uf: 'MG',
       possuiTransporte: true,
+      pontoReferencia: '',
+      lat: -19.9167,
+      lng: -43.9345,
     });
     setIsBairroModalOpen(true);
   };
@@ -230,7 +294,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     setBairroForm({
       nome: bairro.nome,
       municipio: bairro.municipio,
+      uf: bairro.uf || 'MG',
       possuiTransporte: bairro.possuiTransporte,
+      pontoReferencia: bairro.pontoReferencia || '',
+      lat: bairro.lat || -19.9167,
+      lng: bairro.lng || -43.9345,
     });
     setIsBairroModalOpen(true);
   };
@@ -244,7 +312,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       marca: '',
       modelo: '',
       ano: new Date().getFullYear(),
-      capacidade: 40,
+      capacidadeSentados: 40,
+      capacidadeEmPe: 10,
+      status: 'Ativo',
+      motoristaNome: '',
+      motoristaContato: '',
       orgaoResponsavel: 'Prefeitura Municipal',
     });
     setIsVeiculoModalOpen(true);
@@ -258,546 +330,564 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       cor: veiculo.cor || 'Amarelo',
       marca: veiculo.marca || '',
       modelo: veiculo.modelo || '',
-      ano: veiculo.ano || 2022,
-      capacidade: veiculo.capacidade || 40,
+      ano: veiculo.ano || new Date().getFullYear(),
+      capacidadeSentados: veiculo.capacidadeSentados ?? 40,
+      capacidadeEmPe: veiculo.capacidadeEmPe ?? 0,
+      status: veiculo.status || 'Ativo',
+      motoristaNome: veiculo.motoristaNome || '',
+      motoristaContato: veiculo.motoristaContato || '',
       orgaoResponsavel: veiculo.orgaoResponsavel || 'Prefeitura Municipal',
     });
     setIsVeiculoModalOpen(true);
   };
 
-  // Save Rota
-  const handleSaveRota = (e: React.FormEvent) => {
+  // Submit Handlers with Supabase + LocalStorage Persistence
+  const handleSaveRota = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rotaForm.nome.trim()) {
-      onShowToast('Informe o nome da rota.', 'warning');
-      return;
-    }
-    if (rotaForm.bairrosIds.length === 0) {
-      onShowToast('Selecione ao menos um bairro cadastrado para esta rota.', 'warning');
+    if (!rotaForm.codigo.trim() || !rotaForm.nome.trim()) {
+      onShowToast('Preencha o código e o nome da rota.', 'warning');
       return;
     }
 
-    // Determine vehicle
-    let selectedVeiculo: VeiculoTransporte;
-    const existingVeic = currentSchoolVeiculos.find((v) => v.id === rotaForm.veiculoId);
+    const matchedVeiculo = currentSchoolVeiculos.find((v) => v.id === rotaForm.veiculoId);
 
-    if (existingVeic) {
-      selectedVeiculo = existingVeic;
+    // Combine bairros according to sentido
+    let finalBairrosIds: string[] = [];
+    if (rotaForm.sentido === 'Ida') {
+      finalBairrosIds = Array.from(new Set(rotaForm.bairrosIdaIds));
+    } else if (rotaForm.sentido === 'Volta') {
+      finalBairrosIds = Array.from(new Set(rotaForm.bairrosVoltaIds));
     } else {
-      selectedVeiculo = {
-        id: `vei-${Date.now()}`,
-        escolaId: activeSchool.id,
-        tipo: rotaForm.inlineTipo,
-        placa: rotaForm.inlinePlaca || 'SEM-PLACA',
-        cor: rotaForm.inlineCor,
-        marca: rotaForm.inlineMarca,
-        modelo: rotaForm.inlineModelo,
-        ano: rotaForm.inlineAno,
-        capacidade: rotaForm.inlineCapacidade,
-        orgaoResponsavel: rotaForm.inlineOrgao,
-      };
-      setVeiculos((prev) => [selectedVeiculo, ...prev]);
+      finalBairrosIds = Array.from(
+        new Set([...(rotaForm.bairrosIdaIds || []), ...(rotaForm.bairrosVoltaIds || [])])
+      );
     }
 
-    const selectedBairrosObj = currentSchoolBairros.filter((b) => rotaForm.bairrosIds.includes(b.id));
-    const selectedBairrosNomes = selectedBairrosObj.map((b) => b.nome);
+    const getBairroNames = (ids: string[]) =>
+      ids
+        .map((id) => currentSchoolBairros.find((b) => b.id === id)?.nome)
+        .filter(Boolean) as string[];
 
+    const newRota: RotaTransporte = {
+      id: editingRota ? editingRota.id : 'rot-' + Date.now(),
+      escolaId: activeSchool.id,
+      codigo: rotaForm.codigo.trim(),
+      nome: rotaForm.nome.trim(),
+      sentido: rotaForm.sentido,
+      status: rotaForm.status,
+      veiculoId: rotaForm.veiculoId,
+      veiculo: matchedVeiculo,
+      bairrosIdaIds: rotaForm.bairrosIdaIds,
+      bairrosIdaNomes: getBairroNames(rotaForm.bairrosIdaIds),
+      bairrosVoltaIds: rotaForm.bairrosVoltaIds,
+      bairrosVoltaNomes: getBairroNames(rotaForm.bairrosVoltaIds),
+      bairrosIds: finalBairrosIds,
+      bairrosNomes: getBairroNames(finalBairrosIds),
+      horarioIdaTurno: rotaForm.horarioIdaTurno,
+      horarioIdaInicio: rotaForm.horarioIdaInicio,
+      horarioVoltaTurno: rotaForm.horarioVoltaTurno,
+      horarioVoltaInicio: rotaForm.horarioVoltaInicio,
+      observacoes: rotaForm.observacoes,
+    };
+
+    let updatedList: RotaTransporte[] = [];
     if (editingRota) {
-      const updatedRota: RotaTransporte = {
-        ...editingRota,
-        codigo: rotaForm.codigo,
-        nome: rotaForm.nome,
-        sentido: rotaForm.sentido,
-        status: rotaForm.status,
-        veiculo: selectedVeiculo,
-        bairrosIds: rotaForm.bairrosIds,
-        bairrosNomes: selectedBairrosNomes,
-        observacoes: rotaForm.observacoes,
-      };
-      setRotas((prev) => prev.map((r) => (r.id === editingRota.id ? updatedRota : r)));
-      onShowToast(`Rota ${updatedRota.codigo} - ${updatedRota.nome} atualizada com sucesso!`, 'success');
+      updatedList = rotas.map((r) => (r.id === editingRota.id ? newRota : r));
     } else {
-      const newRota: RotaTransporte = {
-        id: `rot-${Date.now()}`,
-        escolaId: activeSchool.id,
-        codigo: rotaForm.codigo,
-        nome: rotaForm.nome,
-        sentido: rotaForm.sentido,
-        status: rotaForm.status,
-        veiculo: selectedVeiculo,
-        bairrosIds: rotaForm.bairrosIds,
-        bairrosNomes: selectedBairrosNomes,
-        observacoes: rotaForm.observacoes,
-      };
-      setRotas((prev) => [newRota, ...prev]);
-      onShowToast(`Rota ${newRota.codigo} - ${newRota.nome} cadastrada com sucesso!`, 'success');
+      updatedList = [newRota, ...rotas];
     }
 
+    setRotas(updatedList);
+    await saveRotasTransporteList(activeSchool.id, updatedList);
     setIsRotaModalOpen(false);
+    onShowToast(`Rota "${newRota.nome}" salva no banco de dados com sucesso!`, 'success');
   };
 
-  // Save Bairro
-  const handleSaveBairro = (e: React.FormEvent) => {
+  const handleSaveBairro = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nomeNormalized = bairroForm.nome.trim();
-    if (!nomeNormalized) {
-      onShowToast('Informe o nome do bairro ou comunidade.', 'warning');
+    if (!bairroForm.nome.trim()) {
+      onShowToast('Digite o nome do bairro.', 'warning');
       return;
     }
 
-    // REGRA 2: Não permitir bairro duplicado dentro da mesma escola
-    const isDuplicate = currentSchoolBairros.some(
-      (b) =>
-        b.nome.toLowerCase() === nomeNormalized.toLowerCase() &&
-        (!editingBairro || b.id !== editingBairro.id)
-    );
+    const newBairro: BairroTransporte = {
+      id: editingBairro ? editingBairro.id : 'bai-' + Date.now(),
+      escolaId: activeSchool.id,
+      nome: bairroForm.nome.trim(),
+      municipio: bairroForm.municipio.trim() || activeSchool.city || 'Belo Horizonte',
+      uf: bairroForm.uf || 'MG',
+      possuiTransporte: bairroForm.possuiTransporte,
+      pontoReferencia: bairroForm.pontoReferencia,
+      lat: bairroForm.lat,
+      lng: bairroForm.lng,
+      rotasVinculadasIds: editingBairro?.rotasVinculadasIds || [],
+    };
 
-    if (isDuplicate) {
-      onShowToast(`O bairro/comunidade "${nomeNormalized}" já está cadastrado nesta escola.`, 'warning');
-      return;
-    }
-
+    let updatedList: BairroTransporte[] = [];
     if (editingBairro) {
-      const updatedBairro: BairroTransporte = {
-        ...editingBairro,
-        nome: nomeNormalized,
-        municipio: bairroForm.municipio,
-        possuiTransporte: bairroForm.possuiTransporte,
-      };
-      setBairros((prev) => prev.map((b) => (b.id === editingBairro.id ? updatedBairro : b)));
-      onShowToast(`Bairro ${updatedBairro.nome} atualizado com sucesso!`, 'success');
+      updatedList = bairros.map((b) => (b.id === editingBairro.id ? newBairro : b));
     } else {
-      const newBairro: BairroTransporte = {
-        id: `bai-${Date.now()}`,
-        escolaId: activeSchool.id,
-        nome: nomeNormalized,
-        municipio: bairroForm.municipio,
-        possuiTransporte: bairroForm.possuiTransporte,
-        rotasVinculadasIds: [],
-      };
-      setBairros((prev) => [newBairro, ...prev]);
-      onShowToast(`Bairro ${newBairro.nome} cadastrado com sucesso!`, 'success');
+      updatedList = [newBairro, ...bairros];
     }
 
+    setBairros(updatedList);
+    await saveBairrosTransporteList(activeSchool.id, updatedList);
     setIsBairroModalOpen(false);
+    onShowToast(`Bairro "${newBairro.nome}" salvo no banco de dados com sucesso!`, 'success');
   };
 
-  // Save Veiculo
-  const handleSaveVeiculo = (e: React.FormEvent) => {
+  const handleSaveVeiculo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!veiculoForm.placa.trim()) {
-      onShowToast('Informe a placa do veículo.', 'warning');
+      onShowToast('Digite a placa do veículo.', 'warning');
       return;
     }
 
+    const capTotal = Number(veiculoForm.capacidadeSentados || 0) + Number(veiculoForm.capacidadeEmPe || 0);
+
+    const newVeiculo: VeiculoTransporte = {
+      id: editingVeiculo ? editingVeiculo.id : 'vei-' + Date.now(),
+      escolaId: activeSchool.id,
+      tipo: veiculoForm.tipo,
+      placa: veiculoForm.placa.trim().toUpperCase(),
+      cor: veiculoForm.cor,
+      marca: veiculoForm.marca,
+      modelo: veiculoForm.modelo,
+      ano: Number(veiculoForm.ano),
+      capacidadeSentados: Number(veiculoForm.capacidadeSentados),
+      capacidadeEmPe: Number(veiculoForm.capacidadeEmPe),
+      capacidadeTotal: capTotal,
+      status: veiculoForm.status,
+      motoristaNome: veiculoForm.motoristaNome,
+      motoristaContato: veiculoForm.motoristaContato,
+      orgaoResponsavel: veiculoForm.orgaoResponsavel,
+    };
+
+    let updatedList: VeiculoTransporte[] = [];
     if (editingVeiculo) {
-      const updatedVeiculo: VeiculoTransporte = {
-        ...editingVeiculo,
-        tipo: veiculoForm.tipo,
-        placa: veiculoForm.placa.toUpperCase(),
-        cor: veiculoForm.cor,
-        marca: veiculoForm.marca,
-        modelo: veiculoForm.modelo,
-        ano: veiculoForm.ano,
-        capacidade: veiculoForm.capacidade,
-        orgaoResponsavel: veiculoForm.orgaoResponsavel,
-      };
-      setVeiculos((prev) => prev.map((v) => (v.id === editingVeiculo.id ? updatedVeiculo : v)));
-      onShowToast(`Veículo ${updatedVeiculo.placa} atualizado com sucesso!`, 'success');
+      updatedList = veiculos.map((v) => (v.id === editingVeiculo.id ? newVeiculo : v));
     } else {
-      const newVeiculo: VeiculoTransporte = {
-        id: `vei-${Date.now()}`,
-        escolaId: activeSchool.id,
-        tipo: veiculoForm.tipo,
-        placa: veiculoForm.placa.toUpperCase(),
-        cor: veiculoForm.cor,
-        marca: veiculoForm.marca,
-        modelo: veiculoForm.modelo,
-        ano: veiculoForm.ano,
-        capacidade: veiculoForm.capacidade,
-        orgaoResponsavel: veiculoForm.orgaoResponsavel,
-      };
-      setVeiculos((prev) => [newVeiculo, ...prev]);
-      onShowToast(`Veículo ${newVeiculo.placa} cadastrado com sucesso!`, 'success');
+      updatedList = [newVeiculo, ...veiculos];
     }
 
+    setVeiculos(updatedList);
+    await saveVeiculosTransporteList(activeSchool.id, updatedList);
     setIsVeiculoModalOpen(false);
+    onShowToast(`Veículo Placa "${newVeiculo.placa}" salvo no banco com sucesso!`, 'success');
   };
 
-  // Handle Delete Confirmation
-  const handleConfirmDelete = () => {
+  // Delete Action Handler
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
 
     if (deleteTarget.type === 'rota') {
-      setRotas((prev) => prev.filter((r) => r.id !== deleteTarget.id));
-      onShowToast(`Rota "${deleteTarget.title}" removida com sucesso.`, 'info');
+      const updated = rotas.filter((r) => r.id !== deleteTarget.id);
+      setRotas(updated);
+      await deleteRotaTransporteFromSupabase(deleteTarget.id);
+      await saveRotasTransporteList(activeSchool.id, updated);
+      onShowToast('Rota excluída do banco com sucesso.', 'info');
     } else if (deleteTarget.type === 'bairro') {
-      setBairros((prev) => prev.filter((b) => b.id !== deleteTarget.id));
-      onShowToast(`Bairro "${deleteTarget.title}" removido com sucesso.`, 'info');
+      const updated = bairros.filter((b) => b.id !== deleteTarget.id);
+      setBairros(updated);
+      await deleteBairroTransporteFromSupabase(deleteTarget.id);
+      await saveBairrosTransporteList(activeSchool.id, updated);
+      onShowToast('Bairro excluído do banco com sucesso.', 'info');
     } else if (deleteTarget.type === 'veiculo') {
-      setVeiculos((prev) => prev.filter((v) => v.id !== deleteTarget.id));
-      onShowToast(`Veículo "${deleteTarget.title}" removido com sucesso.`, 'info');
+      const updated = veiculos.filter((v) => v.id !== deleteTarget.id);
+      setVeiculos(updated);
+      await deleteVeiculoTransporteFromSupabase(deleteTarget.id);
+      await saveVeiculosTransporteList(activeSchool.id, updated);
+      onShowToast('Veículo excluído do banco com sucesso.', 'info');
     }
 
     setDeleteTarget(null);
   };
 
-  // Filtered Rotas for Table
+  // Filtered Render lists
   const filteredRotas = useMemo(() => {
-    return currentSchoolRotas.filter((rota) => {
+    return currentSchoolRotas.filter((r) => {
       const matchesSearch =
-        rota.codigo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rota.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rota.veiculo.placa.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        rota.bairrosNomes?.some((b) => b.toLowerCase().includes(searchTerm.toLowerCase()));
+        r.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        r.codigo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (r.veiculo?.placa && r.veiculo.placa.toLowerCase().includes(searchTerm.toLowerCase()));
 
-      const matchesStatus = filterStatus === 'TODOS' || rota.status === filterStatus;
-      const matchesSentido = filterSentido === 'TODOS' || rota.sentido === filterSentido;
-      const matchesOrgao = filterOrgao === 'TODOS' || rota.veiculo.orgaoResponsavel === filterOrgao;
+      const matchesStatus = filterStatus === 'TODOS' || r.status === filterStatus;
+      const matchesSentido = filterSentido === 'TODOS' || r.sentido === filterSentido;
+      const matchesOrgao =
+        filterOrgao === 'TODOS' || r.veiculo?.orgaoResponsavel === filterOrgao;
 
       return matchesSearch && matchesStatus && matchesSentido && matchesOrgao;
     });
   }, [currentSchoolRotas, searchTerm, filterStatus, filterSentido, filterOrgao]);
 
-  // Filtered Bairros for Table
   const filteredBairros = useMemo(() => {
-    return currentSchoolBairros.filter((bairro) => {
-      const matchesSearch =
-        bairro.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        bairro.municipio.toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesStatus =
-        filterStatus === 'TODOS' ||
-        (filterStatus === 'SIM' && bairro.possuiTransporte) ||
-        (filterStatus === 'NAO' && !bairro.possuiTransporte);
-
-      return matchesSearch && matchesStatus;
+    return currentSchoolBairros.filter((b) => {
+      return (
+        b.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        b.municipio.toLowerCase().includes(searchTerm.toLowerCase())
+      );
     });
-  }, [currentSchoolBairros, searchTerm, filterStatus]);
+  }, [currentSchoolBairros, searchTerm]);
 
-  // Filtered Veiculos for Table
   const filteredVeiculos = useMemo(() => {
-    return currentSchoolVeiculos.filter((veiculo) => {
-      const matchesSearch =
-        veiculo.placa.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        veiculo.tipo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (veiculo.marca && veiculo.marca.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (veiculo.modelo && veiculo.modelo.toLowerCase().includes(searchTerm.toLowerCase()));
-
-      const matchesOrgao = filterOrgao === 'TODOS' || veiculo.orgaoResponsavel === filterOrgao;
-
-      return matchesSearch && matchesOrgao;
+    return currentSchoolVeiculos.filter((v) => {
+      return (
+        v.placa.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        v.tipo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (v.motoristaNome && v.motoristaNome.toLowerCase().includes(searchTerm.toLowerCase()))
+      );
     });
-  }, [currentSchoolVeiculos, searchTerm, filterOrgao]);
+  }, [currentSchoolVeiculos, searchTerm]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Module Title Header */}
-      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2 text-xs font-black text-sky-700 uppercase tracking-widest mb-1">
-            <Bus className="w-4 h-4" />
-            <span>ESCOLA / Transporte Escolar</span>
+    <div className="space-y-6">
+      {/* Top Title Bar */}
+      <div className="bg-white p-6 rounded-2xl border border-sky-100 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-center space-x-4">
+          <div className="p-3 bg-sky-600 text-white rounded-2xl shadow-md shadow-sky-600/20">
+            <Bus className="w-8 h-8" />
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
-            Transporte Escolar
-          </h1>
-          <p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
-            Gerencie rotas, veículos e regiões atendidas pelo transporte escolar na unidade <strong className="text-slate-700 font-bold">{activeSchool.name}</strong>.
-          </p>
+          <div>
+            <div className="flex items-center space-x-2">
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+                Módulo de Transporte Escolar
+              </h1>
+              <span className="px-2.5 py-0.5 text-[10px] font-extrabold uppercase bg-sky-100 text-sky-800 rounded-full border border-sky-200">
+                SIGEA+
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Gestão de Rotas, Bairros, Veículos e Declaração da Unidade — {activeSchool.name}
+            </p>
+          </div>
         </div>
 
-        {/* Primary Action Button */}
-        <div className="flex items-center space-x-2">
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+          {/* Questionário Button */}
+          <button
+            onClick={() => setIsDeclaracaoModalOpen(true)}
+            className={`px-4 py-2.5 rounded-xl text-xs font-black shadow-xs transition-all flex items-center space-x-2 ${
+              declaracao?.respondido
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100'
+                : 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100 animate-pulse'
+            }`}
+          >
+            <FileText className="w-4 h-4 text-sky-700" />
+            <span>
+              {declaracao?.respondido ? 'Declaração Respondida' : 'Preencher Declaração Escolar'}
+            </span>
+            {declaracao?.respondido ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            )}
+          </button>
+
+          {/* Create Button based on tab */}
           {activeTab === 'rotas' && (
             <button
               onClick={handleOpenNewRota}
-              className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-2 cursor-pointer"
+              className="px-4 py-2.5 bg-sky-600 text-white hover:bg-sky-700 rounded-xl text-xs font-bold shadow-md shadow-sky-600/20 transition-all flex items-center space-x-2"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Nova Rota</span>
+              <span>Nova Rota</span>
             </button>
           )}
 
           {activeTab === 'bairros' && (
             <button
               onClick={handleOpenNewBairro}
-              className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-2 cursor-pointer"
+              className="px-4 py-2.5 bg-sky-600 text-white hover:bg-sky-700 rounded-xl text-xs font-bold shadow-md shadow-sky-600/20 transition-all flex items-center space-x-2"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Novo Bairro</span>
+              <span>Novo Bairro</span>
             </button>
           )}
 
           {activeTab === 'veiculos' && (
             <button
               onClick={handleOpenNewVeiculo}
-              className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-2 cursor-pointer"
+              className="px-4 py-2.5 bg-sky-600 text-white hover:bg-sky-700 rounded-xl text-xs font-bold shadow-md shadow-sky-600/20 transition-all flex items-center space-x-2"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Novo Veículo</span>
+              <span>Novo Veículo</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Summary Stat Cards */}
+      {/* Banner de Declaração do Transporte Escolar */}
+      {!declaracao?.respondido && (
+        <div className="bg-gradient-to-r from-amber-50 via-orange-50 to-sky-50 border border-amber-200 p-4 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start space-x-3">
+            <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-md shrink-0">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-amber-950 flex items-center gap-2">
+                Questionário de Declaração de Transporte Escolar Pendente
+              </h3>
+              <p className="text-xs text-amber-900 mt-0.5">
+                Para conformidade com o sistema de gestão SIGEA+, a escola precisa responder
+                à declaração única sobre a infraestrutura e órgãos responsáveis pelo transporte.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setIsDeclaracaoModalOpen(true)}
+            className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-md transition-all shrink-0"
+          >
+            Preencher Questionário Agora
+          </button>
+        </div>
+      )}
+
+      {/* Stats Grid Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total de Rotas */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center space-x-4">
-          <div className="p-3 bg-sky-50 text-sky-600 rounded-xl border border-sky-100">
+        <div className="bg-white p-5 rounded-2xl border border-sky-100 shadow-xs flex items-center space-x-4">
+          <div className="p-3 bg-sky-100 text-sky-700 rounded-xl">
             <Navigation className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-2xl font-black text-slate-800 tracking-tight block">
-              {activeRotasCount}
+            <span className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
+              Rotas Ativas
             </span>
-            <span className="text-xs font-bold text-slate-500">Rotas ativas</span>
+            <div className="text-2xl font-black text-slate-900">{activeRotasCount}</div>
+            <span className="text-[11px] text-sky-700 font-semibold">
+              de {currentSchoolRotas.length} rotas cadastradas
+            </span>
           </div>
         </div>
 
-        {/* Card 2: Veículos */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center space-x-4">
-          <div className="p-3 bg-amber-50 text-amber-600 rounded-xl border border-amber-100">
+        <div className="bg-white p-5 rounded-2xl border border-sky-100 shadow-xs flex items-center space-x-4">
+          <div className="p-3 bg-emerald-100 text-emerald-700 rounded-xl">
             <Truck className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-2xl font-black text-slate-800 tracking-tight block">
-              {totalVeiculosCount}
+            <span className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
+              Frota de Veículos
             </span>
-            <span className="text-xs font-bold text-slate-500">Veículos cadastrados</span>
+            <div className="text-2xl font-black text-slate-900">{totalVeiculosCount}</div>
+            <span className="text-[11px] text-emerald-700 font-semibold">Veículos vinculados</span>
           </div>
         </div>
 
-        {/* Card 3: Bairros Atendidos */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center space-x-4">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
+        <div className="bg-white p-5 rounded-2xl border border-sky-100 shadow-xs flex items-center space-x-4">
+          <div className="p-3 bg-indigo-100 text-indigo-700 rounded-xl">
             <MapPin className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-2xl font-black text-slate-800 tracking-tight block">
-              {totalBairrosCount}
+            <span className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
+              Bairros Atendidos
             </span>
-            <span className="text-xs font-bold text-slate-500">Regiões cadastradas</span>
+            <div className="text-2xl font-black text-slate-900">{totalBairrosCount}</div>
+            <span className="text-[11px] text-indigo-700 font-semibold">
+              Locais georreferenciados
+            </span>
           </div>
         </div>
 
-        {/* Card 4: Alunos com Transporte */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center space-x-4">
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
+        <div className="bg-white p-5 rounded-2xl border border-sky-100 shadow-xs flex items-center space-x-4">
+          <div className="p-3 bg-amber-100 text-amber-700 rounded-xl">
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-2xl font-black text-slate-800 tracking-tight block">
-              {studentsWithTransportCount}
+            <span className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
+              Alunos Atendidos
             </span>
-            <span className="text-xs font-bold text-slate-500">Utilizam transporte escolar</span>
+            <div className="text-2xl font-black text-slate-900">{studentsWithTransportCount}</div>
+            <span className="text-[11px] text-amber-700 font-semibold">
+              Com linha/transporte no cadastro
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Internal Navigation Tabs */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-1.5 shadow-2xs flex items-center space-x-2">
-        <button
-          onClick={() => {
-            setActiveTab('rotas');
-            setSearchTerm('');
-          }}
-          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center space-x-2 ${
-            activeTab === 'rotas'
-              ? 'bg-sky-600 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Navigation className="w-4 h-4" />
-          <span>Rotas</span>
-        </button>
+      {/* Tabs Navigation */}
+      <div className="bg-white rounded-2xl border border-sky-100 p-2 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center space-x-1.5 w-full sm:w-auto">
+          <button
+            onClick={() => setActiveTab('rotas')}
+            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 ${
+              activeTab === 'rotas'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Navigation className="w-4 h-4" />
+            <span>Rotas ({currentSchoolRotas.length})</span>
+          </button>
 
-        <button
-          onClick={() => {
-            setActiveTab('bairros');
-            setSearchTerm('');
-          }}
-          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center space-x-2 ${
-            activeTab === 'bairros'
-              ? 'bg-sky-600 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <MapPin className="w-4 h-4" />
-          <span>Bairros / Áreas</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('bairros')}
+            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 ${
+              activeTab === 'bairros'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <MapPin className="w-4 h-4" />
+            <span>Bairros ({currentSchoolBairros.length})</span>
+          </button>
 
-        <button
-          onClick={() => {
-            setActiveTab('veiculos');
-            setSearchTerm('');
-          }}
-          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center justify-center space-x-2 ${
-            activeTab === 'veiculos'
-              ? 'bg-sky-600 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Truck className="w-4 h-4" />
-          <span>Veículos</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('veiculos')}
+            className={`flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 ${
+              activeTab === 'veiculos'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Truck className="w-4 h-4" />
+            <span>Veículos ({currentSchoolVeiculos.length})</span>
+          </button>
+        </div>
+
+        {/* Search Bar */}
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Pesquisar por nome, código, placa..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-sky-500 focus:bg-white"
+          />
+        </div>
       </div>
 
-      {/* SEARCH AND FILTERS BAR */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          {/* Search Box */}
-          <div className="md:col-span-5 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              placeholder={
-                activeTab === 'rotas'
-                  ? 'Buscar rota por código, nome, veículo ou bairro...'
-                  : activeTab === 'bairros'
-                  ? 'Buscar bairro ou município...'
-                  : 'Buscar veículo por placa, modelo ou tipo...'
-              }
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium"
-            />
-          </div>
+      {/* TAB CONTENT: ROTAS */}
+      {activeTab === 'rotas' && (
+        <div className="space-y-4">
+          {/* Filters Bar */}
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-bold text-slate-600 flex items-center gap-1.5">
+              <Filter className="w-3.5 h-3.5 text-sky-600" />
+              Filtros:
+            </span>
 
-          {/* Filters specific to ABA 1 - Rotas */}
-          {activeTab === 'rotas' && (
-            <>
-              <div className="md:col-span-2">
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
-                >
-                  <option value="TODOS">Status: Todos</option>
-                  <option value="Ativa">Ativa</option>
-                  <option value="Inativa">Inativa</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <select
-                  value={filterSentido}
-                  onChange={(e) => setFilterSentido(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
-                >
-                  <option value="TODOS">Sentido: Todos</option>
-                  <option value="Ida">Ida</option>
-                  <option value="Volta">Volta</option>
-                  <option value="Ida e Volta">Ida e Volta</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-3">
-                <select
-                  value={filterOrgao}
-                  onChange={(e) => setFilterOrgao(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
-                >
-                  <option value="TODOS">Órgão: Todos</option>
-                  <option value="Prefeitura Municipal">Prefeitura Municipal</option>
-                  <option value="Estado">Estado</option>
-                  <option value="Terceirizado">Terceirizado</option>
-                </select>
-              </div>
-            </>
-          )}
-
-          {/* Filters specific to ABA 2 - Bairros */}
-          {activeTab === 'bairros' && (
-            <div className="md:col-span-4">
+            <div>
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
               >
-                <option value="TODOS">Atendimento: Todos</option>
-                <option value="SIM">Possui Transporte</option>
-                <option value="NAO">Não Possui Transporte</option>
+                <option value="TODOS">Status: Todos</option>
+                <option value="Ativa">Status: Ativa</option>
+                <option value="Inativa">Status: Inativa</option>
               </select>
             </div>
-          )}
 
-          {/* Filters specific to ABA 3 - Veículos */}
-          {activeTab === 'veiculos' && (
-            <div className="md:col-span-4">
+            <div>
+              <select
+                value={filterSentido}
+                onChange={(e) => setFilterSentido(e.target.value)}
+                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
+              >
+                <option value="TODOS">Sentido: Todos</option>
+                <option value="Ida">Ida</option>
+                <option value="Volta">Volta</option>
+                <option value="Ida e Volta">Ida e Volta</option>
+              </select>
+            </div>
+
+            <div>
               <select
                 value={filterOrgao}
                 onChange={(e) => setFilterOrgao(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white text-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold"
               >
-                <option value="TODOS">Órgão Responsável: Todos</option>
+                <option value="TODOS">Órgão: Todos</option>
                 <option value="Prefeitura Municipal">Prefeitura Municipal</option>
                 <option value="Estado">Estado</option>
                 <option value="Terceirizado">Terceirizado</option>
               </select>
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* ABA 1: ROTAS TABLE */}
-      {activeTab === 'rotas' && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Código</th>
-                  <th className="py-3 px-4">Nome da Rota</th>
-                  <th className="py-3 px-4">Veículo Vinculado</th>
-                  <th className="py-3 px-4">Sentido</th>
-                  <th className="py-3 px-4">Bairros Atendidos</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {filteredRotas.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
-                      Nenhuma rota encontrada para os filtros selecionados.
-                    </td>
+            {(filterStatus !== 'TODOS' || filterSentido !== 'TODOS' || filterOrgao !== 'TODOS') && (
+              <button
+                onClick={() => {
+                  setFilterStatus('TODOS');
+                  setFilterSentido('TODOS');
+                  setFilterOrgao('TODOS');
+                }}
+                className="text-xs font-bold text-sky-700 hover:underline"
+              >
+                Limpar Filtros
+              </button>
+            )}
+          </div>
+
+          {/* Rotas Table */}
+          <div className="bg-white rounded-2xl border border-sky-100 shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-sky-900/90 text-white font-bold border-b border-sky-950">
+                    <th className="py-3.5 px-4">Código</th>
+                    <th className="py-3.5 px-4">Nome da Rota</th>
+                    <th className="py-3.5 px-4">Sentido & Horários</th>
+                    <th className="py-3.5 px-4">Veículo Associado</th>
+                    <th className="py-3.5 px-4">Bairros Atendidos</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 text-right">Ações</th>
                   </tr>
-                ) : (
-                  filteredRotas.map((rota) => {
-                    const veic = rota.veiculo;
-                    return (
-                      <tr key={rota.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-sky-700">
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium">
+                  {filteredRotas.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
+                        Nenhuma rota encontrada para os filtros selecionados.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRotas.map((rota) => (
+                      <tr key={rota.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="py-3.5 px-4 font-mono font-bold text-sky-800">
                           {rota.codigo}
                         </td>
-                        <td className="py-3 px-4 font-bold text-slate-800">
-                          {rota.nome}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-800">
-                            {veic.tipo} - {veic.placa}
-                          </div>
-                          <div className="text-[10px] text-slate-500 font-medium">
-                            {veic.marca} {veic.modelo} ({veic.capacidade} pass. • {veic.orgaoResponsavel})
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 font-semibold">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-700">
-                            <ArrowRightLeft className="w-3 h-3 mr-1 text-slate-500" />
+                        <td className="py-3.5 px-4 font-bold text-slate-900">{rota.nome}</td>
+                        <td className="py-3.5 px-4">
+                          <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold mb-1">
                             {rota.sentido}
                           </span>
+                          <div className="text-[10px] text-slate-500 space-y-0.5">
+                            {rota.horarioIdaInicio && (
+                              <p>
+                                🌅 Ida ({rota.horarioIdaTurno || 'Manhã'}): {rota.horarioIdaInicio}
+                              </p>
+                            )}
+                            {rota.horarioVoltaInicio && (
+                              <p>
+                                🌆 Volta ({rota.horarioVoltaTurno || 'Manhã'}): {rota.horarioVoltaInicio}
+                              </p>
+                            )}
+                          </div>
                         </td>
-                        <td className="py-3 px-4 max-w-xs">
-                          <div className="flex flex-wrap gap-1">
+                        <td className="py-3.5 px-4">
+                          {rota.veiculo ? (
+                            <div>
+                              <p className="font-bold text-slate-800">
+                                {rota.veiculo.tipo} — {rota.veiculo.placa}
+                              </p>
+                              <p className="text-[10px] text-slate-500">
+                                Cap: {rota.veiculo.capacidadeTotal || rota.veiculo.capacidadeSentados} pess.
+                              </p>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">Sem veículo</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex flex-wrap gap-1 max-w-xs">
                             {rota.bairrosNomes && rota.bairrosNomes.length > 0 ? (
-                              rota.bairrosNomes.map((bName, idx) => (
+                              rota.bairrosNomes.map((bn, i) => (
                                 <span
-                                  key={idx}
-                                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-100"
+                                  key={i}
+                                  className="px-2 py-0.5 bg-sky-50 text-sky-900 rounded-md border border-sky-100 text-[10px] font-semibold"
                                 >
-                                  {bName}
+                                  {bn}
                                 </span>
                               ))
                             ) : (
@@ -805,547 +895,506 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-4">
-                          {rota.status === 'Ativa' ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
-                              <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600" />
-                              Ativa
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800">
-                              <XCircle className="w-3 h-3 mr-1 text-rose-600" />
-                              Inativa
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-right space-x-1">
-                          <button
-                            onClick={() => setViewingRota(rota)}
-                            className="p-1.5 text-slate-500 hover:text-sky-600 rounded-lg hover:bg-sky-50 cursor-pointer"
-                            title="Visualizar Rota"
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
+                              rota.status === 'Ativa'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
                           >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleOpenEditRota(rota)}
-                            className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg hover:bg-amber-50 cursor-pointer"
-                            title="Editar Rota"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: 'rota',
-                                id: rota.id,
-                                title: `${rota.codigo} - ${rota.nome}`,
-                              })
-                            }
-                            className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer"
-                            title="Excluir Rota"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 2: BAIRROS TABLE */}
-      {activeTab === 'bairros' && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Bairro / Comunidade</th>
-                  <th className="py-3 px-4">Município</th>
-                  <th className="py-3 px-4">Possui Transporte</th>
-                  <th className="py-3 px-4">Rotas Vinculadas</th>
-                  <th className="py-3 px-4 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {filteredBairros.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-400 font-medium">
-                      Nenhum bairro encontrado para a busca.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredBairros.map((bairro) => {
-                    // Find rotas linked to this bairro
-                    const linkedRotas = currentSchoolRotas.filter((r) =>
-                      r.bairrosIds?.includes(bairro.id)
-                    );
-
-                    return (
-                      <tr key={bairro.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-4 font-bold text-slate-800">
-                          {bairro.nome}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-600">
-                          {bairro.municipio} {bairro.uf ? `/${bairro.uf}` : ''}
-                        </td>
-                        <td className="py-3 px-4">
-                          {bairro.possuiTransporte ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
-                              <Check className="w-3 h-3 mr-1 text-emerald-600" />
-                              Sim
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-100 text-slate-600">
-                              Não
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap gap-1">
-                            {linkedRotas.length > 0 ? (
-                              linkedRotas.map((r) => (
-                                <span
-                                  key={r.id}
-                                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
-                                >
-                                  Rota {r.codigo} - {r.nome}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-slate-400 italic">Nenhuma rota</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right space-x-1">
-                          <button
-                            onClick={() => handleOpenEditBairro(bairro)}
-                            className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg hover:bg-amber-50 cursor-pointer"
-                            title="Editar Bairro"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: 'bairro',
-                                id: bairro.id,
-                                title: bairro.nome,
-                              })
-                            }
-                            className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer"
-                            title="Excluir Bairro"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 3: VEÍCULOS TABLE */}
-      {activeTab === 'veiculos' && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-600 uppercase tracking-wider">
-                  <th className="py-3 px-4">Veículo / Modelo</th>
-                  <th className="py-3 px-4">Placa</th>
-                  <th className="py-3 px-4">Tipo</th>
-                  <th className="py-3 px-4">Capacidade</th>
-                  <th className="py-3 px-4">Órgão Responsável</th>
-                  <th className="py-3 px-4">Rotas Associadas</th>
-                  <th className="py-3 px-4 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {filteredVeiculos.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
-                      Nenhum veículo encontrado para a busca.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredVeiculos.map((veic) => {
-                    // Find rotas using this vehicle
-                    const rotasDoVeiculo = currentSchoolRotas.filter(
-                      (r) => r.veiculo.id === veic.id || r.veiculo.placa === veic.placa
-                    );
-
-                    return (
-                      <tr key={veic.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-4 font-bold text-slate-800">
-                          <div>{veic.marca ? `${veic.marca} ${veic.modelo || ''}` : veic.tipo}</div>
-                          {veic.cor && (
-                            <div className="text-[10px] text-slate-500 font-medium">
-                              Cor: {veic.cor} • Ano: {veic.ano || '-'}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono font-extrabold text-slate-800">
-                          {veic.placa}
-                        </td>
-                        <td className="py-3 px-4 font-semibold text-slate-700">
-                          {veic.tipo}
-                        </td>
-                        <td className="py-3 px-4 font-bold text-slate-800">
-                          {veic.capacidade} passageiros
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-700">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                            {veic.orgaoResponsavel}
+                            {rota.status}
                           </span>
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap gap-1">
-                            {rotasDoVeiculo.length > 0 ? (
-                              rotasDoVeiculo.map((r) => (
-                                <span
-                                  key={r.id}
-                                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200"
-                                >
-                                  {r.codigo} - {r.nome}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-slate-400 italic">Nenhuma rota</span>
-                            )}
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end space-x-1">
+                            <button
+                              onClick={() => setViewingRota(rota)}
+                              className="p-1.5 text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
+                              title="Visualizar Detalhes"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleOpenEditRota(rota)}
+                              className="p-1.5 text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
+                              title="Editar"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'rota',
+                                  id: rota.id,
+                                  title: `${rota.codigo} - ${rota.nome}`,
+                                })
+                              }
+                              className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                              title="Excluir"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-right space-x-1">
-                          <button
-                            onClick={() => handleOpenEditVeiculo(veic)}
-                            className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg hover:bg-amber-50 cursor-pointer"
-                            title="Editar Veículo"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: 'veiculo',
-                                id: veic.id,
-                                title: `${veic.tipo} (${veic.placa})`,
-                              })
-                            }
-                            className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 cursor-pointer"
-                            title="Excluir Veículo"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
-      {/* MODAL: NOVA / EDITAR ROTA */}
-      {isRotaModalOpen && (
-        <div className="fixed inset-0 z-50 bg-sky-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col animate-scale-up">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-2xl">
-              <div className="flex items-center space-x-2">
-                <Navigation className="w-5 h-5 text-sky-600" />
-                <h3 className="text-base font-black text-slate-800">
-                  {editingRota ? `Editar Rota ${editingRota.codigo}` : 'Cadastrar Nova Rota de Transporte'}
-                </h3>
+      {/* TAB CONTENT: BAIRROS */}
+      {activeTab === 'bairros' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredBairros.length === 0 ? (
+            <div className="col-span-full py-12 bg-white rounded-2xl border border-sky-100 text-center text-slate-400">
+              Nenhum bairro cadastrado.
+            </div>
+          ) : (
+            filteredBairros.map((bairro) => (
+              <div
+                key={bairro.id}
+                className="bg-white p-5 rounded-2xl border border-sky-100 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="text-base font-black text-slate-900">{bairro.nome}</h3>
+                      <p className="text-xs text-slate-500 font-medium">
+                        {bairro.municipio} — {bairro.uf || 'MG'}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        bairro.possuiTransporte
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {bairro.possuiTransporte ? 'Atendido' : 'Sem Cobertura'}
+                    </span>
+                  </div>
+
+                  {bairro.pontoReferencia && (
+                    <div className="mt-3 p-2.5 bg-slate-50 rounded-xl text-xs text-slate-700 flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
+                      <span>{bairro.pontoReferencia}</span>
+                    </div>
+                  )}
+
+                  {bairro.lat && bairro.lng && (
+                    <div className="mt-2 text-[10px] text-slate-500 font-mono flex items-center gap-1">
+                      <Compass className="w-3 h-3 text-sky-600" />
+                      <span>
+                        Lat: {bairro.lat.toFixed(4)}, Lng: {bairro.lng.toFixed(4)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <span className="text-[11px] font-bold text-sky-800">
+                    {bairro.rotasVinculadasIds?.length || 0} rota(s) vinculada(s)
+                  </span>
+                  <div className="flex items-center space-x-1">
+                    <button
+                      onClick={() => handleOpenEditBairro(bairro)}
+                      className="p-1.5 text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
+                      title="Editar Bairro"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() =>
+                        setDeleteTarget({
+                          type: 'bairro',
+                          id: bairro.id,
+                          title: bairro.nome,
+                        })
+                      }
+                      className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                      title="Excluir"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
               </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB CONTENT: VEÍCULOS */}
+      {activeTab === 'veiculos' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredVeiculos.length === 0 ? (
+            <div className="col-span-full py-12 bg-white rounded-2xl border border-sky-100 text-center text-slate-400">
+              Nenhum veículo cadastrado.
+            </div>
+          ) : (
+            filteredVeiculos.map((veiculo) => (
+              <div
+                key={veiculo.id}
+                className="bg-white p-5 rounded-2xl border border-sky-100 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">
+                        {veiculo.tipo}
+                      </span>
+                      <h3 className="text-xl font-black text-slate-900 mt-1 font-mono">
+                        {veiculo.placa}
+                      </h3>
+                      <p className="text-xs text-slate-500 font-medium">
+                        {veiculo.marca} {veiculo.modelo} ({veiculo.ano || '—'})
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
+                        veiculo.status === 'Ativo'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {veiculo.status}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 bg-slate-50 rounded-xl">
+                      <span className="text-[10px] text-slate-500 font-bold block">
+                        Capacidade Total
+                      </span>
+                      <span className="font-extrabold text-slate-900">
+                        {veiculo.capacidadeTotal || veiculo.capacidadeSentados} pessoas
+                      </span>
+                      <p className="text-[9px] text-slate-500 mt-0.5">
+                        ({veiculo.capacidadeSentados} sent. / {veiculo.capacidadeEmPe || 0} em pé)
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-50 rounded-xl">
+                      <span className="text-[10px] text-slate-500 font-bold block">
+                        Órgão Responsável
+                      </span>
+                      <span className="font-extrabold text-sky-900 truncate block">
+                        {veiculo.orgaoResponsavel}
+                      </span>
+                    </div>
+                  </div>
+
+                  {veiculo.motoristaNome && (
+                    <div className="mt-3 p-2.5 bg-sky-50/60 rounded-xl text-xs text-sky-950 flex items-center justify-between">
+                      <span className="font-semibold">👤 Motorista: {veiculo.motoristaNome}</span>
+                      {veiculo.motoristaContato && (
+                        <span className="text-[10px] font-mono text-sky-800">
+                          {veiculo.motoristaContato}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between text-xs">
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    Cor: {veiculo.cor || 'Padrão'}
+                  </span>
+                  <div className="flex items-center space-x-1">
+                    <button
+                      onClick={() => handleOpenEditVeiculo(veiculo)}
+                      className="p-1.5 text-slate-600 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
+                      title="Editar Veículo"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() =>
+                        setDeleteTarget({
+                          type: 'veiculo',
+                          id: veiculo.id,
+                          title: `Placa ${veiculo.placa}`,
+                        })
+                      }
+                      className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                      title="Excluir"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* QUESTIONÁRIO MODAL */}
+      <DeclaracaoTransporteModal
+        isOpen={isDeclaracaoModalOpen}
+        onClose={() => setIsDeclaracaoModalOpen(false)}
+        activeSchool={activeSchool}
+        declaracao={declaracao}
+        onSaveDeclaracao={handleSaveDeclaracao}
+      />
+
+      {/* ROTA FORM MODAL */}
+      {isRotaModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-sky-100 my-auto overflow-hidden">
+            <div className="px-6 py-4 bg-sky-900 text-white flex items-center justify-between">
+              <h3 className="font-black text-lg flex items-center gap-2">
+                <Navigation className="w-5 h-5 text-sky-300" />
+                {editingRota ? 'Editar Rota' : 'Nova Rota de Transporte'}
+              </h3>
               <button
                 onClick={() => setIsRotaModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60"
+                className="p-1 text-sky-200 hover:text-white rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveRota} className="p-5 overflow-y-auto space-y-5 flex-1">
-              {/* Identificação */}
-              <div className="space-y-3">
-                <span className="text-xs font-black text-sky-800 uppercase tracking-wider block border-b border-slate-200 pb-1">
-                  1 – Identificação da Rota
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Código da Rota *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={rotaForm.codigo}
-                      onChange={(e) => setRotaForm({ ...rotaForm, codigo: e.target.value })}
-                      placeholder="Ex: 001"
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono font-bold text-slate-800 focus:ring-2 focus:ring-sky-500"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nome da Rota *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={rotaForm.nome}
-                      onChange={(e) => setRotaForm({ ...rotaForm, nome: e.target.value })}
-                      placeholder="Ex: Zona Rural Norte"
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-medium text-slate-800 focus:ring-2 focus:ring-sky-500"
-                    />
-                  </div>
+            <form onSubmit={handleSaveRota} className="p-6 space-y-4 text-xs font-medium text-slate-700 max-h-[80vh] overflow-y-auto">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Código Rota *</label>
+                  <input
+                    type="text"
+                    required
+                    value={rotaForm.codigo}
+                    onChange={(e) => setRotaForm({ ...rotaForm, codigo: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold"
+                  />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Sentido do Transporte *
-                    </label>
-                    <div className="flex items-center space-x-3 pt-1">
-                      {['Ida', 'Volta', 'Ida e Volta'].map((s) => (
-                        <label key={s} className="inline-flex items-center space-x-1.5 cursor-pointer text-xs font-medium text-slate-700">
-                          <input
-                            type="radio"
-                            name="sentidoOption"
-                            checked={rotaForm.sentido === s}
-                            onChange={() => setRotaForm({ ...rotaForm, sentido: s as any })}
-                            className="h-4 w-4 text-sky-600 focus:ring-sky-500"
-                          />
-                          <span>{s}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Status da Rota
-                    </label>
-                    <select
-                      value={rotaForm.status}
-                      onChange={(e) => setRotaForm({ ...rotaForm, status: e.target.value as any })}
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-slate-800"
-                    >
-                      <option value="Ativa">Ativa</option>
-                      <option value="Inativa">Inativa</option>
-                    </select>
-                  </div>
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome / Identificação da Rota *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Zona Rural Norte - Escola Central"
+                    value={rotaForm.nome}
+                    onChange={(e) => setRotaForm({ ...rotaForm, nome: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-semibold"
+                  />
                 </div>
               </div>
 
-              {/* Veículo Vinculado */}
-              <div className="space-y-3">
-                <span className="text-xs font-black text-sky-800 uppercase tracking-wider block border-b border-slate-200 pb-1">
-                  2 – Veículo Vinculado à Rota
-                </span>
-
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Selecione um Veículo Cadastrado ou Preencha
-                  </label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Sentido da Rota</label>
                   <select
-                    value={rotaForm.veiculoId}
-                    onChange={(e) => {
-                      const vId = e.target.value;
-                      const selected = currentSchoolVeiculos.find((v) => v.id === vId);
-                      if (selected) {
-                        setRotaForm({
-                          ...rotaForm,
-                          veiculoId: vId,
-                          inlineTipo: selected.tipo,
-                          inlinePlaca: selected.placa,
-                          inlineCor: selected.cor || '',
-                          inlineMarca: selected.marca || '',
-                          inlineModelo: selected.modelo || '',
-                          inlineAno: selected.ano || 2022,
-                          inlineCapacidade: selected.capacidade || 40,
-                          inlineOrgao: selected.orgaoResponsavel || 'Prefeitura Municipal',
-                        });
-                      } else {
-                        setRotaForm({ ...rotaForm, veiculoId: '' });
-                      }
-                    }}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-slate-800"
+                    value={rotaForm.sentido}
+                    onChange={(e) =>
+                      setRotaForm({ ...rotaForm, sentido: e.target.value as any })
+                    }
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold text-sky-900"
                   >
-                    <option value="">-- Usar Veículo Existente ou Novo --</option>
-                    {currentSchoolVeiculos.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.tipo} ({v.placa}) - {v.marca} {v.modelo} [{v.capacidade} pass. • {v.orgaoResponsavel}]
-                      </option>
-                    ))}
+                    <option value="Ida">Ida</option>
+                    <option value="Volta">Volta</option>
+                    <option value="Ida e Volta">Ida e Volta</option>
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Tipo</label>
-                    <select
-                      value={rotaForm.inlineTipo}
-                      onChange={(e) => setRotaForm({ ...rotaForm, inlineTipo: e.target.value })}
-                      className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-medium"
-                    >
-                      <option value="Ônibus">Ônibus</option>
-                      <option value="Micro-ônibus">Micro-ônibus</option>
-                      <option value="Van">Van</option>
-                      <option value="Kombi">Kombi</option>
-                      <option value="Aquaviário">Aquaviário</option>
-                      <option value="Outro">Outro</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Placa</label>
-                    <input
-                      type="text"
-                      placeholder="ABC-1234"
-                      value={rotaForm.inlinePlaca}
-                      onChange={(e) => setRotaForm({ ...rotaForm, inlinePlaca: e.target.value.toUpperCase() })}
-                      className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-mono uppercase font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Marca</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Mercedes"
-                      value={rotaForm.inlineMarca}
-                      onChange={(e) => setRotaForm({ ...rotaForm, inlineMarca: e.target.value })}
-                      className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Modelo</label>
-                    <input
-                      type="text"
-                      placeholder="Ex: OF-1519"
-                      value={rotaForm.inlineModelo}
-                      onChange={(e) => setRotaForm({ ...rotaForm, inlineModelo: e.target.value })}
-                      className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Capacidade</label>
-                    <input
-                      type="number"
-                      value={rotaForm.inlineCapacidade}
-                      onChange={(e) => setRotaForm({ ...rotaForm, inlineCapacidade: Number(e.target.value) })}
-                      className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-0.5">Órgão Responsável</label>
-                    <select
-                      value={rotaForm.inlineOrgao}
-                      onChange={(e) => setRotaForm({ ...rotaForm, inlineOrgao: e.target.value })}
-                      className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-medium"
-                    >
-                      <option value="Prefeitura Municipal">Prefeitura Municipal</option>
-                      <option value="Estado">Estado</option>
-                      <option value="Terceirizado">Terceirizado</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Status</label>
+                  <select
+                    value={rotaForm.status}
+                    onChange={(e) =>
+                      setRotaForm({ ...rotaForm, status: e.target.value as any })
+                    }
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold"
+                  >
+                    <option value="Ativa">Ativa</option>
+                    <option value="Inativa">Inativa</option>
+                  </select>
                 </div>
               </div>
 
-              {/* Bairros / Áreas atendidas (REGRA: Somente bairros previamente cadastrados) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-1">
-                  <span className="text-xs font-black text-sky-800 uppercase tracking-wider">
-                    3 – Bairros / Comunidades Atendidas *
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleOpenNewBairro();
-                    }}
-                    className="text-[11px] font-bold text-sky-600 hover:text-sky-800 underline cursor-pointer"
-                  >
-                    + Cadastrar Novo Bairro
-                  </button>
-                </div>
+              {/* Selection for Bairros por Sentido */}
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <span className="font-bold text-sky-900 text-xs block">
+                  Bairros Atendidos por Sentido:
+                </span>
 
-                <p className="text-[11px] text-slate-500 font-medium">
-                  Selecione quais bairros já cadastrados nesta escola fazem parte desta rota:
-                </p>
-
-                {currentSchoolBairros.length === 0 ? (
-                  <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800 font-medium">
-                    Nenhum bairro cadastrado. Por favor, cadastre ao menos um bairro antes de vincular à rota.
+                {(rotaForm.sentido === 'Ida' || rotaForm.sentido === 'Ida e Volta') && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      🌅 Bairros de IDA para a escola:
+                    </label>
+                    <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-2 bg-white rounded-lg border border-slate-200">
+                      {currentSchoolBairros.map((b) => {
+                        const checked = rotaForm.bairrosIdaIds.includes(b.id);
+                        return (
+                          <label
+                            key={b.id}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-sky-600 text-white border-sky-600'
+                                : 'bg-slate-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="hidden"
+                              checked={checked}
+                              onChange={(e) => {
+                                const newIds = e.target.checked
+                                  ? [...rotaForm.bairrosIdaIds, b.id]
+                                  : rotaForm.bairrosIdaIds.filter((id) => id !== b.id);
+                                setRotaForm({ ...rotaForm, bairrosIdaIds: newIds });
+                              }}
+                            />
+                            {b.nome}
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-40 overflow-y-auto">
-                    {currentSchoolBairros.map((b) => {
-                      const isChecked = rotaForm.bairrosIds.includes(b.id);
-                      return (
-                        <label
-                          key={b.id}
-                          className="flex items-center space-x-2 p-1.5 rounded-lg hover:bg-slate-200/60 cursor-pointer text-xs font-medium text-slate-800"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              const newIds = e.target.checked
-                                ? [...rotaForm.bairrosIds, b.id]
-                                : rotaForm.bairrosIds.filter((id) => id !== b.id);
-                              setRotaForm({ ...rotaForm, bairrosIds: newIds });
-                            }}
-                            className="h-4 w-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
-                          />
-                          <span className="truncate">{b.nome} ({b.municipio})</span>
-                        </label>
-                      );
-                    })}
+                )}
+
+                {(rotaForm.sentido === 'Volta' || rotaForm.sentido === 'Ida e Volta') && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      🌆 Bairros de VOLTA da escola:
+                    </label>
+                    <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-2 bg-white rounded-lg border border-slate-200">
+                      {currentSchoolBairros.map((b) => {
+                        const checked = rotaForm.bairrosVoltaIds.includes(b.id);
+                        return (
+                          <label
+                            key={b.id}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-slate-50 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="hidden"
+                              checked={checked}
+                              onChange={(e) => {
+                                const newIds = e.target.checked
+                                  ? [...rotaForm.bairrosVoltaIds, b.id]
+                                  : rotaForm.bairrosVoltaIds.filter((id) => id !== b.id);
+                                setRotaForm({ ...rotaForm, bairrosVoltaIds: newIds });
+                              }}
+                            />
+                            {b.nome}
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Observações */}
+              {/* Horários de Início */}
+              <div className="grid grid-cols-2 gap-3 p-4 bg-sky-50/50 rounded-xl border border-sky-100">
+                <div>
+                  <label className="block text-[11px] font-bold text-sky-950 mb-1">
+                    Horário de Início (IDA):
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={rotaForm.horarioIdaTurno}
+                      onChange={(e) =>
+                        setRotaForm({ ...rotaForm, horarioIdaTurno: e.target.value as any })
+                      }
+                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                    >
+                      <option value="Manhã">Manhã</option>
+                      <option value="Tarde">Tarde</option>
+                      <option value="Noite">Noite</option>
+                      <option value="Outro">Outro</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Ex: 06:30"
+                      value={rotaForm.horarioIdaInicio}
+                      onChange={(e) => setRotaForm({ ...rotaForm, horarioIdaInicio: e.target.value })}
+                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-sky-950 mb-1">
+                    Horário de Início (VOLTA):
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={rotaForm.horarioVoltaTurno}
+                      onChange={(e) =>
+                        setRotaForm({ ...rotaForm, horarioVoltaTurno: e.target.value as any })
+                      }
+                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                    >
+                      <option value="Manhã">Manhã</option>
+                      <option value="Tarde">Tarde</option>
+                      <option value="Noite">Noite</option>
+                      <option value="Outro">Outro</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Ex: 12:15"
+                      value={rotaForm.horarioVoltaInicio}
+                      onChange={(e) => setRotaForm({ ...rotaForm, horarioVoltaInicio: e.target.value })}
+                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Veículo Association */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Observações / Itinerário Detalhado
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Veículo Atribuído à Rota:
                 </label>
+                <select
+                  value={rotaForm.veiculoId}
+                  onChange={(e) => setRotaForm({ ...rotaForm, veiculoId: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-semibold"
+                >
+                  <option value="">Selecione um veículo cadastrado...</option>
+                  {currentSchoolVeiculos.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.tipo} — Placa {v.placa} ({v.capacidadeTotal || v.capacidadeSentados} pess. / {v.orgaoResponsavel})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Observações:</label>
                 <textarea
                   rows={2}
                   value={rotaForm.observacoes}
                   onChange={(e) => setRotaForm({ ...rotaForm, observacoes: e.target.value })}
-                  placeholder="Ex: Ponto de encontro na praça principal..."
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg text-slate-800 font-medium focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
                 />
               </div>
 
-              {/* Form Buttons */}
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-end space-x-2">
+              <div className="pt-3 border-t border-slate-200 flex justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsRotaModalOpen(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-xs cursor-pointer"
+                  className="px-6 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold shadow-md"
                 >
-                  {editingRota ? 'Salvar Alterações' : 'Cadastrar Rota'}
+                  Salvar Rota no Banco
                 </button>
               </div>
             </form>
@@ -1353,202 +1402,31 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
         </div>
       )}
 
-      {/* MODAL: VISUALIZAR ROTA */}
-      {viewingRota && (
-        <div className="fixed inset-0 z-50 bg-sky-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-5 space-y-4 animate-scale-up">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div className="flex items-center space-x-2">
-                <Navigation className="w-5 h-5 text-sky-600" />
-                <h3 className="text-base font-black text-slate-800">
-                  Rota {viewingRota.codigo} – {viewingRota.nome}
-                </h3>
-              </div>
-              <button
-                onClick={() => setViewingRota(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-700">
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Sentido</span>
-                  <span className="font-extrabold text-slate-800">{viewingRota.sentido}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Status</span>
-                  <span className="font-extrabold text-emerald-700">{viewingRota.status}</span>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Veículo Vinculado</span>
-                <p className="font-bold text-slate-800">
-                  {viewingRota.veiculo.tipo} – Placa {viewingRota.veiculo.placa}
-                </p>
-                <p className="text-[11px] text-slate-600">
-                  {viewingRota.veiculo.marca} {viewingRota.veiculo.modelo} ({viewingRota.veiculo.capacidade} passageiros)
-                </p>
-                <p className="text-[10px] text-amber-700 font-bold">
-                  Órgão: {viewingRota.veiculo.orgaoResponsavel}
-                </p>
-              </div>
-
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Regiões / Bairros Atendidos</span>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {viewingRota.bairrosNomes?.map((bName, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200"
-                    >
-                      {bName}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {viewingRota.observacoes && (
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Observações</span>
-                  <p className="text-slate-700 font-medium">{viewingRota.observacoes}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="pt-2 border-t border-slate-200 flex justify-end">
-              <button
-                onClick={() => setViewingRota(null)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: NOVO / EDITAR BAIRRO */}
-      {isBairroModalOpen && (
-        <div className="fixed inset-0 z-50 bg-sky-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4 animate-scale-up">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div className="flex items-center space-x-2">
-                <MapPin className="w-5 h-5 text-sky-600" />
-                <h3 className="text-base font-black text-slate-800">
-                  {editingBairro ? 'Editar Bairro / Comunidade' : 'Cadastrar Bairro ou Comunidade'}
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsBairroModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveBairro} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nome do Bairro / Comunidade *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={bairroForm.nome}
-                  onChange={(e) => setBairroForm({ ...bairroForm, nome: e.target.value })}
-                  placeholder="Ex: Comunidade São José"
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-bold text-slate-800 focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Município *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={bairroForm.municipio}
-                  onChange={(e) => setBairroForm({ ...bairroForm, municipio: e.target.value })}
-                  placeholder="Ex: São Romão"
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-medium text-slate-800 focus:ring-2 focus:ring-sky-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Possui atendimento de transporte escolar?
-                </label>
-                <select
-                  value={bairroForm.possuiTransporte ? 'Sim' : 'Não'}
-                  onChange={(e) =>
-                    setBairroForm({ ...bairroForm, possuiTransporte: e.target.value === 'Sim' })
-                  }
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold text-slate-800"
-                >
-                  <option value="Sim">Sim</option>
-                  <option value="Não">Não</option>
-                </select>
-              </div>
-
-              <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-[11px] text-slate-500 flex items-center space-x-2">
-                <Building2 className="w-4 h-4 text-sky-600 shrink-0" />
-                <span>
-                  Vínculo automático com a escola: <strong>{activeSchool.name}</strong> (escola_id: {activeSchool.id})
-                </span>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setIsBairroModalOpen(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-xs cursor-pointer"
-                >
-                  {editingBairro ? 'Salvar Alterações' : 'Cadastrar Bairro'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: NOVO / EDITAR VEÍCULO */}
+      {/* VEÍCULO FORM MODAL */}
       {isVeiculoModalOpen && (
-        <div className="fixed inset-0 z-50 bg-sky-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-5 space-y-4 animate-scale-up">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div className="flex items-center space-x-2">
-                <Truck className="w-5 h-5 text-sky-600" />
-                <h3 className="text-base font-black text-slate-800">
-                  {editingVeiculo ? 'Editar Veículo' : 'Cadastrar Novo Veículo'}
-                </h3>
-              </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-sky-100 my-auto overflow-hidden">
+            <div className="px-6 py-4 bg-sky-900 text-white flex items-center justify-between">
+              <h3 className="font-black text-lg flex items-center gap-2">
+                <Truck className="w-5 h-5 text-sky-300" />
+                {editingVeiculo ? 'Editar Veículo' : 'Novo Veículo da Frota'}
+              </h3>
               <button
                 onClick={() => setIsVeiculoModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60"
+                className="p-1 text-sky-200 hover:text-white rounded-lg"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveVeiculo} className="space-y-3">
+            <form onSubmit={handleSaveVeiculo} className="p-6 space-y-4 text-xs font-medium text-slate-700">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Tipo *</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Tipo de Veículo</label>
                   <select
                     value={veiculoForm.tipo}
                     onChange={(e) => setVeiculoForm({ ...veiculoForm, tipo: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-800"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold"
                   >
                     <option value="Ônibus">Ônibus</option>
                     <option value="Micro-ônibus">Micro-ônibus</option>
@@ -1560,90 +1438,158 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Placa *</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Placa *</label>
                   <input
                     type="text"
                     required
-                    placeholder="ABC-1234"
+                    placeholder="Ex: ABC-1234"
                     value={veiculoForm.placa}
-                    onChange={(e) => setVeiculoForm({ ...veiculoForm, placa: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono font-extrabold uppercase text-slate-800"
+                    onChange={(e) => setVeiculoForm({ ...veiculoForm, placa: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold uppercase"
                   />
+                </div>
+              </div>
+
+              {/* Capacidade Sentados + Em Pé com cálculo automático */}
+              <div className="p-4 bg-sky-50 rounded-xl border border-sky-200 space-y-2">
+                <span className="font-bold text-sky-950 block text-xs">Capacidade do Veículo:</span>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Sentados</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={veiculoForm.capacidadeSentados}
+                      onChange={(e) =>
+                        setVeiculoForm({ ...veiculoForm, capacidadeSentados: Number(e.target.value) })
+                      }
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-slate-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">Em Pé</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={veiculoForm.capacidadeEmPe}
+                      onChange={(e) =>
+                        setVeiculoForm({ ...veiculoForm, capacidadeEmPe: Number(e.target.value) })
+                      }
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg font-extrabold text-slate-900"
+                    />
+                  </div>
+
+                  <div className="bg-white p-2 rounded-lg border border-sky-300 flex flex-col justify-center items-center">
+                    <span className="text-[9px] font-extrabold text-sky-700 uppercase">Capacidade Total</span>
+                    <span className="text-base font-black text-sky-900">
+                      {Number(veiculoForm.capacidadeSentados || 0) + Number(veiculoForm.capacidadeEmPe || 0)}
+                    </span>
+                  </div>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Marca</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Cor</label>
                   <input
                     type="text"
-                    placeholder="Ex: Mercedes"
+                    value={veiculoForm.cor}
+                    onChange={(e) => setVeiculoForm({ ...veiculoForm, cor: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Marca</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Mercedes-Benz"
                     value={veiculoForm.marca}
                     onChange={(e) => setVeiculoForm({ ...veiculoForm, marca: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg text-slate-800"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Modelo</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Modelo / Ano</label>
                   <input
                     type="text"
-                    placeholder="Ex: Sprinter"
+                    placeholder="OF-1519 / 2022"
                     value={veiculoForm.modelo}
                     onChange={(e) => setVeiculoForm({ ...veiculoForm, modelo: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg text-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Ano</label>
-                  <input
-                    type="number"
-                    value={veiculoForm.ano}
-                    onChange={(e) => setVeiculoForm({ ...veiculoForm, ano: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg text-slate-800 font-bold"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Capacidade (Passageiros)</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Motorista</label>
                   <input
-                    type="number"
-                    value={veiculoForm.capacidade}
-                    onChange={(e) => setVeiculoForm({ ...veiculoForm, capacidade: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg text-slate-800 font-bold"
+                    type="text"
+                    placeholder="Nome do motorista"
+                    value={veiculoForm.motoristaNome}
+                    onChange={(e) => setVeiculoForm({ ...veiculoForm, motoristaNome: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Órgão Responsável</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Contato Motorista</label>
+                  <input
+                    type="text"
+                    placeholder="(31) 99887-1122"
+                    value={veiculoForm.motoristaContato}
+                    onChange={(e) => setVeiculoForm({ ...veiculoForm, motoristaContato: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Órgão Responsável</label>
                   <select
                     value={veiculoForm.orgaoResponsavel}
                     onChange={(e) => setVeiculoForm({ ...veiculoForm, orgaoResponsavel: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-800"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold"
                   >
                     <option value="Prefeitura Municipal">Prefeitura Municipal</option>
                     <option value="Estado">Estado</option>
                     <option value="Terceirizado">Terceirizado</option>
+                    <option value="Outro">Outro</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Status</label>
+                  <select
+                    value={veiculoForm.status}
+                    onChange={(e) =>
+                      setVeiculoForm({ ...veiculoForm, status: e.target.value as any })
+                    }
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold"
+                  >
+                    <option value="Ativo">Ativo</option>
+                    <option value="Inativo">Inativo</option>
                   </select>
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-end space-x-2">
+              <div className="pt-3 border-t border-slate-200 flex justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setIsVeiculoModalOpen(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-xs cursor-pointer"
+                  className="px-6 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold shadow-md"
                 >
-                  {editingVeiculo ? 'Salvar Alterações' : 'Cadastrar Veículo'}
+                  Salvar Veículo no Banco
                 </button>
               </div>
             </form>
@@ -1651,32 +1597,220 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
         </div>
       )}
 
-      {/* CONFIRMATION MODAL FOR DELETIONS */}
+      {/* BAIRRO FORM MODAL */}
+      {isBairroModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-sky-100 my-auto overflow-hidden">
+            <div className="px-6 py-4 bg-sky-900 text-white flex items-center justify-between">
+              <h3 className="font-black text-lg flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-sky-300" />
+                {editingBairro ? 'Editar Bairro' : 'Cadastrar Bairro'}
+              </h3>
+              <button
+                onClick={() => setIsBairroModalOpen(false)}
+                className="p-1 text-sky-200 hover:text-white rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveBairro} className="p-6 space-y-4 text-xs font-medium text-slate-700">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome do Bairro *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Comunidade São José"
+                  value={bairroForm.nome}
+                  onChange={(e) => setBairroForm({ ...bairroForm, nome: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Município</label>
+                  <input
+                    type="text"
+                    value={bairroForm.municipio}
+                    onChange={(e) => setBairroForm({ ...bairroForm, municipio: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">UF</label>
+                  <input
+                    type="text"
+                    value={bairroForm.uf}
+                    onChange={(e) => setBairroForm({ ...bairroForm, uf: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg uppercase text-center font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Ponto de Referência</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Próximo à Igreja Matriz"
+                  value={bairroForm.pontoReferencia}
+                  onChange={(e) => setBairroForm({ ...bairroForm, pontoReferencia: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              {/* Map Location Selector */}
+              <BairroMapPicker
+                lat={bairroForm.lat}
+                lng={bairroForm.lng}
+                pontoReferencia={bairroForm.pontoReferencia}
+                municipio={bairroForm.municipio}
+                onChangeLocation={(newLat, newLng) =>
+                  setBairroForm({ ...bairroForm, lat: newLat, lng: newLng })
+                }
+              />
+
+              <div className="pt-2">
+                <label className="flex items-center space-x-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bairroForm.possuiTransporte}
+                    onChange={(e) =>
+                      setBairroForm({ ...bairroForm, possuiTransporte: e.target.checked })
+                    }
+                    className="rounded text-sky-600 focus:ring-sky-500 w-4 h-4"
+                  />
+                  <span className="font-bold text-slate-800">
+                    Atendido pelo Transporte Escolar
+                  </span>
+                </label>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 flex justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setIsBairroModalOpen(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold shadow-md"
+                >
+                  Salvar Bairro no Banco
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW ROTA MODAL */}
+      {viewingRota && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs">
+          <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-sky-100 my-auto p-6 space-y-4">
+            <div className="flex items-start justify-between border-b pb-3">
+              <div>
+                <span className="text-xs font-mono font-bold text-sky-700">{viewingRota.codigo}</span>
+                <h3 className="text-lg font-black text-slate-900">{viewingRota.nome}</h3>
+              </div>
+              <button
+                onClick={() => setViewingRota(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl">
+                <div>
+                  <span className="text-[10px] text-slate-500 font-bold block">Sentido</span>
+                  <span className="font-extrabold text-slate-900">{viewingRota.sentido}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 font-bold block">Status</span>
+                  <span className="font-extrabold text-emerald-700">{viewingRota.status}</span>
+                </div>
+              </div>
+
+              {viewingRota.veiculo && (
+                <div className="p-3 bg-sky-50/70 rounded-xl">
+                  <span className="text-[10px] text-sky-800 font-bold block">Veículo Atribuído</span>
+                  <p className="font-bold text-slate-900">
+                    {viewingRota.veiculo.tipo} — Placa {viewingRota.veiculo.placa}
+                  </p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Motorista: {viewingRota.veiculo.motoristaNome || 'Não informado'} | Cap:{' '}
+                    {viewingRota.veiculo.capacidadeTotal || viewingRota.veiculo.capacidadeSentados} pess.
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <span className="font-bold text-slate-700 block mb-1">Bairros Atendidos:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {viewingRota.bairrosNomes?.map((bn, i) => (
+                    <span
+                      key={i}
+                      className="px-2.5 py-1 bg-sky-100 text-sky-900 rounded-lg text-xs font-semibold"
+                    >
+                      {bn}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {viewingRota.observacoes && (
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+                  <span className="font-bold text-amber-900 block mb-0.5">Observações:</span>
+                  <p className="text-amber-950 text-xs">{viewingRota.observacoes}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setViewingRota(null)}
+                className="px-5 py-2 bg-slate-800 text-white font-bold rounded-xl text-xs"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE TARGET CONFIRMATION MODAL */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-sky-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4 animate-scale-up text-center">
-            <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs">
+          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-rose-100 my-auto p-6 space-y-4 text-center">
+            <div className="p-3 bg-rose-100 text-rose-600 rounded-full w-12 h-12 mx-auto flex items-center justify-center">
               <AlertTriangle className="w-6 h-6" />
             </div>
+
             <div>
-              <h3 className="text-sm font-black text-slate-800">Confirmar Exclusão</h3>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                Deseja realmente remover{' '}
-                <strong className="text-slate-800">{deleteTarget.title}</strong>? Esta ação não poderá ser desfeita.
+              <h3 className="text-base font-black text-slate-900">Confirmar Exclusão</h3>
+              <p className="text-xs text-slate-600 mt-1">
+                Tem certeza que deseja excluir <strong>"{deleteTarget.title}"</strong>? Esta ação
+                será refletida no banco de dados.
               </p>
             </div>
-            <div className="flex items-center justify-center space-x-2 pt-2">
+
+            <div className="flex items-center justify-center space-x-3 pt-2">
               <button
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleConfirmDelete}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold transition-all shadow-xs cursor-pointer"
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md"
               >
-                Excluir
+                Sim, Excluir do Banco
               </button>
             </div>
           </div>
