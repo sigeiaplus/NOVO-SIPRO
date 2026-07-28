@@ -498,6 +498,16 @@ CREATE TABLE IF NOT EXISTS public.rotas_transporte (
   observacoes TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+ALTER TABLE public.sipro_transporte_declaracao ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.bairros_transporte ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.veiculos_transporte ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rotas_transporte ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Acesso público sipro_transporte_declaracao" ON public.sipro_transporte_declaracao FOR ALL USING (true);
+CREATE POLICY "Acesso público bairros_transporte" ON public.bairros_transporte FOR ALL USING (true);
+CREATE POLICY "Acesso público veiculos_transporte" ON public.veiculos_transporte FOR ALL USING (true);
+CREATE POLICY "Acesso público rotas_transporte" ON public.rotas_transporte FOR ALL USING (true);
 `;
 
 // Fetch Schools from Supabase (trying 'escolas' first, fallback to 'schools')
