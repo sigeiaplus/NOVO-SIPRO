@@ -73,6 +73,7 @@ export interface BairroTransporte {
 export interface VeiculoTransporte {
   id: string;
   escolaId: string;
+  nomeVeiculo?: string; // Ex: "Ônibus 01 - Amarelinho da Serra"
   tipo: 'Ônibus' | 'Micro-ônibus' | 'Van' | 'Kombi' | 'Aquaviário' | 'Outro' | string;
   placa: string;
   cor?: string;

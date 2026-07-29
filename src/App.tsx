@@ -8,6 +8,7 @@ import { MatrizCurricularMain } from './components/MatrizCurricular/MatrizCurric
 import { InicioDashboard } from './components/InicioDashboard';
 import { MatriculasMain } from './components/Matriculas/MatriculasMain';
 import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
+import { LocationBreadcrumbBar } from './components/LocationBreadcrumbBar';
 import {
   DeleteConfirmModal,
   AlertAttentionModal,
@@ -25,6 +26,83 @@ import {
   isSupabaseReady,
 } from './lib/supabase';
 import { RefreshCw } from 'lucide-react';
+
+// Route Helper utilities
+const parseHashRoute = (hash: string) => {
+  const clean = hash.replace(/^#\/?/, '').trim();
+  if (!clean || clean === 'inicio' || clean === 'dashboard') {
+    return { view: 'inicio', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'aluno/pesquisa' || clean === 'pesquisar-aluno' || clean === 'aluno') {
+    return { view: 'pesquisar-aluno', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'aluno/novo' || clean === 'aluno/incluir') {
+    return { view: 'pesquisar-aluno', isFormOpen: true, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'aluno/editar') {
+    return { view: 'pesquisar-aluno', isFormOpen: true, formMode: 'EDITAR' as FormMode };
+  }
+  if (clean === 'aluno/associar') {
+    return { view: 'pesquisar-aluno', isFormOpen: true, formMode: 'ASSOCIAR' as FormMode };
+  }
+  if (clean === 'aluno/matricula' || clean === 'matriculas') {
+    return { view: 'matriculas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'aluno/avaliacao-frequencia' || clean === 'avaliacao-frequencia') {
+    return { view: 'avaliacao-frequencia', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'escola/transporte-escolar' || clean === 'transporte-escolar') {
+    return { view: 'transporte-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
+    const sub = clean.split('/')[1] || clean;
+    if (sub === 'componentes') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'parametros') return { view: 'matriz-parametro', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'divisoes') return { view: 'matriz-divisao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'periodos') return { view: 'matriz-periodo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+
+  return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+};
+
+const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) => {
+  if (isFormOpen) {
+    if (formMode === 'INCLUIR') return '#/aluno/novo';
+    if (formMode === 'EDITAR') return '#/aluno/editar';
+    if (formMode === 'ASSOCIAR') return '#/aluno/associar';
+    return '#/aluno/novo';
+  }
+  switch (view) {
+    case 'inicio':
+    case 'dashboard':
+      return '#/inicio';
+    case 'pesquisar-aluno':
+    case 'aluno':
+      return '#/aluno/pesquisa';
+    case 'matriculas':
+    case 'matricula':
+      return '#/aluno/matricula';
+    case 'avaliacao-frequencia':
+      return '#/aluno/avaliacao-frequencia';
+    case 'transporte-escolar':
+    case 'transporte':
+      return '#/escola/transporte-escolar';
+    case 'matriz-matriz':
+    case 'matriz-curricular':
+      return '#/matriz-curricular/matriz';
+    case 'matriz-componentes':
+      return '#/matriz-curricular/componentes';
+    case 'matriz-parametro':
+      return '#/matriz-curricular/parametros';
+    case 'matriz-divisao':
+      return '#/matriz-curricular/divisoes';
+    case 'matriz-periodo':
+      return '#/matriz-curricular/periodos';
+    default:
+      return `#/${view}`;
+  }
+};
 
 export default function App() {
   const [schools, setSchools] = useState<School[]>(INITIAL_SCHOOLS);
@@ -48,9 +126,114 @@ export default function App() {
   const [dbLoading, setDbLoading] = useState<boolean>(true);
   const [viewLoading, setViewLoading] = useState<boolean>(false);
 
-  // App Navigation state - Default to 'inicio' (Página Inicial)
-  const [currentView, setCurrentView] = useState<string>('inicio');
+  // App Navigation & Form View State with Hash & LocalStorage persistence
+  const [currentView, setCurrentView] = useState<string>(() => {
+    try {
+      const initialHash = window.location.hash;
+      if (initialHash && initialHash !== '#') {
+        return parseHashRoute(initialHash).view;
+      }
+      const savedRoute = localStorage.getItem('sipro_current_route');
+      if (savedRoute) {
+        const parsed = JSON.parse(savedRoute);
+        if (parsed.view) return parsed.view;
+      }
+    } catch {}
+    return 'inicio';
+  });
+
+  const [isFormOpen, setIsFormOpen] = useState<boolean>(() => {
+    try {
+      const initialHash = window.location.hash;
+      if (initialHash && initialHash !== '#') {
+        return parseHashRoute(initialHash).isFormOpen;
+      }
+      const savedRoute = localStorage.getItem('sipro_current_route');
+      if (savedRoute) {
+        const parsed = JSON.parse(savedRoute);
+        return Boolean(parsed.isFormOpen);
+      }
+    } catch {}
+    return false;
+  });
+
+  const [formMode, setFormMode] = useState<FormMode>(() => {
+    try {
+      const initialHash = window.location.hash;
+      if (initialHash && initialHash !== '#') {
+        return parseHashRoute(initialHash).formMode;
+      }
+      const savedRoute = localStorage.getItem('sipro_current_route');
+      if (savedRoute) {
+        const parsed = JSON.parse(savedRoute);
+        if (parsed.formMode) return parsed.formMode;
+      }
+    } catch {}
+    return 'INCLUIR';
+  });
+
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+  const [selectedStudent, setSelectedStudent] = useState<Student | undefined>(undefined);
+
+  // Draft indicator state
+  const [hasActiveDraft, setHasActiveDraft] = useState<boolean>(false);
+
+  const checkActiveDrafts = useCallback(() => {
+    try {
+      const draftForm = localStorage.getItem('sipro_draft_student_form');
+      const draftMatricula = localStorage.getItem('sipro_draft_nova_matricula');
+      setHasActiveDraft(Boolean(draftForm || draftMatricula));
+    } catch {
+      setHasActiveDraft(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkActiveDrafts();
+    const interval = setInterval(checkActiveDrafts, 2000);
+    return () => clearInterval(interval);
+  }, [checkActiveDrafts]);
+
+  const clearAllDrafts = () => {
+    try {
+      localStorage.removeItem('sipro_draft_student_form');
+      localStorage.removeItem('sipro_draft_nova_matricula');
+      setHasActiveDraft(false);
+      showToast('Rascunhos locais descartados com sucesso.', 'info');
+    } catch {}
+  };
+
+  // Synchronize route changes to window.location.hash and localStorage
+  const syncRouteToWindow = useCallback((view: string, formOpen: boolean, mode: FormMode) => {
+    const hash = buildHashRoute(view, formOpen, mode);
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, '', hash);
+    }
+    try {
+      localStorage.setItem(
+        'sipro_current_route',
+        JSON.stringify({ view, isFormOpen: formOpen, formMode: mode })
+      );
+    } catch {}
+  }, []);
+
+  // Listen to browser Back / Forward buttons and URL hash changes
+  useEffect(() => {
+    const handleHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      setCurrentView(parsed.view);
+      setIsFormOpen(parsed.isFormOpen);
+      setFormMode(parsed.formMode);
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  // Sync initial or updated state
+  useEffect(() => {
+    syncRouteToWindow(currentView, isFormOpen, formMode);
+  }, [currentView, isFormOpen, formMode, syncRouteToWindow]);
 
   const handleNavigateView = (viewId: string) => {
     if (viewId === currentView && !isFormOpen) return;
@@ -58,15 +241,11 @@ export default function App() {
     setCurrentView(viewId);
     setIsFormOpen(false);
     setIsSidebarOpen(false);
+    syncRouteToWindow(viewId, false, 'INCLUIR');
     setTimeout(() => {
       setViewLoading(false);
     }, 150);
   };
-
-  // Form View state
-  const [isFormOpen, setIsFormOpen] = useState<boolean>(false);
-  const [formMode, setFormMode] = useState<FormMode>('INCLUIR');
-  const [selectedStudent, setSelectedStudent] = useState<Student | undefined>(undefined);
 
   // Modals & Notifications
   const [deleteCandidate, setDeleteCandidate] = useState<Student | null>(null);
@@ -157,11 +336,13 @@ export default function App() {
     setFormMode(mode);
     setSelectedStudent(student);
     setIsFormOpen(true);
+    syncRouteToWindow(currentView, true, mode);
   };
 
   const handleCloseForm = () => {
     setIsFormOpen(false);
     setSelectedStudent(undefined);
+    syncRouteToWindow(currentView, false, 'INCLUIR');
   };
 
   const handleSaveStudent = async (savedStudent: Student, mode: FormMode) => {
@@ -312,6 +493,16 @@ export default function App() {
         {/* Primary Content Container */}
         <main className={`flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full transition-all duration-300 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
           
+          {/* Location / Path indicator bar */}
+          <LocationBreadcrumbBar
+            currentView={currentView}
+            isFormOpen={isFormOpen}
+            formMode={formMode}
+            onNavigate={handleNavigateView}
+            hasActiveDraft={hasActiveDraft}
+            onClearDraft={clearAllDrafts}
+          />
+
           {dbLoading || viewLoading ? (
             <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6 backdrop-blur-xs">
               <div className="relative flex items-center justify-center">

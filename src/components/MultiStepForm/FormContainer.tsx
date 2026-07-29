@@ -50,6 +50,18 @@ export const FormContainer: React.FC<FormContainerProps> = ({
 
   // Initialize Form State
   const [formData, setFormData] = useState<Student>(() => {
+    try {
+      const savedDraft = localStorage.getItem('sipro_draft_student_form');
+      if (savedDraft) {
+        const parsed = JSON.parse(savedDraft);
+        if (!initialStudent || parsed.id === initialStudent.id) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar rascunho:', e);
+    }
+
     if (initialStudent) {
       return {
         ...initialStudent,
@@ -142,6 +154,17 @@ export const FormContainer: React.FC<FormContainerProps> = ({
     };
   });
 
+  // Auto-save draft locally while editing
+  React.useEffect(() => {
+    if (formData && (formData.nomeCompleto.trim() || formData.codigoSimade)) {
+      try {
+        localStorage.setItem('sipro_draft_student_form', JSON.stringify(formData));
+      } catch (e) {
+        console.warn('Erro ao salvar rascunho:', e);
+      }
+    }
+  }, [formData]);
+
   const handleUpdateFormData = (updatedFields: Partial<Student>) => {
     setFormData((prev) => ({ ...prev, ...updatedFields }));
   };
@@ -172,6 +195,13 @@ export const FormContainer: React.FC<FormContainerProps> = ({
       onShowToast('Por favor, informe a Data de Nascimento na Etapa 1.', 'warning');
       setCurrentStep(1);
       return;
+    }
+
+    // Clear local storage draft upon saving
+    try {
+      localStorage.removeItem('sipro_draft_student_form');
+    } catch (e) {
+      console.warn('Erro ao limpar rascunho:', e);
     }
 
     onSaveStudent(formData, mode);

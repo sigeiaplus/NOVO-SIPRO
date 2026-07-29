@@ -15,12 +15,16 @@ import {
   Layers,
   ChevronLeft,
   ChevronRight,
-  MoreVertical
+  MoreVertical,
+  CheckSquare,
+  SlidersHorizontal,
+  X
 } from 'lucide-react';
 import { Matricula, MatriculaFilters, SituacaoMatricula } from '../../types/matricula';
 import { Student, School } from '../../types/student';
-import { fetchTurmasDaEscola, SchoolTurmaOption } from '../../lib/matriculasApi';
+import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates } from '../../lib/matriculasApi';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { CustomSelect } from '../ui/CustomSelect';
 
 interface MatriculasListProps {
   matriculas: Matricula[];
@@ -32,6 +36,8 @@ interface MatriculasListProps {
   onChangeSituacao: (matricula: Matricula, novaSituacao: SituacaoMatricula) => void;
   onViewHistorico: (alunoId: string) => void;
   onOpenNovaMatricula: () => void;
+  onBatchUpdateSuccess?: () => void;
+  onShowToast?: (msg: string, type?: 'success' | 'warning' | 'info') => void;
 }
 
 export const MatriculasList: React.FC<MatriculasListProps> = ({
@@ -44,6 +50,8 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   onChangeSituacao,
   onViewHistorico,
   onOpenNovaMatricula,
+  onBatchUpdateSuccess,
+  onShowToast,
 }) => {
   // Filters state
   const [filters, setFilters] = useState<MatriculaFilters>({
@@ -60,6 +68,18 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   // Situacao Modal State
   const [situacaoModalMatricula, setSituacaoModalMatricula] = useState<Matricula | null>(null);
   const [targetSituacao, setTargetSituacao] = useState<SituacaoMatricula>('Ativa');
+
+  // Batch Edit Modal State
+  const [showBatchModal, setShowBatchModal] = useState<boolean>(false);
+  const [batchSaving, setBatchSaving] = useState<boolean>(false);
+  const [applySituacao, setApplySituacao] = useState<boolean>(true);
+  const [batchSituacao, setBatchSituacao] = useState<SituacaoMatricula>('Ativa');
+  const [applyTurma, setApplyTurma] = useState<boolean>(true);
+  const [batchTurma, setBatchTurma] = useState<string>('');
+  const [applySerie, setApplySerie] = useState<boolean>(false);
+  const [batchSerie, setBatchSerie] = useState<string>('1º Ano - Ensino Fundamental I');
+  const [applyAno, setApplyAno] = useState<boolean>(false);
+  const [batchAno, setBatchAno] = useState<string>('2026');
 
   // Multiselect state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -86,8 +106,8 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const [dbTurmas, setDbTurmas] = useState<SchoolTurmaOption[]>([]);
 
   useEffect(() => {
-    fetchTurmasDaEscola(activeSchool.id).then((t) => setDbTurmas(t));
-  }, [activeSchool.id]);
+    fetchTurmasDaEscola(activeSchool.id, allStudents).then((t) => setDbTurmas(t));
+  }, [activeSchool.id, allStudents]);
 
   // Extract unique filter options dynamically from records and school turmas
   const anosLetivosDisponiveis = useMemo(() => {
@@ -118,7 +138,22 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     matriculas.forEach((m) => {
       if (m.serie) setSeries.add(m.serie);
     });
-    return Array.from(setSeries).sort();
+    const padrao = [
+      '1º Ano - Ensino Fundamental I',
+      '2º Ano - Ensino Fundamental I',
+      '3º Ano - Ensino Fundamental I',
+      '4º Ano - Ensino Fundamental I',
+      '5º Ano - Ensino Fundamental I',
+      '6º Ano - Ensino Fundamental II',
+      '7º Ano - Ensino Fundamental II',
+      '8º Ano - Ensino Fundamental II',
+      '9º Ano - Ensino Fundamental II',
+      '1º Ano - Ensino Médio',
+      '2º Ano - Ensino Médio',
+      '3º Ano - Ensino Médio',
+    ];
+    padrao.forEach((p) => setSeries.add(p));
+    return Array.from(setSeries);
   }, [matriculas]);
 
   // Filtered matrículas
@@ -185,6 +220,49 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     setCurrentPage(1);
   };
 
+  const handleConfirmBatchSave = async () => {
+    if (selectedIds.length === 0) return;
+
+    const updates: BatchMatriculaUpdates = {};
+    if (applySituacao) updates.situacao = batchSituacao;
+    if (applyTurma) {
+      if (batchTurma === 'SEM_TURMA' || !batchTurma) {
+        updates.turmaId = '';
+        updates.turmaNome = '';
+      } else {
+        const matched = dbTurmas.find((t) => t.nome === batchTurma);
+        updates.turmaNome = batchTurma;
+        updates.turmaId = matched?.id || `t-${batchTurma}`;
+      }
+    }
+    if (applySerie) updates.serie = batchSerie;
+    if (applyAno) updates.anoLetivo = Number(batchAno) || 2026;
+
+    setBatchSaving(true);
+    try {
+      const res = await saveMatriculasLote(selectedIds, updates, activeSchool.id, matriculas);
+      if (res.success) {
+        if (onShowToast) {
+          onShowToast(`${res.updatedCount} matrícula(s) alterada(s) em lote com sucesso!`, 'success');
+        }
+        setShowBatchModal(false);
+        setSelectedIds([]);
+        if (onBatchUpdateSuccess) {
+          await onBatchUpdateSuccess();
+        }
+      } else if (onShowToast) {
+        onShowToast(res.error || 'Erro ao alterar dados em lote.', 'warning');
+      }
+    } catch (err) {
+      console.error('Erro ao salvar em lote:', err);
+      if (onShowToast) {
+        onShowToast('Erro ao salvar lote de matrículas.', 'warning');
+      }
+    } finally {
+      setBatchSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-fade-in">
       
@@ -249,89 +327,67 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
           </div>
 
           {/* Ano Letivo */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Ano Letivo
-            </label>
-            <select
-              value={filters.anoLetivo}
-              onChange={(e) => {
-                setFilters({ ...filters, anoLetivo: e.target.value });
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-slate-50/50"
-            >
-              <option value="TODOS">Todos os Anos</option>
-              {anosLetivosDisponiveis.map((ano) => (
-                <option key={ano} value={ano}>{ano}</option>
-              ))}
-            </select>
-          </div>
+          <CustomSelect
+            label="Ano Letivo"
+            value={filters.anoLetivo}
+            onChange={(val) => {
+              setFilters({ ...filters, anoLetivo: val });
+              setCurrentPage(1);
+            }}
+            options={[
+              { value: 'TODOS', label: 'Todos os Anos' },
+              ...anosLetivosDisponiveis.map((a) => ({ value: a, label: a })),
+            ]}
+          />
 
           {/* Situação */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Situação da Matrícula
-            </label>
-            <select
-              value={filters.situacao}
-              onChange={(e) => {
-                setFilters({ ...filters, situacao: e.target.value });
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-slate-50/50"
-            >
-              <option value="TODAS">Todas as Situações</option>
-              <option value="Ativa">Ativa</option>
-              <option value="Pendente">Pendente</option>
-              <option value="Concluída">Concluída</option>
-              <option value="Transferido">Transferido</option>
-              <option value="Cancelada">Cancelada</option>
-            </select>
-          </div>
+          <CustomSelect
+            label="Situação da Matrícula"
+            value={filters.situacao}
+            onChange={(val) => {
+              setFilters({ ...filters, situacao: val });
+              setCurrentPage(1);
+            }}
+            options={[
+              { value: 'TODAS', label: 'Todas as Situações' },
+              { value: 'Ativa', label: 'Ativa' },
+              { value: 'Pendente', label: 'Pendente' },
+              { value: 'Concluída', label: 'Concluída' },
+              { value: 'Transferido', label: 'Transferido' },
+              { value: 'Cancelada', label: 'Cancelada' },
+            ]}
+          />
 
           {/* Série */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Série / Etapa
-            </label>
-            <select
-              value={filters.serie}
-              onChange={(e) => {
-                setFilters({ ...filters, serie: e.target.value });
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50"
-            >
-              <option value="TODAS">Todas as Séries</option>
-              {seriesDisponiveis.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
+          <CustomSelect
+            label="Série / Etapa"
+            value={filters.serie}
+            onChange={(val) => {
+              setFilters({ ...filters, serie: val });
+              setCurrentPage(1);
+            }}
+            options={[
+              { value: 'TODAS', label: 'Todas as Séries' },
+              ...seriesDisponiveis.map((s) => ({ value: s, label: s })),
+            ]}
+          />
 
           {/* Turma */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Turma
-            </label>
-            <select
-              value={filters.turma}
-              onChange={(e) => {
-                setFilters({ ...filters, turma: e.target.value });
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50"
-            >
-              <option value="TODAS">Todas as Turmas</option>
-              <option value="SEM_TURMA">-- Não Enturmados --</option>
-              {turmasDisponiveis.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </div>
+          <CustomSelect
+            label="Turma"
+            value={filters.turma}
+            onChange={(val) => {
+              setFilters({ ...filters, turma: val });
+              setCurrentPage(1);
+            }}
+            options={[
+              { value: 'TODAS', label: 'Todas as Turmas' },
+              { value: 'SEM_TURMA', label: '-- Não Enturmados --' },
+              ...turmasDisponiveis.map((t) => ({ value: t, label: t })),
+            ]}
+          />
 
-          {/* SIMADE (Primary Identifier) */}
+          {/* SIMADE */}
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
               Código SIMADE
@@ -387,18 +443,33 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
       {/* Batch Actions Bar */}
       {selectedIds.length > 0 && (
-        <div className="bg-sky-900 text-white p-3 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-md animate-in fade-in">
-          <div className="flex items-center space-x-2">
-            <span className="w-5 h-5 rounded-md bg-sky-700 text-sky-100 flex items-center justify-center text-xs font-black">
+        <div className="bg-gradient-to-r from-sky-900 via-sky-850 to-indigo-950 text-white p-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-lg animate-in fade-in">
+          <div className="flex items-center space-x-3">
+            <span className="w-7 h-7 rounded-xl bg-sky-500/30 border border-sky-400/40 text-sky-200 flex items-center justify-center text-xs font-black shadow-inner">
               {selectedIds.length}
             </span>
-            <span className="text-xs font-bold">matrícula(s) selecionada(s)</span>
+            <div>
+              <p className="text-xs font-extrabold text-white">
+                {selectedIds.length} matrícula(s) selecionada(s)
+              </p>
+              <p className="text-[10px] text-sky-200/80">
+                Ações em massa para os alunos selecionados nesta lista
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center space-x-2">
             <button
+              onClick={() => setShowBatchModal(true)}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs cursor-pointer transition-all shadow-md flex items-center space-x-1.5 active:scale-95"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Alterar Dados em Lote</span>
+            </button>
+
+            <button
               onClick={() => setSelectedIds([])}
-              className="px-3 py-1.5 rounded-lg bg-sky-800 hover:bg-sky-700 text-sky-200 text-xs font-bold cursor-pointer transition-all"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sky-100 text-xs font-bold cursor-pointer transition-all"
             >
               Desmarcar Todas
             </button>
@@ -642,7 +713,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
       {/* QUICK MODAL TO ALTERAR SITUAÇÃO */}
       {situacaoModalMatricula && (
-        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center space-x-3 text-sky-900 border-b border-slate-100 pb-3">
               <div className="p-2.5 rounded-2xl bg-amber-100 text-amber-800">
@@ -659,20 +730,18 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-extrabold text-slate-700">
-                Selecione a Nova Situação:
-              </label>
-              <select
+              <CustomSelect
+                label="Selecione a Nova Situação"
                 value={targetSituacao}
-                onChange={(e) => setTargetSituacao(e.target.value as SituacaoMatricula)}
-                className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl font-extrabold focus:ring-2 focus:ring-sky-500"
-              >
-                <option value="Ativa">Ativa (Em curso)</option>
-                <option value="Pendente">Pendente (Documentação/Matrícula)</option>
-                <option value="Concluída">Concluída (Aprovado/Fim do ano)</option>
-                <option value="Transferido">Transferido (Saída da escola)</option>
-                <option value="Cancelada">Cancelada</option>
-              </select>
+                onChange={(val) => setTargetSituacao(val as SituacaoMatricula)}
+                options={[
+                  { value: 'Ativa', label: 'Ativa (Em curso)' },
+                  { value: 'Pendente', label: 'Pendente (Documentação/Matrícula)' },
+                  { value: 'Concluída', label: 'Concluída (Aprovado/Fim do ano)' },
+                  { value: 'Transferido', label: 'Transferido (Saída da escola)' },
+                  { value: 'Cancelada', label: 'Cancelada' },
+                ]}
+              />
             </div>
 
             <div className="pt-2 flex justify-end space-x-2">
@@ -692,6 +761,185 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                 Salvar Alteração
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* BATCH EDIT MODAL (ALTERAÇÃO DE DADOS DE MATRÍCULA EM LOTE) */}
+      {showBatchModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-6">
+            
+            {/* Modal Header */}
+            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+              <div className="flex items-center space-x-3">
+                <div className="p-3 bg-amber-100 text-amber-900 rounded-2xl border border-amber-200">
+                  <SlidersHorizontal className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Alterar Dados de Matrícula em Lote
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Aplicando alterações simultâneas para <strong className="text-sky-700 font-extrabold">{selectedIds.length}</strong> aluno(s) selecionado(s)
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowBatchModal(false)}
+                className="p-1.5 hover:bg-slate-100 rounded-xl text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Form controls with checkboxes for field activation */}
+            <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+              
+              {/* Field 1: Situação da Matrícula */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center space-x-2 text-xs font-black text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={applySituacao}
+                      onChange={(e) => setApplySituacao(e.target.checked)}
+                      className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
+                    />
+                    <span>Alterar Situação da Matrícula</span>
+                  </label>
+                  {applySituacao && (
+                    <span className="text-[10px] font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Ativo</span>
+                  )}
+                </div>
+
+                {applySituacao && (
+                  <CustomSelect
+                    value={batchSituacao}
+                    onChange={(val) => setBatchSituacao(val as SituacaoMatricula)}
+                    options={[
+                      { value: 'Ativa', label: 'Ativa (Em curso)' },
+                      { value: 'Pendente', label: 'Pendente (Aguardando documentação)' },
+                      { value: 'Concluída', label: 'Concluída (Aprovado / Fim do ano)' },
+                      { value: 'Transferido', label: 'Transferido (Transferência escolar)' },
+                      { value: 'Cancelada', label: 'Cancelada' },
+                    ]}
+                  />
+                )}
+              </div>
+
+              {/* Field 2: Turma de Enturmação */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center space-x-2 text-xs font-black text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={applyTurma}
+                      onChange={(e) => setApplyTurma(e.target.checked)}
+                      className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
+                    />
+                    <span>Alterar Turma (Enturmação em Lote)</span>
+                  </label>
+                  {applyTurma && (
+                    <span className="text-[10px] font-extrabold bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full">Ativo</span>
+                  )}
+                </div>
+
+                {applyTurma && (
+                  <CustomSelect
+                    placeholder="Selecione a turma de destino..."
+                    value={batchTurma}
+                    onChange={(val) => setBatchTurma(val)}
+                    searchable
+                    options={[
+                      { value: 'SEM_TURMA', label: '-- Remover da Turma (Não Enturmado) --' },
+                      ...dbTurmas.map((t) => ({ value: t.nome, label: t.nome, description: t.serie })),
+                    ]}
+                  />
+                )}
+              </div>
+
+              {/* Field 3: Série / Etapa */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center space-x-2 text-xs font-black text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={applySerie}
+                      onChange={(e) => setApplySerie(e.target.checked)}
+                      className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
+                    />
+                    <span>Alterar Série / Etapa de Ensino</span>
+                  </label>
+                  {applySerie && (
+                    <span className="text-[10px] font-extrabold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">Ativo</span>
+                  )}
+                </div>
+
+                {applySerie && (
+                  <CustomSelect
+                    value={batchSerie}
+                    onChange={(val) => setBatchSerie(val)}
+                    searchable
+                    options={seriesDisponiveis.map((s) => ({ value: s, label: s }))}
+                  />
+                )}
+              </div>
+
+              {/* Field 4: Ano Letivo */}
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center space-x-2 text-xs font-black text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={applyAno}
+                      onChange={(e) => setApplyAno(e.target.checked)}
+                      className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
+                    />
+                    <span>Alterar Ano Letivo</span>
+                  </label>
+                  {applyAno && (
+                    <span className="text-[10px] font-extrabold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">Ativo</span>
+                  )}
+                </div>
+
+                {applyAno && (
+                  <CustomSelect
+                    value={batchAno}
+                    onChange={(val) => setBatchAno(val)}
+                    options={[
+                      { value: '2026', label: '2026 (Ano Corrente)' },
+                      { value: '2025', label: '2025' },
+                      { value: '2027', label: '2027' },
+                    ]}
+                  />
+                )}
+              </div>
+
+            </div>
+
+            {/* Modal Actions */}
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowBatchModal(false)}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                disabled={batchSaving || (!applySituacao && !applyTurma && !applySerie && !applyAno)}
+                onClick={handleConfirmBatchSave}
+                className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl shadow-lg transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-40"
+              >
+                <CheckSquare className="w-4 h-4" />
+                <span>{batchSaving ? 'Atualizando Matrículas...' : `Confirmar para ${selectedIds.length} Aluno(s)`}</span>
+              </button>
+            </div>
+
           </div>
         </div>
       )}

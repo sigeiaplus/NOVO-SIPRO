@@ -50,11 +50,16 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
   // Load matriculas for active school
   const loadData = useCallback(async () => {
     setLoading(true);
-    const res = await fetchMatriculas(activeSchool.id, allStudents);
-    if (res.data) {
-      setMatriculas(res.data);
+    try {
+      const res = await fetchMatriculas(activeSchool.id, allStudents);
+      if (res.data) {
+        setMatriculas(res.data);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar matrículas:', err);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [activeSchool.id, allStudents]);
 
   useEffect(() => {
@@ -324,6 +329,8 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
             setEditingMatricula(null);
             setActiveTab('nova');
           }}
+          onBatchUpdateSuccess={loadData}
+          onShowToast={onShowToast}
         />
       ) : activeTab === 'nova' ? (
         <NovaMatriculaForm

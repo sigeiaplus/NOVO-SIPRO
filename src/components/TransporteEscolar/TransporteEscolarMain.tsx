@@ -180,6 +180,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
 
   // Form State for Veículo Modal
   const [veiculoForm, setVeiculoForm] = useState<{
+    nomeVeiculo: string;
     tipo: string;
     placa: string;
     cor: string;
@@ -193,6 +194,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     motoristaContato: string;
     orgaoResponsavel: string;
   }>({
+    nomeVeiculo: '',
     tipo: 'Ônibus',
     placa: '',
     cor: 'Amarelo',
@@ -306,6 +308,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
   const handleOpenNewVeiculo = () => {
     setEditingVeiculo(null);
     setVeiculoForm({
+      nomeVeiculo: '',
       tipo: 'Ônibus',
       placa: '',
       cor: 'Amarelo',
@@ -325,6 +328,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
   const handleOpenEditVeiculo = (veiculo: VeiculoTransporte) => {
     setEditingVeiculo(veiculo);
     setVeiculoForm({
+      nomeVeiculo: veiculo.nomeVeiculo || '',
       tipo: veiculo.tipo,
       placa: veiculo.placa,
       cor: veiculo.cor || 'Amarelo',
@@ -351,15 +355,21 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
 
     const matchedVeiculo = currentSchoolVeiculos.find((v) => v.id === rotaForm.veiculoId);
 
+    const isIdaActive = rotaForm.sentido === 'Ida' || rotaForm.sentido === 'Ida e Volta';
+    const isVoltaActive = rotaForm.sentido === 'Volta' || rotaForm.sentido === 'Ida e Volta';
+
+    const cleanBairrosIdaIds = isIdaActive ? rotaForm.bairrosIdaIds : [];
+    const cleanBairrosVoltaIds = isVoltaActive ? rotaForm.bairrosVoltaIds : [];
+
     // Combine bairros according to sentido
     let finalBairrosIds: string[] = [];
     if (rotaForm.sentido === 'Ida') {
-      finalBairrosIds = Array.from(new Set(rotaForm.bairrosIdaIds));
+      finalBairrosIds = Array.from(new Set(cleanBairrosIdaIds));
     } else if (rotaForm.sentido === 'Volta') {
-      finalBairrosIds = Array.from(new Set(rotaForm.bairrosVoltaIds));
+      finalBairrosIds = Array.from(new Set(cleanBairrosVoltaIds));
     } else {
       finalBairrosIds = Array.from(
-        new Set([...(rotaForm.bairrosIdaIds || []), ...(rotaForm.bairrosVoltaIds || [])])
+        new Set([...cleanBairrosIdaIds, ...cleanBairrosVoltaIds])
       );
     }
 
@@ -377,16 +387,16 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       status: rotaForm.status,
       veiculoId: rotaForm.veiculoId,
       veiculo: matchedVeiculo,
-      bairrosIdaIds: rotaForm.bairrosIdaIds,
-      bairrosIdaNomes: getBairroNames(rotaForm.bairrosIdaIds),
-      bairrosVoltaIds: rotaForm.bairrosVoltaIds,
-      bairrosVoltaNomes: getBairroNames(rotaForm.bairrosVoltaIds),
+      bairrosIdaIds: cleanBairrosIdaIds,
+      bairrosIdaNomes: getBairroNames(cleanBairrosIdaIds),
+      bairrosVoltaIds: cleanBairrosVoltaIds,
+      bairrosVoltaNomes: getBairroNames(cleanBairrosVoltaIds),
       bairrosIds: finalBairrosIds,
       bairrosNomes: getBairroNames(finalBairrosIds),
       horarioIdaTurno: rotaForm.horarioIdaTurno,
-      horarioIdaInicio: rotaForm.horarioIdaInicio,
+      horarioIdaInicio: isIdaActive ? rotaForm.horarioIdaInicio : '',
       horarioVoltaTurno: rotaForm.horarioVoltaTurno,
-      horarioVoltaInicio: rotaForm.horarioVoltaInicio,
+      horarioVoltaInicio: isVoltaActive ? rotaForm.horarioVoltaInicio : '',
       observacoes: rotaForm.observacoes,
     };
 
@@ -448,6 +458,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     const newVeiculo: VeiculoTransporte = {
       id: editingVeiculo ? editingVeiculo.id : 'vei-' + Date.now(),
       escolaId: activeSchool.id,
+      nomeVeiculo: veiculoForm.nomeVeiculo.trim(),
       tipo: veiculoForm.tipo,
       placa: veiculoForm.placa.trim().toUpperCase(),
       cor: veiculoForm.cor,
@@ -852,15 +863,15 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                           <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold mb-1">
                             {rota.sentido}
                           </span>
-                          <div className="text-[10px] text-slate-500 space-y-0.5">
-                            {rota.horarioIdaInicio && (
-                              <p>
-                                🌅 Ida ({rota.horarioIdaTurno || 'Manhã'}): {rota.horarioIdaInicio}
+                          <div className="text-[10px] text-slate-500 space-y-0.5 font-medium">
+                            {(rota.sentido === 'Ida' || rota.sentido === 'Ida e Volta') && rota.horarioIdaInicio && (
+                              <p className="flex items-center gap-1">
+                                <span className="text-sky-700 font-bold">🌅 Ida ({rota.horarioIdaTurno || 'Manhã'}):</span> {rota.horarioIdaInicio}
                               </p>
                             )}
-                            {rota.horarioVoltaInicio && (
-                              <p>
-                                🌆 Volta ({rota.horarioVoltaTurno || 'Manhã'}): {rota.horarioVoltaInicio}
+                            {(rota.sentido === 'Volta' || rota.sentido === 'Ida e Volta') && rota.horarioVoltaInicio && (
+                              <p className="flex items-center gap-1">
+                                <span className="text-indigo-700 font-bold">🌆 Volta ({rota.horarioVoltaTurno || 'Manhã'}):</span> {rota.horarioVoltaInicio}
                               </p>
                             )}
                           </div>
@@ -868,6 +879,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                         <td className="py-3.5 px-4">
                           {rota.veiculo ? (
                             <div>
+                              {rota.veiculo.nomeVeiculo && (
+                                <p className="font-black text-sky-900 text-[11px]">
+                                  "{rota.veiculo.nomeVeiculo}"
+                                </p>
+                              )}
                               <p className="font-bold text-slate-800">
                                 {rota.veiculo.tipo} — {rota.veiculo.placa}
                               </p>
@@ -1045,6 +1061,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                 <div>
                   <div className="flex items-start justify-between">
                     <div>
+                      {veiculo.nomeVeiculo && (
+                        <h4 className="text-xs font-black text-sky-900 uppercase tracking-wide mb-1">
+                          "{veiculo.nomeVeiculo}"
+                        </h4>
+                      )}
                       <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">
                         {veiculo.tipo}
                       </span>
@@ -1296,80 +1317,185 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                 )}
               </div>
 
-              {/* Horários de Início */}
-              <div className="grid grid-cols-2 gap-3 p-4 bg-sky-50/50 rounded-xl border border-sky-100">
-                <div>
-                  <label className="block text-[11px] font-bold text-sky-950 mb-1">
-                    Horário de Início (IDA):
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={rotaForm.horarioIdaTurno}
-                      onChange={(e) =>
-                        setRotaForm({ ...rotaForm, horarioIdaTurno: e.target.value as any })
-                      }
-                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
-                    >
-                      <option value="Manhã">Manhã</option>
-                      <option value="Tarde">Tarde</option>
-                      <option value="Noite">Noite</option>
-                      <option value="Outro">Outro</option>
-                    </select>
-                    <input
-                      type="text"
-                      placeholder="Ex: 06:30"
-                      value={rotaForm.horarioIdaInicio}
-                      onChange={(e) => setRotaForm({ ...rotaForm, horarioIdaInicio: e.target.value })}
-                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold"
-                    />
-                  </div>
+              {/* Horários de Início por Turno (MANHÃ / TARDE / NOITE) e Sentido */}
+              <div className="p-4 bg-sky-50/60 rounded-xl border border-sky-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sky-950 text-xs flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-sky-600" />
+                    Horário de Atendimento por Turno
+                  </span>
+                  <span className="text-[10px] text-slate-500 font-semibold">
+                    {rotaForm.sentido === 'Ida' && 'Exibindo apenas horário de IDA'}
+                    {rotaForm.sentido === 'Volta' && 'Exibindo apenas horário de VOLTA'}
+                    {rotaForm.sentido === 'Ida e Volta' && 'Exibindo horários de IDA e VOLTA'}
+                  </span>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-sky-950 mb-1">
-                    Horário de Início (VOLTA):
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={rotaForm.horarioVoltaTurno}
-                      onChange={(e) =>
-                        setRotaForm({ ...rotaForm, horarioVoltaTurno: e.target.value as any })
-                      }
-                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
-                    >
-                      <option value="Manhã">Manhã</option>
-                      <option value="Tarde">Tarde</option>
-                      <option value="Noite">Noite</option>
-                      <option value="Outro">Outro</option>
-                    </select>
-                    <input
-                      type="text"
-                      placeholder="Ex: 12:15"
-                      value={rotaForm.horarioVoltaInicio}
-                      onChange={(e) => setRotaForm({ ...rotaForm, horarioVoltaInicio: e.target.value })}
-                      className="px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold"
-                    />
-                  </div>
+                <div className={`grid ${rotaForm.sentido === 'Ida e Volta' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'} gap-3`}>
+                  {(rotaForm.sentido === 'Ida' || rotaForm.sentido === 'Ida e Volta') && (
+                    <div className="p-3 bg-white rounded-xl border border-sky-200 space-y-2">
+                      <label className="block text-[11px] font-bold text-sky-900">
+                        🌅 Horário de IDA (Ida para a Escola):
+                      </label>
+                      <div>
+                        <span className="text-[10px] text-slate-500 font-bold block mb-1">Turno:</span>
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {(['Manhã', 'Tarde', 'Noite', 'Outro'] as const).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => setRotaForm({ ...rotaForm, horarioIdaTurno: t })}
+                              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+                                rotaForm.horarioIdaTurno === t
+                                  ? 'bg-sky-600 text-white shadow-xs'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-600 font-bold mb-1">
+                          Horário da Rota ({rotaForm.horarioIdaTurno}):
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 06:30"
+                          value={rotaForm.horarioIdaInicio}
+                          onChange={(e) => setRotaForm({ ...rotaForm, horarioIdaInicio: e.target.value })}
+                          className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {(rotaForm.sentido === 'Volta' || rotaForm.sentido === 'Ida e Volta') && (
+                    <div className="p-3 bg-white rounded-xl border border-indigo-200 space-y-2">
+                      <label className="block text-[11px] font-bold text-indigo-900">
+                        🌆 Horário de VOLTA (Retorno da Escola):
+                      </label>
+                      <div>
+                        <span className="text-[10px] text-slate-500 font-bold block mb-1">Turno:</span>
+                        <div className="flex flex-wrap gap-1 mb-2">
+                          {(['Manhã', 'Tarde', 'Noite', 'Outro'] as const).map((t) => (
+                            <button
+                              key={t}
+                              type="button"
+                              onClick={() => setRotaForm({ ...rotaForm, horarioVoltaTurno: t })}
+                              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
+                                rotaForm.horarioVoltaTurno === t
+                                  ? 'bg-indigo-600 text-white shadow-xs'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              {t}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-600 font-bold mb-1">
+                          Horário da Rota ({rotaForm.horarioVoltaTurno}):
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 12:15"
+                          value={rotaForm.horarioVoltaInicio}
+                          onChange={(e) => setRotaForm({ ...rotaForm, horarioVoltaInicio: e.target.value })}
+                          className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Veículo Association */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Veículo Atribuído à Rota:
+              {/* Veículo Association with Rich Detail */}
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <label className="block text-[11px] font-bold text-slate-800">
+                  🚍 Selecionar Veículo / Ônibus Atribuído à Rota:
                 </label>
                 <select
                   value={rotaForm.veiculoId}
                   onChange={(e) => setRotaForm({ ...rotaForm, veiculoId: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-semibold"
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-xs text-slate-900 focus:ring-2 focus:ring-sky-500"
                 >
-                  <option value="">Selecione um veículo cadastrado...</option>
-                  {currentSchoolVeiculos.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.tipo} — Placa {v.placa} ({v.capacidadeTotal || v.capacidadeSentados} pess. / {v.orgaoResponsavel})
-                    </option>
-                  ))}
+                  <option value="">Nenhum veículo selecionado</option>
+                  {currentSchoolVeiculos.map((v) => {
+                    const displayName = v.nomeVeiculo ? `"${v.nomeVeiculo}" — ` : '';
+                    return (
+                      <option key={v.id} value={v.id}>
+                        {displayName}{v.tipo} | Placa: {v.placa} | {v.marca} {v.modelo} | Cap: {v.capacidadeTotal || v.capacidadeSentados} pess. | Motorista: {v.motoristaNome || 'N/I'} ({v.orgaoResponsavel})
+                      </option>
+                    );
+                  })}
                 </select>
+
+                {/* Detailed Card for selected vehicle */}
+                {(() => {
+                  const selV = currentSchoolVeiculos.find((v) => v.id === rotaForm.veiculoId);
+                  if (!selV) {
+                    return (
+                      <div className="p-2.5 bg-amber-50 rounded-lg border border-amber-200 text-amber-900 text-[11px] flex items-center gap-2 font-medium">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Nenhum veículo atribuído a esta rota ainda.</span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="p-3 bg-white rounded-lg border border-sky-200 shadow-2xs space-y-2">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center space-x-2">
+                          <div className="p-2 bg-sky-100 text-sky-800 rounded-lg shrink-0">
+                            <Bus className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="font-extrabold text-slate-900 text-xs">
+                              {selV.nomeVeiculo || selV.tipo}
+                            </h4>
+                            <p className="text-[10px] font-mono text-sky-800 font-bold">
+                              PLACA: {selV.placa} {selV.marca && `(${selV.marca} ${selV.modelo})`}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-extrabold text-[10px] rounded-md">
+                          {selV.status}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-[10px] pt-2 border-t border-slate-100">
+                        <div>
+                          <span className="text-slate-500 block font-semibold">Motorista</span>
+                          <span className="font-bold text-slate-800 truncate block">
+                            {selV.motoristaNome || 'Não informado'}
+                          </span>
+                          {selV.motoristaContato && (
+                            <span className="text-slate-500 font-mono text-[9px] block">
+                              {selV.motoristaContato}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block font-semibold">Lotação Total</span>
+                          <span className="font-bold text-slate-800 block">
+                            {selV.capacidadeTotal || selV.capacidadeSentados} pessoas
+                          </span>
+                          <span className="text-slate-400 text-[9px] block">
+                            ({selV.capacidadeSentados} sent. / {selV.capacidadeEmPe || 0} em pé)
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block font-semibold">Órgão Responsável</span>
+                          <span className="font-bold text-sky-900 block truncate">
+                            {selV.orgaoResponsavel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>
@@ -1420,6 +1546,19 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
             </div>
 
             <form onSubmit={handleSaveVeiculo} className="p-6 space-y-4 text-xs font-medium text-slate-700">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Nome / Identificador do Veículo (Opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Ônibus 01 - Amarelinho da Serra / Kombi Rural"
+                  value={veiculoForm.nomeVeiculo}
+                  onChange={(e) => setVeiculoForm({ ...veiculoForm, nomeVeiculo: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg font-bold text-slate-900"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Tipo de Veículo</label>

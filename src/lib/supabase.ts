@@ -1463,6 +1463,7 @@ export async function fetchTransporteData(escolaId: string): Promise<{
         veiculos = veiData.map((v) => ({
           id: v.id,
           escolaId: v.escola_id,
+          nomeVeiculo: v.nome_veiculo || v.nome || '',
           tipo: v.tipo || 'Ônibus',
           placa: v.placa,
           cor: v.cor || '',
@@ -1616,6 +1617,8 @@ export async function saveVeiculosTransporteList(escolaId: string, list: Veiculo
     const payload = list.map((v) => ({
       id: v.id,
       escola_id: v.escolaId,
+      nome_veiculo: v.nomeVeiculo || '',
+      nome: v.nomeVeiculo || '',
       tipo: v.tipo,
       placa: v.placa,
       cor: v.cor || '',

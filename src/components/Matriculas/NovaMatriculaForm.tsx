@@ -17,6 +17,7 @@ import { Matricula, SituacaoMatricula, TipoMatricula } from '../../types/matricu
 import { Student, School } from '../../types/student';
 import { checkActiveEnrollmentRule, fetchTurmasDaEscola, SchoolTurmaOption } from '../../lib/matriculasApi';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { CustomSelect } from '../ui/CustomSelect';
 
 interface NovaMatriculaFormProps {
   allStudents: Student[];
@@ -51,39 +52,75 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
   });
 
   // Form state for New Student
-  const [newStudentForm, setNewStudentForm] = useState({
-    nomeCompleto: '',
-    cpf: '',
-    dataNascimento: '',
-    codigoInep: '',
-    nomeMae: '',
-    nomePai: '',
-    logradouro: '',
-    bairro: '',
+  const [newStudentForm, setNewStudentForm] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sipro_draft_nova_matricula');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.newStudentForm) return parsed.newStudentForm;
+      }
+    } catch {}
+    return {
+      nomeCompleto: '',
+      cpf: '',
+      dataNascimento: '',
+      codigoInep: '',
+      nomeMae: '',
+      nomePai: '',
+      logradouro: '',
+      bairro: '',
+    };
   });
 
   // Form state for Matrícula
-  const [matriculaForm, setMatriculaForm] = useState({
-    anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : '2026',
-    serie: initialEditMatricula?.serie || '5º Ano - Ensino Fundamental I',
-    turmaId: initialEditMatricula?.turmaId || '',
-    turmaNome: initialEditMatricula?.turmaNome || '',
-    tipoMatricula: (initialEditMatricula?.tipoMatricula as TipoMatricula) || 'Regular',
-    situacao: (initialEditMatricula?.situacao as SituacaoMatricula) || 'Ativa',
-    dataMatricula: initialEditMatricula?.dataMatricula || new Date().toISOString().split('T')[0],
-    escolaOrigem: initialEditMatricula?.escolaOrigem || '',
-    observacoes: initialEditMatricula?.observacoes || '',
+  const [matriculaForm, setMatriculaForm] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sipro_draft_nova_matricula');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.matriculaForm) return parsed.matriculaForm;
+      }
+    } catch {}
+    return {
+      anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : '2026',
+      serie: initialEditMatricula?.serie || '5º Ano - Ensino Fundamental I',
+      turmaId: initialEditMatricula?.turmaId || '',
+      turmaNome: initialEditMatricula?.turmaNome || '',
+      tipoMatricula: (initialEditMatricula?.tipoMatricula as TipoMatricula) || 'Regular',
+      situacao: (initialEditMatricula?.situacao as SituacaoMatricula) || 'Ativa',
+      dataMatricula: initialEditMatricula?.dataMatricula || new Date().toISOString().split('T')[0],
+      escolaOrigem: initialEditMatricula?.escolaOrigem || '',
+      observacoes: initialEditMatricula?.observacoes || '',
+    };
   });
+
+  // Auto-save draft locally
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(
+        'sipro_draft_nova_matricula',
+        JSON.stringify({ newStudentForm, matriculaForm, isNewStudentMode })
+      );
+    } catch (e) {
+      console.warn('Erro ao salvar rascunho de matrícula:', e);
+    }
+  }, [newStudentForm, matriculaForm, isNewStudentMode]);
+
+  const clearDraft = () => {
+    try {
+      localStorage.removeItem('sipro_draft_nova_matricula');
+    } catch {}
+  };
 
   const [saving, setSaving] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [schoolTurmas, setSchoolTurmas] = useState<SchoolTurmaOption[]>([]);
 
   React.useEffect(() => {
-    fetchTurmasDaEscola(activeSchool.id).then((turmas) => {
+    fetchTurmasDaEscola(activeSchool.id, allStudents).then((turmas) => {
       setSchoolTurmas(turmas);
     });
-  }, [activeSchool.id]);
+  }, [activeSchool.id, allStudents]);
 
   // Filter students for live search
   const filteredSearchStudents = allStudents.filter((s) => {
@@ -186,11 +223,17 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
       }
 
       await onSaveMatriculaAndStudent(matriculaPayload, newStudentPayload);
+      clearDraft();
     } catch (err: any) {
       setFormError(err.message || 'Erro ao processar matrícula.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCancelClick = () => {
+    clearDraft();
+    onCancel();
   };
 
   return (
@@ -213,7 +256,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
         </div>
 
         <button
-          onClick={onCancel}
+          onClick={handleCancelClick}
           className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 transition-all flex items-center space-x-1.5 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -502,115 +545,85 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
             
             {/* Ano Letivo */}
-            <div>
-              <label className="block font-extrabold text-slate-700 mb-1">
-                Ano Letivo *
-              </label>
-              <select
-                required
-                value={matriculaForm.anoLetivo}
-                onChange={(e) => setMatriculaForm({ ...matriculaForm, anoLetivo: e.target.value })}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl font-extrabold focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
-              >
-                <option value="2026">2026 (Ano Corrente)</option>
-                <option value="2025">2025</option>
-                <option value="2027">2027</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Ano Letivo *"
+              value={matriculaForm.anoLetivo}
+              onChange={(val) => setMatriculaForm({ ...matriculaForm, anoLetivo: val })}
+              options={[
+                { value: '2026', label: '2026 (Ano Corrente)' },
+                { value: '2025', label: '2025' },
+                { value: '2027', label: '2027' },
+              ]}
+            />
 
             {/* Série / Etapa */}
-            <div>
-              <label className="block font-extrabold text-slate-700 mb-1">
-                Série / Etapa de Ensino *
-              </label>
-              <select
-                required
-                value={matriculaForm.serie}
-                onChange={(e) => setMatriculaForm({ ...matriculaForm, serie: e.target.value })}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl font-extrabold focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
-              >
-                <option value="1º Ano - Ensino Fundamental I">1º Ano - Ensino Fundamental I</option>
-                <option value="2º Ano - Ensino Fundamental I">2º Ano - Ensino Fundamental I</option>
-                <option value="3º Ano - Ensino Fundamental I">3º Ano - Ensino Fundamental I</option>
-                <option value="4º Ano - Ensino Fundamental I">4º Ano - Ensino Fundamental I</option>
-                <option value="5º Ano - Ensino Fundamental I">5º Ano - Ensino Fundamental I</option>
-                <option value="6º Ano - Ensino Fundamental II">6º Ano - Ensino Fundamental II</option>
-                <option value="7º Ano - Ensino Fundamental II">7º Ano - Ensino Fundamental II</option>
-                <option value="8º Ano - Ensino Fundamental II">8º Ano - Ensino Fundamental II</option>
-                <option value="9º Ano - Ensino Fundamental II">9º Ano - Ensino Fundamental II</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Série / Etapa de Ensino *"
+              value={matriculaForm.serie}
+              onChange={(val) => setMatriculaForm({ ...matriculaForm, serie: val })}
+              searchable
+              options={[
+                { value: '1º Ano - Ensino Fundamental I', label: '1º Ano - Ensino Fundamental I' },
+                { value: '2º Ano - Ensino Fundamental I', label: '2º Ano - Ensino Fundamental I' },
+                { value: '3º Ano - Ensino Fundamental I', label: '3º Ano - Ensino Fundamental I' },
+                { value: '4º Ano - Ensino Fundamental I', label: '4º Ano - Ensino Fundamental I' },
+                { value: '5º Ano - Ensino Fundamental I', label: '5º Ano - Ensino Fundamental I' },
+                { value: '6º Ano - Ensino Fundamental II', label: '6º Ano - Ensino Fundamental II' },
+                { value: '7º Ano - Ensino Fundamental II', label: '7º Ano - Ensino Fundamental II' },
+                { value: '8º Ano - Ensino Fundamental II', label: '8º Ano - Ensino Fundamental II' },
+                { value: '9º Ano - Ensino Fundamental II', label: '9º Ano - Ensino Fundamental II' },
+                { value: '1º Ano - Ensino Médio', label: '1º Ano - Ensino Médio' },
+                { value: '2º Ano - Ensino Médio', label: '2º Ano - Ensino Médio' },
+                { value: '3º Ano - Ensino Médio', label: '3º Ano - Ensino Médio' },
+              ]}
+            />
 
             {/* Turma */}
-            <div>
-              <label className="block font-extrabold text-slate-700 mb-1">
-                Turma de Enturmação
-              </label>
-              <select
-                value={matriculaForm.turmaNome}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const matchedTurma = schoolTurmas.find((t) => t.nome === val);
-                  setMatriculaForm({
-                    ...matriculaForm,
-                    turmaNome: val,
-                    turmaId: matchedTurma?.id || (val ? `TURMA-${val.substring(0, 3)}` : '')
-                  });
-                }}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
-              >
-                <option value="">-- Aguardando Enturmação --</option>
-                {schoolTurmas.map((t) => (
-                  <option key={t.id} value={t.nome}>{t.nome}</option>
-                ))}
-                {/* Fallback standard options if schoolTurmas is empty */}
-                {schoolTurmas.length === 0 && (
-                  <>
-                    <option value="5º Ano A - Matutino">5º Ano A - Matutino</option>
-                    <option value="5º Ano B - Vespertino">5º Ano B - Vespertino</option>
-                    <option value="6º Ano A - Matutino">6º Ano A - Matutino</option>
-                    <option value="7º Ano A - Vespertino">7º Ano A - Vespertino</option>
-                  </>
-                )}
-              </select>
-            </div>
+            <CustomSelect
+              label="Turma de Enturmação"
+              value={matriculaForm.turmaNome}
+              onChange={(val) => {
+                const matchedTurma = schoolTurmas.find((t) => t.nome === val);
+                setMatriculaForm({
+                  ...matriculaForm,
+                  turmaNome: val,
+                  turmaId: matchedTurma?.id || (val ? `TURMA-${val.substring(0, 3)}` : '')
+                });
+              }}
+              searchable
+              placeholder="-- Aguardando Enturmação --"
+              options={[
+                { value: '', label: '-- Aguardando Enturmação --' },
+                ...schoolTurmas.map((t) => ({ value: t.nome, label: t.nome, description: t.serie })),
+              ]}
+            />
 
             {/* Tipo de Matrícula */}
-            <div>
-              <label className="block font-extrabold text-slate-700 mb-1">
-                Tipo de Matrícula *
-              </label>
-              <select
-                required
-                value={matriculaForm.tipoMatricula}
-                onChange={(e) => setMatriculaForm({ ...matriculaForm, tipoMatricula: e.target.value as TipoMatricula })}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl font-extrabold focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
-              >
-                <option value="Regular">Regular</option>
-                <option value="Renovação">Renovação</option>
-                <option value="Transferência">Transferência</option>
-                <option value="Nova">Nova Matrícula</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Tipo de Matrícula *"
+              value={matriculaForm.tipoMatricula}
+              onChange={(val) => setMatriculaForm({ ...matriculaForm, tipoMatricula: val as TipoMatricula })}
+              options={[
+                { value: 'Regular', label: 'Regular' },
+                { value: 'Renovação', label: 'Renovação' },
+                { value: 'Transferência', label: 'Transferência' },
+                { value: 'Nova', label: 'Nova Matrícula' },
+              ]}
+            />
 
             {/* Situação */}
-            <div>
-              <label className="block font-extrabold text-slate-700 mb-1">
-                Situação da Matrícula *
-              </label>
-              <select
-                required
-                value={matriculaForm.situacao}
-                onChange={(e) => setMatriculaForm({ ...matriculaForm, situacao: e.target.value as SituacaoMatricula })}
-                className="w-full px-3 py-2.5 border border-slate-300 rounded-xl font-extrabold focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
-              >
-                <option value="Ativa">Ativa (Início do ano / Em curso)</option>
-                <option value="Pendente">Pendente (Ag. documentos)</option>
-                <option value="Concluída">Concluída (Aprovado / Fim ano)</option>
-                <option value="Transferido">Transferido</option>
-                <option value="Cancelada">Cancelada</option>
-              </select>
-            </div>
+            <CustomSelect
+              label="Situação da Matrícula *"
+              value={matriculaForm.situacao}
+              onChange={(val) => setMatriculaForm({ ...matriculaForm, situacao: val as SituacaoMatricula })}
+              options={[
+                { value: 'Ativa', label: 'Ativa (Início do ano / Em curso)' },
+                { value: 'Pendente', label: 'Pendente (Ag. documentos)' },
+                { value: 'Concluída', label: 'Concluída (Aprovado / Fim ano)' },
+                { value: 'Transferido', label: 'Transferido' },
+                { value: 'Cancelada', label: 'Cancelada' },
+              ]}
+            />
 
             {/* Data de Matrícula */}
             <div>
