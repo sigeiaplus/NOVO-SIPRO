@@ -17,7 +17,6 @@ import {
   deleteRotaTransporteFromSupabase,
 } from '../../lib/supabase';
 import { DeclaracaoTransporteModal } from './DeclaracaoTransporteModal';
-import { BairroMapPicker } from './BairroMapPicker';
 import {
   Bus,
   MapPin,
@@ -231,8 +230,12 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
   // Handlers for Declaracao
   const handleSaveDeclaracao = async (updatedDecl: DeclaracaoTransporteEscolar) => {
     setDeclaracao(updatedDecl);
-    await saveDeclaracaoTransporte(updatedDecl);
-    onShowToast('Declaração de Transporte Escolar salva no banco de dados!', 'success');
+    const res = await saveDeclaracaoTransporte(updatedDecl);
+    if (res.success) {
+      onShowToast('✅ Declaração de Transporte Escolar salva no Supabase com sucesso!', 'success');
+    } else {
+      onShowToast(`❌ Erro ao salvar no Supabase: ${res.error}`, 'warning');
+    }
   };
 
   // Open Modals Helpers
@@ -408,9 +411,13 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     }
 
     setRotas(updatedList);
-    await saveRotasTransporteList(activeSchool.id, updatedList);
+    const res = await saveRotasTransporteList(activeSchool.id, updatedList);
     setIsRotaModalOpen(false);
-    onShowToast(`Rota "${newRota.nome}" salva no banco de dados com sucesso!`, 'success');
+    if (res.success) {
+      onShowToast(`✅ Rota "${newRota.nome}" salva no Supabase com sucesso!`, 'success');
+    } else {
+      onShowToast(`❌ Erro Supabase Rota: ${res.error}`, 'warning');
+    }
   };
 
   const handleSaveBairro = async (e: React.FormEvent) => {
@@ -441,9 +448,13 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     }
 
     setBairros(updatedList);
-    await saveBairrosTransporteList(activeSchool.id, updatedList);
+    const res = await saveBairrosTransporteList(activeSchool.id, updatedList);
     setIsBairroModalOpen(false);
-    onShowToast(`Bairro "${newBairro.nome}" salvo no banco de dados com sucesso!`, 'success');
+    if (res.success) {
+      onShowToast(`✅ Bairro "${newBairro.nome}" salvo no Supabase com sucesso!`, 'success');
+    } else {
+      onShowToast(`❌ Erro Supabase Bairro: ${res.error}`, 'warning');
+    }
   };
 
   const handleSaveVeiculo = async (e: React.FormEvent) => {
@@ -482,9 +493,13 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     }
 
     setVeiculos(updatedList);
-    await saveVeiculosTransporteList(activeSchool.id, updatedList);
+    const res = await saveVeiculosTransporteList(activeSchool.id, updatedList);
     setIsVeiculoModalOpen(false);
-    onShowToast(`Veículo Placa "${newVeiculo.placa}" salvo no banco com sucesso!`, 'success');
+    if (res.success) {
+      onShowToast(`✅ Veículo Placa "${newVeiculo.placa}" salvo no Supabase com sucesso!`, 'success');
+    } else {
+      onShowToast(`❌ Erro Supabase Veículo: ${res.error}`, 'warning');
+    }
   };
 
   // Delete Action Handler
@@ -496,22 +511,56 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       setRotas(updated);
       await deleteRotaTransporteFromSupabase(deleteTarget.id);
       await saveRotasTransporteList(activeSchool.id, updated);
-      onShowToast('Rota excluída do banco com sucesso.', 'info');
+      onShowToast('Rota excluída.', 'info');
     } else if (deleteTarget.type === 'bairro') {
       const updated = bairros.filter((b) => b.id !== deleteTarget.id);
       setBairros(updated);
       await deleteBairroTransporteFromSupabase(deleteTarget.id);
       await saveBairrosTransporteList(activeSchool.id, updated);
-      onShowToast('Bairro excluído do banco com sucesso.', 'info');
+      onShowToast('Bairro excluído.', 'info');
     } else if (deleteTarget.type === 'veiculo') {
       const updated = veiculos.filter((v) => v.id !== deleteTarget.id);
       setVeiculos(updated);
       await deleteVeiculoTransporteFromSupabase(deleteTarget.id);
       await saveVeiculosTransporteList(activeSchool.id, updated);
-      onShowToast('Veículo excluído do banco com sucesso.', 'info');
+      onShowToast('Veículo excluído.', 'info');
     }
 
     setDeleteTarget(null);
+  };
+
+  // Force sync local items to Supabase
+  const handleForceSync = async () => {
+    setIsLoading(true);
+    let errors: string[] = [];
+    try {
+      if (declaracao) {
+        const r1 = await saveDeclaracaoTransporte(declaracao);
+        if (!r1.success && r1.error) errors.push(`Declaração: ${r1.error}`);
+      }
+      if (currentSchoolBairros.length > 0) {
+        const r2 = await saveBairrosTransporteList(activeSchool.id, currentSchoolBairros);
+        if (!r2.success && r2.error) errors.push(`Bairros: ${r2.error}`);
+      }
+      if (currentSchoolVeiculos.length > 0) {
+        const r3 = await saveVeiculosTransporteList(activeSchool.id, currentSchoolVeiculos);
+        if (!r3.success && r3.error) errors.push(`Veículos: ${r3.error}`);
+      }
+      if (currentSchoolRotas.length > 0) {
+        const r4 = await saveRotasTransporteList(activeSchool.id, currentSchoolRotas);
+        if (!r4.success && r4.error) errors.push(`Rotas: ${r4.error}`);
+      }
+
+      if (errors.length === 0) {
+        onShowToast('✅ Todos os registros foram gravados diretamente no banco Supabase!', 'success');
+      } else {
+        onShowToast(`❌ Erro no Supabase: ${errors.join(' | ')}`, 'warning');
+      }
+    } catch (e: any) {
+      onShowToast(`❌ Erro de conexão: ${e?.message || 'Erro no Supabase'}`, 'warning');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // Filtered Render lists
@@ -593,6 +642,16 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
             ) : (
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             )}
+          </button>
+
+          {/* Sync Button */}
+          <button
+            onClick={handleForceSync}
+            title="Enviar/Sincronizar dados salvos localmente diretamente para o Supabase"
+            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-extrabold border border-slate-300 transition-all flex items-center space-x-2 shadow-2xs"
+          >
+            <Database className="w-4 h-4 text-sky-600" />
+            <span>Sincronizar no Banco</span>
           </button>
 
           {/* Create Button based on tab */}
@@ -694,7 +753,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
             </span>
             <div className="text-2xl font-black text-slate-900">{totalBairrosCount}</div>
             <span className="text-[11px] text-indigo-700 font-semibold">
-              Locais georreferenciados
+              Locais cadastrados
             </span>
           </div>
         </div>
@@ -999,15 +1058,6 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                     <div className="mt-3 p-2.5 bg-slate-50 rounded-xl text-xs text-slate-700 flex items-start gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
                       <span>{bairro.pontoReferencia}</span>
-                    </div>
-                  )}
-
-                  {bairro.lat && bairro.lng && (
-                    <div className="mt-2 text-[10px] text-slate-500 font-mono flex items-center gap-1">
-                      <Compass className="w-3 h-3 text-sky-600" />
-                      <span>
-                        Lat: {bairro.lat.toFixed(4)}, Lng: {bairro.lng.toFixed(4)}
-                      </span>
                     </div>
                   )}
                 </div>
@@ -1340,20 +1390,42 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                       <div>
                         <span className="text-[10px] text-slate-500 font-bold block mb-1">Turno:</span>
                         <div className="flex flex-wrap gap-1 mb-2">
-                          {(['Manhã', 'Tarde', 'Noite', 'Outro'] as const).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => setRotaForm({ ...rotaForm, horarioIdaTurno: t })}
-                              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
-                                rotaForm.horarioIdaTurno === t
-                                  ? 'bg-sky-600 text-white shadow-xs'
-                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                              }`}
-                            >
-                              {t}
-                            </button>
-                          ))}
+                          {(['Manhã', 'Tarde', 'Noite', 'Integral', 'Outro'] as const).map((t) => {
+                            const selected = (rotaForm.horarioIdaTurno || '')
+                              .split(',')
+                              .map((s) => s.trim())
+                              .includes(t);
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => {
+                                  const currentList = (rotaForm.horarioIdaTurno || '')
+                                    .split(',')
+                                    .map((s) => s.trim())
+                                    .filter(Boolean);
+                                  let nextList: string[];
+                                  if (currentList.includes(t)) {
+                                    nextList = currentList.filter((x) => x !== t);
+                                  } else {
+                                    nextList = [...currentList, t];
+                                  }
+                                  setRotaForm({
+                                    ...rotaForm,
+                                    horarioIdaTurno: nextList.join(', ') || 'Manhã',
+                                  });
+                                }}
+                                className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 ${
+                                  selected
+                                    ? 'bg-sky-600 text-white shadow-xs ring-1 ring-sky-300'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
+                                }`}
+                              >
+                                {selected && <Check className="w-3 h-3" />}
+                                {t}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                       <div>
@@ -1379,20 +1451,42 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                       <div>
                         <span className="text-[10px] text-slate-500 font-bold block mb-1">Turno:</span>
                         <div className="flex flex-wrap gap-1 mb-2">
-                          {(['Manhã', 'Tarde', 'Noite', 'Outro'] as const).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => setRotaForm({ ...rotaForm, horarioVoltaTurno: t })}
-                              className={`px-2.5 py-1 text-[11px] font-bold rounded-md transition-all ${
-                                rotaForm.horarioVoltaTurno === t
-                                  ? 'bg-indigo-600 text-white shadow-xs'
-                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                              }`}
-                            >
-                              {t}
-                            </button>
-                          ))}
+                          {(['Manhã', 'Tarde', 'Noite', 'Integral', 'Outro'] as const).map((t) => {
+                            const selected = (rotaForm.horarioVoltaTurno || '')
+                              .split(',')
+                              .map((s) => s.trim())
+                              .includes(t);
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() => {
+                                  const currentList = (rotaForm.horarioVoltaTurno || '')
+                                    .split(',')
+                                    .map((s) => s.trim())
+                                    .filter(Boolean);
+                                  let nextList: string[];
+                                  if (currentList.includes(t)) {
+                                    nextList = currentList.filter((x) => x !== t);
+                                  } else {
+                                    nextList = [...currentList, t];
+                                  }
+                                  setRotaForm({
+                                    ...rotaForm,
+                                    horarioVoltaTurno: nextList.join(', ') || 'Manhã',
+                                  });
+                                }}
+                                className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 ${
+                                  selected
+                                    ? 'bg-indigo-600 text-white shadow-xs ring-1 ring-indigo-300'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
+                                }`}
+                              >
+                                {selected && <Check className="w-3 h-3" />}
+                                {t}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                       <div>
@@ -1798,17 +1892,6 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg"
                 />
               </div>
-
-              {/* Map Location Selector */}
-              <BairroMapPicker
-                lat={bairroForm.lat}
-                lng={bairroForm.lng}
-                pontoReferencia={bairroForm.pontoReferencia}
-                municipio={bairroForm.municipio}
-                onChangeLocation={(newLat, newLng) =>
-                  setBairroForm({ ...bairroForm, lat: newLat, lng: newLng })
-                }
-              />
 
               <div className="pt-2">
                 <label className="flex items-center space-x-2 cursor-pointer">

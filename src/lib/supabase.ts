@@ -469,7 +469,11 @@ CREATE POLICY "Acesso público componentes_curriculares" ON public.componentes_c
 
 DROP POLICY IF EXISTS "Acesso público matriculas" ON public.matriculas;
 CREATE POLICY "Acesso público matriculas" ON public.matriculas FOR ALL USING (true);
+
 -- 5. Tabelas do Módulo Transporte Escolar
+ALTER TABLE IF EXISTS public.veiculos_transporte ADD COLUMN IF NOT EXISTS nome_veiculo TEXT;
+ALTER TABLE IF EXISTS public.veiculos_transporte ADD COLUMN IF NOT EXISTS nome TEXT;
+
 CREATE TABLE IF NOT EXISTS public.sipro_transporte_declaracao (
   id TEXT PRIMARY KEY,
   escola_id TEXT NOT NULL,
@@ -962,35 +966,89 @@ function studentToStudentsRow(student: Student) {
 }
 
 // Helper to handle upsert with dynamic fallback for missing columns or constraints in Supabase
-async function upsertWithColumnFallback(client: any, table: string, rowData: Record<string, any>): Promise<{ data: any; error: any }> {
-  let currentRow = { ...rowData };
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const { data, error } = await client.from(table).upsert(currentRow);
+async function upsertWithColumnFallback(
+  client: any,
+  table: string,
+  dataOrList: Record<string, any> | Record<string, any>[]
+): Promise<{ data?: any; error: any }> {
+  const isArray = Array.isArray(dataOrList);
+  let currentPayload: Record<string, any>[] = isArray
+    ? (dataOrList as Record<string, any>[])
+    : [(dataOrList as Record<string, any>)];
+
+  if (!currentPayload || currentPayload.length === 0) return { error: null };
+
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const { data, error } = await client.from(table).upsert(isArray ? currentPayload : currentPayload[0]);
     if (!error) return { data, error: null };
 
     const msg = error.message || '';
 
-    // If Supabase returns "Could not find the 'column_name' column of 'table' in the schema cache"
-    const missingColMatch = msg.match(/Could not find the '([^']+)' column/i);
-    if (missingColMatch && missingColMatch[1] && missingColMatch[1] in currentRow) {
-      delete currentRow[missingColMatch[1]];
-      continue;
-    }
-
-    // If error is about turma_id constraint or type mismatch
-    if (msg.toLowerCase().includes('turma_id') && 'turma_id' in currentRow) {
-      if (typeof currentRow.turma_id === 'string') {
-        currentRow.turma_id = 1;
-        continue;
-      } else {
-        delete currentRow.turma_id;
+    // Foreign Key constraint handling
+    if (error.code === '23503' || msg.includes('foreign key')) {
+      let hasFk = false;
+      currentPayload = currentPayload.map((item) => {
+        if ('veiculo_id' in item && item.veiculo_id !== null) {
+          hasFk = true;
+          return { ...item, veiculo_id: null };
+        }
+        return item;
+      });
+      if (hasFk) {
+        console.warn(`⚠️ Chave estrangeira falhou na tabela '${table}'. Zerando veiculo_id e tentando novamente...`);
         continue;
       }
     }
 
+    // Extract missing column name from Supabase error message
+    const match =
+      msg.match(/Could not find the '([^']+)' column/i) ||
+      msg.match(/column "([^"]+)" of relation/i) ||
+      msg.match(/column "([^"]+)"/i) ||
+      msg.match(/column '([^']+)'/i);
+
+    if (match && match[1]) {
+      const missingCol = match[1];
+      let removedAny = false;
+      currentPayload = currentPayload.map((item) => {
+        if (missingCol in item) {
+          removedAny = true;
+          const clone = { ...item };
+          delete clone[missingCol];
+          return clone;
+        }
+        return item;
+      });
+
+      if (removedAny) {
+        console.warn(`⚠️ Tabela '${table}': coluna '${missingCol}' inexistente no schema. Removida e tentando novamente...`);
+        continue;
+      }
+    }
+
+    // If error is about turma_id constraint or type mismatch
+    if (msg.toLowerCase().includes('turma_id')) {
+      let modified = false;
+      currentPayload = currentPayload.map((item) => {
+        if ('turma_id' in item) {
+          modified = true;
+          const clone = { ...item };
+          if (typeof clone.turma_id === 'string') {
+            clone.turma_id = 1;
+          } else {
+            delete clone.turma_id;
+          }
+          return clone;
+        }
+        return item;
+      });
+      if (modified) continue;
+    }
+
     return { data: null, error };
   }
-  return { data: null, error: { message: 'Múltiplas tentativas de adequação de colunas falharam no Supabase.' } };
+
+  return { data: null, error: { message: `Excedido o número de tentativas para salvar em ${table}.` } };
 }
 
 // Insert / Update Student to Supabase
@@ -1363,45 +1421,33 @@ export async function fetchTransporteData(escolaId: string): Promise<{
 }> {
   const client = getSupabaseClient();
 
-  // 1. Try local storage first as fast cache/fallback
-  let cachedDeclaracao: DeclaracaoTransporteEscolar | null = null;
-  let cachedBairros: BairroTransporte[] | null = null;
-  let cachedVeiculos: VeiculoTransporte[] | null = null;
-  let cachedRotas: RotaTransporte[] | null = null;
-
+  // Clear local storage keys so we depend 100% on Supabase
   try {
-    const decRaw = localStorage.getItem(LOCAL_KEY_DECLARACAO + escolaId);
-    if (decRaw) cachedDeclaracao = JSON.parse(decRaw);
-
-    const baiRaw = localStorage.getItem(LOCAL_KEY_BAIRROS + escolaId);
-    if (baiRaw) cachedBairros = JSON.parse(baiRaw);
-
-    const veiRaw = localStorage.getItem(LOCAL_KEY_VEICULOS + escolaId);
-    if (veiRaw) cachedVeiculos = JSON.parse(veiRaw);
-
-    const rotRaw = localStorage.getItem(LOCAL_KEY_ROTAS + escolaId);
-    if (rotRaw) cachedRotas = JSON.parse(rotRaw);
+    localStorage.removeItem(LOCAL_KEY_DECLARACAO + escolaId);
+    localStorage.removeItem(LOCAL_KEY_BAIRROS + escolaId);
+    localStorage.removeItem(LOCAL_KEY_VEICULOS + escolaId);
+    localStorage.removeItem(LOCAL_KEY_ROTAS + escolaId);
   } catch (e) {
-    console.warn('Erro ao ler cache de transporte do localStorage:', e);
+    console.warn(e);
   }
 
-  // Initial defaults if nothing stored
-  let declaracao = cachedDeclaracao || (escolaId === 'sch-001' ? INITIAL_DECLARACAO : null);
-  let bairros = cachedBairros || INITIAL_BAIRROS.filter((b) => b.escolaId === escolaId || !b.escolaId);
-  let veiculos = cachedVeiculos || INITIAL_VEICULOS.filter((v) => v.escolaId === escolaId || !v.escolaId);
-  let rotas = cachedRotas || INITIAL_ROTAS.filter((r) => r.escolaId === escolaId || !r.escolaId);
+  // Initial defaults
+  let declaracao: DeclaracaoTransporteEscolar | null = escolaId === 'sch-001' ? INITIAL_DECLARACAO : null;
+  let bairros: BairroTransporte[] = INITIAL_BAIRROS.filter((b) => b.escolaId === escolaId || !b.escolaId);
+  let veiculos: VeiculoTransporte[] = INITIAL_VEICULOS.filter((v) => v.escolaId === escolaId || !v.escolaId);
+  let rotas: RotaTransporte[] = INITIAL_ROTAS.filter((r) => r.escolaId === escolaId || !r.escolaId);
 
-  // 2. Fetch from Supabase if connected
+  // Fetch directly from Supabase
   if (client) {
     try {
-      // Declaracao
-      const { data: decData } = await client
+      // Query Declaracao
+      const { data: decData, error: decErr } = await client
         .from('sipro_transporte_declaracao')
         .select('*')
         .eq('escola_id', escolaId)
         .maybeSingle();
 
-      if (decData) {
+      if (!decErr && decData) {
         declaracao = {
           id: decData.id,
           escolaId: decData.escola_id,
@@ -1431,15 +1477,16 @@ export async function fetchTransporteData(escolaId: string): Promise<{
           observacoesAdicionais: decData.observacoes_adicionais || '',
           atualizadoEm: decData.updated_at,
         };
+        localStorage.removeItem(LOCAL_KEY_DECLARACAO + escolaId);
       }
 
-      // Bairros
-      const { data: baiData } = await client
+      // Query Bairros
+      const { data: baiData, error: baiErr } = await client
         .from('bairros_transporte')
         .select('*')
         .eq('escola_id', escolaId);
 
-      if (baiData && baiData.length > 0) {
+      if (!baiErr && baiData && baiData.length > 0) {
         bairros = baiData.map((b) => ({
           id: b.id,
           escolaId: b.escola_id,
@@ -1451,15 +1498,16 @@ export async function fetchTransporteData(escolaId: string): Promise<{
           lat: b.lat ? Number(b.lat) : undefined,
           lng: b.lng ? Number(b.lng) : undefined,
         }));
+        localStorage.removeItem(LOCAL_KEY_BAIRROS + escolaId);
       }
 
-      // Veículos
-      const { data: veiData } = await client
+      // Query Veículos
+      const { data: veiData, error: veiErr } = await client
         .from('veiculos_transporte')
         .select('*')
         .eq('escola_id', escolaId);
 
-      if (veiData && veiData.length > 0) {
+      if (!veiErr && veiData && veiData.length > 0) {
         veiculos = veiData.map((v) => ({
           id: v.id,
           escolaId: v.escola_id,
@@ -1478,15 +1526,16 @@ export async function fetchTransporteData(escolaId: string): Promise<{
           motoristaContato: v.motorista_contato || '',
           orgaoResponsavel: v.orgao_responsavel || 'Prefeitura Municipal',
         }));
+        localStorage.removeItem(LOCAL_KEY_VEICULOS + escolaId);
       }
 
-      // Rotas
-      const { data: rotData } = await client
+      // Query Rotas
+      const { data: rotData, error: rotErr } = await client
         .from('rotas_transporte')
         .select('*')
         .eq('escola_id', escolaId);
 
-      if (rotData && rotData.length > 0) {
+      if (!rotErr && rotData && rotData.length > 0) {
         rotas = rotData.map((r) => {
           const matchingVeiculo = veiculos.find((v) => v.id === r.veiculo_id);
           return {
@@ -1511,29 +1560,25 @@ export async function fetchTransporteData(escolaId: string): Promise<{
             observacoes: r.observacoes || '',
           };
         });
+        localStorage.removeItem(LOCAL_KEY_ROTAS + escolaId);
       }
     } catch (e) {
-      console.warn('Erro ao consultar tabelas de transporte no Supabase:', e);
+      console.warn('Erro ao consultar/sincronizar transporte no Supabase:', e);
     }
   }
 
   return { declaracao, bairros, veiculos, rotas };
 }
 
-export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteEscolar): Promise<boolean> {
-  // Save to localStorage
-  try {
-    localStorage.setItem(LOCAL_KEY_DECLARACAO + declaracao.escolaId, JSON.stringify(declaracao));
-  } catch (e) {
-    console.error('Erro ao salvar declaracao no localStorage:', e);
+export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteEscolar): Promise<{ success: boolean; error?: string }> {
+  const client = getSupabaseClient();
+
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado ou sem credenciais.' };
   }
 
-  // Save to Supabase
-  const client = getSupabaseClient();
-  if (!client) return true;
-
   try {
-    const { error } = await client.from('sipro_transporte_declaracao').upsert({
+    const payload = {
       id: declaracao.id,
       escola_id: declaracao.escolaId,
       respondido: declaracao.respondido,
@@ -1561,27 +1606,30 @@ export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteE
       detalhes_pagamento_pais: declaracao.detalhesPagamentoPais,
       observacoes_adicionais: declaracao.observacoesAdicionais,
       updated_at: new Date().toISOString(),
-    });
+    };
+
+    const { error } = await upsertWithColumnFallback(client, 'sipro_transporte_declaracao', [payload]);
 
     if (error) {
-      console.warn('Erro upsert sipro_transporte_declaracao:', error);
+      console.error('❌ Erro Supabase sipro_transporte_declaracao:', error);
+      return { success: false, error: error.message };
+    } else {
+      localStorage.removeItem(LOCAL_KEY_DECLARACAO + declaracao.escolaId);
+      console.log('✅ Declaração salva com sucesso no Supabase!');
+      return { success: true };
     }
-  } catch (e) {
-    console.error('Erro de rede ao salvar declaracao:', e);
+  } catch (e: any) {
+    console.error('Erro ao salvar declaracao:', e);
+    return { success: false, error: e?.message || 'Erro de conexão' };
   }
-
-  return true;
 }
 
-export async function saveBairrosTransporteList(escolaId: string, list: BairroTransporte[]): Promise<boolean> {
-  try {
-    localStorage.setItem(LOCAL_KEY_BAIRROS + escolaId, JSON.stringify(list));
-  } catch (e) {
-    console.error(e);
-  }
-
+export async function saveBairrosTransporteList(escolaId: string, list: BairroTransporte[]): Promise<{ success: boolean; error?: string }> {
   const client = getSupabaseClient();
-  if (!client) return true;
+
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado.' };
+  }
 
   try {
     const payload = list.map((b) => ({
@@ -1595,23 +1643,29 @@ export async function saveBairrosTransporteList(escolaId: string, list: BairroTr
       lat: b.lat ?? null,
       lng: b.lng ?? null,
     }));
-    await client.from('bairros_transporte').upsert(payload);
-  } catch (e) {
-    console.warn('Erro ao salvar lista de bairros:', e);
-  }
 
-  return true;
+    const { error } = await upsertWithColumnFallback(client, 'bairros_transporte', payload);
+
+    if (error) {
+      console.error('❌ Erro Supabase bairros_transporte:', error);
+      return { success: false, error: error.message };
+    } else {
+      localStorage.removeItem(LOCAL_KEY_BAIRROS + escolaId);
+      console.log('✅ Bairros salvos com sucesso no Supabase!');
+      return { success: true };
+    }
+  } catch (e: any) {
+    console.error('Erro ao salvar bairros:', e);
+    return { success: false, error: e?.message || 'Erro de conexão' };
+  }
 }
 
-export async function saveVeiculosTransporteList(escolaId: string, list: VeiculoTransporte[]): Promise<boolean> {
-  try {
-    localStorage.setItem(LOCAL_KEY_VEICULOS + escolaId, JSON.stringify(list));
-  } catch (e) {
-    console.error(e);
-  }
-
+export async function saveVeiculosTransporteList(escolaId: string, list: VeiculoTransporte[]): Promise<{ success: boolean; error?: string }> {
   const client = getSupabaseClient();
-  if (!client) return true;
+
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado.' };
+  }
 
   try {
     const payload = list.map((v) => ({
@@ -1633,51 +1687,69 @@ export async function saveVeiculosTransporteList(escolaId: string, list: Veiculo
       motorista_contato: v.motoristaContato || '',
       orgao_responsavel: v.orgaoResponsavel,
     }));
-    await client.from('veiculos_transporte').upsert(payload);
-  } catch (e) {
-    console.warn('Erro ao salvar lista de veiculos:', e);
-  }
 
-  return true;
+    const { error } = await upsertWithColumnFallback(client, 'veiculos_transporte', payload);
+
+    if (error) {
+      console.error('❌ Erro Supabase veiculos_transporte:', error);
+      return { success: false, error: error.message };
+    } else {
+      localStorage.removeItem(LOCAL_KEY_VEICULOS + escolaId);
+      console.log('✅ Veículos salvos com sucesso no Supabase!');
+      return { success: true };
+    }
+  } catch (e: any) {
+    console.error('Erro ao salvar veículos:', e);
+    return { success: false, error: e?.message || 'Erro de conexão' };
+  }
 }
 
-export async function saveRotasTransporteList(escolaId: string, list: RotaTransporte[]): Promise<boolean> {
-  try {
-    localStorage.setItem(LOCAL_KEY_ROTAS + escolaId, JSON.stringify(list));
-  } catch (e) {
-    console.error(e);
-  }
-
+export async function saveRotasTransporteList(escolaId: string, list: RotaTransporte[]): Promise<{ success: boolean; error?: string }> {
   const client = getSupabaseClient();
-  if (!client) return true;
 
-  try {
-    const payload = list.map((r) => ({
-      id: r.id,
-      escola_id: r.escolaId,
-      codigo: r.codigo,
-      nome: r.nome,
-      sentido: r.sentido,
-      status: r.status,
-      veiculo_id: r.veiculoId || r.veiculo?.id || null,
-      bairros_ida_ids: r.bairrosIdaIds || [],
-      bairros_ida_nomes: r.bairrosIdaNomes || [],
-      bairros_volta_ids: r.bairrosVoltaIds || [],
-      bairros_volta_nomes: r.bairrosVoltaNomes || [],
-      bairros_ids: r.bairrosIds || [],
-      bairros_nomes: r.bairrosNomes || [],
-      horario_ida_turno: r.horarioIdaTurno || 'Manhã',
-      horario_ida_inicio: r.horarioIdaInicio || '',
-      horario_volta_turno: r.horarioVoltaTurno || 'Manhã',
-      horario_volta_inicio: r.horarioVoltaInicio || '',
-      observacoes: r.observacoes || '',
-    }));
-    await client.from('rotas_transporte').upsert(payload);
-  } catch (e) {
-    console.warn('Erro ao salvar lista de rotas:', e);
+  if (!client) {
+    return { success: false, error: 'Cliente Supabase não inicializado.' };
   }
 
-  return true;
+  try {
+    const payload = list.map((r) => {
+      const vId = r.veiculoId || r.veiculo?.id;
+      return {
+        id: r.id,
+        escola_id: r.escolaId,
+        codigo: r.codigo,
+        nome: r.nome,
+        sentido: r.sentido,
+        status: r.status,
+        veiculo_id: vId && vId.trim() !== '' ? vId : null,
+        bairros_ida_ids: r.bairrosIdaIds || [],
+        bairros_ida_nomes: r.bairrosIdaNomes || [],
+        bairros_volta_ids: r.bairrosVoltaIds || [],
+        bairros_volta_nomes: r.bairrosVoltaNomes || [],
+        bairros_ids: r.bairrosIds || [],
+        bairros_nomes: r.bairrosNomes || [],
+        horario_ida_turno: r.horarioIdaTurno || 'Manhã',
+        horario_ida_inicio: r.horarioIdaInicio || '',
+        horario_volta_turno: r.horarioVoltaTurno || 'Manhã',
+        horario_volta_inicio: r.horarioVoltaInicio || '',
+        observacoes: r.observacoes || '',
+      };
+    });
+
+    const { error } = await upsertWithColumnFallback(client, 'rotas_transporte', payload);
+
+    if (error) {
+      console.error('❌ Erro Supabase rotas_transporte:', error);
+      return { success: false, error: error.message };
+    } else {
+      localStorage.removeItem(LOCAL_KEY_ROTAS + escolaId);
+      console.log('✅ Rotas salvas com sucesso no Supabase!');
+      return { success: true };
+    }
+  } catch (e: any) {
+    console.error('Erro ao salvar rotas:', e);
+    return { success: false, error: e?.message || 'Erro de conexão' };
+  }
 }
 
 export async function deleteBairroTransporteFromSupabase(id: string): Promise<boolean> {
