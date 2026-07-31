@@ -1437,15 +1437,18 @@ export async function fetchTransporteData(escolaId: string): Promise<{
   let veiculos: VeiculoTransporte[] = INITIAL_VEICULOS.filter((v) => v.escolaId === escolaId || !v.escolaId);
   let rotas: RotaTransporte[] = INITIAL_ROTAS.filter((r) => r.escolaId === escolaId || !r.escolaId);
 
-  // Fetch directly from Supabase
+  // Fetch directly from Supabase (parallelized queries)
   if (client) {
     try {
-      // Query Declaracao
-      const { data: decData, error: decErr } = await client
-        .from('sipro_transporte_declaracao')
-        .select('*')
-        .eq('escola_id', escolaId)
-        .maybeSingle();
+      const [decRes, baiRes, veiRes, rotRes] = await Promise.all([
+        client.from('sipro_transporte_declaracao').select('*').eq('escola_id', escolaId).maybeSingle(),
+        client.from('bairros_transporte').select('*').eq('escola_id', escolaId),
+        client.from('veiculos_transporte').select('*').eq('escola_id', escolaId),
+        client.from('rotas_transporte').select('*').eq('escola_id', escolaId),
+      ]);
+
+      const decData = decRes.data;
+      const decErr = decRes.error;
 
       if (!decErr && decData) {
         declaracao = {
@@ -1480,11 +1483,8 @@ export async function fetchTransporteData(escolaId: string): Promise<{
         localStorage.removeItem(LOCAL_KEY_DECLARACAO + escolaId);
       }
 
-      // Query Bairros
-      const { data: baiData, error: baiErr } = await client
-        .from('bairros_transporte')
-        .select('*')
-        .eq('escola_id', escolaId);
+      const baiData = baiRes.data;
+      const baiErr = baiRes.error;
 
       if (!baiErr && baiData && baiData.length > 0) {
         bairros = baiData.map((b) => ({
@@ -1501,11 +1501,8 @@ export async function fetchTransporteData(escolaId: string): Promise<{
         localStorage.removeItem(LOCAL_KEY_BAIRROS + escolaId);
       }
 
-      // Query Veículos
-      const { data: veiData, error: veiErr } = await client
-        .from('veiculos_transporte')
-        .select('*')
-        .eq('escola_id', escolaId);
+      const veiData = veiRes.data;
+      const veiErr = veiRes.error;
 
       if (!veiErr && veiData && veiData.length > 0) {
         veiculos = veiData.map((v) => ({
@@ -1529,11 +1526,8 @@ export async function fetchTransporteData(escolaId: string): Promise<{
         localStorage.removeItem(LOCAL_KEY_VEICULOS + escolaId);
       }
 
-      // Query Rotas
-      const { data: rotData, error: rotErr } = await client
-        .from('rotas_transporte')
-        .select('*')
-        .eq('escola_id', escolaId);
+      const rotData = rotRes.data;
+      const rotErr = rotRes.error;
 
       if (!rotErr && rotData && rotData.length > 0) {
         rotas = rotData.map((r) => {
