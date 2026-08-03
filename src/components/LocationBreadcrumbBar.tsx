@@ -49,6 +49,10 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
       case 'matriculas':
       case 'matricula':
         return { crumbs: ['Início', 'Aluno', 'Gestão de Matrículas'] };
+      case 'enturmar':
+      case 'turma':
+      case 'enturmacao':
+        return { crumbs: ['Início', 'Aluno', 'Módulo Enturmar'] };
       case 'avaliacao-frequencia':
         return { crumbs: ['Início', 'Aluno', 'Avaliação e Frequência'] };
       case 'transporte-escolar':

@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { getSupabaseClient } from './supabase';
 import {
   PeriodoLetivo,
   Divisao,
@@ -14,72 +14,187 @@ import {
   INITIAL_MATRIZES,
 } from '../data/mockMatrizCurricular';
 
-// Local storage key fallbacks if Supabase table is empty or offline
-const STORAGE_KEYS = {
-  PERIODOS: 'sipro_periodos_letivos',
-  DIVISOES: 'sipro_divisoes',
-  PARAMETROS: 'sipro_parametros',
-  MATRIZES: 'sipro_matrizes',
-  COMPONENTES: 'sipro_componentes_curriculares',
-};
+// --- FOREIGN KEY HELPERS ---
 
-// Helper to read local storage fallback
-function getLocal<T>(key: string, initial: T): T {
+export async function ensureDivisaoInSupabase(div: ParametroDivisaoConfig): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client || !div.divisaoId) return;
   try {
-    const item = localStorage.getItem(key);
-    return item ? JSON.parse(item) : initial;
-  } catch {
-    return initial;
+    const { data } = await client.from('divisoes').select('id').eq('id', div.divisaoId).maybeSingle();
+    if (!data) {
+      await client.from('divisoes').upsert({
+        id: div.divisaoId,
+        nome: div.divisaoNome || 'Divisão',
+        tipo: 'Trimestral',
+        ordem: div.ordemDivisao || 1,
+        data_inicio: div.dataInicio || null,
+        data_fim: div.dataFim || null,
+        situacao: 'Ativo',
+      });
+    }
+  } catch (e) {
+    console.warn('ensureDivisaoInSupabase warning:', e);
   }
 }
 
-function setLocal<T>(key: string, value: T): void {
+export async function ensurePeriodoInSupabase(periodoId: string): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client || !periodoId) return;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+    const { data } = await client.from('periodos_letivos').select('id').eq('id', periodoId).maybeSingle();
+    if (!data) {
+      const match = INITIAL_PERIODOS_LETIVOS.find((p) => p.id === periodoId);
+      await client.from('periodos_letivos').upsert({
+        id: periodoId,
+        nome: match?.nome || 'ANO LETIVO 2026',
+        ano_administrativo: match?.anoAdministrativo || 2026,
+        data_inicial: match?.dataInicial || '2026-02-01',
+        data_final: match?.dataFinal || '2026-12-18',
+        situacao: match?.situacao || 'Ativo',
+      });
+    }
+  } catch (e) {
+    console.warn('ensurePeriodoInSupabase warning:', e);
+  }
+}
+
+export async function ensureParametroInSupabase(parametroId: string): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client || !parametroId) return;
+  try {
+    const { data } = await client.from('parametros').select('id').eq('id', parametroId).maybeSingle();
+    if (!data) {
+      const match = INITIAL_PARAMETROS.find((p) => p.id === parametroId);
+      if (match) {
+        await saveParametro(match);
+      } else {
+        await client.from('parametros').upsert({
+          id: parametroId,
+          descricao: 'SISTEMA TRIMESTRAL DE 100 PONTOS',
+          medida: 'Nota',
+          organizacao_curso: 'Anual',
+          tipo_divisao: 'Trimestral',
+          quantidade_casas_decimais: 2,
+          situacao: 'Ativo',
+        });
+      }
+    }
+  } catch (e) {
+    console.warn('ensureParametroInSupabase warning:', e);
+  }
+}
+
+export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !matrizId) return false;
+  try {
+    const { data } = await client
+      .from('matrizes_curriculares')
+      .select('id')
+      .eq('id', matrizId)
+      .maybeSingle();
+
+    if (data && data.id) {
+      return true;
+    }
+
+    const m = INITIAL_MATRIZES.find((x) => x.id === matrizId);
+    if (m?.periodoLetivoId) await ensurePeriodoInSupabase(m.periodoLetivoId);
+    if (m?.parametroId) await ensureParametroInSupabase(m.parametroId);
+
+    const row = {
+      id: matrizId,
+      codigo: m?.codigo || matrizId,
+      nome: m?.nome || 'MATRIZ ENSINO FUNDAMENTAL',
+      tipo_ensino: m?.tipoEnsino || 'EDUCAÇÃO REGULAR',
+      nivel: m?.nivel || 'ENSINO FUNDAMENTAL',
+      etapa: m?.etapa || '1º AO 9º ANO',
+      curso: m?.curso || 'ENSINO FUNDAMENTAL - 9 ANOS',
+      turno: m?.turno || 'MANHÃ / TARDE',
+      especificidade: m?.especificidade || 'NÃO SE APLICA',
+      ano_administrativo: Number(m?.anoAdministrativo) || 2026,
+      periodo_letivo_id: m?.periodoLetivoId || null,
+      parametro_id: m?.parametroId || null,
+      situacao: m?.situacao || 'Ativo',
+      atualizado_em: new Date().toISOString(),
+    };
+
+    const { error } = await client.from('matrizes_curriculares').upsert(row);
+    if (error) {
+      console.warn('Tentando garantir matriz sem FKs estritas:', error.message);
+      const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
+      const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
+      if (err2) return false;
+    }
+    return true;
+  } catch (e: any) {
+    console.warn('Erro ao garantir matriz no Supabase:', e);
+    return false;
+  }
 }
 
 // --- 1. PERÍODOS LETIVOS ---
 
 export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: PeriodoLetivo[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      let query = client
-        .from('periodos_letivos')
-        .select('*')
-        .order('ano_administrativo', { ascending: false });
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
 
-      if (escolaId) {
-        query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
-      }
-
-      const { data, error } = await query;
-
-      if (!error && data) {
-        const mapped: PeriodoLetivo[] = data.map((item: any) => ({
-          id: item.id,
-          escolaId: item.escola_id || undefined,
-          nome: item.nome,
-          anoAdministrativo: item.ano_administrativo,
-          dataInicial: item.data_inicial || '',
-          dataFinal: item.data_final || '',
-          situacao: item.situacao || 'Ativo',
-          criadoEm: item.criado_em,
-          atualizadoEm: item.atualizado_em,
-        }));
-        return { data: mapped, error: null };
-      }
-    } catch (e: any) {
-      console.warn('Erro ao buscar periodos_letivos do Supabase, usando local:', e);
+  try {
+    let query = client.from('periodos_letivos').select('*').order('ano_administrativo', { ascending: false });
+    if (escolaId) {
+      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
     }
-  }
 
-  const localAll = getLocal<PeriodoLetivo[]>(STORAGE_KEYS.PERIODOS, INITIAL_PERIODOS_LETIVOS);
-  const filtered = escolaId
-    ? localAll.filter((p) => !p.escolaId || p.escolaId === escolaId)
-    : localAll;
-  return { data: filtered, error: null };
+    const { data, error } = await query;
+    if (error) return { data: [], error: error.message };
+
+    if (!data || data.length === 0) {
+      for (const p of INITIAL_PERIODOS_LETIVOS) {
+        await client.from('periodos_letivos').upsert({
+          id: p.id,
+          escola_id: p.escolaId || escolaId || null,
+          nome: p.nome,
+          ano_administrativo: p.anoAdministrativo,
+          data_inicial: p.dataInicial || null,
+          data_final: p.dataFinal || null,
+          situacao: p.situacao,
+        });
+      }
+      const reFetch = await client.from('periodos_letivos').select('*').order('ano_administrativo', { ascending: false });
+      if (reFetch.data) {
+        return {
+          data: reFetch.data.map((item: any) => ({
+            id: item.id,
+            escolaId: item.escola_id || undefined,
+            nome: item.nome,
+            anoAdministrativo: item.ano_administrativo,
+            dataInicial: item.data_inicial || '',
+            dataFinal: item.data_final || '',
+            situacao: item.situacao || 'Ativo',
+            criadoEm: item.criado_em,
+            atualizadoEm: item.atualizado_em,
+          })),
+          error: null,
+        };
+      }
+    }
+
+    const mapped: PeriodoLetivo[] = (data || []).map((item: any) => ({
+      id: item.id,
+      escolaId: item.escola_id || undefined,
+      nome: item.nome,
+      anoAdministrativo: item.ano_administrativo,
+      dataInicial: item.data_inicial || '',
+      dataFinal: item.data_final || '',
+      situacao: item.situacao || 'Ativo',
+      criadoEm: item.criado_em,
+      atualizadoEm: item.atualizado_em,
+    }));
+
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Erro ao carregar períodos letivos.' };
+  }
 }
 
 export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
@@ -87,42 +202,28 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
   const periodoWithEscola = { ...periodo, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      const row = {
-        id: periodoWithEscola.id,
-        escola_id: targetEscolaId || null,
-        nome: periodoWithEscola.nome,
-        ano_administrativo: periodoWithEscola.anoAdministrativo,
-        data_inicial: periodoWithEscola.dataInicial || null,
-        data_final: periodoWithEscola.dataFinal || null,
-        situacao: periodoWithEscola.situacao,
-        atualizado_em: new Date().toISOString(),
-      };
-      const { error } = await client.from('periodos_letivos').upsert(row);
-      if (error) {
-        console.warn('Upsert periodos_letivos Supabase:', error.message);
-      }
-    } catch (e: any) {
-      console.warn('Falha salvar periodo Supabase:', e);
-    }
-  }
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
 
-  // Update Local Storage
-  const local = getLocal<PeriodoLetivo[]>(STORAGE_KEYS.PERIODOS, INITIAL_PERIODOS_LETIVOS);
-  const index = local.findIndex((p) => p.id === periodoWithEscola.id);
-  if (index >= 0) {
-    local[index] = periodoWithEscola;
-  } else {
-    local.unshift(periodoWithEscola);
+  try {
+    const row = {
+      id: periodoWithEscola.id,
+      escola_id: targetEscolaId || null,
+      nome: periodoWithEscola.nome,
+      ano_administrativo: Number(periodoWithEscola.anoAdministrativo),
+      data_inicial: periodoWithEscola.dataInicial || null,
+      data_final: periodoWithEscola.dataFinal || null,
+      situacao: periodoWithEscola.situacao,
+      atualizado_em: new Date().toISOString(),
+    };
+    const { error } = await client.from('periodos_letivos').upsert(row);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar período letivo.' };
   }
-  setLocal(STORAGE_KEYS.PERIODOS, local);
-
-  return { success: true, error: null };
 }
 
 export async function deletePeriodoLetivo(id: string): Promise<{ success: boolean; error: string | null }> {
-  // Check dependency in Matrizes
   const { data: matrizes } = await fetchMatrizesCurriculares();
   const linkedMatriz = matrizes.find((m) => m.periodoLetivoId === id);
   if (linkedMatriz) {
@@ -133,65 +234,91 @@ export async function deletePeriodoLetivo(id: string): Promise<{ success: boolea
   }
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('periodos_letivos').delete().eq('id', id);
-    } catch {}
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    const { error } = await client.from('periodos_letivos').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao excluir período letivo.' };
   }
-
-  const local = getLocal<PeriodoLetivo[]>(STORAGE_KEYS.PERIODOS, INITIAL_PERIODOS_LETIVOS);
-  const filtered = local.filter((p) => p.id !== id);
-  setLocal(STORAGE_KEYS.PERIODOS, filtered);
-
-  return { success: true, error: null };
 }
-
 
 // --- 2. DIVISÕES ---
 
 export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      let query = client
-        .from('divisoes')
-        .select('*')
-        .order('ordem', { ascending: true });
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
 
-      if (escolaId) {
-        query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
-      }
-
-      const { data, error } = await query;
-
-      if (!error && data) {
-        const mapped: Divisao[] = data.map((item: any) => ({
-          id: item.id,
-          escolaId: item.escola_id || undefined,
-          nome: item.nome,
-          tipo: item.tipo,
-          ordem: item.ordem || 1,
-          recuperacaoFinal: !!item.recuperacao_final,
-          conceitoFinal: !!item.conceito_final,
-          considerarMaiorNota: !!item.considerar_maior_nota,
-          dataInicio: item.data_inicio || item.data_inicial || undefined,
-          dataFim: item.data_fim || item.data_final || undefined,
-          situacao: item.situacao || 'Ativo',
-          criadoEm: item.criado_em,
-          atualizadoEm: item.atualizado_em,
-        }));
-        return { data: mapped, error: null };
-      }
-    } catch (e: any) {
-      console.warn('Erro ao buscar divisoes do Supabase:', e);
+  try {
+    let query = client.from('divisoes').select('*').order('ordem', { ascending: true });
+    if (escolaId) {
+      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
     }
-  }
 
-  const localAll = getLocal<Divisao[]>(STORAGE_KEYS.DIVISOES, INITIAL_DIVISOES);
-  const filtered = escolaId
-    ? localAll.filter((d) => !d.escolaId || d.escolaId === escolaId)
-    : localAll;
-  return { data: filtered, error: null };
+    const { data, error } = await query;
+    if (error) return { data: [], error: error.message };
+
+    if (!data || data.length === 0) {
+      for (const d of INITIAL_DIVISOES) {
+        await client.from('divisoes').upsert({
+          id: d.id,
+          escola_id: d.escolaId || escolaId || null,
+          nome: d.nome,
+          tipo: d.tipo,
+          ordem: d.ordem,
+          recuperacao_final: d.recuperacaoFinal,
+          conceito_final: d.conceitoFinal,
+          considerar_maior_nota: d.considerarMaiorNota,
+          data_inicio: d.dataInicio || null,
+          data_fim: d.dataFim || null,
+          situacao: d.situacao,
+        });
+      }
+      const reFetch = await client.from('divisoes').select('*').order('ordem', { ascending: true });
+      if (reFetch.data) {
+        return {
+          data: reFetch.data.map((item: any) => ({
+            id: item.id,
+            escolaId: item.escola_id || undefined,
+            nome: item.nome,
+            tipo: item.tipo,
+            ordem: item.ordem || 1,
+            recuperacaoFinal: !!item.recuperacao_final,
+            conceitoFinal: !!item.conceito_final,
+            considerarMaiorNota: !!item.considerar_maior_nota,
+            dataInicio: item.data_inicio || item.data_inicial || undefined,
+            dataFim: item.data_fim || item.data_final || undefined,
+            situacao: item.situacao || 'Ativo',
+            criadoEm: item.criado_em,
+            atualizadoEm: item.atualizado_em,
+          })),
+          error: null,
+        };
+      }
+    }
+
+    const mapped: Divisao[] = (data || []).map((item: any) => ({
+      id: item.id,
+      escolaId: item.escola_id || undefined,
+      nome: item.nome,
+      tipo: item.tipo,
+      ordem: item.ordem || 1,
+      recuperacaoFinal: !!item.recuperacao_final,
+      conceitoFinal: !!item.conceito_final,
+      considerarMaiorNota: !!item.considerar_maior_nota,
+      dataInicio: item.data_inicio || item.data_inicial || undefined,
+      dataFim: item.data_fim || item.data_final || undefined,
+      situacao: item.situacao || 'Ativo',
+      criadoEm: item.criado_em,
+      atualizadoEm: item.atualizado_em,
+    }));
+
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Erro ao carregar divisões.' };
+  }
 }
 
 export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
@@ -199,42 +326,32 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
   const divisaoWithEscola = { ...divisao, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      const row = {
-        id: divisaoWithEscola.id,
-        escola_id: targetEscolaId || null,
-        nome: divisaoWithEscola.nome,
-        tipo: divisaoWithEscola.tipo,
-        ordem: divisaoWithEscola.ordem,
-        recuperacao_final: divisaoWithEscola.recuperacaoFinal,
-        conceito_final: divisaoWithEscola.conceitoFinal,
-        considerar_maior_nota: divisaoWithEscola.considerarMaiorNota,
-        data_inicio: divisaoWithEscola.dataInicio || null,
-        data_fim: divisaoWithEscola.dataFim || null,
-        situacao: divisaoWithEscola.situacao,
-        atualizado_em: new Date().toISOString(),
-      };
-      await client.from('divisoes').upsert(row);
-    } catch (e: any) {
-      console.warn('Falha salvar divisao Supabase:', e);
-    }
-  }
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
 
-  const local = getLocal<Divisao[]>(STORAGE_KEYS.DIVISOES, INITIAL_DIVISOES);
-  const index = local.findIndex((d) => d.id === divisaoWithEscola.id);
-  if (index >= 0) {
-    local[index] = divisaoWithEscola;
-  } else {
-    local.push(divisaoWithEscola);
+  try {
+    const row = {
+      id: divisaoWithEscola.id,
+      escola_id: targetEscolaId || null,
+      nome: divisaoWithEscola.nome,
+      tipo: divisaoWithEscola.tipo,
+      ordem: Number(divisaoWithEscola.ordem) || 1,
+      recuperacao_final: divisaoWithEscola.recuperacaoFinal,
+      conceito_final: divisaoWithEscola.conceitoFinal,
+      considerar_maior_nota: divisaoWithEscola.considerarMaiorNota,
+      data_inicio: divisaoWithEscola.dataInicio || null,
+      data_fim: divisaoWithEscola.dataFim || null,
+      situacao: divisaoWithEscola.situacao,
+      atualizado_em: new Date().toISOString(),
+    };
+    const { error } = await client.from('divisoes').upsert(row);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar divisão.' };
   }
-  setLocal(STORAGE_KEYS.DIVISOES, local);
-
-  return { success: true, error: null };
 }
 
 export async function deleteDivisao(id: string): Promise<{ success: boolean; error: string | null }> {
-  // Business Rule: Cannot delete Divisão if linked to a Parâmetro
   const { data: parametros } = await fetchParametros();
   const linkedParametro = parametros.find((p) => p.divisoes.some((d) => d.divisaoId === id));
   if (linkedParametro) {
@@ -245,80 +362,88 @@ export async function deleteDivisao(id: string): Promise<{ success: boolean; err
   }
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('divisoes').delete().eq('id', id);
-    } catch {}
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    const { error } = await client.from('divisoes').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao excluir divisão.' };
   }
-
-  const local = getLocal<Divisao[]>(STORAGE_KEYS.DIVISOES, INITIAL_DIVISOES);
-  const filtered = local.filter((d) => d.id !== id);
-  setLocal(STORAGE_KEYS.DIVISOES, filtered);
-
-  return { success: true, error: null };
 }
-
 
 // --- 3. PARÂMETROS ---
 
 export async function fetchParametros(escolaId?: string): Promise<{ data: Parametro[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      let query = client
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+
+  try {
+    let query = client
+      .from('parametros')
+      .select('*, parametro_divisoes(*, divisoes(*))')
+      .order('id', { ascending: true });
+
+    if (escolaId) {
+      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+    }
+
+    const { data: pData, error: pErr } = await query;
+    if (pErr) return { data: [], error: pErr.message };
+
+    if (!pData || pData.length === 0) {
+      for (const p of INITIAL_PARAMETROS) {
+        await saveParametro(p, escolaId);
+      }
+      const reFetch = await client
         .from('parametros')
         .select('*, parametro_divisoes(*, divisoes(*))')
         .order('id', { ascending: true });
-
-      if (escolaId) {
-        query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      if (reFetch.data) {
+        return {
+          data: reFetch.data.map((p: any) => mapParametroRow(p)),
+          error: null,
+        };
       }
-
-      const { data: pData, error: pErr } = await query;
-
-      if (!pErr && pData) {
-        const mapped: Parametro[] = pData.map((p: any) => {
-          const divList: ParametroDivisaoConfig[] = (p.parametro_divisoes || []).map((pd: any) => ({
-            divisaoId: pd.divisao_id,
-            divisaoNome: pd.divisoes?.nome || pd.divisao_nome || 'Divisão',
-            ordemDivisao: pd.ordem_divisao || 1,
-            tipoLancamento: pd.tipo_lancamento || 'Avaliação/Frequência',
-            formulaCalculo: pd.formula_calculo || 'Soma',
-            valorDivisao: Number(pd.valor_divisao || 0),
-            recuperacaoFinal: pd.divisoes?.recuperacao_final,
-            conceitoFinal: pd.divisoes?.conceito_final,
-            considerarMaiorNota: pd.divisoes?.considerar_maior_nota,
-            dataInicio: pd.data_inicio || pd.divisoes?.data_inicio || pd.divisoes?.data_inicial || undefined,
-            dataFim: pd.data_fim || pd.divisoes?.data_fim || pd.divisoes?.data_final || undefined,
-          }));
-
-          return {
-            id: p.id,
-            escolaId: p.escola_id || undefined,
-            codigo: p.codigo || p.id,
-            descricao: p.descricao,
-            medida: p.medida || 'Nota',
-            organizacaoCurso: p.organizacao_curso || 'Anual',
-            tipoDivisao: p.tipo_divisao || 'Trimestral',
-            quantidadeCasasDecimais: p.quantidade_casas_decimais ?? 2,
-            situacao: p.situacao || 'Ativo',
-            divisoes: divList,
-            criadoEm: p.criado_em,
-            atualizadoEm: p.atualizado_em,
-          };
-        });
-        return { data: mapped, error: null };
-      }
-    } catch (e: any) {
-      console.warn('Erro ao buscar parametros do Supabase:', e);
     }
-  }
 
-  const localAll = getLocal<Parametro[]>(STORAGE_KEYS.PARAMETROS, INITIAL_PARAMETROS);
-  const filtered = escolaId
-    ? localAll.filter((p) => !p.escolaId || p.escolaId === escolaId)
-    : localAll;
-  return { data: filtered, error: null };
+    const mapped: Parametro[] = (pData || []).map((p: any) => mapParametroRow(p));
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Erro ao carregar parâmetros.' };
+  }
+}
+
+function mapParametroRow(p: any): Parametro {
+  const divList: ParametroDivisaoConfig[] = (p.parametro_divisoes || []).map((pd: any) => ({
+    divisaoId: pd.divisao_id,
+    divisaoNome: pd.divisoes?.nome || pd.divisao_nome || 'Divisão',
+    ordemDivisao: pd.ordem_divisao || 1,
+    tipoLancamento: pd.tipo_lancamento || 'Avaliação/Frequência',
+    formulaCalculo: pd.formula_calculo || 'Soma',
+    valorDivisao: Number(pd.valor_divisao || 0),
+    recuperacaoFinal: pd.divisoes?.recuperacao_final,
+    conceitoFinal: pd.divisoes?.conceito_final,
+    considerarMaiorNota: pd.divisoes?.considerar_maior_nota,
+    dataInicio: pd.data_inicio || pd.divisoes?.data_inicio || pd.divisoes?.data_inicial || undefined,
+    dataFim: pd.data_fim || pd.divisoes?.data_fim || pd.divisoes?.data_final || undefined,
+  }));
+
+  return {
+    id: p.id,
+    escolaId: p.escola_id || undefined,
+    codigo: p.codigo || p.id,
+    descricao: p.descricao,
+    medida: p.medida || 'Nota',
+    organizacaoCurso: p.organizacao_curso || 'Anual',
+    tipoDivisao: p.tipo_divisao || 'Trimestral',
+    quantidadeCasasDecimais: p.quantidade_casas_decimais ?? 2,
+    situacao: p.situacao || 'Ativo',
+    divisoes: divList,
+    criadoEm: p.criado_em,
+    atualizadoEm: p.atualizado_em,
+  };
 }
 
 export async function saveParametro(parametro: Parametro, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
@@ -330,56 +455,58 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
   const parametroWithEscola = { ...parametro, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      const pRow = {
-        id: parametroWithEscola.id,
-        escola_id: targetEscolaId || null,
-        codigo: parametroWithEscola.codigo || parametroWithEscola.id,
-        descricao: parametroWithEscola.descricao,
-        medida: parametroWithEscola.medida,
-        organizacao_curso: parametroWithEscola.organizacaoCurso,
-        tipo_divisao: parametroWithEscola.tipoDivisao,
-        quantidade_casas_decimais: parametroWithEscola.quantidadeCasasDecimais,
-        situacao: parametroWithEscola.situacao,
-        atualizado_em: new Date().toISOString(),
-      };
-      await client.from('parametros').upsert(pRow);
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
 
-      // Clean and re-insert parametro_divisoes
-      await client.from('parametro_divisoes').delete().eq('parametro_id', parametroWithEscola.id);
-
-      const pdRows = parametroWithEscola.divisoes.map((d, index) => ({
-        id: `pd-${parametroWithEscola.id}-${d.divisaoId}`,
-        parametro_id: parametroWithEscola.id,
-        divisao_id: d.divisaoId,
-        ordem_divisao: d.ordemDivisao || index + 1,
-        tipo_lancamento: d.tipoLancamento,
-        formula_calculo: d.formulaCalculo,
-        valor_divisao: d.valorDivisao,
-        data_inicio: d.dataInicio || null,
-        data_fim: d.dataFim || null,
-      }));
-      await client.from('parametro_divisoes').insert(pdRows);
-    } catch (e: any) {
-      console.warn('Falha ao salvar parametro no Supabase:', e);
+  try {
+    for (const d of parametroWithEscola.divisoes) {
+      if (d.divisaoId) {
+        await ensureDivisaoInSupabase(d);
+      }
     }
-  }
 
-  const local = getLocal<Parametro[]>(STORAGE_KEYS.PARAMETROS, INITIAL_PARAMETROS);
-  const index = local.findIndex((p) => p.id === parametroWithEscola.id);
-  if (index >= 0) {
-    local[index] = parametroWithEscola;
-  } else {
-    local.push(parametroWithEscola);
-  }
-  setLocal(STORAGE_KEYS.PARAMETROS, local);
+    const pRow = {
+      id: parametroWithEscola.id,
+      escola_id: targetEscolaId || null,
+      codigo: parametroWithEscola.codigo || parametroWithEscola.id,
+      descricao: parametroWithEscola.descricao,
+      medida: parametroWithEscola.medida,
+      organizacao_curso: parametroWithEscola.organizacaoCurso,
+      tipo_divisao: parametroWithEscola.tipoDivisao,
+      quantidade_casas_decimais: Number(parametroWithEscola.quantidadeCasasDecimais) || 2,
+      situacao: parametroWithEscola.situacao,
+      atualizado_em: new Date().toISOString(),
+    };
+    const { error: pErr } = await client.from('parametros').upsert(pRow);
+    if (pErr) return { success: false, error: pErr.message };
 
-  return { success: true, error: null };
+    await client.from('parametro_divisoes').delete().eq('parametro_id', parametroWithEscola.id);
+
+    const pdRows = parametroWithEscola.divisoes.map((d, index) => ({
+      id: `pd-${parametroWithEscola.id}-${d.divisaoId}`,
+      parametro_id: parametroWithEscola.id,
+      divisao_id: d.divisaoId,
+      ordem_divisao: Number(d.ordemDivisao) || index + 1,
+      tipo_lancamento: d.tipoLancamento,
+      formula_calculo: d.formulaCalculo,
+      valor_divisao: Number(d.valorDivisao) || 0,
+      data_inicio: d.dataInicio || null,
+      data_fim: d.dataFim || null,
+    }));
+
+    const { error: pdErr } = await client.from('parametro_divisoes').insert(pdRows);
+    if (pdErr) {
+      const pdRowsClean = pdRows.map(({ data_inicio, data_fim, ...rest }) => rest);
+      const { error: pdErr2 } = await client.from('parametro_divisoes').insert(pdRowsClean);
+      if (pdErr2) return { success: false, error: pdErr2.message };
+    }
+
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar parâmetro.' };
+  }
 }
 
 export async function deleteParametro(id: string): Promise<{ success: boolean; error: string | null }> {
-  // Business Rule: Cannot delete Parâmetro if attached to a Matriz Curricular
   const { data: matrizes } = await fetchMatrizesCurriculares();
   const linkedMatriz = matrizes.find((m) => m.parametroId === id);
   if (linkedMatriz) {
@@ -390,71 +517,81 @@ export async function deleteParametro(id: string): Promise<{ success: boolean; e
   }
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('parametro_divisoes').delete().eq('parametro_id', id);
-      await client.from('parametros').delete().eq('id', id);
-    } catch {}
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    await client.from('parametro_divisoes').delete().eq('parametro_id', id);
+    const { error } = await client.from('parametros').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao excluir parâmetro.' };
   }
-
-  const local = getLocal<Parametro[]>(STORAGE_KEYS.PARAMETROS, INITIAL_PARAMETROS);
-  const filtered = local.filter((p) => p.id !== id);
-  setLocal(STORAGE_KEYS.PARAMETROS, filtered);
-
-  return { success: true, error: null };
 }
-
 
 // --- 4. MATRIZ CURRICULAR ---
 
 export async function fetchMatrizesCurriculares(escolaId?: string): Promise<{ data: MatrizCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      let query = client
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+
+  try {
+    let query = client
+      .from('matrizes_curriculares')
+      .select('*, periodos_letivos(nome), parametros(descricao)')
+      .order('id', { ascending: true });
+
+    if (escolaId) {
+      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+    }
+
+    const { data, error } = await query;
+    if (error) return { data: [], error: error.message };
+
+    if (!data || data.length === 0) {
+      for (const m of INITIAL_MATRIZES) {
+        await saveMatrizCurricular(m, escolaId);
+      }
+      const reFetch = await client
         .from('matrizes_curriculares')
         .select('*, periodos_letivos(nome), parametros(descricao)')
         .order('id', { ascending: true });
-
-      if (escolaId) {
-        query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      if (reFetch.data) {
+        return {
+          data: reFetch.data.map((m: any) => mapMatrizRow(m)),
+          error: null,
+        };
       }
-
-      const { data, error } = await query;
-
-      if (!error && data) {
-        const mapped: MatrizCurricular[] = data.map((m: any) => ({
-          id: m.id,
-          escolaId: m.escola_id || undefined,
-          codigo: m.codigo || m.id,
-          nome: m.nome,
-          tipoEnsino: m.tipo_ensino || 'EDUCAÇÃO REGULAR',
-          nivel: m.nivel || 'ENSINO FUNDAMENTAL',
-          etapa: m.etapa || '',
-          curso: m.curso || '',
-          turno: m.turno || 'MANHÃ / TARDE',
-          especificidade: m.especificidade || 'NÃO SE APLICA',
-          anoAdministrativo: m.ano_administrativo || 2027,
-          periodoLetivoId: m.periodo_letivo_id,
-          periodoLetivoNome: m.periodos_letivos?.nome || 'Período Letivo',
-          parametroId: m.parametro_id,
-          parametroDescricao: m.parametros?.descricao || 'Parâmetro',
-          situacao: m.situacao || 'Ativo',
-          criadoEm: m.criado_em,
-          atualizadoEm: m.atualizado_em,
-        }));
-        return { data: mapped, error: null };
-      }
-    } catch (e: any) {
-      console.warn('Erro ao buscar matrizes_curriculares do Supabase:', e);
     }
-  }
 
-  const localAll = getLocal<MatrizCurricular[]>(STORAGE_KEYS.MATRIZES, INITIAL_MATRIZES);
-  const filtered = escolaId
-    ? localAll.filter((m) => !m.escolaId || m.escolaId === escolaId)
-    : localAll;
-  return { data: filtered, error: null };
+    const mapped: MatrizCurricular[] = (data || []).map((m: any) => mapMatrizRow(m));
+    return { data: mapped, error: null };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Erro ao carregar matrizes.' };
+  }
+}
+
+function mapMatrizRow(m: any): MatrizCurricular {
+  return {
+    id: m.id,
+    escolaId: m.escola_id || undefined,
+    codigo: m.codigo || m.id,
+    nome: m.nome,
+    tipoEnsino: m.tipo_ensino || 'EDUCAÇÃO REGULAR',
+    nivel: m.nivel || 'ENSINO FUNDAMENTAL',
+    etapa: m.etapa || '',
+    curso: m.curso || '',
+    turno: m.turno || 'MANHÃ / TARDE',
+    especificidade: m.especificidade || 'NÃO SE APLICA',
+    anoAdministrativo: m.ano_administrativo || 2026,
+    periodoLetivoId: m.periodo_letivo_id,
+    periodoLetivoNome: m.periodos_letivos?.nome || 'Período Letivo',
+    parametroId: m.parametro_id,
+    parametroDescricao: m.parametros?.descricao || 'Parâmetro',
+    situacao: m.situacao || 'Ativo',
+    criadoEm: m.criado_em,
+    atualizadoEm: m.atualizado_em,
+  };
 }
 
 export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
@@ -462,57 +599,57 @@ export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: 
   const matrizWithEscola = { ...matriz, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      const row = {
-        id: matrizWithEscola.id,
-        escola_id: targetEscolaId || null,
-        codigo: matrizWithEscola.codigo || matrizWithEscola.id,
-        nome: matrizWithEscola.nome,
-        tipo_ensino: matrizWithEscola.tipoEnsino,
-        nivel: matrizWithEscola.nivel,
-        etapa: matrizWithEscola.etapa,
-        curso: matrizWithEscola.curso,
-        turno: matrizWithEscola.turno,
-        especificidade: matrizWithEscola.especificidade,
-        ano_administrativo: matrizWithEscola.anoAdministrativo,
-        periodo_letivo_id: matrizWithEscola.periodoLetivoId,
-        parametro_id: matrizWithEscola.parametroId,
-        situacao: matrizWithEscola.situacao,
-        atualizado_em: new Date().toISOString(),
-      };
-      await client.from('matrizes_curriculares').upsert(row);
-    } catch (e: any) {
-      console.warn('Falha ao salvar matriz no Supabase:', e);
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    if (matrizWithEscola.periodoLetivoId) {
+      await ensurePeriodoInSupabase(matrizWithEscola.periodoLetivoId);
     }
-  }
+    if (matrizWithEscola.parametroId) {
+      await ensureParametroInSupabase(matrizWithEscola.parametroId);
+    }
 
-  const local = getLocal<MatrizCurricular[]>(STORAGE_KEYS.MATRIZES, INITIAL_MATRIZES);
-  const index = local.findIndex((m) => m.id === matrizWithEscola.id);
-  if (index >= 0) {
-    local[index] = matrizWithEscola;
-  } else {
-    local.push(matrizWithEscola);
+    const row = {
+      id: matrizWithEscola.id,
+      escola_id: targetEscolaId || null,
+      codigo: matrizWithEscola.codigo || matrizWithEscola.id,
+      nome: matrizWithEscola.nome,
+      tipo_ensino: matrizWithEscola.tipoEnsino,
+      nivel: matrizWithEscola.nivel,
+      etapa: matrizWithEscola.etapa,
+      curso: matrizWithEscola.curso,
+      turno: matrizWithEscola.turno,
+      especificidade: matrizWithEscola.especificidade,
+      ano_administrativo: Number(matrizWithEscola.anoAdministrativo) || 2026,
+      periodo_letivo_id: matrizWithEscola.periodoLetivoId || null,
+      parametro_id: matrizWithEscola.parametroId || null,
+      situacao: matrizWithEscola.situacao,
+      atualizado_em: new Date().toISOString(),
+    };
+    const { error } = await client.from('matrizes_curriculares').upsert(row);
+    if (error) {
+      const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
+      const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
+      if (err2) return { success: false, error: err2.message };
+    }
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar matriz curricular.' };
   }
-  setLocal(STORAGE_KEYS.MATRIZES, local);
-
-  return { success: true, error: null };
 }
 
 export async function deleteMatrizCurricular(id: string): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('componentes_curriculares').delete().eq('matriz_id', id);
-      await client.from('matrizes_curriculares').delete().eq('id', id);
-    } catch {}
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    await client.from('componentes_curriculares').delete().eq('matriz_id', id);
+    const { error } = await client.from('matrizes_curriculares').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao excluir matriz.' };
   }
-
-  const local = getLocal<MatrizCurricular[]>(STORAGE_KEYS.MATRIZES, INITIAL_MATRIZES);
-  const filtered = local.filter((m) => m.id !== id);
-  setLocal(STORAGE_KEYS.MATRIZES, filtered);
-
-  return { success: true, error: null };
 }
 
 // --- 5. COMPONENTES CURRICULARES (DISCIPLINAS DA MATRIZ) ---
@@ -630,193 +767,152 @@ export const DEFAULT_BNCC_DISCIPLINAS = [
   },
 ];
 
-export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean> {
+export async function fetchComponentesCurriculares(matrizId?: string, escolaId?: string): Promise<{ data: ComponenteCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return false;
-  try {
-    const { data } = await client
-      .from('matrizes_curriculares')
-      .select('id')
-      .eq('id', matrizId)
-      .maybeSingle();
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
 
-    if (data && data.id) {
-      return true;
+  try {
+    let query = client.from('componentes_curriculares').select('*').order('ordem_exibicao', { ascending: true });
+    if (matrizId) {
+      query = query.eq('matriz_id', matrizId);
+    }
+    if (escolaId) {
+      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
     }
 
-    const localMatrizes = getLocal<MatrizCurricular[]>(STORAGE_KEYS.MATRIZES, INITIAL_MATRIZES);
-    const m = localMatrizes.find((x) => x.id === matrizId) || INITIAL_MATRIZES.find((x) => x.id === matrizId);
+    const { data, error } = await query;
+    if (error) return { data: [], error: error.message };
 
-    const row = {
-      id: matrizId,
-      codigo: m?.codigo || matrizId,
-      nome: m?.nome || 'Matriz Curricular',
-      tipo_ensino: m?.tipoEnsino || 'EDUCAÇÃO REGULAR',
-      nivel: m?.nivel || 'ENSINO FUNDAMENTAL',
-      etapa: m?.etapa || '',
-      curso: m?.curso || '',
-      turno: m?.turno || 'MANHÃ / TARDE',
-      especificidade: m?.especificidade || 'NÃO SE APLICA',
-      ano_administrativo: Number(m?.anoAdministrativo) || 2027,
-      periodo_letivo_id: m?.periodoLetivoId || null,
-      parametro_id: m?.parametroId || null,
-      situacao: m?.situacao || 'Ativo',
-      atualizado_em: new Date().toISOString(),
-    };
-
-    const { error } = await client.from('matrizes_curriculares').upsert(row);
-    if (error) {
-      console.warn('Tentando garantir matriz sem FKs estritas:', error.message);
-      const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
-      const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
-      if (err2) {
-        console.warn('Aviso ao inserir matriz no Supabase (salvo localmente):', err2.message);
-        return false;
+    if (matrizId && (!data || data.length === 0)) {
+      await generateDefaultBNCCForMatriz(matrizId, escolaId);
+      const reFetch = await client.from('componentes_curriculares').select('*').eq('matriz_id', matrizId).order('ordem_exibicao', { ascending: true });
+      if (reFetch.data) {
+        return {
+          data: reFetch.data.map((c: any) => mapComponenteRow(c)),
+          error: null,
+        };
       }
     }
-    return true;
+
+    const mapped: ComponenteCurricular[] = (data || []).map((c: any) => mapComponenteRow(c));
+    return { data: mapped, error: null };
   } catch (e: any) {
-    console.warn('Erro ao verificar matriz no Supabase:', e?.message || e);
-    return false;
+    return { data: [], error: e?.message || 'Erro ao buscar componentes curriculares.' };
   }
 }
 
-export async function fetchComponentesCurriculares(matrizId?: string, escolaId?: string): Promise<{ data: ComponenteCurricular[]; error: string | null }> {
-  const localAll = getLocal<ComponenteCurricular[]>(STORAGE_KEYS.COMPONENTES, []);
-  let localFiltered = matrizId ? localAll.filter((c) => c.matrizId === matrizId) : localAll;
-  if (escolaId) {
-    localFiltered = localFiltered.filter((c) => !c.escolaId || c.escolaId === escolaId);
-  }
-
-  const client = getSupabaseClient();
-  if (client) {
-    try {
-      let query = client.from('componentes_curriculares').select('*').order('ordem_exibicao', { ascending: true });
-      if (matrizId) {
-        query = query.eq('matriz_id', matrizId);
-      }
-      if (escolaId) {
-        query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
-      }
-      const { data, error } = await query;
-      if (!error && data) {
-        const mapped: ComponenteCurricular[] = data.map((c: any) => ({
-          id: c.id,
-          escolaId: c.escola_id || undefined,
-          matrizId: c.matriz_id,
-          disciplinaNome: c.disciplina_nome,
-          codigoDisciplina: c.codigo_disciplina,
-          areaConhecimento: c.area_conhecimento || 'Linguagens',
-          tipoComponente: c.tipo_componente || 'BNCC',
-          cargaHorariaSemanal: c.carga_horaria_semanal || 0,
-          aulasAnuais: c.aulas_anuais || (typeof c.carga_horaria_anual === 'number' ? c.carga_horaria_anual : 160),
-          cargaHorariaAnual: typeof c.carga_horaria_anual === 'string'
-            ? c.carga_horaria_anual
-            : `${c.carga_horaria_anual || 160}:00:00`,
-          obrigatoria: c.obrigatoria ?? true,
-          ordemExibicao: c.ordem_exibicao || 1,
-          situacao: c.situacao || 'Ativo',
-          criadoEm: c.criado_em,
-          atualizadoEm: c.atualizado_em,
-        }));
-
-        const mapById = new Map<string, ComponenteCurricular>();
-        mapped.forEach((c) => mapById.set(c.id, c));
-
-        localFiltered.forEach((c) => {
-          if (!mapById.has(c.id)) {
-            mapById.set(c.id, c);
-            saveComponenteCurricular(c, escolaId).catch(() => {});
-          }
-        });
-
-        const merged = Array.from(mapById.values()).sort((a, b) => a.ordemExibicao - b.ordemExibicao);
-        return { data: merged, error: null };
-      }
-    } catch (e) {
-      console.warn('Erro ao buscar componentes_curriculares do Supabase:', e);
-    }
-  }
-
-  return { data: localFiltered, error: null };
+function mapComponenteRow(c: any): ComponenteCurricular {
+  return {
+    id: c.id,
+    escolaId: c.escola_id || undefined,
+    matrizId: c.matriz_id,
+    disciplinaNome: c.disciplina_nome,
+    codigoDisciplina: c.codigo_disciplina,
+    areaConhecimento: c.area_conhecimento || 'Linguagens',
+    tipoComponente: c.tipo_componente || 'BNCC',
+    cargaHorariaSemanal: Number(c.carga_horaria_semanal) || 0,
+    aulasAnuais: Number(c.aulas_anuais) || (typeof c.carga_horaria_anual === 'number' ? c.carga_horaria_anual : 160),
+    cargaHorariaAnual: typeof c.carga_horaria_anual === 'string'
+      ? c.carga_horaria_anual
+      : `${c.carga_horaria_anual || 160}:00:00`,
+    obrigatoria: c.obrigatoria ?? true,
+    ordemExibicao: Number(c.ordem_exibicao) || 1,
+    situacao: c.situacao || 'Ativo',
+    criadoEm: c.criado_em,
+    atualizadoEm: c.atualizado_em,
+  };
 }
 
 export async function saveComponenteCurricular(componente: ComponenteCurricular, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
   const targetEscolaId = componente.escolaId || escolaId;
   const compWithEscola = { ...componente, escolaId: targetEscolaId };
 
-  const local = getLocal<ComponenteCurricular[]>(STORAGE_KEYS.COMPONENTES, []);
-  const idx = local.findIndex((c) => c.id === compWithEscola.id);
-  if (idx >= 0) {
-    local[idx] = compWithEscola;
-  } else {
-    local.push(compWithEscola);
-  }
-  setLocal(STORAGE_KEYS.COMPONENTES, local);
-
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      await ensureMatrizInSupabase(compWithEscola.matrizId);
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
 
-      const row = {
-        id: compWithEscola.id,
-        escola_id: targetEscolaId || null,
-        matriz_id: compWithEscola.matrizId,
-        disciplina_nome: compWithEscola.disciplinaNome,
-        codigo_disciplina: compWithEscola.codigoDisciplina || null,
-        area_conhecimento: compWithEscola.areaConhecimento || 'Linguagens',
-        tipo_componente: compWithEscola.tipoComponente || 'BNCC',
-        carga_horaria_semanal: Number(compWithEscola.cargaHorariaSemanal) || 0,
-        aulas_anuais: Number(compWithEscola.aulasAnuais) || 0,
-        carga_horaria_anual: compWithEscola.cargaHorariaAnual || '00:00:00',
-        obrigatoria: compWithEscola.obrigatoria ?? true,
-        ordem_exibicao: Number(compWithEscola.ordemExibicao) || 1,
-        situacao: compWithEscola.situacao || 'Ativo',
-        atualizado_em: new Date().toISOString(),
-      };
+  try {
+    await ensureMatrizInSupabase(compWithEscola.matrizId);
 
-      const { error } = await client.from('componentes_curriculares').upsert(row);
-      if (error) {
-        console.warn('Aviso Supabase ao salvar componente_curricular:', error.message);
+    const row = {
+      id: compWithEscola.id,
+      escola_id: targetEscolaId || null,
+      matriz_id: compWithEscola.matrizId,
+      disciplina_nome: compWithEscola.disciplinaNome,
+      codigo_disciplina: compWithEscola.codigoDisciplina || null,
+      area_conhecimento: compWithEscola.areaConhecimento || 'Linguagens',
+      tipo_componente: compWithEscola.tipoComponente || 'BNCC',
+      carga_horaria_semanal: Number(compWithEscola.cargaHorariaSemanal) || 0,
+      aulas_anuais: Number(compWithEscola.aulasAnuais) || 0,
+      carga_horaria_anual: compWithEscola.cargaHorariaAnual || '00:00:00',
+      obrigatoria: compWithEscola.obrigatoria ?? true,
+      ordem_exibicao: Number(compWithEscola.ordemExibicao) || 1,
+      situacao: compWithEscola.situacao || 'Ativo',
+      atualizado_em: new Date().toISOString(),
+    };
+
+    let { error } = await client.from('componentes_curriculares').upsert(row);
+
+    if (error) {
+      // Se der erro de sintaxe por ser coluna INTEGER no Supabase
+      if (error.message.includes('invalid input syntax for type integer') || error.message.includes('carga_horaria_anual')) {
+        const horasInt = parseInt(String(compWithEscola.cargaHorariaAnual).split(':')[0], 10) || Number(compWithEscola.aulasAnuais) || 0;
+        const rowWithInt = { ...row, carga_horaria_anual: horasInt };
+        const res = await client.from('componentes_curriculares').upsert(rowWithInt);
+        error = res.error;
       }
-    } catch (e: any) {
-      console.warn('Falha ao salvar componente_curricular no Supabase:', e?.message || e);
     }
-  }
 
-  return { success: true, error: null };
+    if (error && error.message.includes('aulas_anuais')) {
+      const { aulas_anuais, ...rowWithoutAulas } = row;
+      let res = await client.from('componentes_curriculares').upsert(rowWithoutAulas);
+      if (res.error && (res.error.message.includes('invalid input syntax for type integer') || res.error.message.includes('carga_horaria_anual'))) {
+        const horasInt = parseInt(String(compWithEscola.cargaHorariaAnual).split(':')[0], 10) || Number(compWithEscola.aulasAnuais) || 0;
+        const rowNoAulasInt = { ...rowWithoutAulas, carga_horaria_anual: horasInt };
+        res = await client.from('componentes_curriculares').upsert(rowNoAulasInt);
+      }
+      error = res.error;
+    }
+
+    if (error) {
+      console.error('Erro Supabase ao salvar componente_curricular:', error.message);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar componente curricular.' };
+  }
 }
 
 export async function deleteComponenteCurricular(id: string): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('componentes_curriculares').delete().eq('id', id);
-    } catch {}
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    const { error } = await client.from('componentes_curriculares').delete().eq('id', id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Erro ao excluir componente curricular.' };
   }
-
-  const local = getLocal<ComponenteCurricular[]>(STORAGE_KEYS.COMPONENTES, []);
-  const filtered = local.filter((c) => c.id !== id);
-  setLocal(STORAGE_KEYS.COMPONENTES, filtered);
-
-  return { success: true, error: null };
 }
 
 export async function generateDefaultBNCCForMatriz(matrizId: string, escolaId?: string): Promise<{ success: boolean; count: number; error: string | null }> {
   const componentes: ComponenteCurricular[] = DEFAULT_BNCC_DISCIPLINAS.map((def, i) => ({
-    id: `comp-${matrizId}-${i + 1}-${Date.now()}`,
+    id: `comp-${matrizId}-${i + 1}`,
     matrizId,
     escolaId,
     ...def,
     situacao: 'Ativo',
   }));
 
+  let savedCount = 0;
   for (const comp of componentes) {
-    await saveComponenteCurricular(comp, escolaId);
+    const res = await saveComponenteCurricular(comp, escolaId);
+    if (res.success) savedCount++;
   }
 
-  return { success: true, count: componentes.length, error: null };
+  return { success: true, count: savedCount, error: null };
 }
 
 /**
@@ -843,5 +939,3 @@ export function calcularDivisaoPorData(
   }
   return null;
 }
-
-

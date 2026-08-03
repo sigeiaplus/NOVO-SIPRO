@@ -8,6 +8,7 @@ import { MatrizCurricularMain } from './components/MatrizCurricular/MatrizCurric
 import { InicioDashboard } from './components/InicioDashboard';
 import { MatriculasMain } from './components/Matriculas/MatriculasMain';
 import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
+import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
 import { LocationBreadcrumbBar } from './components/LocationBreadcrumbBar';
 import {
   DeleteConfirmModal,
@@ -48,6 +49,9 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'aluno/matricula' || clean === 'matriculas') {
     return { view: 'matriculas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
+  if (clean === 'aluno/enturmar' || clean === 'enturmar' || clean === 'turma') {
+    return { view: 'enturmar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
   if (clean === 'aluno/avaliacao-frequencia' || clean === 'avaliacao-frequencia') {
     return { view: 'avaliacao-frequencia', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
@@ -83,6 +87,9 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'matriculas':
     case 'matricula':
       return '#/aluno/matricula';
+    case 'enturmar':
+    case 'turma':
+      return '#/aluno/enturmar';
     case 'avaliacao-frequencia':
       return '#/aluno/avaliacao-frequencia';
     case 'transporte-escolar':
@@ -420,6 +427,7 @@ export default function App() {
   const getPageTitle = () => {
     if (currentView === 'inicio' || currentView === 'dashboard') return 'Página Inicial - Visão Geral';
     if (currentView === 'matriculas' || currentView === 'matricula') return 'Gestão de Matrículas Escolare';
+    if (currentView === 'enturmar' || currentView === 'turma') return 'Módulo Enturmar - Gestão de Turmas';
     if (currentView === 'matriz-periodo') return 'Estrutura Escolar - Períodos Letivos';
     if (currentView === 'matriz-divisao') return 'Estrutura Escolar - Divisões Acadêmicas';
     if (currentView === 'matriz-parametro') return 'Estrutura Escolar - Parâmetros da Matriz';
@@ -539,6 +547,16 @@ export default function App() {
               onSaveStudentGlobal={async (stud, mode) => {
                 await handleSaveStudent(stud, mode);
               }}
+            />
+          ) : currentView === 'enturmar' || currentView === 'turma' || currentView === 'enturmacao' ? (
+            <EnturmacaoMain
+              activeSchool={activeSchool}
+              allStudents={students}
+              onShowToast={showToast}
+              onSaveStudentGlobal={async (stud) => {
+                await handleSaveStudent(stud, 'EDITAR');
+              }}
+              currentUser={currentUser}
             />
           ) : currentView.startsWith('matriz') ? (
             <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} />

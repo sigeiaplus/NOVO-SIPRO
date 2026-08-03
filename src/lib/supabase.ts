@@ -321,6 +321,8 @@ CREATE TABLE public.divisoes (
   recuperacao_final BOOLEAN DEFAULT FALSE,
   conceito_final BOOLEAN DEFAULT FALSE,
   considerar_maior_nota BOOLEAN DEFAULT FALSE,
+  data_inicio DATE,
+  data_fim DATE,
   situacao TEXT DEFAULT 'Ativo',
   criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -348,6 +350,8 @@ CREATE TABLE public.parametro_divisoes (
   tipo_lancamento TEXT DEFAULT 'Avaliação/Frequência',
   formula_calculo TEXT DEFAULT 'Soma',
   valor_divisao NUMERIC DEFAULT 0,
+  data_inicio DATE,
+  data_fim DATE,
   criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -388,6 +392,53 @@ CREATE TABLE IF NOT EXISTS public.componentes_curriculares (
   atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- Módulo Enturmação e Histórico de Movimentações (SIGEA+)
+CREATE TABLE IF NOT EXISTS public.enturmacoes (
+  id TEXT PRIMARY KEY,
+  aluno_id TEXT NOT NULL,
+  aluno_nome TEXT,
+  aluno_simade TEXT,
+  matricula_id TEXT,
+  escola_id TEXT NOT NULL,
+  periodo_letivo_id TEXT,
+  turma_id TEXT NOT NULL,
+  turma_nome TEXT,
+  turma_origem_id TEXT,
+  turma_origem_nome TEXT,
+  turma_destino_id TEXT,
+  turma_destino_nome TEXT,
+  tipo_movimentacao TEXT DEFAULT 'ENTURMACAO',
+  situacao TEXT DEFAULT 'Ativa',
+  data_enturmacao DATE DEFAULT CURRENT_DATE,
+  data_encerramento DATE,
+  motivo TEXT,
+  observacoes TEXT,
+  usuario_responsavel TEXT DEFAULT 'Secretaria (SIGEA+)',
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.enturmacao_historico (
+  id TEXT PRIMARY KEY,
+  enturmacao_id TEXT NOT NULL,
+  aluno_id TEXT NOT NULL,
+  aluno_nome TEXT NOT NULL,
+  matricula_id TEXT,
+  escola_id TEXT NOT NULL,
+  periodo_letivo_id TEXT,
+  periodo_letivo_nome TEXT,
+  turma_origem_id TEXT,
+  turma_origem_nome TEXT,
+  turma_destino_id TEXT,
+  turma_destino_nome TEXT,
+  tipo_movimentacao TEXT NOT NULL,
+  motivo TEXT,
+  observacoes TEXT,
+  usuario_responsavel TEXT DEFAULT 'Secretaria (SIGEA+)',
+  data_movimentacao TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 -- Permissões RLS (Row Level Security)
 ALTER TABLE public.alunos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.escolas ENABLE ROW LEVEL SECURITY;
@@ -409,6 +460,8 @@ ALTER TABLE public.parametro_divisoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matrizes_curriculares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.componentes_curriculares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matriculas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.enturmacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.enturmacao_historico ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Acesso público alunos" ON public.alunos;
 CREATE POLICY "Acesso público alunos" ON public.alunos FOR ALL USING (true);
@@ -731,11 +784,13 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
       if (typeof item.matricula === 'string') {
         try { matObj = JSON.parse(item.matricula); } catch { matObj = {}; }
       } else if (typeof item.matricula === 'object' && item.matricula !== null) {
-        matObj = item.matricula;
+        matObj = { ...item.matricula };
       }
       if (!matObj.etapaModalidade && item.nivel_ensino) matObj.etapaModalidade = item.nivel_ensino;
       if (!matObj.anoSeriePretendida && item.etapa) matObj.anoSeriePretendida = item.etapa;
-      if (!matObj.turmaId && item.turma_id) matObj.turmaId = item.turma_id;
+      if (!matObj.turmaId && (item.turma_id || item.turmaId)) matObj.turmaId = item.turma_id || item.turmaId;
+      if (!matObj.turma && item.turma) matObj.turma = item.turma;
+      if (!matObj.turma && matObj.turmaId) matObj.turma = matObj.turmaId;
       if (!matObj.turnoPreferencial && item.turno) matObj.turnoPreferencial = item.turno;
 
       return {
@@ -966,7 +1021,7 @@ function studentToStudentsRow(student: Student) {
 }
 
 // Helper to handle upsert with dynamic fallback for missing columns or constraints in Supabase
-async function upsertWithColumnFallback(
+export async function upsertWithColumnFallback(
   client: any,
   table: string,
   dataOrList: Record<string, any> | Record<string, any>[]

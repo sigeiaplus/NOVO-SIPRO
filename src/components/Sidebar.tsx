@@ -74,6 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       subItems: [
         { title: 'Pesquisar Aluno', id: 'pesquisar-aluno' },
         { title: 'Matrículas', id: 'matriculas' },
+        { title: 'Enturmar', id: 'enturmar' },
         { title: 'Avaliação/Frequência', id: 'avaliacao-frequencia' },
       ],
     },
@@ -91,13 +92,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'secretaria',
       subItems: [
         { title: 'Matrículas', id: 'matriculas' },
+        { title: 'Enturmação', id: 'enturmar' },
         { title: 'Relatórios', id: 'relatorios' },
       ],
     },
     {
       title: 'Turma / Enturmação',
       icon: School,
-      id: 'turma',
+      id: 'enturmar',
     },
     {
       title: 'Matrícula & Vínculo',
