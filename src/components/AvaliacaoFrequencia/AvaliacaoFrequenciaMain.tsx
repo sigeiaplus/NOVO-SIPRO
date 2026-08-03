@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { Student, School } from '../../types/student';
 import { Turma, AvaliacaoFrequenciaItem } from '../../types/avaliacao';
 import { INITIAL_TURMAS, INITIAL_AVALIACAO_RECORDS, INITIAL_DISCIPLINAS } from '../../data/mockAvaliacao';
@@ -152,11 +153,19 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
   return (
     <div>
       {isLoadingDb ? (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-500 space-y-3 bg-white rounded-2xl border border-slate-200 p-8">
-          <div className="w-10 h-10 border-4 border-sky-600 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-xs font-black text-sky-950 uppercase tracking-wider">
-            Carregando turmas e diários de classe...
-          </p>
+        <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6 backdrop-blur-xs">
+          <div className="relative flex items-center justify-center">
+            <div className="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
+            <RefreshCw className="w-5 h-5 text-sky-600 absolute animate-pulse" />
+          </div>
+          <div className="text-center space-y-1">
+            <p className="text-xs font-black text-slate-800 uppercase tracking-widest">
+              Carregando informações...
+            </p>
+            <p className="text-[11px] font-semibold text-slate-500">
+              Aguarde um momento enquanto o sistema processa os dados.
+            </p>
+          </div>
         </div>
       ) : screenMode === 'SEARCH' ? (
         <SearchAvaliacao

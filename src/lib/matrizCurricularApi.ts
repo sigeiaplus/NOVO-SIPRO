@@ -174,6 +174,8 @@ export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[
           recuperacaoFinal: !!item.recuperacao_final,
           conceitoFinal: !!item.conceito_final,
           considerarMaiorNota: !!item.considerar_maior_nota,
+          dataInicio: item.data_inicio || item.data_inicial || undefined,
+          dataFim: item.data_fim || item.data_final || undefined,
           situacao: item.situacao || 'Ativo',
           criadoEm: item.criado_em,
           atualizadoEm: item.atualizado_em,
@@ -208,6 +210,8 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
         recuperacao_final: divisaoWithEscola.recuperacaoFinal,
         conceito_final: divisaoWithEscola.conceitoFinal,
         considerar_maior_nota: divisaoWithEscola.considerarMaiorNota,
+        data_inicio: divisaoWithEscola.dataInicio || null,
+        data_fim: divisaoWithEscola.dataFim || null,
         situacao: divisaoWithEscola.situacao,
         atualizado_em: new Date().toISOString(),
       };
@@ -284,6 +288,8 @@ export async function fetchParametros(escolaId?: string): Promise<{ data: Parame
             recuperacaoFinal: pd.divisoes?.recuperacao_final,
             conceitoFinal: pd.divisoes?.conceito_final,
             considerarMaiorNota: pd.divisoes?.considerar_maior_nota,
+            dataInicio: pd.data_inicio || pd.divisoes?.data_inicio || pd.divisoes?.data_inicial || undefined,
+            dataFim: pd.data_fim || pd.divisoes?.data_fim || pd.divisoes?.data_final || undefined,
           }));
 
           return {
@@ -351,6 +357,8 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
         tipo_lancamento: d.tipoLancamento,
         formula_calculo: d.formulaCalculo,
         valor_divisao: d.valorDivisao,
+        data_inicio: d.dataInicio || null,
+        data_fim: d.dataFim || null,
       }));
       await client.from('parametro_divisoes').insert(pdRows);
     } catch (e: any) {
@@ -810,4 +818,30 @@ export async function generateDefaultBNCCForMatriz(matrizId: string, escolaId?: 
 
   return { success: true, count: componentes.length, error: null };
 }
+
+/**
+ * Calcula automaticamente em qual divisão/trimestre uma determinada data se enquadra,
+ * utilizando as datas de início e fim cadastradas nas divisões/parâmetros.
+ */
+export function calcularDivisaoPorData(
+  dataReferencia: string | Date,
+  divisoes: (Divisao | ParametroDivisaoConfig)[]
+): string | null {
+  if (!dataReferencia || !divisoes || divisoes.length === 0) return null;
+  const targetDateStr = typeof dataReferencia === 'string'
+    ? dataReferencia.split('T')[0]
+    : dataReferencia.toISOString().split('T')[0];
+
+  for (const div of divisoes) {
+    if (div.dataInicio && div.dataFim) {
+      if (targetDateStr >= div.dataInicio && targetDateStr <= div.dataFim) {
+        return 'divisaoNome' in div && div.divisaoNome
+          ? div.divisaoNome
+          : ('nome' in div ? div.nome : null);
+      }
+    }
+  }
+  return null;
+}
+
 

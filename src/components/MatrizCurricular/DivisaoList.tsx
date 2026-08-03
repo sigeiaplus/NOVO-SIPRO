@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, XCircle, AlertCircle, Power, ArrowLeft, Save, X } from 'lucide-react';
+import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, XCircle, AlertCircle, Power, ArrowLeft, Save, X, Calendar } from 'lucide-react';
 import { Divisao, TipoDivisao } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import { saveDivisao, deleteDivisao } from '../../lib/matrizCurricularApi';
@@ -25,6 +25,8 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const [formNome, setFormNome] = useState('');
   const [formTipo, setFormTipo] = useState<TipoDivisao>('Trimestral');
   const [formOrdem, setFormOrdem] = useState<number>(1);
+  const [formDataInicio, setFormDataInicio] = useState<string>('');
+  const [formDataFim, setFormDataFim] = useState<string>('');
   const [formRecuperacaoFinal, setFormRecuperacaoFinal] = useState<boolean>(false);
   const [formConceitoFinal, setFormConceitoFinal] = useState<boolean>(false);
   const [formConsiderarMaiorNota, setFormConsiderarMaiorNota] = useState<boolean>(false);
@@ -95,14 +97,33 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       setFormNome(item.nome);
       setFormTipo(item.tipo);
       setFormOrdem(item.ordem);
+      setFormDataInicio(item.dataInicio || '');
+      setFormDataFim(item.dataFim || '');
       setFormRecuperacaoFinal(item.recuperacaoFinal);
       setFormConceitoFinal(item.conceitoFinal);
       setFormConsiderarMaiorNota(item.considerarMaiorNota);
       setFormSituacao(item.situacao);
     } else {
+      const nextOrdem = divisoes.length + 1;
       setFormNome('');
       setFormTipo('Trimestral');
-      setFormOrdem(divisoes.length + 1);
+      setFormOrdem(nextOrdem);
+      
+      // Datas padrão sugeridas conforme a ordem do trimestre
+      if (nextOrdem === 1) {
+        setFormDataInicio('2026-02-01');
+        setFormDataFim('2026-05-31');
+      } else if (nextOrdem === 2) {
+        setFormDataInicio('2026-06-01');
+        setFormDataFim('2026-08-31');
+      } else if (nextOrdem === 3) {
+        setFormDataInicio('2026-09-01');
+        setFormDataFim('2026-12-20');
+      } else {
+        setFormDataInicio('');
+        setFormDataFim('');
+      }
+
       setFormRecuperacaoFinal(false);
       setFormConceitoFinal(false);
       setFormConsiderarMaiorNota(false);
@@ -123,6 +144,8 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       nome: formNome.trim().toUpperCase(),
       tipo: formTipo,
       ordem: Number(formOrdem),
+      dataInicio: formDataInicio || undefined,
+      dataFim: formDataFim || undefined,
       recuperacaoFinal: formRecuperacaoFinal,
       conceitoFinal: formConceitoFinal,
       considerarMaiorNota: formConsiderarMaiorNota,
@@ -287,6 +310,43 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                   <option value="Ativo">Ativo</option>
                   <option value="Inativo">Inativo</option>
                 </select>
+              </div>
+            </div>
+
+            {/* CAMPOS DE DATAS DE INÍCIO E FIM DA DIVISÃO / TRIMESTRE */}
+            <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="font-extrabold text-amber-950 text-xs uppercase tracking-wider flex items-center space-x-2">
+                  <Calendar className="w-4 h-4 text-amber-700" />
+                  <span>Vigência / Calendário do Trimestre (Início e Fim)</span>
+                </p>
+                <span className="text-[10px] text-amber-800 font-medium">Auto-cálculo de aulas/notas</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    Data de Início <span className="text-amber-700">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    disabled={modalMode === 'VISUALIZAR'}
+                    value={formDataInicio}
+                    onChange={(e) => setFormDataInicio(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    Data de Fim <span className="text-amber-700">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    disabled={modalMode === 'VISUALIZAR'}
+                    value={formDataFim}
+                    onChange={(e) => setFormDataFim(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -504,6 +564,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 <th className="py-2.5 px-3">Nome da Divisão</th>
                 <th className="py-2.5 px-3">Tipo</th>
                 <th className="py-2.5 px-3 text-center">Ordem</th>
+                <th className="py-2.5 px-3 text-center">Início / Fim (Vigência)</th>
                 <th className="py-2.5 px-3 text-center">Rec. Final</th>
                 <th className="py-2.5 px-3 text-center">Conceito Final</th>
                 <th className="py-2.5 px-3 text-center">Maior Nota</th>
@@ -537,8 +598,22 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                         />
                       </td>
                       <td className="py-2.5 px-3 font-bold text-sky-950">{item.nome}</td>
-                    <td className="py-2.5 px-3 text-slate-700">{item.tipo}</td>
-                    <td className="py-2.5 px-3 text-center font-mono font-bold text-sky-900">{item.ordem}</td>
+                      <td className="py-2.5 px-3 text-slate-700">{item.tipo}</td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-sky-900">{item.ordem}</td>
+                      <td className="py-2.5 px-3 text-center text-xs">
+                        {item.dataInicio || item.dataFim ? (
+                          <span className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-medium text-[11px]">
+                            <Calendar className="w-3 h-3 text-amber-700 shrink-0" />
+                            <span>
+                              {item.dataInicio ? item.dataInicio.split('-').reverse().join('/') : '?'}
+                              {' à '}
+                              {item.dataFim ? item.dataFim.split('-').reverse().join('/') : '?'}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 font-normal italic text-[11px]">Não informada</span>
+                        )}
+                      </td>
                     <td className="py-2.5 px-3 text-center">
                       <span className={`font-bold ${item.recuperacaoFinal ? 'text-amber-700' : 'text-slate-400'}`}>
                         {item.recuperacaoFinal ? 'Sim' : 'Não'}

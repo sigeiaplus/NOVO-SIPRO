@@ -244,7 +244,7 @@ export default function App() {
     syncRouteToWindow(viewId, false, 'INCLUIR');
     setTimeout(() => {
       setViewLoading(false);
-    }, 150);
+    }, 280);
   };
 
   // Modals & Notifications

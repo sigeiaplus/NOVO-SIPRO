@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Plus, Eye, Edit3, Trash2, Settings, CheckCircle2, XCircle, AlertCircle, Power, ArrowLeft, Save, X } from 'lucide-react';
+import { Search, Plus, Eye, Edit3, Trash2, Settings, CheckCircle2, XCircle, AlertCircle, Power, ArrowLeft, Save, X, Calendar } from 'lucide-react';
 import { Parametro, Divisao, TipoDivisao, ParametroDivisaoConfig } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import { saveParametro, deleteParametro } from '../../lib/matrizCurricularApi';
@@ -124,17 +124,29 @@ export const ParametroList: React.FC<Props> = ({
       // Pre-select active divisoes matching 'Trimestral' type
       const activeTrimestrais = divisoesDisponiveis
         .filter((d) => d.situacao === 'Ativo' && d.tipo === 'Trimestral')
-        .map((d, index) => ({
-          divisaoId: d.id,
-          divisaoNome: d.nome,
-          ordemDivisao: d.ordem || index + 1,
-          tipoLancamento: 'Avaliação/Frequência' as const,
-          formulaCalculo: 'Soma' as const,
-          valorDivisao: 30,
-          recuperacaoFinal: d.recuperacaoFinal,
-          conceitoFinal: d.conceitoFinal,
-          considerarMaiorNota: d.considerarMaiorNota,
-        }));
+        .map((d, index) => {
+          const ord = d.ordem || index + 1;
+          let dtInicio = d.dataInicio || '';
+          let dtFim = d.dataFim || '';
+          if (!dtInicio) {
+            if (ord === 1) { dtInicio = '2026-02-01'; dtFim = '2026-05-31'; }
+            else if (ord === 2) { dtInicio = '2026-06-01'; dtFim = '2026-08-31'; }
+            else if (ord === 3) { dtInicio = '2026-09-01'; dtFim = '2026-12-20'; }
+          }
+          return {
+            divisaoId: d.id,
+            divisaoNome: d.nome,
+            ordemDivisao: ord,
+            tipoLancamento: 'Avaliação/Frequência' as const,
+            formulaCalculo: 'Soma' as const,
+            valorDivisao: 30,
+            recuperacaoFinal: d.recuperacaoFinal,
+            conceitoFinal: d.conceitoFinal,
+            considerarMaiorNota: d.considerarMaiorNota,
+            dataInicio: dtInicio,
+            dataFim: dtFim,
+          };
+        });
       setSelectedDivisoes(activeTrimestrais);
     }
   };
@@ -144,20 +156,32 @@ export const ParametroList: React.FC<Props> = ({
     if (exists) {
       setSelectedDivisoes((prev) => prev.filter((d) => d.divisaoId !== divisao.id));
     } else {
-      setSelectedDivisoes((prev) => [
-        ...prev,
-        {
-          divisaoId: divisao.id,
-          divisaoNome: divisao.nome,
-          ordemDivisao: divisao.ordem || prev.length + 1,
-          tipoLancamento: 'Avaliação/Frequência',
-          formulaCalculo: 'Soma',
-          valorDivisao: 30,
-          recuperacaoFinal: divisao.recuperacaoFinal,
-          conceitoFinal: divisao.conceitoFinal,
-          considerarMaiorNota: divisao.considerarMaiorNota,
-        },
-      ]);
+      setSelectedDivisoes((prev) => {
+        const ord = divisao.ordem || prev.length + 1;
+        let dtInicio = divisao.dataInicio || '';
+        let dtFim = divisao.dataFim || '';
+        if (!dtInicio) {
+          if (ord === 1) { dtInicio = '2026-02-01'; dtFim = '2026-05-31'; }
+          else if (ord === 2) { dtInicio = '2026-06-01'; dtFim = '2026-08-31'; }
+          else if (ord === 3) { dtInicio = '2026-09-01'; dtFim = '2026-12-20'; }
+        }
+        return [
+          ...prev,
+          {
+            divisaoId: divisao.id,
+            divisaoNome: divisao.nome,
+            ordemDivisao: ord,
+            tipoLancamento: 'Avaliação/Frequência',
+            formulaCalculo: 'Soma',
+            valorDivisao: 30,
+            recuperacaoFinal: divisao.recuperacaoFinal,
+            conceitoFinal: divisao.conceitoFinal,
+            considerarMaiorNota: divisao.considerarMaiorNota,
+            dataInicio: dtInicio,
+            dataFim: dtFim,
+          },
+        ];
+      });
     }
   };
 
@@ -434,7 +458,7 @@ export const ParametroList: React.FC<Props> = ({
                     </div>
 
                     {isSelected && selectedConfig && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 mt-3 border-t border-slate-100">
+                      <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-3 mt-3 border-t border-slate-100">
                         <div>
                           <label className="block text-[10px] font-bold text-slate-600 mb-1">
                             Tipo de Lançamento
@@ -473,7 +497,7 @@ export const ParametroList: React.FC<Props> = ({
 
                         <div>
                           <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                            Pontos / Valor da Divisão
+                            Pontos / Valor
                           </label>
                           <input
                             type="number"
@@ -483,6 +507,38 @@ export const ParametroList: React.FC<Props> = ({
                               handleUpdateDivisaoConfig(div.id, 'valorDivisao', Number(e.target.value))
                             }
                             className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-bold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-amber-900 mb-1 flex items-center space-x-1">
+                            <Calendar className="w-3 h-3 text-amber-700 shrink-0" />
+                            <span>Data de Início</span>
+                          </label>
+                          <input
+                            type="date"
+                            disabled={modalMode === 'VISUALIZAR'}
+                            value={selectedConfig.dataInicio || ''}
+                            onChange={(e) =>
+                              handleUpdateDivisaoConfig(div.id, 'dataInicio', e.target.value)
+                            }
+                            className="w-full px-2 py-1.5 text-xs border border-amber-300 rounded-lg bg-amber-50/50 font-bold text-slate-800"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-amber-900 mb-1 flex items-center space-x-1">
+                            <Calendar className="w-3 h-3 text-amber-700 shrink-0" />
+                            <span>Data de Fim</span>
+                          </label>
+                          <input
+                            type="date"
+                            disabled={modalMode === 'VISUALIZAR'}
+                            value={selectedConfig.dataFim || ''}
+                            onChange={(e) =>
+                              handleUpdateDivisaoConfig(div.id, 'dataFim', e.target.value)
+                            }
+                            className="w-full px-2 py-1.5 text-xs border border-amber-300 rounded-lg bg-amber-50/50 font-bold text-slate-800"
                           />
                         </div>
                       </div>
@@ -692,9 +748,16 @@ export const ParametroList: React.FC<Props> = ({
                     <td className="py-2.5 px-3 text-slate-700">{item.medida}</td>
                     <td className="py-2.5 px-3 text-slate-700">{item.tipoDivisao}</td>
                     <td className="py-2.5 px-3 text-center">
-                      <span className="inline-block px-2 py-0.5 bg-sky-100 text-sky-900 font-bold rounded-full text-[11px]">
-                        {item.divisoes.length} Divisões
-                      </span>
+                      <div className="flex flex-col items-center space-y-1">
+                        <span className="inline-block px-2 py-0.5 bg-sky-100 text-sky-900 font-bold rounded-full text-[11px]">
+                          {item.divisoes.length} Divisões
+                        </span>
+                        {item.divisoes.some((d) => d.dataInicio) && (
+                          <span className="text-[10px] font-medium text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                            Com datas de vigência
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-center">
                       <span

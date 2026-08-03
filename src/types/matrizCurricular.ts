@@ -23,6 +23,8 @@ export interface Divisao {
   recuperacaoFinal: boolean;
   conceitoFinal: boolean;
   considerarMaiorNota: boolean;
+  dataInicio?: string; // YYYY-MM-DD (Data de Início do Trimestre/Divisão)
+  dataFim?: string; // YYYY-MM-DD (Data de Fim do Trimestre/Divisão)
   situacao: SituacaoStatus;
   criadoEm?: string;
   atualizadoEm?: string;
@@ -38,6 +40,8 @@ export interface ParametroDivisaoConfig {
   recuperacaoFinal?: boolean;
   conceitoFinal?: boolean;
   considerarMaiorNota?: boolean;
+  dataInicio?: string; // YYYY-MM-DD (Data de Início)
+  dataFim?: string; // YYYY-MM-DD (Data de Fim)
 }
 
 export interface Parametro {
