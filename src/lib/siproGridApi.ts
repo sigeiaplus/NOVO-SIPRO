@@ -161,6 +161,21 @@ export async function fetchNotasAgregadasGrid(
     const map: GridNotaMap = {};
     const trimNum = parseInt(String(trimestre).replace(/\D/g, ''), 10) || 1;
 
+    // TESTE ISOLADO SOLICITADO PELO USUÁRIO
+    try {
+      const { data: testData, error: testErr } = await client
+        .from('totais_disciplina_trimestre')
+        .select('total')
+        .eq('aluno_id', '34e7eb59-5f1a-4b46-944d-aaf92cab8c4a')
+        .eq('turma_disciplina_id', 'aefaec42-3e66-4869-b5db-aa93320f5143')
+        .eq('trimestre', 1)
+        .single();
+
+      console.log('RESULTADO TESTE:', testData, testErr);
+    } catch (e) {
+      console.log('RESULTADO TESTE EXCEPTION:', e);
+    }
+
     // 1. Tentar ler da fonte única de leitura: totais_disciplina_trimestre (trimestre é smallint)
     try {
       let query1 = client

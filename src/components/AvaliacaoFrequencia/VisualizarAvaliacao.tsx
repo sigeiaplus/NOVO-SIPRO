@@ -15,7 +15,7 @@ import {
   GridAulasInfo,
   SiproTotaisMap,
 } from '../../lib/siproGridApi';
-import { isSupabaseReady } from '../../lib/supabase';
+import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 
 interface VisualizarAvaliacaoProps {
   turma: Turma;
@@ -54,6 +54,24 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
       if (!isSupabaseReady()) return;
       setIsLoadingGrid(true);
       setApiError(null);
+
+      // TESTE ISOLADO EXATO SOLICITADO
+      try {
+        const client = getSupabaseClient();
+        if (client) {
+          const { data, error } = await client
+            .from('totais_disciplina_trimestre')
+            .select('total')
+            .eq('aluno_id', '34e7eb59-5f1a-4b46-944d-aaf92cab8c4a')
+            .eq('turma_disciplina_id', 'aefaec42-3e66-4869-b5db-aa93320f5143')
+            .eq('trimestre', 1)
+            .single();
+
+          console.log('RESULTADO TESTE:', data, error);
+        }
+      } catch (err) {
+        console.log('RESULTADO TESTE ERR:', err);
+      }
 
       // REGRA OBRIGATÓRIA 1: alunos?turma_id=eq.<TURMA_ID>&escola_id=eq.<ESCOLA_ID>...
       const resAlunos = await fetchAlunosDaTurmaGrid(turma.id, turma.escolaId);
