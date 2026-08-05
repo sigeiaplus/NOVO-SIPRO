@@ -5,6 +5,7 @@ import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from '../data/mockData';
 import { INITIAL_TURMAS, INITIAL_DISCIPLINAS } from '../data/mockAvaliacao';
 import { DeclaracaoTransporteEscolar, BairroTransporte, VeiculoTransporte, RotaTransporte } from '../types/transporteEscolar';
 import { INITIAL_DECLARACAO, INITIAL_BAIRROS, INITIAL_VEICULOS, INITIAL_ROTAS } from '../data/mockTransporteEscolar';
+import { resolveTurmaName } from '../utils/codeAndDateUtils';
 
 const LOCAL_STORAGE_URL_KEY = 'sipro_supabase_url';
 const LOCAL_STORAGE_ANON_KEY = 'sipro_supabase_key';
@@ -790,8 +791,7 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
       if (!matObj.etapaModalidade && item.nivel_ensino) matObj.etapaModalidade = item.nivel_ensino;
       if (!matObj.anoSeriePretendida && item.etapa) matObj.anoSeriePretendida = item.etapa;
       if (!matObj.turmaId && (item.turma_id || item.turmaId)) matObj.turmaId = item.turma_id || item.turmaId;
-      if (!matObj.turma && item.turma) matObj.turma = item.turma;
-      if (!matObj.turma && matObj.turmaId) matObj.turma = matObj.turmaId;
+      matObj.turma = resolveTurmaName(matObj.turma || item.turma, matObj.turmaId);
       if (!matObj.turnoPreferencial && item.turno) matObj.turnoPreferencial = item.turno;
 
       return {

@@ -48,11 +48,9 @@ export interface SchoolTurmaOption {
 export async function fetchTurmasDaEscola(escolaId: string, allStudents: Student[] = []): Promise<SchoolTurmaOption[]> {
   const turmasMap = new Map<string, SchoolTurmaOption>();
 
-  // 1. Check INITIAL_TURMAS matching escolaId strictly
+  // 1. Include ALL INITIAL_TURMAS for fast lookup
   INITIAL_TURMAS.forEach((t) => {
-    if (t.escolaId === escolaId) {
-      turmasMap.set(t.id, { id: t.id, nome: t.nome, serie: t.etapa });
-    }
+    turmasMap.set(t.id, { id: t.id, nome: t.nome, serie: t.etapa });
   });
 
   // 2. Query Supabase turmas table if connected
@@ -61,14 +59,18 @@ export async function fetchTurmasDaEscola(escolaId: string, allStudents: Student
     try {
       const { data } = await client
         .from('turmas')
-        .select('id, nome, etapa, escola_id')
-        .eq('escola_id', escolaId);
+        .select('id, nome, etapa, escola_id');
 
       if (data && data.length > 0) {
         data.forEach((t: any) => {
           if (t.nome) {
-            turmasMap.set(t.id || `t-${t.nome}`, {
-              id: t.id || `t-${t.nome}`,
+            turmasMap.set(t.id, {
+              id: t.id,
+              nome: t.nome,
+              serie: t.etapa,
+            });
+            turmasMap.set(`t-${t.nome}`, {
+              id: t.id,
               nome: t.nome,
               serie: t.etapa,
             });
@@ -80,13 +82,14 @@ export async function fetchTurmasDaEscola(escolaId: string, allStudents: Student
     }
   }
 
-  // 3. Check student list for active assigned classes in this school
+  // 3. Check student list for active assigned classes
   allStudents.forEach((s) => {
-    if (s.escolaAtualId === escolaId && s.matricula?.turma) {
+    if (s.matricula?.turma || s.matricula?.turmaId) {
       const tName = s.matricula.turma;
-      if (!turmasMap.has(`t-${tName}`)) {
-        turmasMap.set(`t-${tName}`, {
-          id: s.matricula.turmaId || `t-${tName}`,
+      const tId = s.matricula.turmaId || `t-${tName}`;
+      if (tName && !turmasMap.has(tId)) {
+        turmasMap.set(tId, {
+          id: tId,
           nome: tName,
           serie: s.matricula.anoSeriePretendida || s.matricula.etapaModalidade,
         });
@@ -94,24 +97,26 @@ export async function fetchTurmasDaEscola(escolaId: string, allStudents: Student
     }
   });
 
-  // 4. Default fallback: if no turmas exist for this school, provide standard real classes
-  if (turmasMap.size === 0) {
-    const padrao = [
-      { id: 'turma-101', nome: '1º Ano A - Matutino', serie: '1º Ano - Ensino Fundamental I' },
-      { id: 'turma-201', nome: '2º Ano A - Matutino', serie: '2º Ano - Ensino Fundamental I' },
-      { id: 'turma-301', nome: '3º Ano A - Matutino', serie: '3º Ano - Ensino Fundamental I' },
-      { id: 'turma-401', nome: '4º Ano A - Matutino', serie: '4º Ano - Ensino Fundamental I' },
-      { id: 'turma-501', nome: '5º Ano A - Matutino', serie: '5º Ano - Ensino Fundamental I' },
-      { id: 'turma-601', nome: '6º Ano A - Matutino', serie: '6º Ano - Ensino Fundamental II' },
-      { id: 'turma-701', nome: '7º Ano A - Vespertino', serie: '7º Ano - Ensino Fundamental II' },
-      { id: 'turma-801', nome: '8º Ano A - Vespertino', serie: '8º Ano - Ensino Fundamental II' },
-      { id: 'turma-901', nome: '9º Ano A - Vespertino', serie: '9º Ano - Ensino Fundamental II' },
-      { id: 'turma-em1', nome: '1º Ano EM A - Integral', serie: '1º Ano - Ensino Médio' },
-      { id: 'turma-em2', nome: '2º Ano EM A - Integral', serie: '2º Ano - Ensino Médio' },
-      { id: 'turma-em3', nome: '3º Ano EM A - Integral', serie: '3º Ano - Ensino Médio' },
-    ];
-    padrao.forEach((t) => turmasMap.set(t.id, t));
-  }
+  // 4. Default fallback standard classes
+  const padrao = [
+    { id: 'turma-101', nome: '1º Ano A - Matutino', serie: '1º Ano - Ensino Fundamental I' },
+    { id: 'turma-201', nome: '2º Ano A - Matutino', serie: '2º Ano - Ensino Fundamental I' },
+    { id: 'turma-301', nome: '3º Ano A - Matutino', serie: '3º Ano - Ensino Fundamental I' },
+    { id: 'turma-401', nome: '4º Ano A - Matutino', serie: '4º Ano - Ensino Fundamental I' },
+    { id: 'turma-501', nome: '5º Ano A - Matutino', serie: '5º Ano - Ensino Fundamental I' },
+    { id: 'turma-601', nome: '6º Ano A - Matutino', serie: '6º Ano - Ensino Fundamental II' },
+    { id: 'turma-701', nome: '7º Ano A - Vespertino', serie: '7º Ano - Ensino Fundamental II' },
+    { id: 'turma-801', nome: '8º Ano A - Vespertino', serie: '8º Ano - Ensino Fundamental II' },
+    { id: 'turma-901', nome: '9º Ano A - Vespertino', serie: '9º Ano - Ensino Fundamental II' },
+    { id: 'turma-em1', nome: '1º Ano EM A - Integral', serie: '1º Ano - Ensino Médio' },
+    { id: 'turma-em2', nome: '2º Ano EM A - Integral', serie: '2º Ano - Ensino Médio' },
+    { id: 'turma-em3', nome: '3º Ano EM A - Integral', serie: '3º Ano - Ensino Médio' },
+    { id: 'turma-302', nome: '3º Ano EF I - Turma 302', serie: '3º Ano - Ensino Fundamental I' },
+    { id: 'turma-601-tir', nome: '6º Ano EF II - Turma 601', serie: '6º Ano - Ensino Fundamental II' },
+  ];
+  padrao.forEach((t) => {
+    if (!turmasMap.has(t.id)) turmasMap.set(t.id, t);
+  });
 
   return Array.from(turmasMap.values());
 }
@@ -124,6 +129,9 @@ export async function fetchMatriculas(
   allStudents: Student[] = []
 ): Promise<{ data: Matricula[]; error: string | null }> {
   const mapById = new Map<string, Matricula>();
+
+  // Load school turmas to resolve IDs to real names
+  const dbTurmas = await fetchTurmasDaEscola(escolaId, allStudents);
 
   // 1. Try fetching from Supabase
   const client = getSupabaseClient();
@@ -162,7 +170,7 @@ export async function fetchMatriculas(
       if (!error && data) {
         data.forEach((item: any) => {
           const a = item.alunos || {};
-          const tName = resolveTurmaName(item.turma_nome || item.turma_id, item.turma_id);
+          const tName = resolveTurmaName(item.turma_nome, item.turma_id, dbTurmas);
           mapById.set(item.id, {
             id: item.id,
             alunoId: item.aluno_id,
@@ -204,7 +212,7 @@ export async function fetchMatriculas(
           ...existingInMap,
           situacao: m.situacao !== undefined ? m.situacao : existingInMap.situacao,
           turmaId: m.turmaId !== undefined ? m.turmaId : existingInMap.turmaId,
-          turmaNome: resolveTurmaName(m.turmaNome || existingInMap.turmaNome, m.turmaId || existingInMap.turmaId),
+          turmaNome: resolveTurmaName(m.turmaNome || existingInMap.turmaNome, m.turmaId || existingInMap.turmaId, dbTurmas),
           serie: m.serie !== undefined ? m.serie : existingInMap.serie,
           anoLetivo: m.anoLetivo !== undefined ? m.anoLetivo : existingInMap.anoLetivo,
           atualizadoEm: m.atualizadoEm || existingInMap.atualizadoEm,
@@ -212,7 +220,7 @@ export async function fetchMatriculas(
       } else {
         mapById.set(m.id, {
           ...m,
-          turmaNome: resolveTurmaName(m.turmaNome, m.turmaId),
+          turmaNome: resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas),
         });
       }
     }
@@ -228,7 +236,7 @@ export async function fetchMatriculas(
         alunoId: s.id,
         anoLetivo: s.matricula?.anoLetivo ? Number(s.matricula.anoLetivo) : 2026,
         turmaId: s.matricula?.turmaId || '',
-        turmaNome: resolveTurmaName(s.matricula?.turma, s.matricula?.turmaId),
+        turmaNome: resolveTurmaName(s.matricula?.turma, s.matricula?.turmaId, dbTurmas),
         serie: s.matricula?.anoSeriePretendida || s.matricula?.etapaModalidade || '1º Ano - Ensino Fundamental I',
         situacao: (s.matricula?.situacaoMatricula as SituacaoMatricula) || 'Ativa',
         dataMatricula: s.dataCriacao ? s.dataCriacao.split('T')[0] : new Date().toISOString().split('T')[0],
@@ -253,10 +261,16 @@ export async function fetchMatriculas(
   // 4. Enrich student details with latest data from allStudents
   const resultList = Array.from(mapById.values()).map((m) => {
     const matchedStud = allStudents.find((s) => s.id === m.alunoId);
-    let resolvedTurma = resolveTurmaName(m.turmaNome, m.turmaId);
+    let resolvedTurma = resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas);
     if ((!resolvedTurma || isTurmaId(resolvedTurma)) && matchedStud?.matricula?.turma) {
-      resolvedTurma = resolveTurmaName(matchedStud.matricula.turma, matchedStud.matricula.turmaId);
+      resolvedTurma = resolveTurmaName(matchedStud.matricula.turma, matchedStud.matricula.turmaId, dbTurmas);
     }
+
+    const fallbackTurma =
+      (m.turmaNome && !isTurmaId(m.turmaNome) ? m.turmaNome : '') ||
+      (matchedStud?.matricula?.turma && !isTurmaId(matchedStud.matricula.turma) ? matchedStud.matricula.turma : '') ||
+      (m.turmaId ? resolveTurmaName('', m.turmaId, dbTurmas) : '');
+
     const base = matchedStud
       ? {
           ...m,
@@ -273,7 +287,7 @@ export async function fetchMatriculas(
 
     return {
       ...base,
-      turmaNome: resolvedTurma || base.turmaNome || 'Sem Turma',
+      turmaNome: resolvedTurma || fallbackTurma || base.turmaNome || 'Não enturmado',
     };
   });
 

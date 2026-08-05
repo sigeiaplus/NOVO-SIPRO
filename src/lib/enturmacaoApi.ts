@@ -8,6 +8,7 @@ import { Student } from '../types/student';
 import { Turma } from '../types/avaliacao';
 import { getSupabaseClient, upsertWithColumnFallback } from './supabase';
 import { saveMatricula, fetchMatriculas } from './matriculasApi';
+import { resolveTurmaName } from '../utils/codeAndDateUtils';
 
 const STORAGE_KEYS = {
   ENTURMACOES: 'sipro_enturmacoes_v1',
@@ -66,11 +67,11 @@ export async function fetchEnturmacoes(
             periodoLetivoId: item.periodo_letivo_id,
             periodoLetivoNome: item.periodo_letivo_nome,
             turmaId: item.turma_id,
-            turmaNome: item.turma_nome,
+            turmaNome: resolveTurmaName(item.turma_nome, item.turma_id),
             turmaOrigemId: item.turma_origem_id,
-            turmaOrigemNome: item.turma_origem_nome,
+            turmaOrigemNome: resolveTurmaName(item.turma_origem_nome, item.turma_origem_id),
             turmaDestinoId: item.turma_destino_id,
-            turmaDestinoNome: item.turma_destino_nome,
+            turmaDestinoNome: resolveTurmaName(item.turma_destino_nome, item.turma_destino_id),
             tipoMovimentacao: (item.tipo_movimentacao as TipoMovimentacaoEnturmacao) || 'ENTURMACAO',
             situacao: (item.situacao as SituacaoEnturmacao) || 'Ativa',
             dataEnturmacao: item.data_enturmacao || new Date().toISOString().split('T')[0],
@@ -135,9 +136,9 @@ export async function fetchEnturmacaoHistory(
             periodoLetivoId: item.periodo_letivo_id,
             periodoLetivoNome: item.periodo_letivo_nome,
             turmaOrigemId: item.turma_origem_id,
-            turmaOrigemNome: item.turma_origem_nome,
+            turmaOrigemNome: resolveTurmaName(item.turma_origem_nome, item.turma_origem_id),
             turmaDestinoId: item.turma_destino_id,
-            turmaDestinoNome: item.turma_destino_nome,
+            turmaDestinoNome: resolveTurmaName(item.turma_destino_nome, item.turma_destino_id),
             tipoMovimentacao: (item.tipo_movimentacao as TipoMovimentacaoEnturmacao) || 'ENTURMACAO',
             motivo: item.motivo,
             observacoes: item.observacoes,

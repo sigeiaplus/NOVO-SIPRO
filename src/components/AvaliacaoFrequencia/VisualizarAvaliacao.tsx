@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, BookOpen, User, Layers, Info, CheckCircle2, AlertTriangle, Loader2, Lock } from 'lucide-react';
-import { Student } from '../../types/student';
+import { Student, SiproUser } from '../../types/student';
 import { Turma, DivisaoTrimestral, DIVISOES_TRIMESTRAIS, AvaliacaoFrequenciaItem } from '../../types/avaliacao';
 import {
   fetchAlunosDaTurmaGrid,
@@ -22,6 +22,7 @@ interface VisualizarAvaliacaoProps {
   student?: Student;
   allStudents: Student[];
   avaliacaoRecords: AvaliacaoFrequenciaItem[];
+  currentUser?: SiproUser | null;
   onBack: () => void;
 }
 
@@ -30,6 +31,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   student,
   allStudents,
   avaliacaoRecords,
+  currentUser,
   onBack,
 }) => {
   const [selectedDivisao, setSelectedDivisao] = useState<DivisaoTrimestral>('1º Trimestre');
@@ -380,13 +382,30 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                         const altKey = `${st.id}_${disc.id}`;
                         const siproItem = dbSiproTotais[key] || dbSiproTotais[altKey];
 
-                        const notaAgregada = dbNotasMap[key];
-                        const faltaContada = dbFaltasMap[key];
+                        const notaAgregada = dbNotasMap[key] ?? dbNotasMap[altKey];
+                        const faltaContada = dbFaltasMap[key] ?? dbFaltasMap[altKey];
                         const rec = getRecord(st.id, disc.id, selectedDivisao);
 
+                        // Prioritize notaAgregada (totais_disciplina_trimestre.total) directly from DB
                         const isSecretaria = !!siproItem && siproItem.notaTotal !== null;
-                        const finalNota = isSecretaria ? siproItem.notaTotal : (notaAgregada !== undefined ? notaAgregada : rec?.nota);
+                        const finalNota = notaAgregada !== undefined && notaAgregada !== null
+                          ? notaAgregada
+                          : (isSecretaria ? siproItem.notaTotal : rec?.nota);
                         const finalFalta = (siproItem && siproItem.faltaTotal !== null) ? siproItem.faltaTotal : (faltaContada !== undefined ? faltaContada : rec?.falta);
+
+                        if (st.id === '00546a84-a9db-4554-a7fc-21a3d6b33694' || String(st.nome_completo || st.nomeCompleto || '').toUpperCase().includes('DANIEL')) {
+                          console.log('[SIGEA+ DEBUG Cell] Daniel cell rendering:', {
+                            stId: st.id,
+                            discNome: disc.nome,
+                            key,
+                            altKey,
+                            dbNotasMap_key: dbNotasMap[key],
+                            dbNotasMap_altKey: dbNotasMap[altKey],
+                            notaAgregada,
+                            siproItemNotaTotal: siproItem?.notaTotal,
+                            finalNota,
+                          });
+                        }
 
                         const isLow = isBelowAverage(finalNota);
 

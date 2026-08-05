@@ -2,6 +2,7 @@ import React from 'react';
 import { X, History, ArrowRight, UserCheck, ArrowRightLeft, UserX, Calendar, Clock, User, Printer, FileText, CheckCircle2 } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
 import { EnturmacaoAuditLog } from '../../types/enturmacao';
+import { resolveTurmaName } from '../../utils/codeAndDateUtils';
 
 interface HistoricoModalProps {
   isOpen: boolean;
@@ -74,7 +75,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
           <div>
             <span className="text-slate-500 block">Turma Atual:</span>
             <span className="inline-flex items-center font-bold px-2.5 py-1 bg-sky-100 text-sky-900 rounded-lg mt-0.5">
-              {student.matricula?.turma || 'Não Enturmado'}
+              {resolveTurmaName(student.matricula?.turma, student.matricula?.turmaId) || 'Não Enturmado'}
             </span>
           </div>
         </div>
@@ -149,7 +150,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
                         {log.turmaOrigemNome && (
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
                             <span className="text-slate-400 block text-[10px] font-bold uppercase">Turma de Origem</span>
-                            <span className="font-bold text-slate-800">{log.turmaOrigemNome}</span>
+                            <span className="font-bold text-slate-800">{resolveTurmaName(log.turmaOrigemNome, log.turmaOrigemId)}</span>
                           </div>
                         )}
 
@@ -157,7 +158,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
                           <div className="p-2.5 bg-sky-50/80 rounded-xl border border-sky-100">
                             <span className="text-sky-600 block text-[10px] font-bold uppercase">Turma de Destino</span>
                             <span className="font-bold text-sky-950 flex items-center space-x-1">
-                              <span>{log.turmaDestinoNome}</span>
+                              <span>{resolveTurmaName(log.turmaDestinoNome, log.turmaDestinoId)}</span>
                               <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 ml-1" />
                             </span>
                           </div>

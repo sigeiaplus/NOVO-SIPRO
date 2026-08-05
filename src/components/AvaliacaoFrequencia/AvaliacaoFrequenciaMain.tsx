@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Student, School } from '../../types/student';
+import { Student, School, SiproUser } from '../../types/student';
 import { Turma, AvaliacaoFrequenciaItem } from '../../types/avaliacao';
 import { INITIAL_TURMAS, INITIAL_AVALIACAO_RECORDS, INITIAL_DISCIPLINAS } from '../../data/mockAvaliacao';
 import { fetchTurmasFromSupabase, isSupabaseReady } from '../../lib/supabase';
@@ -12,12 +12,14 @@ interface AvaliacaoFrequenciaMainProps {
   activeSchool: School;
   students: Student[];
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
+  currentUser?: SiproUser | null;
 }
 
 export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = ({
   activeSchool,
   students,
   onShowToast,
+  currentUser,
 }) => {
   const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT'>('SEARCH');
   const [allTurmas, setAllTurmas] = useState<Turma[]>(INITIAL_TURMAS);
@@ -181,6 +183,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
           student={activeStudent}
           allStudents={students}
           avaliacaoRecords={avaliacaoRecords}
+          currentUser={currentUser}
           onBack={() => setScreenMode('SEARCH')}
         />
       ) : screenMode === 'EDIT' && activeTurma ? (
@@ -189,6 +192,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
           student={activeStudent}
           allStudents={students}
           avaliacaoRecords={avaliacaoRecords}
+          currentUser={currentUser}
           onSaveRecords={handleSaveRecords}
           onShowToast={onShowToast}
           onBack={() => setScreenMode('SEARCH')}

@@ -199,6 +199,8 @@ const KNOWN_TURMAS_MAP: Record<string, string> = {
   'turma-em1': '1º Ano EM A - Integral',
   'turma-em2': '2º Ano EM A - Integral',
   'turma-em3': '3º Ano EM A - Integral',
+  'turma-302': '3º Ano EF I - Turma 302',
+  'turma-601-tir': '6º Ano EF II - Turma 601',
 };
 
 export function isTurmaId(str?: string): boolean {
@@ -220,34 +222,44 @@ export function resolveTurmaName(
   // 1. Check extraTurmasList (e.g. from dbTurmas)
   if (extraTurmasList && extraTurmasList.length > 0) {
     if (candidateId) {
-      const found = extraTurmasList.find((t) => t.id === candidateId);
-      if (found && found.nome) return found.nome;
+      const found = extraTurmasList.find(
+        (t) => t.id === candidateId || t.id.toLowerCase() === candidateId.toLowerCase()
+      );
+      if (found && found.nome && !isTurmaId(found.nome)) return found.nome;
     }
     if (candidate) {
-      const found = extraTurmasList.find((t) => t.id === candidate || t.nome === candidate);
-      if (found && found.nome) return found.nome;
+      const found = extraTurmasList.find(
+        (t) => t.id === candidate || t.id.toLowerCase() === candidate.toLowerCase() || t.nome === candidate
+      );
+      if (found && found.nome && !isTurmaId(found.nome)) return found.nome;
     }
   }
 
   // 2. Check INITIAL_TURMAS and KNOWN_TURMAS_MAP
   if (candidateId) {
-    const found = INITIAL_TURMAS.find((t) => t.id === candidateId);
-    if (found && found.nome) return found.nome;
+    const found = INITIAL_TURMAS.find(
+      (t) => t.id === candidateId || t.id.toLowerCase() === candidateId.toLowerCase()
+    );
+    if (found && found.nome && !isTurmaId(found.nome)) return found.nome;
     if (KNOWN_TURMAS_MAP[candidateId]) return KNOWN_TURMAS_MAP[candidateId];
+    if (KNOWN_TURMAS_MAP[candidateId.toLowerCase()]) return KNOWN_TURMAS_MAP[candidateId.toLowerCase()];
   }
 
   if (candidate) {
-    const found = INITIAL_TURMAS.find((t) => t.id === candidate || t.nome === candidate);
-    if (found && found.nome) return found.nome;
+    const found = INITIAL_TURMAS.find(
+      (t) => t.id === candidate || t.id.toLowerCase() === candidate.toLowerCase() || t.nome === candidate
+    );
+    if (found && found.nome && !isTurmaId(found.nome)) return found.nome;
     if (KNOWN_TURMAS_MAP[candidate]) return KNOWN_TURMAS_MAP[candidate];
+    if (KNOWN_TURMAS_MAP[candidate.toLowerCase()]) return KNOWN_TURMAS_MAP[candidate.toLowerCase()];
   }
 
-  // 3. If candidate is human-readable (not an ID), return it!
+  // 3. If candidate is human-readable (not an ID and not UUID), return it!
   if (candidate && !isTurmaId(candidate)) {
     return candidate;
   }
 
-  // 4. If candidateId is human-readable, return it
+  // 4. If candidateId is human-readable (not an ID and not UUID), return it
   if (candidateId && !isTurmaId(candidateId)) {
     return candidateId;
   }
@@ -262,6 +274,23 @@ export function resolveTurmaName(
     }
   }
 
-  return candidate || candidateId || '';
+  if (candidateId && isTurmaId(candidateId)) {
+    if (candidateId.startsWith('turma-')) {
+      return `Turma ${candidateId.replace('turma-', '').toUpperCase()}`;
+    }
+    if (candidateId.startsWith('t-')) {
+      return `Turma ${candidateId.replace('t-', '').toUpperCase()}`;
+    }
+  }
+
+  // 6. Fallback: return candidate if non-empty and non-UUID, otherwise empty string
+  if (candidate && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidate)) {
+    return candidate;
+  }
+  if (candidateId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateId)) {
+    return candidateId;
+  }
+
+  return '';
 }
 

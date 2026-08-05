@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, Layers, Info, Save, AlertTriangle, CheckCircle2, Loader2, Lock, ShieldAlert, X } from 'lucide-react';
-import { Student } from '../../types/student';
+import { ArrowLeft, BookOpen, Layers, Info, Save, AlertTriangle, CheckCircle2, Loader2, Lock, ShieldAlert, X, Edit3, ShieldCheck } from 'lucide-react';
+import { Student, SiproUser } from '../../types/student';
 import { Turma, DivisaoTrimestral, DIVISOES_TRIMESTRAIS, AvaliacaoFrequenciaItem } from '../../types/avaliacao';
 import {
   fetchAlunosDaTurmaGrid,
@@ -24,6 +24,7 @@ interface LancarAvaliacaoProps {
   student?: Student;
   allStudents: Student[];
   avaliacaoRecords: AvaliacaoFrequenciaItem[];
+  currentUser?: SiproUser | null;
   onSaveRecords: (updatedRecords: AvaliacaoFrequenciaItem[]) => void;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
   onBack: () => void;
@@ -34,12 +35,23 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   student,
   allStudents,
   avaliacaoRecords,
+  currentUser,
   onSaveRecords,
   onShowToast,
   onBack,
 }) => {
   const [selectedDivisao, setSelectedDivisao] = useState<DivisaoTrimestral>('1º Trimestre');
   const [selectedOptativa, setSelectedOptativa] = useState('COMPONENTE OPTATIVO 1');
+
+  // Role permissions
+  const userRole = (currentUser?.role || 'secretaria').toLowerCase();
+  const isProfessor = userRole.includes('professor');
+  const canEditAulasDadas = userRole.includes('diretor') || userRole.includes('secretaria') || userRole.includes('admin') || userRole.includes('administrador') || !isProfessor;
+
+  // Aulas Dadas manual overrides map: { [tdId]: overrideValue }
+  const [aulasDadasOverrides, setAulasDadasOverrides] = useState<Record<string, number>>({});
+  const [editingAulasDiscId, setEditingAulasDiscId] = useState<string | null>(null);
+  const [editingAulasVal, setEditingAulasVal] = useState<string>('');
 
   // --- POSTGREST REAL DATA STATES ---
   const [dbStudents, setDbStudents] = useState<GridAluno[]>([]);
@@ -99,12 +111,16 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               const key = `${st.id}_${disc.turmaDisciplinaId}`;
               const siproItem = resSiproTotais.data?.[key] || resSiproTotais.data?.[`${st.id}_${disc.id}`];
 
-              const calculatedNota = resNotas.data?.[key];
-              const calculatedFalta = resFaltas.faltasMap?.[key];
+              const calculatedNota = resNotas.data?.[key] ?? resNotas.data?.[`${st.id}_${disc.id}`];
+              const calculatedFalta = resFaltas.faltasMap?.[key] ?? resFaltas.faltasMap?.[`${st.id}_${disc.id}`];
 
-              // Valor final inicial: total manual da Secretaria ou total calculado do SIDED+
-              const notaVal = siproItem && siproItem.notaTotal !== null ? siproItem.notaTotal : (calculatedNota !== undefined ? calculatedNota : null);
-              const faltaVal = siproItem && siproItem.faltaTotal !== null ? siproItem.faltaTotal : (calculatedFalta !== undefined ? calculatedFalta : null);
+              // Valor final inicial: Prioriza totais_disciplina_trimestre.total diretamente do banco
+              const notaVal = calculatedNota !== undefined && calculatedNota !== null
+                ? calculatedNota
+                : (siproItem && siproItem.notaTotal !== null ? siproItem.notaTotal : null);
+              const faltaVal = calculatedFalta !== undefined && calculatedFalta !== null
+                ? calculatedFalta
+                : (siproItem && siproItem.faltaTotal !== null ? siproItem.faltaTotal : null);
 
               if (notaVal !== null || faltaVal !== null || siproItem) {
                 loadedRecords.push({
@@ -149,20 +165,31 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
   // Active grid disciplines
   const displayDisciplinas = dbDisciplinas.length > 0
-    ? dbDisciplinas.map((d) => ({
-        id: d.id,
-        turmaDisciplinaId: d.turmaDisciplinaId,
-        nome: d.nome,
-        aulasPrevistas: dbAulasInfo.aulasPrevistasMap[d.turmaDisciplinaId] || 40,
-        aulasDadas: dbAulasInfo.aulasDadasMap[d.turmaDisciplinaId] || 0,
-      }))
-    : turma.disciplinas.map((d) => ({
-        id: d.id,
-        turmaDisciplinaId: d.id,
-        nome: d.nome,
-        aulasPrevistas: d.aulasPrevistas,
-        aulasDadas: d.aulasDadas,
-      }));
+    ? dbDisciplinas.map((d) => {
+        const rawDadas = dbAulasInfo.aulasDadasMap[d.turmaDisciplinaId] || 0;
+        const overrideDadas = aulasDadasOverrides[d.turmaDisciplinaId];
+        return {
+          id: d.id,
+          turmaDisciplinaId: d.turmaDisciplinaId,
+          nome: d.nome,
+          aulasPrevistas: dbAulasInfo.aulasPrevistasMap[d.turmaDisciplinaId] || 40,
+          aulasDadas: overrideDadas !== undefined ? overrideDadas : rawDadas,
+          isOverridden: overrideDadas !== undefined && overrideDadas !== rawDadas,
+          rawDadas,
+        };
+      })
+    : turma.disciplinas.map((d) => {
+        const overrideDadas = aulasDadasOverrides[d.id];
+        return {
+          id: d.id,
+          turmaDisciplinaId: d.id,
+          nome: d.nome,
+          aulasPrevistas: d.aulasPrevistas,
+          aulasDadas: overrideDadas !== undefined ? overrideDadas : d.aulasDadas,
+          isOverridden: overrideDadas !== undefined && overrideDadas !== d.aulasDadas,
+          rawDadas: d.aulasDadas,
+        };
+      });
 
   // Helper to find or build a record
   const getRecordValue = (alunoId: string, disciplinaId: string, field: 'nota' | 'falta') => {
@@ -487,8 +514,42 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   {displayDisciplinas.map((disc) => (
                     <th key={disc.id} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
                       <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
-                      <div className="text-[10px] font-normal text-sky-800 mt-0.5">
-                        Prev: {disc.aulasPrevistas} | Dadas: {disc.aulasDadas}
+                      <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
+                        <span>Prev: {disc.aulasPrevistas}</span>
+                        <span>|</span>
+                        <span className="flex items-center gap-1">
+                          <span>Dadas: <strong className="font-bold">{disc.aulasDadas}</strong></span>
+                          {disc.isOverridden && (
+                            <span className="bg-amber-200 text-amber-900 text-[9px] font-black px-1.5 py-0.2 rounded-full border border-amber-400" title="Aulas dadas ajustadas manualmente pela Secretaria">
+                              Ajuste Sec.
+                            </span>
+                          )}
+                          {canEditAulasDadas ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const current = disc.aulasDadas;
+                                const valStr = prompt(`Ajustar Aulas Dadas em ${disc.nome} (${selectedDivisao}):`, String(current));
+                                if (valStr !== null) {
+                                  const parsed = parseInt(valStr.trim(), 10);
+                                  if (!isNaN(parsed) && parsed >= 0) {
+                                    setAulasDadasOverrides((prev) => ({ ...prev, [disc.turmaDisciplinaId]: parsed }));
+                                    setHasUnsavedChanges(true);
+                                    onShowToast(`Aulas dadas de ${disc.nome} alteradas para ${parsed} (Ajuste da Secretaria)`, 'info');
+                                  }
+                                }
+                              }}
+                              className="p-0.5 text-sky-700 hover:text-sky-950 hover:bg-sky-200 rounded cursor-pointer transition-colors"
+                              title="Editar Aulas Dadas (Exclusivo Secretaria/Direção)"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
+                          ) : (
+                            <span title="Aulas dadas controladas pela Secretaria/Direção (Somente leitura para professores)">
+                              <Lock className="w-2.5 h-2.5 text-slate-500 inline ml-0.5" />
+                            </span>
+                          )}
+                        </span>
                       </div>
                     </th>
                   ))}

@@ -445,7 +445,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                             Social: {student.nomeSocial}
                           </div>
                         )}
-                        <div className="flex items-center gap-1 mt-1">
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
                           {isAssociatedToCurrentSchool ? (
                             <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
                               <Building className="h-3 w-3 mr-1" />
@@ -454,6 +454,11 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                           ) : (
                             <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300">
                               Outra Escola
+                            </span>
+                          )}
+                          {student.remanejado && (
+                            <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider border border-emerald-700 shadow-2xs">
+                              REMANEJADO
                             </span>
                           )}
                         </div>

@@ -565,6 +565,7 @@ export default function App() {
               activeSchool={activeSchool}
               students={students}
               onShowToast={showToast}
+              currentUser={currentUser}
             />
           ) : isFormOpen ? (
             <FormContainer

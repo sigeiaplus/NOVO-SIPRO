@@ -71,7 +71,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const [filterAnoAdmin, setFilterAnoAdmin] = useState<string>('2026');
   const [filterPeriodoLetivo, setFilterPeriodoLetivo] = useState<string>('2026');
   const [filterTipoEnsino, setFilterTipoEnsino] = useState<string>('ENSINO REGULAR');
-  const [filterNivelEnsino, setFilterNivelEnsino] = useState<string>('ENSINO MÉDIO');
+  const [filterNivelEnsino, setFilterNivelEnsino] = useState<string>('');
   const [filterEtapa, setFilterEtapa] = useState<string>('');
   const [filterTurno, setFilterTurno] = useState<string>('');
   const [filterEndereco, setFilterEndereco] = useState<string>('');
@@ -770,9 +770,16 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                             {student.codigoSimade || 'N/A'}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900">
-                            {student.nomeCompleto}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{student.nomeCompleto}</span>
+                              {student.remanejado && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider shadow-2xs">
+                                  REMANEJADO
+                                </span>
+                              )}
+                            </div>
                             {student.matricula?.anoSeriePretendida && (
-                              <span className="ml-2 text-[10px] text-slate-500 font-normal">
+                              <span className="text-[10px] text-slate-500 font-normal">
                                 ({student.matricula.anoSeriePretendida})
                               </span>
                             )}
@@ -880,7 +887,14 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                             {student.codigoInep || '-'}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900 uppercase">
-                            {student.nomeCompleto}
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{student.nomeCompleto}</span>
+                              {student.remanejado && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider shadow-2xs">
+                                  REMANEJADO
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="p-2.5 border-r border-slate-200 text-center font-medium">
                             {student.dataNascimento ? new Date(student.dataNascimento).toLocaleDateString('pt-BR') : '01/01/2011'}

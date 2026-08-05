@@ -153,37 +153,47 @@ export async function fetchNotasAgregadasGrid(
   trimestre: string
 ): Promise<{ data: GridNotaMap; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady() || turmaDisciplinaIds.length === 0) {
+  if (!client || !isSupabaseReady()) {
     return { data: {}, error: null };
   }
 
   try {
     const map: GridNotaMap = {};
+    const trimNum = parseInt(String(trimestre).replace(/\D/g, ''), 10) || 1;
 
-    // 1. Tentar ler da fonte única de leitura: totais_disciplina_trimestre
+    // 1. Tentar ler da fonte única de leitura: totais_disciplina_trimestre (trimestre é smallint)
     try {
-      const trimesterVariants = [
-        trimestre,
-        trimestre.charAt(0),
-        `${trimestre.charAt(0)}º Trimestre`,
-        `${trimestre.charAt(0)}º TRIMESTRE`,
-      ];
-
-      const { data: totaisData } = await client
+      const { data: totaisData, error: totaisErr } = await client
         .from('totais_disciplina_trimestre')
         .select('aluno_id,turma_disciplina_id,disciplina_id,total,trimestre,origem,bloqueado_secretaria')
-        .in('turma_disciplina_id', turmaDisciplinaIds)
-        .in('trimestre', trimesterVariants);
+        .eq('trimestre', trimNum);
+
+      if (totaisErr) {
+        console.warn('totais_disciplina_trimestre query notice:', totaisErr.message);
+      }
 
       if (totaisData && totaisData.length > 0) {
         totaisData.forEach((t: any) => {
           if (t.total !== null && t.total !== undefined) {
-            const keyTD = `${t.aluno_id}_${t.turma_disciplina_id}`;
-            map[keyTD] = Number(t.total);
+            const val = Number(t.total);
+            if (t.aluno_id) {
+              if (t.turma_disciplina_id) {
+                map[`${t.aluno_id}_${t.turma_disciplina_id}`] = val;
+              }
+              if (t.disciplina_id) {
+                map[`${t.aluno_id}_${t.disciplina_id}`] = val;
+              }
 
-            if (t.disciplina_id) {
-              const keyDisc = `${t.aluno_id}_${t.disciplina_id}`;
-              map[keyDisc] = Number(t.total);
+              if (t.aluno_id === '00546a84-a9db-4554-a7fc-21a3d6b33694' || String(t.aluno_id).includes('00546a84')) {
+                console.log('[SIGEA+ DEBUG] Daniel total record in totais_disciplina_trimestre:', {
+                  aluno_id: t.aluno_id,
+                  turma_disciplina_id: t.turma_disciplina_id,
+                  disciplina_id: t.disciplina_id,
+                  trimestre: t.trimestre,
+                  totalRaw: t.total,
+                  parsedTotal: val,
+                });
+              }
             }
           }
         });
@@ -192,36 +202,36 @@ export async function fetchNotasAgregadasGrid(
       console.warn('Busca em totais_disciplina_trimestre:', e);
     }
 
-    // 2. Se a tabela de totais agregados estiver vazia para algumas entradas, calcular via avaliacoes + notas
-    const { data: avData, error: avErr } = await client
-      .from('avaliacoes')
-      .select('id,pontos,turma_disciplina_id')
-      .in('turma_disciplina_id', turmaDisciplinaIds)
-      .eq('trimestre', trimestre);
+    // 2. Se a tabela de totais agregados ainda estiver sem registros, calcular via avaliacoes + notas
+    if (turmaDisciplinaIds.length > 0) {
+      const { data: avData } = await client
+        .from('avaliacoes')
+        .select('id,pontos,turma_disciplina_id')
+        .in('turma_disciplina_id', turmaDisciplinaIds);
 
-    if (avData && avData.length > 0) {
-      const avIds = avData.map((a: any) => a.id);
-      const avToTdMap = new Map<string, string>();
-      avData.forEach((a: any) => avToTdMap.set(a.id, a.turma_disciplina_id));
+      if (avData && avData.length > 0) {
+        const avIds = avData.map((a: any) => a.id);
+        const avToTdMap = new Map<string, string>();
+        avData.forEach((a: any) => avToTdMap.set(a.id, a.turma_disciplina_id));
 
-      const { data: notasData } = await client
-        .from('notas')
-        .select('id,avaliacao_id,aluno_id,nota,ausente,nao_realizado')
-        .in('avaliacao_id', avIds);
+        const { data: notasData } = await client
+          .from('notas')
+          .select('id,avaliacao_id,aluno_id,nota,ausente,nao_realizado')
+          .in('avaliacao_id', avIds);
 
-      if (notasData && notasData.length > 0) {
-        notasData.forEach((n: any) => {
-          if (n.nota === null || n.nota === undefined) return;
-          const tdId = avToTdMap.get(n.avaliacao_id);
-          if (!tdId) return;
+        if (notasData && notasData.length > 0) {
+          notasData.forEach((n: any) => {
+            if (n.nota === null || n.nota === undefined) return;
+            const tdId = avToTdMap.get(n.avaliacao_id);
+            if (!tdId) return;
 
-          const key = `${n.aluno_id}_${tdId}`;
-          // Só calcula via notas se ainda não veio pronto da tabela de totais
-          if (map[key] === undefined) {
-            const existing = map[key] ?? 0;
-            map[key] = existing + Number(n.nota);
-          }
-        });
+            const key = `${n.aluno_id}_${tdId}`;
+            if (map[key] === undefined) {
+              const existing = map[key] ?? 0;
+              map[key] = existing + Number(n.nota);
+            }
+          });
+        }
       }
     }
 
@@ -298,13 +308,14 @@ export async function fetchFaltasEAulasGrid(
       }
     }
 
-    // 3. metas_aulas
+    // 3. metas_aulas (trimestre é smallint)
+    const trimNum = parseInt(String(trimestre).replace(/\D/g, ''), 10) || 1;
     const aulasPrevistasMap: { [key: string]: number } = {};
     const { data: metaData } = await client
       .from('metas_aulas')
       .select('total_aulas')
       .eq('turma_id', turmaId)
-      .eq('trimestre', trimestre);
+      .eq('trimestre', trimNum);
 
     const totalMetas = metaData?.[0]?.total_aulas || 40;
     turmaDisciplinaIds.forEach((tdId) => {
