@@ -283,7 +283,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
         if (rec && (rec.nota !== null || rec.falta !== null)) {
           itemsToPersist.push({
-            id: undefined,
+            id: crypto.randomUUID(),
             alunoId: st.id,
             turmaId: turma.id,
             turmaDisciplinaId: disc.turmaDisciplinaId,
@@ -291,6 +291,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             trimestre: selectedDivisao,
             notaTotal: rec.nota,
             faltaTotal: rec.falta,
+            aulasDadas: override !== undefined ? override : disc.rawDadas,
             bloqueado: true, // REGRA OBRIGATÓRIA 3b: Marcar como BLOQUEADA
             observacao: 'Total manual definido e travado pela Secretaria (SIPRO)',
           });
