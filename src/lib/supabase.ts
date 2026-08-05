@@ -839,7 +839,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
   try {
     let query = client.from('turmas').select('*');
     if (escolaId) {
-      query = query.or(`escola_id.eq.${escolaId},escolaId.eq.${escolaId}`);
+      query = query.eq('escola_id', escolaId);
     }
 
     let { data, error } = await query;
