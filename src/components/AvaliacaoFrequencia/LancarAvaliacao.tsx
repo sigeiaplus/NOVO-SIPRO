@@ -283,7 +283,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
         if (rec && (rec.nota !== null || rec.falta !== null)) {
           itemsToPersist.push({
-            id: `sipro-${st.id}-${disc.turmaDisciplinaId}-${selectedDivisao.replace(/\s+/g, '')}`,
+            id: undefined,
             alunoId: st.id,
             turmaId: turma.id,
             turmaDisciplinaId: disc.turmaDisciplinaId,
