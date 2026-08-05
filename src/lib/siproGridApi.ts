@@ -163,13 +163,31 @@ export async function fetchNotasAgregadasGrid(
 
     // 1. Tentar ler da fonte única de leitura: totais_disciplina_trimestre (trimestre é smallint)
     try {
-      const { data: totaisData, error: totaisErr } = await client
+      let query1 = client
         .from('totais_disciplina_trimestre')
         .select('aluno_id,turma_disciplina_id,disciplina_id,total,trimestre,origem,bloqueado_secretaria')
         .eq('trimestre', trimNum);
 
-      if (totaisErr) {
-        console.warn('totais_disciplina_trimestre query notice:', totaisErr.message);
+      if (turmaDisciplinaIds && turmaDisciplinaIds.length > 0) {
+        query1 = query1.in('turma_disciplina_id', turmaDisciplinaIds);
+      }
+
+      let { data: totaisData, error: totaisErr } = await query1;
+
+      console.log('[SIGEA+ DEBUG] Erro ao buscar totais:', totaisErr);
+      console.log('[SIGEA+ DEBUG] totaisData bruto:', totaisData);
+
+      // Se por algum motivo estiver vazio ao filtrar por turma_disciplina_id, tenta buscar sem o filtro para garantir
+      if ((!totaisData || totaisData.length === 0) && !totaisErr) {
+        const { data: fallbackData, error: fallbackErr } = await client
+          .from('totais_disciplina_trimestre')
+          .select('aluno_id,turma_disciplina_id,disciplina_id,total,trimestre,origem,bloqueado_secretaria')
+          .eq('trimestre', trimNum);
+
+        console.log('[SIGEA+ DEBUG] fallback totaisData:', fallbackData, 'fallbackErr:', fallbackErr);
+        if (fallbackData && fallbackData.length > 0) {
+          totaisData = fallbackData;
+        }
       }
 
       if (totaisData && totaisData.length > 0) {
@@ -198,39 +216,74 @@ export async function fetchNotasAgregadasGrid(
           }
         });
       }
+
+      console.log('[SIGEA+ DEBUG RAW] totaisData.length:', totaisData?.length);
+      console.log('[SIGEA+ DEBUG RAW] Registro do Cauã (34e7eb59-5f1a-4b46-944d-aaf92cab8c4a) na resposta:', 
+        totaisData?.find((t: any) => t.aluno_id === '34e7eb59-5f1a-4b46-944d-aaf92cab8c4a'));
+      console.log('[SIGEA+ DEBUG RAW] Chaves geradas no map para o Cauã:', 
+        Object.keys(map).filter(k => k.startsWith('34e7eb59-5f1a-4b46-944d-aaf92cab8c4a')));
     } catch (e) {
       console.warn('Busca em totais_disciplina_trimestre:', e);
     }
 
-    // 2. Se a tabela de totais agregados ainda estiver sem registros, calcular via avaliacoes + notas
+    // 2. Se a tabela de totais agregados não tiver registros para alguma chave, calcular via soma de avaliacoes + notas (incluindo recuperacao_paralela)
     if (turmaDisciplinaIds.length > 0) {
-      const { data: avData } = await client
+      const { data: avData, error: avErr } = await client
         .from('avaliacoes')
-        .select('id,pontos,turma_disciplina_id')
+        .select('id,pontos,turma_disciplina_id,disciplina_id,trimestre')
         .in('turma_disciplina_id', turmaDisciplinaIds);
 
+      console.log('[SIGEA+ DEBUG] avData:', avData, 'avErr:', avErr);
+
       if (avData && avData.length > 0) {
-        const avIds = avData.map((a: any) => a.id);
-        const avToTdMap = new Map<string, string>();
-        avData.forEach((a: any) => avToTdMap.set(a.id, a.turma_disciplina_id));
+        const filteredAv = avData.filter((a: any) => {
+          if (!a.trimestre) return true;
+          const aTrim = parseInt(String(a.trimestre).replace(/\D/g, ''), 10);
+          return aTrim === trimNum;
+        });
 
-        const { data: notasData } = await client
-          .from('notas')
-          .select('id,avaliacao_id,aluno_id,nota,ausente,nao_realizado')
-          .in('avaliacao_id', avIds);
+        const avIds = filteredAv.map((a: any) => a.id);
+        const avToTdMap = new Map<string, { tdId: string; discId?: string }>();
+        filteredAv.forEach((a: any) => avToTdMap.set(a.id, { tdId: a.turma_disciplina_id, discId: a.disciplina_id }));
 
-        if (notasData && notasData.length > 0) {
-          notasData.forEach((n: any) => {
-            if (n.nota === null || n.nota === undefined) return;
-            const tdId = avToTdMap.get(n.avaliacao_id);
-            if (!tdId) return;
+        if (avIds.length > 0) {
+          const { data: notasData, error: notasErr } = await client
+            .from('notas')
+            .select('id,avaliacao_id,aluno_id,nota,recuperacao_paralela,ausente,nao_realizado')
+            .in('avaliacao_id', avIds);
 
-            const key = `${n.aluno_id}_${tdId}`;
-            if (map[key] === undefined) {
-              const existing = map[key] ?? 0;
-              map[key] = existing + Number(n.nota);
-            }
-          });
+          console.log('[SIGEA+ DEBUG] notasData:', notasData, 'notasErr:', notasErr);
+
+          if (notasData && notasData.length > 0) {
+            const calculatedMap: Record<string, number> = {};
+            notasData.forEach((n: any) => {
+              if (n.nota === null && n.nota === undefined && n.recuperacao_paralela === null && n.recuperacao_paralela === undefined) {
+                return;
+              }
+              const info = avToTdMap.get(n.avaliacao_id);
+              if (!info) return;
+
+              const baseNota = n.nota !== null && n.nota !== undefined ? Number(n.nota) : 0;
+              const recNota = n.recuperacao_paralela !== null && n.recuperacao_paralela !== undefined ? Number(n.recuperacao_paralela) : 0;
+              const val = baseNota + recNota;
+
+              if (info.tdId) {
+                const k1 = `${n.aluno_id}_${info.tdId}`;
+                calculatedMap[k1] = (calculatedMap[k1] ?? 0) + val;
+              }
+              if (info.discId) {
+                const k2 = `${n.aluno_id}_${info.discId}`;
+                calculatedMap[k2] = (calculatedMap[k2] ?? 0) + val;
+              }
+            });
+
+            // Apenas define para chaves que ainda não vieram de totais_disciplina_trimestre
+            Object.keys(calculatedMap).forEach((k) => {
+              if (map[k] === undefined) {
+                map[k] = calculatedMap[k];
+              }
+            });
+          }
         }
       }
     }
