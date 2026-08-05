@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Matricula } from '../../types/matricula';
 import { Student } from '../../types/student';
-import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { formatDateToDisplay, resolveTurmaName } from '../../utils/codeAndDateUtils';
 
 interface MatriculaDetailModalProps {
   matricula: Matricula;
@@ -187,7 +187,7 @@ export const MatriculaDetailModal: React.FC<MatriculaDetailModalProps> = ({
 
               <div className="bg-sky-50/60 p-3 rounded-xl border border-sky-200">
                 <span className="text-[10px] font-extrabold text-sky-800 uppercase block">Turma de Enturmação</span>
-                <span className="font-extrabold text-sky-950">{matricula.turmaNome || 'Aguardando Enturmação'}</span>
+                <span className="font-extrabold text-sky-950">{resolveTurmaName(matricula.turmaNome, matricula.turmaId) || 'Aguardando Enturmação'}</span>
               </div>
 
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">

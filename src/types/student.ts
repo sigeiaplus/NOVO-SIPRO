@@ -126,6 +126,7 @@ export interface Student {
   escolaAtualId: string; // ID da escola onde está vinculado/associado atualmente
   escolasAnterioresIds?: string[];
   historicoVinculos?: SchoolHistoryRecord[];
+  remanejado?: boolean; // Título/Flag de remanejamento do aluno
   arquivoPermanente: boolean; // Toggle Arquivo Permanente
   averbadoNome: boolean; // Averbar Nome / Vincular Vida Escolar status
   irmaos?: SiblingLink[]; // Vínculos de irmãos na rede

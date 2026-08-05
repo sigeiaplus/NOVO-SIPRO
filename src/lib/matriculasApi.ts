@@ -1,6 +1,7 @@
 import { Matricula, SituacaoMatricula, ImportPreviewItem, ImportPreviewSummary, ImportMatriculaRow } from '../types/matricula';
 import { Student } from '../types/student';
 import { getSupabaseClient } from './supabase';
+import { resolveTurmaName, isTurmaId } from '../utils/codeAndDateUtils';
 
 const STORAGE_KEYS = {
   MATRICULAS: 'sipro_matriculas_v1',
@@ -161,12 +162,13 @@ export async function fetchMatriculas(
       if (!error && data) {
         data.forEach((item: any) => {
           const a = item.alunos || {};
+          const tName = resolveTurmaName(item.turma_nome || item.turma_id, item.turma_id);
           mapById.set(item.id, {
             id: item.id,
             alunoId: item.aluno_id,
             anoLetivo: Number(item.ano_letivo) || 2026,
             turmaId: item.turma_id || '',
-            turmaNome: item.turma_id || '',
+            turmaNome: tName,
             serie: item.serie || 'Série Inicial',
             situacao: (item.situacao as any) || 'Ativa',
             dataMatricula: item.data_matricula || new Date().toISOString().split('T')[0],
@@ -202,13 +204,16 @@ export async function fetchMatriculas(
           ...existingInMap,
           situacao: m.situacao !== undefined ? m.situacao : existingInMap.situacao,
           turmaId: m.turmaId !== undefined ? m.turmaId : existingInMap.turmaId,
-          turmaNome: m.turmaNome !== undefined ? m.turmaNome : existingInMap.turmaNome,
+          turmaNome: resolveTurmaName(m.turmaNome || existingInMap.turmaNome, m.turmaId || existingInMap.turmaId),
           serie: m.serie !== undefined ? m.serie : existingInMap.serie,
           anoLetivo: m.anoLetivo !== undefined ? m.anoLetivo : existingInMap.anoLetivo,
           atualizadoEm: m.atualizadoEm || existingInMap.atualizadoEm,
         });
       } else {
-        mapById.set(m.id, m);
+        mapById.set(m.id, {
+          ...m,
+          turmaNome: resolveTurmaName(m.turmaNome, m.turmaId),
+        });
       }
     }
   });
@@ -223,7 +228,7 @@ export async function fetchMatriculas(
         alunoId: s.id,
         anoLetivo: s.matricula?.anoLetivo ? Number(s.matricula.anoLetivo) : 2026,
         turmaId: s.matricula?.turmaId || '',
-        turmaNome: s.matricula?.turma || '',
+        turmaNome: resolveTurmaName(s.matricula?.turma, s.matricula?.turmaId),
         serie: s.matricula?.anoSeriePretendida || s.matricula?.etapaModalidade || '1º Ano - Ensino Fundamental I',
         situacao: (s.matricula?.situacaoMatricula as SituacaoMatricula) || 'Ativa',
         dataMatricula: s.dataCriacao ? s.dataCriacao.split('T')[0] : new Date().toISOString().split('T')[0],
@@ -248,20 +253,28 @@ export async function fetchMatriculas(
   // 4. Enrich student details with latest data from allStudents
   const resultList = Array.from(mapById.values()).map((m) => {
     const matchedStud = allStudents.find((s) => s.id === m.alunoId);
-    if (matchedStud) {
-      return {
-        ...m,
-        alunoNome: matchedStud.nomeCompleto || m.alunoNome,
-        alunoSimade: matchedStud.codigoSimade || m.alunoSimade,
-        alunoCpf: matchedStud.documentos?.cpf || m.alunoCpf,
-        alunoInep: matchedStud.codigoInep || m.alunoInep,
-        alunoDataNascimento: matchedStud.dataNascimento || m.alunoDataNascimento,
-        alunoEscolaId: escolaId,
-        alunoFiliacaoMae: matchedStud.filiacao?.find((f) => f.tipo === 'Mãe')?.nome || m.alunoFiliacaoMae,
-        alunoFiliacaoPai: matchedStud.filiacao?.find((f) => f.tipo === 'Pai')?.nome || m.alunoFiliacaoPai,
-      };
+    let resolvedTurma = resolveTurmaName(m.turmaNome, m.turmaId);
+    if ((!resolvedTurma || isTurmaId(resolvedTurma)) && matchedStud?.matricula?.turma) {
+      resolvedTurma = resolveTurmaName(matchedStud.matricula.turma, matchedStud.matricula.turmaId);
     }
-    return m;
+    const base = matchedStud
+      ? {
+          ...m,
+          alunoNome: matchedStud.nomeCompleto || m.alunoNome,
+          alunoSimade: matchedStud.codigoSimade || m.alunoSimade,
+          alunoCpf: matchedStud.documentos?.cpf || m.alunoCpf,
+          alunoInep: matchedStud.codigoInep || m.alunoInep,
+          alunoDataNascimento: matchedStud.dataNascimento || m.alunoDataNascimento,
+          alunoEscolaId: escolaId,
+          alunoFiliacaoMae: matchedStud.filiacao?.find((f) => f.tipo === 'Mãe')?.nome || m.alunoFiliacaoMae,
+          alunoFiliacaoPai: matchedStud.filiacao?.find((f) => f.tipo === 'Pai')?.nome || m.alunoFiliacaoPai,
+        }
+      : m;
+
+    return {
+      ...base,
+      turmaNome: resolvedTurma || base.turmaNome || 'Sem Turma',
+    };
   });
 
   return { data: resultList, error: null };

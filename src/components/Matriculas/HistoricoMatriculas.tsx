@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Matricula } from '../../types/matricula';
 import { Student, School } from '../../types/student';
-import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { formatDateToDisplay, resolveTurmaName } from '../../utils/codeAndDateUtils';
 
 interface HistoricoMatriculasProps {
   allMatriculas: Matricula[];
@@ -171,7 +171,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
 
                         <div>
                           <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Turma</span>
-                          <span className="font-extrabold text-slate-800">{m.turmaNome || 'Não enturmado'}</span>
+                          <span className="font-extrabold text-slate-800">{resolveTurmaName(m.turmaNome, m.turmaId) || 'Não enturmado'}</span>
                         </div>
 
                         <div>

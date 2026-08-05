@@ -23,7 +23,7 @@ import {
 import { Matricula, MatriculaFilters, SituacaoMatricula } from '../../types/matricula';
 import { Student, School } from '../../types/student';
 import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates } from '../../lib/matriculasApi';
-import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
 
 interface MatriculasListProps {
@@ -120,17 +120,19 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const turmasDisponiveis = useMemo(() => {
     const setTurmas = new Set<string>();
     matriculas.forEach((m) => {
-      if (m.turmaNome) setTurmas.add(m.turmaNome);
+      const name = resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas);
+      if (name) setTurmas.add(name);
     });
     dbTurmas.forEach((t) => {
       if (t.nome) setTurmas.add(t.nome);
     });
     allStudents.forEach((s) => {
-      if (s.escolaAtualId === activeSchool.id && s.matricula?.turma) {
-        setTurmas.add(s.matricula.turma);
+      if (s.escolaAtualId === activeSchool.id && (s.matricula?.turma || s.matricula?.turmaId)) {
+        const name = resolveTurmaName(s.matricula.turma, s.matricula.turmaId, dbTurmas);
+        if (name) setTurmas.add(name);
       }
     });
-    return Array.from(setTurmas).sort();
+    return Array.from(setTurmas).filter((t) => t && !isTurmaId(t)).sort();
   }, [matriculas, dbTurmas, allStudents, activeSchool.id]);
 
   const seriesDisponiveis = useMemo(() => {
@@ -593,15 +595,18 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
                     {/* Turma */}
                     <td className="py-3.5 px-3">
-                      {m.turmaNome ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-extrabold text-[11px] border border-sky-200">
-                          {m.turmaNome}
-                        </span>
-                      ) : (
-                        <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded text-[10px] font-bold border border-amber-200">
-                          Não enturmado
-                        </span>
-                      )}
+                      {(() => {
+                        const name = resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas);
+                        return name ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-sky-100 text-sky-900 font-extrabold text-[11px] border border-sky-200">
+                            {name}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded text-[10px] font-bold border border-amber-200">
+                            Não enturmado
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     {/* Data Matrícula */}

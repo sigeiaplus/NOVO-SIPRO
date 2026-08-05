@@ -181,3 +181,87 @@ export async function fetchAddressByCep(rawCep: string): Promise<{
     return null;
   }
 }
+
+import { INITIAL_TURMAS } from '../data/mockAvaliacao';
+
+const KNOWN_TURMAS_MAP: Record<string, string> = {
+  'turma-501': '5º Ano EF I - Turma 501',
+  'turma-101-em': '1º EM REG 1 - Ensino Médio',
+  'turma-201-dr': '2º EM REG 2 - Ensino Médio',
+  'turma-101': '1º Ano A - Matutino',
+  'turma-201': '2º Ano A - Matutino',
+  'turma-301': '3º Ano A - Matutino',
+  'turma-401': '4º Ano A - Matutino',
+  'turma-601': '6º Ano A - Matutino',
+  'turma-701': '7º Ano A - Vespertino',
+  'turma-801': '8º Ano A - Vespertino',
+  'turma-901': '9º Ano A - Vespertino',
+  'turma-em1': '1º Ano EM A - Integral',
+  'turma-em2': '2º Ano EM A - Integral',
+  'turma-em3': '3º Ano EM A - Integral',
+};
+
+export function isTurmaId(str?: string): boolean {
+  if (!str) return false;
+  const s = str.trim();
+  if (s.startsWith('turma-') || s.startsWith('t-') || s.startsWith('ent-') || s.startsWith('mat-')) return true;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) return true;
+  return false;
+}
+
+export function resolveTurmaName(
+  turmaNome?: string,
+  turmaId?: string,
+  extraTurmasList?: { id: string; nome: string }[]
+): string {
+  const candidate = (turmaNome || '').trim();
+  const candidateId = (turmaId || '').trim();
+
+  // 1. Check extraTurmasList (e.g. from dbTurmas)
+  if (extraTurmasList && extraTurmasList.length > 0) {
+    if (candidateId) {
+      const found = extraTurmasList.find((t) => t.id === candidateId);
+      if (found && found.nome) return found.nome;
+    }
+    if (candidate) {
+      const found = extraTurmasList.find((t) => t.id === candidate || t.nome === candidate);
+      if (found && found.nome) return found.nome;
+    }
+  }
+
+  // 2. Check INITIAL_TURMAS and KNOWN_TURMAS_MAP
+  if (candidateId) {
+    const found = INITIAL_TURMAS.find((t) => t.id === candidateId);
+    if (found && found.nome) return found.nome;
+    if (KNOWN_TURMAS_MAP[candidateId]) return KNOWN_TURMAS_MAP[candidateId];
+  }
+
+  if (candidate) {
+    const found = INITIAL_TURMAS.find((t) => t.id === candidate || t.nome === candidate);
+    if (found && found.nome) return found.nome;
+    if (KNOWN_TURMAS_MAP[candidate]) return KNOWN_TURMAS_MAP[candidate];
+  }
+
+  // 3. If candidate is human-readable (not an ID), return it!
+  if (candidate && !isTurmaId(candidate)) {
+    return candidate;
+  }
+
+  // 4. If candidateId is human-readable, return it
+  if (candidateId && !isTurmaId(candidateId)) {
+    return candidateId;
+  }
+
+  // 5. Friendly formatting fallback if it looks like e.g. "turma-101" -> "Turma 101"
+  if (candidate && isTurmaId(candidate)) {
+    if (candidate.startsWith('turma-')) {
+      return `Turma ${candidate.replace('turma-', '').toUpperCase()}`;
+    }
+    if (candidate.startsWith('t-')) {
+      return `Turma ${candidate.replace('t-', '').toUpperCase()}`;
+    }
+  }
+
+  return candidate || candidateId || '';
+}
+

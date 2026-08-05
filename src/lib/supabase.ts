@@ -126,7 +126,8 @@ CREATE TABLE IF NOT EXISTS public.alunos (
   outros_necessidades TEXT,
   observacoes_necessidades TEXT,
   exclusivo_sala_recursos BOOLEAN DEFAULT FALSE,
-  exclusivo_certificacao BOOLEAN DEFAULT FALSE
+  exclusivo_certificacao BOOLEAN DEFAULT FALSE,
+  remanejado BOOLEAN DEFAULT FALSE
 );
 
 -- Tabela de Matrículas (Sem escola_id direto; isolamento via alunos.escola_id)
@@ -808,6 +809,7 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
         paisOrigem: item.pais_origem || item.paisOrigem,
         situacaoCadastral: item.situacao_final || item.situacao_cadastral || item.situacaoCadastral || 'Ativo',
         escolaAtualId: item.escola_id || item.escola_atual_id || item.escolaAtualId || '',
+        remanejado: Boolean(item.remanejado ?? item.is_remanejado ?? false),
         arquivoPermanente: item.arquivo_permanente ?? item.arquivoPermanente ?? false,
         averbadoNome: item.averbado_nome ?? item.averbadoNome ?? false,
         filiacao: filiacaoArr,
@@ -989,6 +991,7 @@ function studentToAlunosRow(student: Student) {
     observacoes_necessidades: ne.observacoes || null,
     exclusivo_sala_recursos: ne.exclusivoSalaRecursos || false,
     exclusivo_certificacao: ne.exclusivoCertificacao || false,
+    remanejado: student.remanejado ?? false,
   };
 }
 

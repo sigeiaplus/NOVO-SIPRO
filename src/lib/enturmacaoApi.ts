@@ -546,6 +546,7 @@ export async function remanejarAluno(params: {
   // 2. Atualizar objeto de aluno e suas informações de turma sem apagar notas ou histórico
   const updatedStudent: Student = {
     ...aluno,
+    remanejado: true,
     matricula: {
       ...(aluno.matricula || {
         anoLetivo: '2026',
@@ -618,10 +619,11 @@ export async function remanejarAluno(params: {
         data_movimentacao: auditLog.dataMovimentacao,
       });
 
-      // Atualizar alunos.turma_id
+      // Atualizar alunos.turma_id e campo remanejado
       await client.from('alunos').update({
         turma_id: turmaDestino.id,
         matricula: updatedStudent.matricula,
+        remanejado: true,
       }).eq('id', aluno.id);
 
       // Remover aluno da turmaOrigem e adicionar na turmaDestino
