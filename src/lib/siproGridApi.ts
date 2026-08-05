@@ -351,7 +351,7 @@ export interface SiproTotaisMap {
 }
 
 /**
- * Busca os totais manuais da Secretaria cadastrados na tabela sipro_totais_secretaria
+ * Busca os totais manuais da Secretaria na tabela real totais_disciplina_trimestre
  */
 export async function fetchSiproTotaisSecretaria(
   turmaId: string,
@@ -363,13 +363,14 @@ export async function fetchSiproTotaisSecretaria(
   }
 
   try {
+    const trimNum = parseInt(String(trimestre).replace(/\D/g, ''), 10) || 1;
     const { data, error } = await client
-      .from('sipro_totais_secretaria')
-      .select('*')
-      .eq('turma_id', turmaId)
-      .eq('trimestre', trimestre);
+      .from('totais_disciplina_trimestre')
+      .select('id, aluno_id, turma_disciplina_id, disciplina_id, trimestre, total, origem, bloqueado_secretaria, atualizado_em')
+      .eq('trimestre', trimNum);
 
     if (error) {
+      console.warn('totais_disciplina_trimestre query notice:', error.message);
       return { data: {}, error: error.message };
     }
 
@@ -378,30 +379,35 @@ export async function fetchSiproTotaisSecretaria(
       const item: SiproTotalSecretariaItem = {
         id: row.id,
         alunoId: row.aluno_id,
-        turmaId: row.turma_id,
+        turmaId: turmaId,
         turmaDisciplinaId: row.turma_disciplina_id,
         disciplinaId: row.disciplina_id,
-        trimestre: row.trimestre,
-        notaTotal: row.nota_total !== null ? Number(row.nota_total) : null,
-        faltaTotal: row.falta_total !== null ? Number(row.falta_total) : null,
-        bloqueado: row.bloqueado ?? true,
-        observacao: row.observacao,
+        trimestre: String(row.trimestre),
+        notaTotal: row.total !== null && row.total !== undefined ? Number(row.total) : null,
+        faltaTotal: null,
+        bloqueado: row.bloqueado_secretaria ?? false,
+        observacao: row.origem ? `Origem: ${row.origem}` : undefined,
         atualizadoEm: row.atualizado_em,
       };
 
-      // Index por aluno_id + turma_disciplina_id e também por aluno_id + disciplina_id
-      map[`${row.aluno_id}_${row.turma_disciplina_id}`] = item;
-      map[`${row.aluno_id}_${row.disciplina_id}`] = item;
+      if (row.aluno_id) {
+        if (row.turma_disciplina_id) {
+          map[`${row.aluno_id}_${row.turma_disciplina_id}`] = item;
+        }
+        if (row.disciplina_id) {
+          map[`${row.aluno_id}_${row.disciplina_id}`] = item;
+        }
+      }
     });
 
     return { data: map, error: null };
   } catch (err: any) {
-    return { data: {}, error: err?.message || 'Erro ao buscar totais manuais da Secretaria' };
+    return { data: {}, error: err?.message || 'Erro ao buscar totais' };
   }
 }
 
 /**
- * Salva e bloqueia os totais manuais da Secretaria na tabela sipro_totais_secretaria
+ * Salva e bloqueia os totais da Secretaria na tabela real totais_disciplina_trimestre
  */
 export async function saveSiproTotaisSecretaria(
   items: SiproTotalSecretariaItem[]
@@ -416,54 +422,33 @@ export async function saveSiproTotaisSecretaria(
   }
 
   try {
-    const recordsToUpsert = items.map((item) => ({
-      id: item.id || `sipro-${item.alunoId}-${item.turmaDisciplinaId}-${item.trimestre.replace(/\s+/g, '')}`,
-      aluno_id: item.alunoId,
-      turma_id: item.turmaId,
-      turma_disciplina_id: item.turmaDisciplinaId,
-      disciplina_id: item.disciplinaId,
-      trimestre: item.trimestre,
-      nota_total: item.notaTotal,
-      falta_total: item.faltaTotal,
-      bloqueado: item.bloqueado ?? true,
-      observacao: item.observacao || 'Definido e bloqueado pela Secretaria (SIPRO)',
-      criado_por: 'Secretaria (SIPRO)',
-      atualizado_em: new Date().toISOString(),
-    }));
-
-    const { error } = await client
-      .from('sipro_totais_secretaria')
-      .upsert(recordsToUpsert, { onConflict: 'id' });
-
-    if (error) {
-      console.error('Erro ao salvar sipro_totais_secretaria:', error);
-      return { success: false, error: error.message };
-    }
-
-    // Também salvar em totais_disciplina_trimestre com origem manual_secretaria e bloqueado_secretaria true
-    try {
-      const totaisToUpsert = items.map((item) => ({
-        id: `tot-${item.alunoId}-${item.turmaDisciplinaId}-${item.trimestre.replace(/\s+/g, '')}`,
+    const totaisToUpsert = items.map((item) => {
+      const trimNum = parseInt(String(item.trimestre).replace(/\D/g, ''), 10) || 1;
+      return {
+        id: item.id || `tot-${item.alunoId}-${item.turmaDisciplinaId || item.disciplinaId}-${trimNum}`,
         aluno_id: item.alunoId,
-        turma_disciplina_id: item.turmaDisciplinaId,
-        disciplina_id: item.disciplinaId,
-        trimestre: item.trimestre,
+        turma_disciplina_id: item.turmaDisciplinaId || null,
+        disciplina_id: item.disciplinaId || null,
+        trimestre: trimNum,
         total: item.notaTotal,
         origem: 'manual_secretaria',
-        bloqueado_secretaria: true,
+        bloqueado_secretaria: item.bloqueado ?? true,
         atualizado_em: new Date().toISOString(),
-      }));
+      };
+    });
 
-      await client
-        .from('totais_disciplina_trimestre')
-        .upsert(totaisToUpsert, { onConflict: 'id' });
-    } catch (e) {
-      console.warn('Sincronização com totais_disciplina_trimestre:', e);
+    const { error } = await client
+      .from('totais_disciplina_trimestre')
+      .upsert(totaisToUpsert, { onConflict: 'id' });
+
+    if (error) {
+      console.error('Erro ao salvar em totais_disciplina_trimestre:', error);
+      return { success: false, error: error.message };
     }
 
     return { success: true, error: null };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Erro ao persistir totais da Secretaria' };
+    return { success: false, error: err?.message || 'Erro ao persistir totais' };
   }
 }
 
@@ -479,16 +464,17 @@ export async function checkIsSiproLockedForStudentAndDiscipline(
   if (!client || !isSupabaseReady()) return false;
 
   try {
+    const trimNum = parseInt(String(trimestre).replace(/\D/g, ''), 10) || 1;
     const { data } = await client
-      .from('sipro_totais_secretaria')
-      .select('bloqueado')
+      .from('totais_disciplina_trimestre')
+      .select('bloqueado_secretaria')
       .eq('aluno_id', alunoId)
       .eq('turma_disciplina_id', turmaDisciplinaId)
-      .eq('trimestre', trimestre)
-      .eq('bloqueado', true)
+      .eq('trimestre', trimNum)
+      .eq('bloqueado_secretaria', true)
       .maybeSingle();
 
-    return !!data?.bloqueado;
+    return !!data?.bloqueado_secretaria;
   } catch (err) {
     return false;
   }
