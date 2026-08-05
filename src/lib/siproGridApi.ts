@@ -287,7 +287,7 @@ export async function saveSiproTotaisSecretaria(
   const rows = items.map((item) => {
     const trimNum = parseInt(String(item.trimestre).replace(/\D/g, ''), 10) || 1;
     return {
-      id: item.id || `tot-${item.alunoId}-${item.turmaDisciplinaId}-${trimNum}`,
+      id: item.id || undefined,
       aluno_id: item.alunoId,
       turma_disciplina_id: item.turmaDisciplinaId || null,
       disciplina_id: item.disciplinaId || null,
