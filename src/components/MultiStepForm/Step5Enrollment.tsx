@@ -16,7 +16,14 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
   activeSchool,
 }) => {
   const isReadOnly = mode === 'VISUALIZAR';
-  const mat = formData.matricula;
+  const mat = formData.matricula || {
+    anoLetivo: '2026',
+    etapaModalidade: 'Ensino Fundamental I',
+    anoSeriePretendida: '1º Ano',
+    turnoPreferencial: 'Matutino',
+    situacaoMatricula: 'Ativa',
+    escolaOrigem: '',
+  };
   const isExclusivoEspecial = Boolean(
     formData.necessidadesEspeciais?.exclusivoSalaRecursos || formData.necessidadesEspeciais?.exclusivoCertificacao
   );

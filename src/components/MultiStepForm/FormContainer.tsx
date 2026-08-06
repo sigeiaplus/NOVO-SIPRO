@@ -36,6 +36,49 @@ const STEP_TITLES = [
   'Matrícula',
 ];
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  error?: Error;
+}
+
+class StepErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('Erro ao renderizar etapa do formulário:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-rose-50 border border-rose-300 p-6 rounded-2xl text-rose-900 space-y-3 shadow-xs">
+          <h3 className="font-extrabold text-sm text-rose-950 flex items-center space-x-2">
+            <span>Atenção: Não foi possível exibir todos os campos desta etapa.</span>
+          </h3>
+          <p className="text-xs text-rose-800">
+            {this.state.error?.message || 'Ocorreu um erro interno de interface nesta etapa.'}
+          </p>
+          <button
+            onClick={() => this.setState({ hasError: false })}
+            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-2xs transition-colors"
+          >
+            Recarregar Etapa
+          </button>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 export const FormContainer: React.FC<FormContainerProps> = ({
   mode,
   initialStudent,
@@ -48,29 +91,8 @@ export const FormContainer: React.FC<FormContainerProps> = ({
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [showAverbarModal, setShowAverbarModal] = useState<boolean>(false);
 
-  // Initialize Form State
-  const [formData, setFormData] = useState<Student>(() => {
-    try {
-      const savedDraft = localStorage.getItem('sipro_draft_student_form');
-      if (savedDraft) {
-        const parsed = JSON.parse(savedDraft);
-        if (!initialStudent || parsed.id === initialStudent.id) {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.warn('Erro ao carregar rascunho:', e);
-    }
-
-    if (initialStudent) {
-      return {
-        ...initialStudent,
-        // In ASSOCIAR mode, update target school to active school
-        escolaAtualId: mode === 'ASSOCIAR' ? activeSchool.id : initialStudent.escolaAtualId,
-      };
-    }
-
-    // Default blank student for INCLUIR mode
+  // Default blank student constructor with guaranteed non-null sub-objects
+  const createDefaultStudent = (): Student => {
     const newSimadeCode = `SIM-${new Date().getFullYear()}-${Math.floor(10000 + Math.random() * 90000)}`;
     return {
       id: `std-${Date.now()}`,
@@ -83,7 +105,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
       corRaca: 'Parda',
       nacionalidade: 'Brasileira',
       ufNascimento: 'MG',
-      municipioNascimento: 'Belo Horizonte',
+      municipioNascimento: activeSchool.city || 'Belo Horizonte',
       situacaoCadastral: 'Ativo',
       escolaAtualId: activeSchool.id,
       arquivoPermanente: false,
@@ -118,8 +140,8 @@ export const FormContainer: React.FC<FormContainerProps> = ({
         logradouro: '',
         numero: '',
         bairro: '',
-        municipio: activeSchool.city,
-        uf: activeSchool.uf,
+        municipio: activeSchool.city || 'Belo Horizonte',
+        uf: activeSchool.uf || 'MG',
         zona: 'Urbana',
         atendimentoHospitalarDomiciliar: 'Não recebe',
         transporteEscolar: 'Não utiliza',
@@ -147,11 +169,68 @@ export const FormContainer: React.FC<FormContainerProps> = ({
         anoSeriePretendida: '1º Ano',
         turnoPreferencial: 'Matutino',
         situacaoMatricula: 'Ativa',
-        escolaOrigem: mode === 'ASSOCIAR' ? initialStudent?.escolaAtualId : '',
+        escolaOrigem: mode === 'ASSOCIAR' ? initialStudent?.escolaAtualId || '' : '',
       },
       dataCriacao: new Date().toISOString().split('T')[0],
       ultimaAtualizacao: new Date().toISOString().split('T')[0],
     };
+  };
+
+  const normalizeStudent = (raw: Partial<Student> | null | undefined): Student => {
+    const defaults = createDefaultStudent();
+    if (!raw) return defaults;
+
+    return {
+      ...defaults,
+      ...raw,
+      filiacao: Array.isArray(raw.filiacao) && raw.filiacao.length >= 2
+        ? raw.filiacao
+        : [
+            raw.filiacao?.[0] || defaults.filiacao![0],
+            raw.filiacao?.[1] || defaults.filiacao![1],
+          ],
+      documentos: {
+        ...defaults.documentos,
+        ...(raw.documentos || {}),
+      },
+      endereco: {
+        ...defaults.endereco,
+        ...(raw.endereco || {}),
+      },
+      necessidadesEspeciais: {
+        ...defaults.necessidadesEspeciais,
+        ...(raw.necessidadesEspeciais || {}),
+      },
+      matricula: {
+        ...defaults.matricula,
+        ...(raw.matricula || {}),
+      },
+    };
+  };
+
+  // Initialize Form State safely with normalization
+  const [formData, setFormData] = useState<Student>(() => {
+    try {
+      const savedDraft = localStorage.getItem('sipro_draft_student_form');
+      if (savedDraft) {
+        const parsed = JSON.parse(savedDraft);
+        if (!initialStudent || parsed.id === initialStudent.id) {
+          return normalizeStudent(parsed);
+        }
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar rascunho:', e);
+    }
+
+    if (initialStudent) {
+      return normalizeStudent({
+        ...initialStudent,
+        // In ASSOCIAR mode, update target school to active school
+        escolaAtualId: mode === 'ASSOCIAR' ? activeSchool.id : initialStudent.escolaAtualId,
+      });
+    }
+
+    return createDefaultStudent();
   });
 
   // Auto-save draft locally while editing
@@ -327,43 +406,45 @@ export const FormContainer: React.FC<FormContainerProps> = ({
 
       {/* Current Step Component */}
       <div className="transition-all">
-        {currentStep === 1 && (
-          <Step1Identification
-            formData={formData}
-            onChange={handleUpdateFormData}
-            mode={mode}
-          />
-        )}
-        {currentStep === 2 && (
-          <Step2FamilyGroup
-            formData={formData}
-            onChange={handleUpdateFormData}
-            mode={mode}
-            allStudents={allStudents}
-          />
-        )}
-        {currentStep === 3 && (
-          <Step3DocsAddress
-            formData={formData}
-            onChange={handleUpdateFormData}
-            mode={mode}
-          />
-        )}
-        {currentStep === 4 && (
-          <Step4SpecialNeeds
-            formData={formData}
-            onChange={handleUpdateFormData}
-            mode={mode}
-          />
-        )}
-        {currentStep === 5 && (
-          <Step5Enrollment
-            formData={formData}
-            onChange={handleUpdateFormData}
-            mode={mode}
-            activeSchool={activeSchool}
-          />
-        )}
+        <StepErrorBoundary key={currentStep}>
+          {currentStep === 1 && (
+            <Step1Identification
+              formData={formData}
+              onChange={handleUpdateFormData}
+              mode={mode}
+            />
+          )}
+          {currentStep === 2 && (
+            <Step2FamilyGroup
+              formData={formData}
+              onChange={handleUpdateFormData}
+              mode={mode}
+              allStudents={allStudents}
+            />
+          )}
+          {currentStep === 3 && (
+            <Step3DocsAddress
+              formData={formData}
+              onChange={handleUpdateFormData}
+              mode={mode}
+            />
+          )}
+          {currentStep === 4 && (
+            <Step4SpecialNeeds
+              formData={formData}
+              onChange={handleUpdateFormData}
+              mode={mode}
+            />
+          )}
+          {currentStep === 5 && (
+            <Step5Enrollment
+              formData={formData}
+              onChange={handleUpdateFormData}
+              mode={mode}
+              activeSchool={activeSchool}
+            />
+          )}
+        </StepErrorBoundary>
       </div>
 
       {/* Fixed Sticky Navigation & Save Bar */}

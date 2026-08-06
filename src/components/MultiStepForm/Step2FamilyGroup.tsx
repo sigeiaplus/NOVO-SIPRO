@@ -43,7 +43,9 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
     errorMsg: null,
   });
 
-  const filiacao1 = formData.filiacao[0] || {
+  const filiacaoList = formData.filiacao || [];
+
+  const filiacao1 = filiacaoList[0] || {
     nome: '',
     tipo: 'Mãe',
     cpf: '',
@@ -51,7 +53,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
     resideComAluno: true,
   };
 
-  const filiacao2 = formData.filiacao[1] || {
+  const filiacao2 = filiacaoList[1] || {
     nome: '',
     tipo: 'Pai',
     cpf: '',
@@ -60,14 +62,23 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
   };
 
   const updateFiliacao = (index: number, updatedFields: Partial<FamilyMember>) => {
-    const newFiliacao = [...formData.filiacao];
-    if (!newFiliacao[index]) {
-      newFiliacao[index] = {
+    const newFiliacao = [...filiacaoList];
+    if (!newFiliacao[0]) {
+      newFiliacao[0] = {
         nome: '',
-        tipo: index === 0 ? 'Mãe' : 'Pai',
+        tipo: 'Mãe',
         cpf: '',
         telefone: '',
-        resideComAluno: index === 0,
+        resideComAluno: true,
+      };
+    }
+    if (!newFiliacao[1]) {
+      newFiliacao[1] = {
+        nome: '',
+        tipo: 'Pai',
+        cpf: '',
+        telefone: '',
+        resideComAluno: false,
       };
     }
     newFiliacao[index] = { ...newFiliacao[index], ...updatedFields };

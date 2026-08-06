@@ -19,8 +19,30 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
   const [isSearchingCep, setIsSearchingCep] = useState(false);
   const [cepNotFound, setCepNotFound] = useState(false);
 
-  const docs = formData.documentos;
-  const address = formData.endereco;
+  const docs = formData.documentos || {
+    certidaoTipo: 'Nova',
+    certidaoMatricula: '',
+    cpf: '',
+    rgNumero: '',
+    rgOrgaoEmissor: 'PCMG',
+    rgUfEmissao: 'MG',
+    cartaoSus: '',
+  };
+  const address = formData.endereco || {
+    cep: '',
+    logradouro: '',
+    numero: '',
+    bairro: '',
+    municipio: 'Belo Horizonte',
+    uf: 'MG',
+    zona: 'Urbana',
+    atendimentoHospitalarDomiciliar: 'Não recebe',
+    transporteEscolar: 'Não utiliza',
+    poderPublicoTransporte: 'Municipal',
+    veiculosTransporteRodoviario: [],
+    veiculosTransporteAquaviario: [],
+    opcaoTransporte: 'Não informado',
+  };
 
   const updateDocs = (fields: Partial<typeof docs>) => {
     onChange({ documentos: { ...docs, ...fields } });
