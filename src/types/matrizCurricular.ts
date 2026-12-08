@@ -37,6 +37,8 @@ export interface ParametroDivisaoConfig {
   tipoLancamento: 'Avaliação/Frequência' | 'Avaliação' | 'Frequência';
   formulaCalculo: 'Soma' | 'Média' | 'Maior Nota';
   valorDivisao: number; // ex: 25, 30, 35, 100
+  /** Média mínima da divisão. null/undefined = não aplicável (ex.: modalidade por conceito). */
+  mediaMinima?: number | null;
   recuperacaoFinal?: boolean;
   conceitoFinal?: boolean;
   considerarMaiorNota?: boolean;
@@ -53,6 +55,8 @@ export interface Parametro {
   organizacaoCurso: 'Anual' | 'Semestral' | 'Trimestral' | 'Bimestral';
   tipoDivisao: TipoDivisao;
   quantidadeCasasDecimais: number; // ex: 2
+  /** Média mínima anual. null/undefined = não aplicável (ex.: Educação Infantil). */
+  mediaMinimaAnual?: number | null;
   situacao: SituacaoStatus;
   divisoes: ParametroDivisaoConfig[];
   criadoEm?: string;

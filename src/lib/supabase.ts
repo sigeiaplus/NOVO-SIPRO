@@ -260,10 +260,24 @@ CREATE TABLE IF NOT EXISTS public.chamadas (
 
 CREATE TABLE IF NOT EXISTS public.metas_aulas (
   id TEXT PRIMARY KEY,
-  turma_id TEXT NOT NULL,
+  turma_id TEXT,
   trimestre TEXT NOT NULL,
-  total_aulas INT DEFAULT 40
+  divisao_id TEXT,
+  turma_disciplina_id TEXT,
+  componente_curricular_id TEXT,
+  escola_id TEXT,
+  total_aulas INT DEFAULT 40,
+  atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+-- Metas por disciplina/divisão na matriz curricular + médias mínimas (SIPRO → SIDED+)
+ALTER TABLE IF EXISTS public.metas_aulas ADD COLUMN IF NOT EXISTS divisao_id TEXT;
+ALTER TABLE IF EXISTS public.metas_aulas ADD COLUMN IF NOT EXISTS turma_disciplina_id TEXT;
+ALTER TABLE IF EXISTS public.metas_aulas ADD COLUMN IF NOT EXISTS componente_curricular_id TEXT;
+ALTER TABLE IF EXISTS public.metas_aulas ADD COLUMN IF NOT EXISTS escola_id TEXT;
+ALTER TABLE IF EXISTS public.metas_aulas ALTER COLUMN turma_id DROP NOT NULL;
+ALTER TABLE IF EXISTS public.parametro_divisoes ADD COLUMN IF NOT EXISTS media_minima NUMERIC;
+ALTER TABLE IF EXISTS public.parametros ADD COLUMN IF NOT EXISTS media_minima_anual NUMERIC;
 
 -- 6. Totais por disciplina e divisão (consolidado do SIDED+ / SIPRO)
 -- "trimestre" é o identificador legado (NUMERIC = divisoes.ordem) e "divisao_id" é
@@ -348,6 +362,7 @@ CREATE TABLE public.parametros (
   organizacao_curso TEXT DEFAULT 'Anual',
   tipo_divisao TEXT DEFAULT 'Trimestral',
   quantidade_casas_decimais INT DEFAULT 2,
+  media_minima_anual NUMERIC,
   situacao TEXT DEFAULT 'Ativo',
   criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -361,6 +376,7 @@ CREATE TABLE public.parametro_divisoes (
   tipo_lancamento TEXT DEFAULT 'Avaliação/Frequência',
   formula_calculo TEXT DEFAULT 'Soma',
   valor_divisao NUMERIC DEFAULT 0,
+  media_minima NUMERIC,
   data_inicio DATE,
   data_fim DATE,
   criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()

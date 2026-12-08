@@ -69,6 +69,8 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
         return { crumbs: ['Início', 'Estrutura Escolar', 'Divisões Acadêmicas'] };
       case 'matriz-periodo':
         return { crumbs: ['Início', 'Estrutura Escolar', 'Períodos Letivos'] };
+      case 'matriz-metas':
+        return { crumbs: ['Início', 'Estrutura Escolar', 'Metas de Aulas e Médias'] };
       default:
         return { crumbs: ['Início', currentView] };
     }

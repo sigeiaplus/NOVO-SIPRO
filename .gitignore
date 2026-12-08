@@ -6,3 +6,4 @@ coverage/
 *.log
 .env*
 !.env.example
+sql/patch_metas_aulas_medias.sql

@@ -423,6 +423,8 @@ function mapParametroRow(p: any): Parametro {
     tipoLancamento: pd.tipo_lancamento || 'Avaliação/Frequência',
     formulaCalculo: pd.formula_calculo || 'Soma',
     valorDivisao: Number(pd.valor_divisao || 0),
+    mediaMinima:
+      pd.media_minima === null || pd.media_minima === undefined ? null : Number(pd.media_minima),
     recuperacaoFinal: pd.divisoes?.recuperacao_final,
     conceitoFinal: pd.divisoes?.conceito_final,
     considerarMaiorNota: pd.divisoes?.considerar_maior_nota,
@@ -439,6 +441,10 @@ function mapParametroRow(p: any): Parametro {
     organizacaoCurso: p.organizacao_curso || 'Anual',
     tipoDivisao: p.tipo_divisao || 'Trimestral',
     quantidadeCasasDecimais: p.quantidade_casas_decimais ?? 2,
+    mediaMinimaAnual:
+      p.media_minima_anual === null || p.media_minima_anual === undefined
+        ? null
+        : Number(p.media_minima_anual),
     situacao: p.situacao || 'Ativo',
     divisoes: divList,
     criadoEm: p.criado_em,
@@ -481,6 +487,13 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
 
     await client.from('parametro_divisoes').delete().eq('parametro_id', parametroWithEscola.id);
 
+    // A coluna `media_minima` só entra no payload quando já existe configuração
+    // (garante compatibilidade com bancos ainda sem o patch) e é enviada em
+    // TODAS as linhas, pois o insert em lote exige chaves uniformes.
+    const incluirMediaMinima = parametroWithEscola.divisoes.some(
+      (d) => typeof d.mediaMinima === 'number'
+    );
+
     const pdRows = parametroWithEscola.divisoes.map((d, index) => ({
       id: `pd-${parametroWithEscola.id}-${d.divisaoId}`,
       parametro_id: parametroWithEscola.id,
@@ -491,6 +504,7 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
       valor_divisao: Number(d.valorDivisao) || 0,
       data_inicio: d.dataInicio || null,
       data_fim: d.dataFim || null,
+      ...(incluirMediaMinima ? { media_minima: d.mediaMinima ?? null } : {}),
     }));
 
     const { error: pdErr } = await client.from('parametro_divisoes').insert(pdRows);
@@ -767,7 +781,11 @@ export const DEFAULT_BNCC_DISCIPLINAS = [
   },
 ];
 
-export async function fetchComponentesCurriculares(matrizId?: string, escolaId?: string): Promise<{ data: ComponenteCurricular[]; error: string | null }> {
+export async function fetchComponentesCurriculares(
+  matrizId?: string,
+  escolaId?: string,
+  autoGerarPadrao: boolean = true
+): Promise<{ data: ComponenteCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
 
@@ -783,7 +801,7 @@ export async function fetchComponentesCurriculares(matrizId?: string, escolaId?:
     const { data, error } = await query;
     if (error) return { data: [], error: error.message };
 
-    if (matrizId && (!data || data.length === 0)) {
+    if (matrizId && autoGerarPadrao && (!data || data.length === 0)) {
       await generateDefaultBNCCForMatriz(matrizId, escolaId);
       const reFetch = await client.from('componentes_curriculares').select('*').eq('matriz_id', matrizId).order('ordem_exibicao', { ascending: true });
       if (reFetch.data) {
@@ -938,4 +956,130 @@ export function calcularDivisaoPorData(
     }
   }
   return null;
+}
+
+// --- 6. METAS DE AULAS POR DISCIPLINA/DIVISÃO (MATRIZ CURRICULAR) ---
+//
+// A meta configurada na matriz usa a MESMA tabela do SIDED+ (`metas_aulas`),
+// acrescentando o componente curricular e a divisão. As linhas operacionais do
+// SIDED+ (turma_id / turma_disciplina_id / trimestre) permanecem intactas.
+
+export interface MetaAulaMatriz {
+  componenteCurricularId: string;
+  divisaoId: string;
+  totalAulas: number | null;
+}
+
+/** ID determinístico da meta da matriz — permite atualizar sem duplicar linhas. */
+export function metaAulaMatrizId(componenteCurricularId: string, divisaoId: string): string {
+  return `meta-${componenteCurricularId}-${divisaoId}`;
+}
+
+export async function fetchMetasAulasMatriz(
+  componenteIds: string[]
+): Promise<{ data: MetaAulaMatriz[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (componenteIds.length === 0) return { data: [], error: null };
+
+  try {
+    const { data, error } = await client
+      .from('metas_aulas')
+      .select('id,componente_curricular_id,divisao_id,total_aulas')
+      .in('componente_curricular_id', componenteIds);
+
+    if (error) return { data: [], error: error.message };
+
+    return {
+      data: (data || [])
+        .filter((row: any) => row.componente_curricular_id && row.divisao_id)
+        .map((row: any) => ({
+          componenteCurricularId: row.componente_curricular_id,
+          divisaoId: row.divisao_id,
+          totalAulas:
+            row.total_aulas === null || row.total_aulas === undefined
+              ? null
+              : Number(row.total_aulas),
+        })),
+      error: null,
+    };
+  } catch (e: any) {
+    return { data: [], error: e?.message || 'Erro ao carregar metas de aulas da matriz.' };
+  }
+}
+
+export interface MetaAulaMatrizPayload {
+  componenteCurricularId: string;
+  divisaoId: string;
+  /** `divisoes.ordem`, gravado em `metas_aulas.trimestre` (compatibilidade SIDED+). */
+  ordemDivisao: number;
+  /** null limpa a meta da disciplina naquela divisão. */
+  totalAulas: number | null;
+}
+
+export async function saveMetasAulasMatriz(
+  metas: MetaAulaMatrizPayload[],
+  escolaId?: string
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+
+  try {
+    for (const meta of metas) {
+      const id = metaAulaMatrizId(meta.componenteCurricularId, meta.divisaoId);
+
+      if (meta.totalAulas === null) {
+        const { error } = await client.from('metas_aulas').delete().eq('id', id);
+        if (error) return { success: false, error: error.message };
+        continue;
+      }
+
+      const { error } = await client.from('metas_aulas').upsert({
+        id,
+        escola_id: escolaId || null,
+        componente_curricular_id: meta.componenteCurricularId,
+        divisao_id: meta.divisaoId,
+        trimestre: String(Number(meta.ordemDivisao) || 1),
+        total_aulas: Math.round(Number(meta.totalAulas)),
+      });
+      if (error) return { success: false, error: error.message };
+    }
+
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar metas de aulas da matriz.' };
+  }
+}
+
+// --- 7. MÉDIAS MÍNIMAS DO PARÂMETRO PEDAGÓGICO ---
+
+export async function saveMediasParametro(
+  parametroId: string,
+  mediaMinimaAnual: number | null,
+  divisoes: { divisaoId: string; mediaMinima: number | null }[]
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!parametroId) return { success: false, error: 'Parâmetro pedagógico não informado.' };
+
+  try {
+    const { error: pErr } = await client
+      .from('parametros')
+      .update({ media_minima_anual: mediaMinimaAnual })
+      .eq('id', parametroId);
+    if (pErr) return { success: false, error: pErr.message };
+
+    for (const divisao of divisoes) {
+      const { error } = await client
+        .from('parametro_divisoes')
+        .update({ media_minima: divisao.mediaMinima })
+        .eq('parametro_id', parametroId)
+        .eq('divisao_id', divisao.divisaoId);
+      if (error) return { success: false, error: error.message };
+    }
+
+    return { success: true, error: null };
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'Falha ao salvar médias mínimas.' };
+  }
 }

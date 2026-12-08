@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Calendar, Layers, Settings, BookOpen, RefreshCw, Layers3, ArrowRight, Award, Building2 } from 'lucide-react';
+import { Calendar, Layers, Settings, BookOpen, RefreshCw, Layers3, ArrowRight, Award, Building2, Target } from 'lucide-react';
 import { PeriodoLetivo, Divisao, Parametro, MatrizCurricular } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import {
@@ -13,6 +13,7 @@ import { DivisaoList } from './DivisaoList';
 import { ParametroList } from './ParametroList';
 import { MatrizCurricularList } from './MatrizCurricularList';
 import { ComponentesCurricularesManager } from './ComponentesCurricularesManager';
+import { MetasAulasMediasMatriz } from './MetasAulasMediasMatriz';
 
 interface Props {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
@@ -21,7 +22,9 @@ interface Props {
 }
 
 export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool }) => {
-  const [activeTab, setActiveTab] = useState<'periodo' | 'divisao' | 'parametro' | 'matriz' | 'componente'>('matriz');
+  const [activeTab, setActiveTab] = useState<
+    'periodo' | 'divisao' | 'parametro' | 'matriz' | 'componente' | 'metas'
+  >('matriz');
   const [selectedMatrizIdForComponentes, setSelectedMatrizIdForComponentes] = useState<string>('');
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
     else if (currentSubView === 'matriz-parametro') setActiveTab('parametro');
     else if (currentSubView === 'matriz-matriz') setActiveTab('matriz');
     else if (currentSubView === 'matriz-componentes') setActiveTab('componente');
+    else if (currentSubView === 'matriz-metas') setActiveTab('metas');
   }, [currentSubView]);
 
   const [loading, setLoading] = useState(true);
@@ -133,6 +137,12 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
           <Award className="w-3.5 h-3.5 text-sky-200" />
           <span>Componentes & Carga Horária</span>
         </span>
+        <ArrowRight className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+
+        <span className="px-2.5 py-1 bg-white rounded-lg border border-sky-300 shadow-2xs flex items-center space-x-1.5">
+          <Target className="w-3.5 h-3.5 text-sky-700" />
+          <span>Metas & Médias</span>
+        </span>
       </div>
 
       {/* Tab Navigation */}
@@ -196,6 +206,18 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
           <Award className="w-4 h-4 text-sky-700" />
           <span>5. COMPONENTES / GRADE (DISCIPLINAS)</span>
         </button>
+
+        <button
+          onClick={() => setActiveTab('metas')}
+          className={`flex items-center space-x-2 px-4 py-3 text-xs font-black transition-all border-b-2 cursor-pointer whitespace-nowrap ${
+            activeTab === 'metas'
+              ? 'border-sky-700 text-sky-950 bg-white rounded-t-xl shadow-2xs'
+              : 'border-transparent text-slate-600 hover:text-sky-900 hover:bg-sky-100/50'
+          }`}
+        >
+          <Target className="w-4 h-4 text-sky-700" />
+          <span>6. METAS DE AULAS & MÉDIAS</span>
+        </button>
       </div>
 
       {/* Tab Content */}
@@ -253,6 +275,17 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
               initialMatrizId={selectedMatrizIdForComponentes}
               onShowToast={onShowToast}
               onBackToMatrizes={() => setActiveTab('matriz')}
+            />
+          )}
+
+          {activeTab === 'metas' && (
+            <MetasAulasMediasMatriz
+              activeSchool={activeSchool}
+              matrizes={matrizes}
+              parametros={parametros}
+              onShowToast={onShowToast}
+              onRefresh={loadAllData}
+              onGoToComponentes={handleManageComponentesForMatriz}
             />
           )}
         </div>
