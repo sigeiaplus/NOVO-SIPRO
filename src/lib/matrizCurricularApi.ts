@@ -1025,24 +1025,65 @@ export async function saveMetasAulasMatriz(
   if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
 
   try {
-    for (const meta of metas) {
-      const id = metaAulaMatrizId(meta.componenteCurricularId, meta.divisaoId);
+    // A chave lógica é (componente_curricular_id, divisao_id). `metas_aulas.id`
+    // pode ser TEXT (id determinístico) ou UUID (default do banco), por isso a
+    // linha é localizada por componente/divisão e o id só entra se o banco exigir.
+    const filtroMeta = (meta: MetaAulaMatrizPayload) =>
+      client
+        .from('metas_aulas')
+        .select('id')
+        .eq('componente_curricular_id', meta.componenteCurricularId)
+        .eq('divisao_id', meta.divisaoId)
+        .is('turma_disciplina_id', null);
 
+    for (const meta of metas) {
       if (meta.totalAulas === null) {
-        const { error } = await client.from('metas_aulas').delete().eq('id', id);
+        const { error } = await client
+          .from('metas_aulas')
+          .delete()
+          .eq('componente_curricular_id', meta.componenteCurricularId)
+          .eq('divisao_id', meta.divisaoId)
+          .is('turma_disciplina_id', null);
         if (error) return { success: false, error: error.message };
         continue;
       }
 
-      const { error } = await client.from('metas_aulas').upsert({
-        id,
+      const row = {
         escola_id: escolaId || null,
         componente_curricular_id: meta.componenteCurricularId,
         divisao_id: meta.divisaoId,
         trimestre: String(Number(meta.ordemDivisao) || 1),
         total_aulas: Math.round(Number(meta.totalAulas)),
-      });
-      if (error) return { success: false, error: error.message };
+      };
+
+      const { data: existentes, error: selErr } = await filtroMeta(meta);
+      if (selErr) return { success: false, error: selErr.message };
+
+      if (existentes && existentes.length > 0) {
+        const { error } = await client
+          .from('metas_aulas')
+          .update(row)
+          .eq('componente_curricular_id', meta.componenteCurricularId)
+          .eq('divisao_id', meta.divisaoId)
+          .is('turma_disciplina_id', null);
+        if (error) return { success: false, error: error.message };
+        continue;
+      }
+
+      const { error } = await client.from('metas_aulas').insert(row);
+      if (!error) continue;
+
+      // Bancos onde `metas_aulas.id` é TEXT sem default: grava o id determinístico.
+      if (/null value in column "id"/i.test(error.message)) {
+        const retry = await client.from('metas_aulas').insert({
+          ...row,
+          id: metaAulaMatrizId(meta.componenteCurricularId, meta.divisaoId),
+        });
+        if (retry.error) return { success: false, error: retry.error.message };
+        continue;
+      }
+
+      return { success: false, error: error.message };
     }
 
     return { success: true, error: null };
