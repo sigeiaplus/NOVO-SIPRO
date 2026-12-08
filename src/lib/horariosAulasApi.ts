@@ -82,6 +82,7 @@ export const DIAS_SEMANA = [
   { id: 4, nome: 'Quinta-feira', curto: 'QUI' },
   { id: 5, nome: 'Sexta-feira', curto: 'SEX' },
   { id: 6, nome: 'Sábado', curto: 'SÁB' },
+  { id: 7, nome: 'Domingo', curto: 'DOM' },
 ];
 
 export const CONTEUDO_PADRAO_AULA = 'Cumprimento de carga horária';
@@ -209,6 +210,8 @@ export async function salvarHorario(input: {
   id?: string;
   turmaId: string;
   diaSemana: number;
+  /** Posição (1ª chamada, 2ª chamada...) dentro do dia. */
+  slot?: number;
   horaInicio: string;
   horaFim: string;
   disciplina: string;
@@ -259,6 +262,7 @@ export async function salvarHorario(input: {
       .from('horarios')
       .update({
         dia_semana: input.diaSemana,
+        ...(input.slot !== undefined ? { slot: input.slot } : {}),
         hora_inicio: inicio,
         hora_fim: fim,
         disciplina: input.disciplina,
@@ -269,7 +273,7 @@ export async function salvarHorario(input: {
     return { success: true, error: null };
   }
 
-  const proximoSlot = rows.reduce((max, r) => Math.max(max, Number(r.slot ?? 0)), 0) + 1;
+  const proximoSlot = input.slot ?? rows.reduce((max, r) => Math.max(max, Number(r.slot ?? 0)), 0) + 1;
 
   const { error } = await client.from('horarios').insert({
     id: novoIdUuid(),
@@ -588,4 +592,179 @@ export async function gerarAulasReais(params: {
   if (error) return { criadas: 0, error: error.message, avisos: params.planejamento.avisos };
 
   return { criadas: rows.length, error: null, avisos: params.planejamento.avisos };
+}
+
+// ─────────────────────────────────────────────
+// Distribuição semanal (quantidade de aulas por dia)
+// ─────────────────────────────────────────────
+//
+// A distribuição é gravada em `turmas.horarios_por_dia` (coluna jsonb já
+// existente), sem criar tabela nova:
+//   { versao: 1, porDisciplina: { "matematica": { "1": 5, "2": 5, ... } } }
+// A chave da disciplina é `normalizarDisciplina` para casar com
+// `horarios.disciplina` (texto livre) e `componentes_curriculares.disciplina_nome`.
+
+export interface DistribuicaoSemanal {
+  [disciplinaNormalizada: string]: Record<number, number>;
+}
+
+export function diasZerados(): Record<number, number> {
+  return { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0 };
+}
+
+function normalizarDias(raw: any): Record<number, number> {
+  const dias = diasZerados();
+  for (const dia of DIAS_SEMANA) {
+    const valor = raw?.[String(dia.id)] ?? raw?.[dia.id];
+    const n = Math.max(0, Math.round(Number(valor) || 0));
+    dias[dia.id] = Number.isFinite(n) ? n : 0;
+  }
+  return dias;
+}
+
+function lerHorariosPorDia(raw: any): any {
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return raw;
+}
+
+function parseDistribuicao(raw: any): DistribuicaoSemanal {
+  const obj = lerHorariosPorDia(raw);
+  const porDisciplina = obj && typeof obj === 'object' ? obj.porDisciplina : null;
+  if (!porDisciplina || typeof porDisciplina !== 'object') return {};
+
+  const out: DistribuicaoSemanal = {};
+  Object.entries(porDisciplina).forEach(([chave, dias]) => {
+    if (!chave || !dias || typeof dias !== 'object') return;
+    out[chave] = normalizarDias(dias);
+  });
+  return out;
+}
+
+export async function fetchDistribuicaoSemanal(
+  turmaId: string
+): Promise<{ data: DistribuicaoSemanal; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: {}, error: 'Supabase não está configurado.' };
+  if (!turmaId) return { data: {}, error: null };
+
+  const { data, error } = await client
+    .from('turmas')
+    .select('id,horarios_por_dia')
+    .eq('id', turmaId)
+    .maybeSingle();
+
+  if (error) return { data: {}, error: `Erro ao consultar a distribuição semanal: ${error.message}` };
+  return { data: parseDistribuicao(data?.horarios_por_dia), error: null };
+}
+
+export async function salvarDistribuicaoSemanal(
+  turmaId: string,
+  distribuicao: DistribuicaoSemanal
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!turmaId) return { success: false, error: 'Selecione a turma.' };
+
+  const { data, error: errLeitura } = await client
+    .from('turmas')
+    .select('horarios_por_dia')
+    .eq('id', turmaId)
+    .maybeSingle();
+  if (errLeitura) return { success: false, error: errLeitura.message };
+
+  const atual = lerHorariosPorDia(data?.horarios_por_dia);
+  const base = atual && typeof atual === 'object' && !Array.isArray(atual) ? atual : {};
+
+  const porDisciplina: Record<string, Record<number, number>> = {
+    ...(base.porDisciplina && typeof base.porDisciplina === 'object' ? base.porDisciplina : {}),
+  };
+  Object.entries(distribuicao).forEach(([chave, dias]) => {
+    if (!chave) return;
+    porDisciplina[chave] = normalizarDias(dias);
+  });
+
+  const { error } = await client
+    .from('turmas')
+    .update({
+      horarios_por_dia: {
+        ...base,
+        versao: 1,
+        porDisciplina,
+        atualizadoEm: new Date().toISOString(),
+      },
+    })
+    .eq('id', turmaId);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true, error: null };
+}
+
+/**
+ * Carga horária semanal por disciplina, lida de `componentes_curriculares`.
+ * Valores da escola têm prioridade; sem configuração da escola, usa a matriz
+ * existente que tiver o mesmo nome de disciplina. Nunca inventa valores.
+ */
+export async function fetchCargaHorariaSemanal(
+  escolaId: string
+): Promise<{ data: Record<string, number>; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: {}, error: 'Supabase não está configurado.' };
+
+  const { data, error } = await client
+    .from('componentes_curriculares')
+    .select('disciplina_nome,carga_horaria_semanal,escola_id');
+
+  if (error) return { data: {}, error: `Erro ao consultar a carga horária semanal: ${error.message}` };
+
+  const mapa: Record<string, number> = {};
+  const daEscola = new Set<string>();
+
+  (data ?? []).forEach((row: any) => {
+    const chave = normalizarDisciplina(row.disciplina_nome);
+    const carga = Number(row.carga_horaria_semanal) || 0;
+    if (!chave || carga <= 0) return;
+
+    if (escolaId && row.escola_id === escolaId) {
+      mapa[chave] = carga;
+      daEscola.add(chave);
+      return;
+    }
+    if (!daEscola.has(chave) && mapa[chave] === undefined) mapa[chave] = carga;
+  });
+
+  return { data: mapa, error: null };
+}
+
+export interface ProfessorRef {
+  id: string;
+  nome: string;
+  disciplina: string | null;
+}
+
+export async function fetchProfessoresDaEscola(
+  escolaId: string
+): Promise<{ data: ProfessorRef[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+
+  let query = client.from('professores').select('id,nome,disciplina,escola_id').order('nome', { ascending: true });
+  if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+
+  const { data, error } = await query;
+  if (error) return { data: [], error: `Erro ao consultar professores: ${error.message}` };
+
+  return {
+    data: (data ?? []).map((p: any) => ({
+      id: String(p.id),
+      nome: p.nome ?? '',
+      disciplina: p.disciplina ?? null,
+    })),
+    error: null,
+  };
 }

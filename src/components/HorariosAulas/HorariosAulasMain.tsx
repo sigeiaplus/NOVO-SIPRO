@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   BookOpen,
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock,
   Info,
+  LayoutGrid,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
   Sparkles,
-  Trash2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { School } from '../../types/student';
 import { Divisao } from '../../types/matrizCurricular';
@@ -21,19 +25,26 @@ import {
   AulaRegistro,
   CalendarioBloqueio,
   DIAS_SEMANA,
+  DistribuicaoSemanal,
   HorarioAula,
   PlanejamentoAulas,
+  ProfessorRef,
   TurmaHorario,
   atualizarAula,
+  diasZerados,
   excluirHorario,
   fetchAulasDaTurmaDisciplina,
   fetchCalendarioEscolar,
+  fetchCargaHorariaSemanal,
+  fetchDistribuicaoSemanal,
   fetchHorariosDaTurma,
   fetchPeriodoLetivoDaTurma,
+  fetchProfessoresDaEscola,
   fetchTurmasDaEscolaHorarios,
   gerarAulasReais,
   normalizarDisciplina,
   planejarAulas,
+  salvarDistribuicaoSemanal,
   salvarHorario,
 } from '../../lib/horariosAulasApi';
 
@@ -42,11 +53,38 @@ interface Props {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
 }
 
+interface SlotForm {
+  id?: string;
+  dia: number;
+  posicao: number;
+  horaInicio: string;
+  horaFim: string;
+  disciplina: string;
+  professorId: string;
+}
+
 const formatarDataBr = (iso?: string | null) => {
   if (!iso) return '—';
   const [a, m, d] = iso.slice(0, 10).split('-');
   return `${d}/${m}/${a}`;
 };
+
+const somarMinutos = (hhmm: string, minutos: number): string => {
+  const [h, m] = hhmm.split(':').map((n) => Number(n) || 0);
+  const total = (((h * 60 + m + minutos) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+/** Cores estáveis por posição da chamada, inspiradas na grade de referência. */
+const SLOT_CORES = [
+  { badge: 'bg-indigo-100 text-indigo-800', card: 'bg-indigo-50/80 border-indigo-200' },
+  { badge: 'bg-orange-100 text-orange-800', card: 'bg-orange-50/80 border-orange-200' },
+  { badge: 'bg-emerald-100 text-emerald-800', card: 'bg-emerald-50/80 border-emerald-200' },
+  { badge: 'bg-amber-100 text-amber-800', card: 'bg-amber-50/80 border-amber-200' },
+  { badge: 'bg-rose-100 text-rose-800', card: 'bg-rose-50/80 border-rose-200' },
+  { badge: 'bg-cyan-100 text-cyan-800', card: 'bg-cyan-50/80 border-cyan-200' },
+  { badge: 'bg-violet-100 text-violet-800', card: 'bg-violet-50/80 border-violet-200' },
+];
 
 export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }) => {
   const [tab, setTab] = useState<'horarios' | 'aulas'>('horarios');
@@ -59,11 +97,17 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
   const [horarios, setHorarios] = useState<HorarioAula[]>([]);
   const [loadingTurma, setLoadingTurma] = useState(false);
 
-  const [novoDia, setNovoDia] = useState('1');
-  const [novaDisciplina, setNovaDisciplina] = useState('');
-  const [horaInicio, setHoraInicio] = useState('13:00');
-  const [horaFim, setHoraFim] = useState('13:50');
-  const [salvandoHorario, setSalvandoHorario] = useState(false);
+  // Distribuição semanal (quantidade de aulas por dia, por disciplina)
+  const [configDisciplina, setConfigDisciplina] = useState('');
+  const [distribuicao, setDistribuicao] = useState<DistribuicaoSemanal>({});
+  const [distribuicaoSalva, setDistribuicaoSalva] = useState<DistribuicaoSemanal>({});
+  const [cargasSemanais, setCargasSemanais] = useState<Record<string, number>>({});
+  const [professores, setProfessores] = useState<ProfessorRef[]>([]);
+  const [salvandoDistribuicao, setSalvandoDistribuicao] = useState(false);
+
+  // Cadastro/edição de um slot da grade
+  const [slotForm, setSlotForm] = useState<SlotForm | null>(null);
+  const [salvandoSlot, setSalvandoSlot] = useState(false);
 
   const [divisoes, setDivisoes] = useState<Divisao[]>([]);
   const [gerDisciplinaId, setGerDisciplinaId] = useState('');
@@ -110,82 +154,280 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     };
   }, [activeSchool.id, onShowToast]);
 
-  // ── Disciplinas e horários da turma ─────────────────────────
-  const carregarTurma = useCallback(async (id: string) => {
-    if (!id) {
-      setDisciplinas([]);
-      setHorarios([]);
-      return;
-    }
-    setLoadingTurma(true);
-    const [dRes, hRes] = await Promise.all([fetchDisciplinasDaTurmaGrid(id), fetchHorariosDaTurma(id)]);
-    setLoadingTurma(false);
-    if (dRes.error) onShowToast(dRes.error, 'warning');
-    if (hRes.error) onShowToast(hRes.error, 'warning');
-    setDisciplinas(dRes.data);
-    setHorarios(hRes.data);
-    setGerDisciplinaId((prev) =>
-      prev && dRes.data.some((d) => d.turmaDisciplinaId === prev) ? prev : dRes.data[0]?.turmaDisciplinaId || ''
-    );
-    setNovaDisciplina((prev) =>
-      prev && dRes.data.some((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(prev))
-        ? prev
-        : dRes.data[0]?.nome || ''
-    );
-  }, [onShowToast]);
+  // ── Disciplinas, horários, distribuição e carga horária da turma ──
+  const carregarTurma = useCallback(
+    async (id: string) => {
+      if (!id) {
+        setDisciplinas([]);
+        setHorarios([]);
+        setDistribuicao({});
+        setDistribuicaoSalva({});
+        return;
+      }
+      setLoadingTurma(true);
+      const [dRes, hRes, distRes, cargaRes, profRes] = await Promise.all([
+        fetchDisciplinasDaTurmaGrid(id),
+        fetchHorariosDaTurma(id),
+        fetchDistribuicaoSemanal(id),
+        fetchCargaHorariaSemanal(activeSchool.id),
+        fetchProfessoresDaEscola(activeSchool.id),
+      ]);
+      setLoadingTurma(false);
+      if (dRes.error) onShowToast(dRes.error, 'warning');
+      if (hRes.error) onShowToast(hRes.error, 'warning');
+      if (distRes.error) onShowToast(distRes.error, 'warning');
+      if (cargaRes.error) onShowToast(cargaRes.error, 'warning');
+      if (profRes.error) onShowToast(profRes.error, 'warning');
+
+      setDisciplinas(dRes.data);
+      setHorarios(hRes.data);
+      setCargasSemanais(cargaRes.data);
+      setProfessores(profRes.data);
+
+      // Quando a disciplina ainda não tem distribuição salva, aproveita a
+      // distribuição real já existente em `horarios` como ponto de partida.
+      const plano: DistribuicaoSemanal = { ...distRes.data };
+      hRes.data.forEach((h) => {
+        const chave = normalizarDisciplina(h.disciplina);
+        if (!chave) return;
+        if (!plano[chave]) plano[chave] = diasZerados();
+        if (!distRes.data[chave]) {
+          plano[chave][h.diaSemana] = (plano[chave][h.diaSemana] || 0) + 1;
+        }
+      });
+      setDistribuicao(plano);
+      setDistribuicaoSalva(plano);
+
+      setGerDisciplinaId((prev) =>
+        prev && dRes.data.some((d) => d.turmaDisciplinaId === prev) ? prev : dRes.data[0]?.turmaDisciplinaId || ''
+      );
+      setConfigDisciplina((prev) =>
+        prev && dRes.data.some((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(prev))
+          ? prev
+          : dRes.data[0]?.nome || ''
+      );
+    },
+    [activeSchool.id, onShowToast]
+  );
 
   useEffect(() => {
     carregarTurma(turmaId);
   }, [turmaId, carregarTurma]);
 
   // ── Aulas da disciplina selecionada ────────────────────────
-  const carregarAulas = useCallback(async (turmaDisciplinaId: string) => {
-    if (!turmaDisciplinaId) {
-      setAulas([]);
-      return;
-    }
-    setLoadingAulas(true);
-    const res = await fetchAulasDaTurmaDisciplina(turmaDisciplinaId);
-    setLoadingAulas(false);
-    if (res.error) onShowToast(res.error, 'warning');
-    setAulas(res.data);
-    const map: Record<string, { nome: string; descricao: string }> = {};
-    res.data.forEach((a) => {
-      map[a.id] = { nome: a.nome || '', descricao: a.descricao || '' };
-    });
-    setRascunhos(map);
-  }, [onShowToast]);
+  const carregarAulas = useCallback(
+    async (turmaDisciplinaId: string) => {
+      if (!turmaDisciplinaId) {
+        setAulas([]);
+        return;
+      }
+      setLoadingAulas(true);
+      const res = await fetchAulasDaTurmaDisciplina(turmaDisciplinaId);
+      setLoadingAulas(false);
+      if (res.error) onShowToast(res.error, 'warning');
+      setAulas(res.data);
+      const map: Record<string, { nome: string; descricao: string }> = {};
+      res.data.forEach((a) => {
+        map[a.id] = { nome: a.nome || '', descricao: a.descricao || '' };
+      });
+      setRascunhos(map);
+    },
+    [onShowToast]
+  );
 
   useEffect(() => {
     setPlanejamento(null);
     carregarAulas(gerDisciplinaId);
   }, [gerDisciplinaId, carregarAulas]);
 
-  // ── Horários ───────────────────────────────────────────────
-  const handleAdicionarHorario = async () => {
+  // ── Distribuição semanal ───────────────────────────────────
+  const chaveConfig = normalizarDisciplina(configDisciplina);
+  const diasConfig = distribuicao[chaveConfig] || diasZerados();
+  const totalSemanalConfig = DIAS_SEMANA.reduce((soma, d) => soma + (Number(diasConfig[d.id]) || 0), 0);
+  const cargaSemanalConfig = cargasSemanais[chaveConfig] || 0;
+  const diferencaCarga = totalSemanalConfig - cargaSemanalConfig;
+  const distribuicaoAlterada = JSON.stringify(distribuicao) !== JSON.stringify(distribuicaoSalva);
+  const aulasCadastradasConfig = useMemo(
+    () => horarios.filter((h) => normalizarDisciplina(h.disciplina) === chaveConfig).length,
+    [horarios, chaveConfig]
+  );
+
+  const atualizarDiaConfig = (dia: number, valor: string) => {
+    const numero = Math.max(0, Math.min(99, Math.round(Number(valor) || 0)));
+    if (!chaveConfig) return;
+    setDistribuicao((prev) => ({
+      ...prev,
+      [chaveConfig]: { ...(prev[chaveConfig] || diasZerados()), [dia]: numero },
+    }));
+  };
+
+  const handleSalvarDistribuicao = async () => {
     if (!turmaId) {
       onShowToast('Selecione a turma.', 'warning');
       return;
     }
-    if (!novaDisciplina) {
-      onShowToast('A turma não possui disciplinas vinculadas (turma_disciplinas).', 'warning');
+    setSalvandoDistribuicao(true);
+    const res = await salvarDistribuicaoSemanal(turmaId, distribuicao);
+    setSalvandoDistribuicao(false);
+    if (!res.success) {
+      onShowToast(res.error || 'Erro ao salvar a distribuição semanal.', 'warning');
       return;
     }
-    setSalvandoHorario(true);
-    const res = await salvarHorario({
-      turmaId,
-      diaSemana: Number(novoDia),
-      horaInicio,
-      horaFim,
-      disciplina: novaDisciplina,
+    setDistribuicaoSalva(distribuicao);
+    onShowToast('Distribuição semanal salva.', 'success');
+  };
+
+  // ── Grade semanal ──────────────────────────────────────────
+  const horariosPorDia = useMemo(() => {
+    const map: Record<number, HorarioAula[]> = {};
+    horarios.forEach((h) => {
+      map[h.diaSemana] = [...(map[h.diaSemana] || []), h];
     });
-    setSalvandoHorario(false);
+    Object.values(map).forEach((lista) =>
+      lista.sort((a, b) => {
+        const slotA = Number(a.slot) || 0;
+        const slotB = Number(b.slot) || 0;
+        if (slotA !== slotB) return slotA - slotB;
+        return a.horaInicio.localeCompare(b.horaInicio);
+      })
+    );
+    return map;
+  }, [horarios]);
+
+  /**
+   * Posições de cada dia = maior quantidade configurada em qualquer disciplina
+   * para aquele dia, ou a quantidade já cadastrada (nunca esconde horários).
+   * A grade usa a maior posição para definir o número de linhas.
+   */
+  const posicoesPorDia = useMemo(() => {
+    const planejado: Record<number, number> = {};
+    DIAS_SEMANA.forEach((dia) => {
+      let maior = 0;
+      Object.values(distribuicao).forEach((dias) => {
+        maior = Math.max(maior, Number(dias?.[dia.id]) || 0);
+      });
+      planejado[dia.id] = maior;
+    });
+
+    const resultado: Record<number, number> = {};
+    DIAS_SEMANA.forEach((dia) => {
+      resultado[dia.id] = Math.max((horariosPorDia[dia.id] || []).length, planejado[dia.id]);
+    });
+
+    // Grade totalmente vazia: mostra uma posição por dia para permitir o
+    // primeiro cadastro pelo próprio "+".
+    if (DIAS_SEMANA.every((dia) => (resultado[dia.id] || 0) === 0)) {
+      DIAS_SEMANA.forEach((dia) => {
+        resultado[dia.id] = 1;
+      });
+    }
+    return resultado;
+  }, [distribuicao, horariosPorDia]);
+
+  const maxSlots = Math.max(1, ...DIAS_SEMANA.map((d) => posicoesPorDia[d.id] || 0));
+
+  const disciplinasSemVinculo = useMemo(() => {
+    const nomes = new Set(disciplinas.map((d) => normalizarDisciplina(d.nome)));
+    return horarios.filter((h) => !nomes.has(normalizarDisciplina(h.disciplina)));
+  }, [horarios, disciplinas]);
+
+  const nomeProfessor = (id?: string | null) =>
+    (id && professores.find((p) => p.id === id)?.nome) || '';
+
+  const professorDaDisciplina = (nome: string) =>
+    disciplinas.find((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(nome))?.professorId || '';
+
+  const abrirNovoSlot = (dia: number, posicao: number) => {
+    const lista = horariosPorDia[dia] || [];
+    const anterior = lista[posicao - 2] || lista[lista.length - 1];
+    const inicio = anterior?.horaFim || '13:00';
+    setSlotForm({
+      dia,
+      posicao,
+      horaInicio: inicio,
+      horaFim: somarMinutos(inicio, 50),
+      disciplina: configDisciplina || disciplinas[0]?.nome || '',
+      professorId: professorDaDisciplina(configDisciplina || disciplinas[0]?.nome || ''),
+    });
+  };
+
+  const abrirEdicao = (dia: number, posicao: number, horario: HorarioAula) => {
+    setSlotForm({
+      id: horario.id,
+      dia,
+      posicao,
+      horaInicio: horario.horaInicio,
+      horaFim: horario.horaFim,
+      disciplina: horario.disciplina,
+      professorId: horario.professorId || '',
+    });
+  };
+
+  const abrirPrimeiroLivre = () => {
+    for (const dia of DIAS_SEMANA) {
+      const lista = horariosPorDia[dia.id] || [];
+      if (lista.length < (posicoesPorDia[dia.id] || 0)) {
+        abrirNovoSlot(dia.id, lista.length + 1);
+        return;
+      }
+    }
+    const listaSegunda = horariosPorDia[1] || [];
+    abrirNovoSlot(1, listaSegunda.length + 1);
+  };
+
+  const alterarDiaSlot = (dia: number) => {
+    setSlotForm((prev) => {
+      if (!prev) return prev;
+      const posicao = dia === prev.dia ? prev.posicao : (horariosPorDia[dia] || []).length + 1;
+      return { ...prev, dia, posicao };
+    });
+  };
+
+  const alterarDisciplinaSlot = (nome: string) => {
+    setSlotForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            disciplina: nome,
+            professorId: prev.professorId || professorDaDisciplina(nome),
+          }
+        : prev
+    );
+  };
+
+  const handleSalvarSlot = async () => {
+    if (!slotForm) return;
+    if (!turmaId) {
+      onShowToast('Selecione a turma.', 'warning');
+      return;
+    }
+    if (!normalizarDisciplina(slotForm.disciplina)) {
+      onShowToast('Selecione a disciplina do horário.', 'warning');
+      return;
+    }
+
+    setSalvandoSlot(true);
+    const res = await salvarHorario({
+      id: slotForm.id,
+      turmaId,
+      diaSemana: slotForm.dia,
+      slot: slotForm.posicao,
+      horaInicio: slotForm.horaInicio,
+      horaFim: slotForm.horaFim,
+      disciplina: slotForm.disciplina,
+      professorId: slotForm.professorId || null,
+    });
+    setSalvandoSlot(false);
+
     if (!res.success) {
       onShowToast(res.error || 'Erro ao salvar horário.', 'warning');
       return;
     }
-    onShowToast('Horário cadastrado com sucesso.', 'success');
+
+    onShowToast(slotForm.id ? 'Horário atualizado.' : 'Horário cadastrado com sucesso.', 'success');
+    setSlotForm(null);
     const hRes = await fetchHorariosDaTurma(turmaId);
+    if (hRes.error) onShowToast(hRes.error, 'warning');
     setHorarios(hRes.data);
     setPlanejamento(null);
   };
@@ -197,24 +439,12 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       return;
     }
     onShowToast('Horário removido.', 'info');
+    setSlotForm((prev) => (prev?.id === id ? null : prev));
     const hRes = await fetchHorariosDaTurma(turmaId);
+    if (hRes.error) onShowToast(hRes.error, 'warning');
     setHorarios(hRes.data);
     setPlanejamento(null);
   };
-
-  const horariosPorDia = useMemo(() => {
-    const map: Record<number, HorarioAula[]> = {};
-    horarios.forEach((h) => {
-      map[h.diaSemana] = [...(map[h.diaSemana] || []), h];
-    });
-    Object.values(map).forEach((lista) => lista.sort((a, b) => a.horaInicio.localeCompare(b.horaInicio)));
-    return map;
-  }, [horarios]);
-
-  const disciplinasSemVinculo = useMemo(() => {
-    const nomes = new Set(disciplinas.map((d) => normalizarDisciplina(d.nome)));
-    return horarios.filter((h) => !nomes.has(normalizarDisciplina(h.disciplina)));
-  }, [horarios, disciplinas]);
 
   // ── Planejamento e geração ─────────────────────────────────
   const handleCalcular = async () => {
@@ -348,8 +578,8 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
           </div>
           <h1 className="text-xl font-black tracking-tight text-white">Horários da Turma & Geração de Aulas</h1>
           <p className="text-xs text-sky-200 max-w-2xl">
-            Cadastre os horários por dia da semana e gere as aulas reais do período usando o calendário escolar e o
-            período letivo da turma.
+            Defina quantas aulas cada disciplina tem por dia, monte a grade semanal e gere as aulas reais usando o
+            calendário escolar e o período letivo da turma.
           </p>
         </div>
 
@@ -357,7 +587,10 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
           <label className="text-[10px] font-black uppercase tracking-widest text-sky-300">Turma</label>
           <select
             value={turmaId}
-            onChange={(e) => setTurmaId(e.target.value)}
+            onChange={(e) => {
+              setSlotForm(null);
+              setTurmaId(e.target.value);
+            }}
             className="min-w-[230px] px-3 py-2 rounded-xl bg-sky-900/80 border border-sky-600/60 text-xs font-extrabold text-white outline-none focus:ring-2 focus:ring-sky-400"
           >
             {turmas.map((t) => (
@@ -398,32 +631,18 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
 
       {tab === 'horarios' && (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
-            <h2 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center gap-2">
-              <Plus className="w-4 h-4 text-sky-700" /> Cadastrar horário
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Dia da semana</label>
-                <select
-                  value={novoDia}
-                  onChange={(e) => setNovoDia(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
-                >
-                  {DIAS_SEMANA.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nome}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1 lg:col-span-2">
+          {/* Distribuição semanal */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center gap-2">
+                <LayoutGrid className="w-4 h-4 text-sky-700" /> 1. Distribuição semanal
+              </h2>
+              <div className="flex items-center gap-2">
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Disciplina</label>
                 <select
-                  value={novaDisciplina}
-                  onChange={(e) => setNovaDisciplina(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                  value={configDisciplina}
+                  onChange={(e) => setConfigDisciplina(e.target.value)}
+                  className="min-w-[190px] px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
                 >
                   {disciplinas.length === 0 && <option value="">Sem disciplinas na turma</option>}
                   {disciplinas.map((d) => (
@@ -433,91 +652,206 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                   ))}
                 </select>
               </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Início</label>
-                <input
-                  type="time"
-                  value={horaInicio}
-                  onChange={(e) => setHoraInicio(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Término</label>
-                <input
-                  type="time"
-                  value={horaFim}
-                  onChange={(e) => setHoraFim(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
-                />
-              </div>
             </div>
 
-            <div className="flex justify-end">
-              <button
-                onClick={handleAdicionarHorario}
-                disabled={salvandoHorario}
-                className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-sky-700 text-white text-xs font-extrabold hover:bg-sky-800 transition-all disabled:opacity-60 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{salvandoHorario ? 'Salvando...' : 'Adicionar horário'}</span>
-              </button>
+            <div className="p-4 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+                {DIAS_SEMANA.map((dia) => (
+                  <div key={dia.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-2 space-y-1">
+                    <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500">
+                      {dia.curto}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={99}
+                      value={diasConfig[dia.id] ?? 0}
+                      onChange={(e) => atualizarDiaConfig(dia.id, e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-black text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                    />
+                    <p className="text-[10px] font-semibold text-slate-400 truncate">{dia.nome}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                  <span className="px-2 py-1 rounded-lg bg-sky-100 text-sky-900">Total semanal: {totalSemanalConfig}</span>
+
+                  {cargaSemanalConfig > 0 ? (
+                    <span className="px-2 py-1 rounded-lg bg-slate-200/70 text-slate-700">
+                      Carga horária: {cargaSemanalConfig} aulas
+                    </span>
+                  ) : (
+                    <span className="px-2 py-1 rounded-lg bg-slate-200/70 text-slate-600">
+                      Carga horária semanal não configurada na matriz
+                    </span>
+                  )}
+
+                  {cargaSemanalConfig > 0 && diferencaCarga === 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 text-emerald-900">
+                      <Check className="w-3 h-3" /> Igual à carga horária
+                    </span>
+                  )}
+                  {cargaSemanalConfig > 0 && diferencaCarga !== 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-100 text-amber-900">
+                      <AlertTriangle className="w-3 h-3" />
+                      {diferencaCarga > 0 ? `${diferencaCarga} aula(s) acima` : `${Math.abs(diferencaCarga)} aula(s) abaixo`} da carga horária
+                    </span>
+                  )}
+
+                  <span className="px-2 py-1 rounded-lg bg-slate-200/70 text-slate-600">
+                    Na grade: {aulasCadastradasConfig}
+                  </span>
+                </div>
+
+                <button
+                  onClick={handleSalvarDistribuicao}
+                  disabled={!distribuicaoAlterada || salvandoDistribuicao || !turmaId}
+                  className="inline-flex items-center space-x-2 px-3 py-2 rounded-xl bg-sky-700 text-white text-xs font-extrabold hover:bg-sky-800 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{salvandoDistribuicao ? 'Salvando...' : distribuicaoAlterada ? 'Salvar distribuição' : 'Distribuição salva'}</span>
+                </button>
+              </div>
+
+              {totalSemanalConfig === 0 && (
+                <p className="text-[11px] font-semibold text-slate-500 flex items-start gap-1.5">
+                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-slate-400" />
+                  Informe quantas aulas esta disciplina terá em cada dia. Dias com 0 continuam sem aulas — a
+                  distribuição não é igualada automaticamente.
+                </p>
+              )}
             </div>
           </div>
 
-          {loadingTurma ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
-              Carregando horários da turma...
+          {/* Grade semanal */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center gap-2">
+                  <CalendarDays className="w-4 h-4 text-sky-700" /> 2. Grade semanal da turma
+                </h2>
+                <p className="text-[10px] font-semibold text-slate-500">
+                  Máximo de {maxSlots} chamada(s) por dia · {horarios.length} horário(s) cadastrado(s)
+                  {configDisciplina ? ` · plano de ${configDisciplina}: ${totalSemanalConfig} aula(s)/semana` : ''}
+                </p>
+              </div>
+              <button
+                onClick={abrirPrimeiroLivre}
+                className="inline-flex items-center space-x-2 px-3 py-2 rounded-xl bg-sky-700 text-white text-xs font-extrabold hover:bg-sky-800 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Adicionar horário</span>
+              </button>
             </div>
-          ) : horarios.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-amber-200 p-6 text-center space-y-1">
-              <Info className="w-6 h-6 text-amber-500 mx-auto" />
-              <p className="text-xs font-black text-amber-900 uppercase tracking-wide">Nenhum horário cadastrado</p>
-              <p className="text-[11px] font-semibold text-slate-600">
-                Sem horário cadastrado não é possível gerar aulas para esta turma.
-              </p>
+
+            {loadingTurma ? (
+              <div className="p-8 text-center text-xs font-bold text-slate-500">Carregando grade semanal...</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[960px] border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50">
+                      <th className="w-[112px] px-3 py-2 text-left text-[10px] font-black uppercase tracking-widest text-slate-500 border-b border-slate-200">
+                        Slot
+                      </th>
+                      {DIAS_SEMANA.map((dia) => (
+                        <th key={dia.id} className="px-2 py-2 border-b border-l border-slate-200 text-center">
+                          <span className="block text-[10px] font-black uppercase tracking-widest text-slate-700">
+                            {dia.nome}
+                          </span>
+                          <span className="block text-[10px] font-semibold text-slate-400">
+                            {posicoesPorDia[dia.id] || 0} posição(ões)
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from({ length: maxSlots }).map((_, idx) => {
+                      const posicao = idx + 1;
+                      const cores = SLOT_CORES[idx % SLOT_CORES.length];
+                      return (
+                        <tr key={posicao} className="align-top">
+                          <td className="px-3 py-2 border-b border-slate-100">
+                            <span className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black ${cores.badge}`}>
+                              Slot {posicao}
+                            </span>
+                            <span className="block mt-1 text-[10px] font-semibold text-slate-400">
+                              {posicao}ª chamada
+                            </span>
+                          </td>
+
+                          {DIAS_SEMANA.map((dia) => {
+                            const lista = horariosPorDia[dia.id] || [];
+                            const horario = lista[posicao - 1];
+                            const ativo = posicao <= (posicoesPorDia[dia.id] || 0);
+                            const semVinculo = horario && disciplinasSemVinculo.some((s) => s.id === horario.id);
+
+                            return (
+                              <td key={dia.id} className="px-2 py-2 border-b border-l border-slate-100">
+                                {horario ? (
+                                  <div className={`rounded-xl border px-2.5 py-2 space-y-1 ${cores.card}`}>
+                                    <p className="text-[11px] font-black text-slate-900 whitespace-nowrap">
+                                      {horario.horaInicio}–{horario.horaFim}
+                                    </p>
+                                    <p
+                                      className="text-[10px] font-bold text-slate-700 truncate"
+                                      title={semVinculo ? 'Disciplina não vinculada à turma' : horario.disciplina}
+                                    >
+                                      {horario.disciplina}
+                                      {semVinculo && <span className="text-amber-700"> •</span>}
+                                    </p>
+                                    <p className="text-[10px] font-semibold text-slate-500 truncate">
+                                      {nomeProfessor(horario.professorId) || 'Sem professor'}
+                                    </p>
+                                    <div className="flex items-center gap-1 pt-0.5">
+                                      <button
+                                        onClick={() => abrirEdicao(dia.id, posicao, horario)}
+                                        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-white/80 border border-slate-200 text-[10px] font-bold text-slate-700 hover:bg-white transition-colors cursor-pointer"
+                                      >
+                                        <Pencil className="w-3 h-3" /> Editar
+                                      </button>
+                                      <button
+                                        onClick={() => handleExcluirHorario(horario.id)}
+                                        title="Excluir horário"
+                                        className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-white/80 border border-slate-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : ativo ? (
+                                  <button
+                                    onClick={() => abrirNovoSlot(dia.id, posicao)}
+                                    title={`Adicionar ${posicao}ª chamada em ${dia.nome}`}
+                                    className="w-full min-h-[76px] rounded-xl border-2 border-dashed border-slate-200 text-slate-400 hover:border-sky-400 hover:text-sky-600 hover:bg-sky-50/60 transition-all cursor-pointer flex items-center justify-center"
+                                  >
+                                    <Plus className="w-4 h-4" />
+                                  </button>
+                                ) : (
+                                  <div className="w-full min-h-[76px] rounded-xl border border-dashed border-slate-100 bg-slate-50/40" />
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold text-slate-500">
+              <span>Dias sem aulas são permitidos.</span>
+              <span className="text-slate-300">•</span>
+              <span>Horários sobrepostos no mesmo dia são bloqueados.</span>
+              <span className="text-slate-300">•</span>
+              <span>O plano é salvo em <code className="font-mono">turmas.horarios_por_dia</code>.</span>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {DIAS_SEMANA.map((dia) => {
-                const lista = horariosPorDia[dia.id] || [];
-                if (lista.length === 0) return null;
-                return (
-                  <div key={dia.id} className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div className="px-3 py-2 bg-sky-50 border-b border-sky-100 flex items-center justify-between">
-                      <span className="text-[11px] font-black uppercase tracking-widest text-sky-900">{dia.nome}</span>
-                      <span className="text-[10px] font-bold text-sky-700">{lista.length} aula(s)</span>
-                    </div>
-                    <ul className="divide-y divide-slate-100">
-                      {lista.map((h) => {
-                        const semVinculo = disciplinasSemVinculo.some((s) => s.id === h.id);
-                        return (
-                          <li key={h.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-black text-slate-900 truncate">{h.disciplina}</p>
-                              <p className="text-[10px] font-semibold text-slate-500">
-                                {h.horaInicio} – {h.horaFim}
-                                {semVinculo && <span className="ml-1 text-amber-700">• disciplina não vinculada à turma</span>}
-                              </p>
-                            </div>
-                            <button
-                              onClick={() => handleExcluirHorario(h.id)}
-                              title="Excluir horário"
-                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -707,6 +1041,138 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de cadastro/edição de horário */}
+      {slotForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-black text-sky-950 uppercase tracking-wider">
+                  {slotForm.id ? 'Editar horário' : 'Adicionar horário'}
+                </h3>
+                <p className="text-[10px] font-semibold text-slate-500">
+                  {DIAS_SEMANA.find((d) => d.id === slotForm.dia)?.nome} · Slot {slotForm.posicao} ({slotForm.posicao}ª chamada)
+                </p>
+              </div>
+              <button
+                onClick={() => setSlotForm(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Dia da semana</label>
+                <select
+                  value={slotForm.dia}
+                  onChange={(e) => alterarDiaSlot(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  {DIAS_SEMANA.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Posição no dia</label>
+                <div className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-700">
+                  Slot {slotForm.posicao} · {slotForm.posicao}ª chamada
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Início</label>
+                <input
+                  type="time"
+                  value={slotForm.horaInicio}
+                  onChange={(e) => {
+                    const inicio = e.target.value;
+                    setSlotForm((prev) =>
+                      prev ? { ...prev, horaInicio: inicio, horaFim: prev.horaFim <= inicio ? somarMinutos(inicio, 50) : prev.horaFim } : prev
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Término</label>
+                <input
+                  type="time"
+                  value={slotForm.horaFim}
+                  onChange={(e) => setSlotForm((prev) => (prev ? { ...prev, horaFim: e.target.value } : prev))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Disciplina</label>
+                <select
+                  value={slotForm.disciplina}
+                  onChange={(e) => alterarDisciplinaSlot(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  {disciplinas.length === 0 && <option value="">Sem disciplinas na turma</option>}
+                  {slotForm.disciplina &&
+                    !disciplinas.some((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(slotForm.disciplina)) && (
+                      <option value={slotForm.disciplina}>{slotForm.disciplina}</option>
+                    )}
+                  {disciplinas.map((d) => (
+                    <option key={d.turmaDisciplinaId} value={d.nome}>
+                      {d.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Professor responsável</label>
+                <select
+                  value={slotForm.professorId}
+                  onChange={(e) => setSlotForm((prev) => (prev ? { ...prev, professorId: e.target.value } : prev))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                >
+                  <option value="">Sem professor</option>
+                  {slotForm.professorId &&
+                    !professores.some((p) => p.id === slotForm.professorId) && (
+                      <option value={slotForm.professorId}>Professor vinculado ({slotForm.professorId.slice(0, 8)}…)</option>
+                    )}
+                  {professores.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nome}
+                      {p.disciplina ? ` — ${p.disciplina}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setSlotForm(null)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleSalvarSlot}
+                disabled={salvandoSlot}
+                className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-sky-700 text-white text-xs font-extrabold hover:bg-sky-800 transition-all disabled:opacity-60 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>{salvandoSlot ? 'Salvando...' : 'Salvar horário'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
