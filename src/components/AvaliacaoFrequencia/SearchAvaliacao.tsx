@@ -47,11 +47,14 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   const [modalStudent, setModalStudent] = useState<Student | null>(null);
   const [modalTurmas, setModalTurmas] = useState<Turma[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [alunoNaoEncontrado, setAlunoNaoEncontrado] = useState(false);
 
   // --- TAB 2 STATE: PESQUISAR POR TURMA ---
   const [turmaCodigo, setTurmaCodigo] = useState('');
   const [turmaNome, setTurmaNome] = useState('');
-  const [anoAdmin, setAnoAdmin] = useState('2026');
+  // Sem filtro de ano pré-selecionado: o ano vem do período letivo real da turma
+  // (muitas turmas possuem periodo_letivo_id nulo no contrato atual).
+  const [anoAdmin, setAnoAdmin] = useState('');
   const [periodoLetivo, setPeriodoLetivo] = useState('');
   const [tipoEnsino, setTipoEnsino] = useState('');
   const [nivelEnsino, setNivelEnsino] = useState('');
@@ -66,7 +69,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
   // --- TAB 3 STATE: PESQUISAR POR DISCIPLINA ---
   const [selectedDisciplina, setSelectedDisciplina] = useState('');
-  const [discAnoAdmin, setDiscAnoAdmin] = useState('2026');
+  const [discAnoAdmin, setDiscAnoAdmin] = useState('');
   const [discPeriodo, setDiscPeriodo] = useState('');
   const [discTurno, setDiscTurno] = useState('');
   const [filteredDiscTurmas, setFilteredDiscTurmas] = useState<Turma[]>([]);
@@ -119,28 +122,30 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
       return simadeMatch || nomeMatch;
     });
 
-    if (matchedStudent) {
-      // Find turmas for this student
-      const matchedTurmas = turmas.filter((t) => t.alunosIds.includes(matchedStudent.id) || t.escolaId === matchedStudent.escolaAtualId);
-      setModalStudent(matchedStudent);
-      setModalTurmas(matchedTurmas.length > 0 ? matchedTurmas : [turmas[0]]);
-      setIsModalOpen(true);
-    } else {
-      // Fallback demo student if search doesn't match directly
-      const fallback = students[0] || {
-        id: 'std-101',
-        codigoSimade: 'SIM-2024-00192',
-        nomeCompleto: alunoNome || 'Aluno Pesquisado',
-      } as Student;
-      setModalStudent(fallback);
-      setModalTurmas(turmas);
-      setIsModalOpen(true);
+    if (!matchedStudent) {
+      // Nunca abrir a ficha de outro aluno (ou de um aluno fictício) quando a
+      // busca não encontra correspondência.
+      setAlunoNaoEncontrado(true);
+      setModalStudent(null);
+      setModalTurmas([]);
+      setIsModalOpen(false);
+      return;
     }
+
+    setAlunoNaoEncontrado(false);
+
+    // Turmas reais do aluno: vínculo atual em alunos.turma_id (exposto em alunosIds).
+    const matchedTurmas = turmas.filter((t) => t.alunosIds.includes(matchedStudent.id));
+
+    setModalStudent(matchedStudent);
+    setModalTurmas(matchedTurmas);
+    setIsModalOpen(true);
   };
 
   const handleClearAluno = () => {
     setAlunoSimade('');
     setAlunoNome('');
+    setAlunoNaoEncontrado(false);
   };
 
   // Search Action: Tab 2 (Turma)
@@ -320,6 +325,13 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                 />
               </div>
             </div>
+
+            {alunoNaoEncontrado && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-xs font-semibold text-amber-900">
+                Nenhum aluno encontrado para o Código SIMADE / Nome informado. Nenhum registro de outro
+                aluno foi aberto.
+              </div>
+            )}
 
             <div className="flex items-center justify-end space-x-3 pt-2">
               <button

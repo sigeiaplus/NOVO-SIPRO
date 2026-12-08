@@ -1,8 +1,10 @@
 export interface Disciplina {
   id: string;
   nome: string;
-  aulasPrevistas: number;
-  aulasDadas: number;
+  /** Aulas previstas vêm de `metas_aulas`; ausente quando não configurado. */
+  aulasPrevistas?: number;
+  /** Aulas dadas vêm de `aulas`; ausente quando não configurado. */
+  aulasDadas?: number;
 }
 
 export interface Turma {
@@ -11,6 +13,7 @@ export interface Turma {
   nome: string;
   anoAdministrativo: string;
   periodoLetivo: string;
+  periodoLetivoId?: string;
   tipoEnsino: string;
   nivel: string;
   etapa: string;
@@ -24,18 +27,18 @@ export interface Turma {
   alunosIds: string[];
 }
 
-export type DivisaoTrimestral =
-  | '1º Trimestre'
-  | '2º Trimestre'
-  | '3º Trimestre'
-  | 'Avaliação Única'
-  | 'Estudos Independentes de Recuperação';
-
+/**
+ * Registro de nota/falta por divisão.
+ *
+ * `divisaoId` é o identificador oficial da divisão em `divisoes` e é a chave
+ * usada para gravar/ler os totais. `divisao` mantém o nome exibido.
+ */
 export interface AvaliacaoFrequenciaItem {
   id: string;
   alunoId: string;
   turmaId: string;
-  divisao: DivisaoTrimestral;
+  divisaoId?: string;
+  divisao: string;
   disciplinaId: string;
   nota: number | null;
   falta: number | null;
@@ -47,37 +50,3 @@ export interface OptativaData {
   notaPorcentagem: number;
   frequenciaPorcentagem: number;
 }
-
-export interface DivisaoInfo {
-  divisao: DivisaoTrimestral;
-  notaMaxima: number;
-  descricao: string;
-}
-
-export const DIVISOES_TRIMESTRAIS: DivisaoInfo[] = [
-  {
-    divisao: '1º Trimestre',
-    notaMaxima: 30.0,
-    descricao: '1º Trimestre - Avaliação e Frequência - Nota Máxima 30,00',
-  },
-  {
-    divisao: '2º Trimestre',
-    notaMaxima: 30.0,
-    descricao: '2º Trimestre - Avaliação e Frequência - Nota Máxima 30,00',
-  },
-  {
-    divisao: '3º Trimestre',
-    notaMaxima: 40.0,
-    descricao: '3º Trimestre - Avaliação e Frequência - Nota Máxima 40,00',
-  },
-  {
-    divisao: 'Avaliação Única',
-    notaMaxima: 100.0,
-    descricao: 'Avaliação Única - Prova Global Anual - Nota Máxima 100,00',
-  },
-  {
-    divisao: 'Estudos Independentes de Recuperação',
-    notaMaxima: 100.0,
-    descricao: 'Estudos Independentes de Recuperação - Exame Especial de Reavaliação - Nota Máxima 100,00',
-  },
-];

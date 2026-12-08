@@ -1,20 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, Layers, Info, Save, AlertTriangle, CheckCircle2, Loader2, Lock, ShieldAlert, X, Edit3, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ArrowLeft, BookOpen, Layers, Info, Save, Loader2, Lock, ShieldAlert, X, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { Student, SiproUser } from '../../types/student';
-import { Turma, DivisaoTrimestral, DIVISOES_TRIMESTRAIS, AvaliacaoFrequenciaItem } from '../../types/avaliacao';
+import { Turma } from '../../types/avaliacao';
 import {
   fetchAlunosDaTurmaGrid,
   fetchDisciplinasDaTurmaGrid,
-  fetchNotasAgregadasGrid,
+  fetchParametroAcademico,
+  fetchTotaisDaDivisao,
   fetchFaltasEAulasGrid,
-  fetchSiproTotaisSecretaria,
   saveSiproTotaisSecretaria,
+  saveFaltasManuais,
+  DivisaoAcademica,
+  ParametroAcademico,
   GridAluno,
   GridDisciplina,
-  GridNotaMap,
   GridFaltaMap,
   GridAulasInfo,
-  SiproTotaisMap,
+  TotalLinha,
   SiproTotalSecretariaItem,
 } from '../../lib/siproGridApi';
 import { isSupabaseReady } from '../../lib/supabase';
@@ -22,324 +24,311 @@ import { isSupabaseReady } from '../../lib/supabase';
 interface LancarAvaliacaoProps {
   turma: Turma;
   student?: Student;
-  allStudents: Student[];
-  avaliacaoRecords: AvaliacaoFrequenciaItem[];
   currentUser?: SiproUser | null;
-  onSaveRecords: (updatedRecords: AvaliacaoFrequenciaItem[]) => void;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
   onBack: () => void;
 }
 
+interface CelulaEdicao {
+  nota: number | null;
+  falta: number | null;
+}
+
+const cellKey = (alunoId: string, turmaDisciplinaId: string) => `${alunoId}_${turmaDisciplinaId}`;
+
 export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   turma,
   student,
-  allStudents,
-  avaliacaoRecords,
   currentUser,
-  onSaveRecords,
   onShowToast,
   onBack,
 }) => {
-  const [selectedDivisao, setSelectedDivisao] = useState<DivisaoTrimestral>('1º Trimestre');
-  const [selectedOptativa, setSelectedOptativa] = useState('COMPONENTE OPTATIVO 1');
+  // --- DIVISÕES VINDAS DO BANCO ---
+  const [parametro, setParametro] = useState<ParametroAcademico | null>(null);
+  const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
+  const [selectedDivisaoId, setSelectedDivisaoId] = useState<string>('');
+  const [parametroError, setParametroError] = useState<string | null>(null);
 
-  // Role permissions
-  const userRole = (currentUser?.role || 'secretaria').toLowerCase();
-  const isProfessor = userRole.includes('professor');
-  const canEditAulasDadas = userRole.includes('diretor') || userRole.includes('secretaria') || userRole.includes('admin') || userRole.includes('administrador') || !isProfessor;
-
-  // Aulas Dadas manual overrides map: { [tdId]: overrideValue }
-  const [aulasDadasOverrides, setAulasDadasOverrides] = useState<Record<string, number>>({});
-  const [editingAulasDiscId, setEditingAulasDiscId] = useState<string | null>(null);
-  const [editingAulasVal, setEditingAulasVal] = useState<string>('');
-
-  // --- POSTGREST REAL DATA STATES ---
+  // --- DADOS REAIS (PostgREST) ---
   const [dbStudents, setDbStudents] = useState<GridAluno[]>([]);
   const [dbDisciplinas, setDbDisciplinas] = useState<GridDisciplina[]>([]);
   const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {} });
-  const [dbSiproTotais, setDbSiproTotais] = useState<SiproTotaisMap>({});
-  const [dbNotasAgregadas, setDbNotasAgregadas] = useState<GridNotaMap>({});
+  const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
+  const [dbFaltas, setDbFaltas] = useState<GridFaltaMap>({});
+  const [gridError, setGridError] = useState<string | null>(null);
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [reloadToken, setReloadToken] = useState<number>(0);
 
-  // Modal de Confirmação
+  // Modal de confirmação
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
 
-  // Working local state of records so edits don't corrupt until user clicks Save
-  const [localRecords, setLocalRecords] = useState<AvaliacaoFrequenciaItem[]>(() => [...avaliacaoRecords]);
-  const [editedTrimesterStudents, setEditedTrimesterStudents] = useState<Set<string>>(new Set());
+  // Edições locais ainda não gravadas
+  const [cells, setCells] = useState<Record<string, CelulaEdicao>>({});
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
+  // Permissão: somente Secretaria/Direção/Admin podem sobrescrever totais.
+  const userRole = (currentUser?.role || '').toLowerCase();
+  const podeEditarTotais =
+    userRole.includes('secretaria') ||
+    userRole.includes('diretor') ||
+    userRole.includes('admin');
+
+  const divisaoAtual = divisoes.find((d) => d.id === selectedDivisaoId) || null;
+
+  // 1. Carrega o parâmetro pedagógico (divisões + valores) da turma.
   useEffect(() => {
     let active = true;
+    async function loadParametro() {
+      if (!isSupabaseReady()) {
+        setParametroError('Supabase não está configurado.');
+        return;
+      }
+      const res = await fetchParametroAcademico(turma.escolaId, turma.id);
+      if (!active) return;
+      if (res.error || !res.parametro) {
+        setParametro(null);
+        setDivisoes([]);
+        setParametroError(res.error);
+        return;
+      }
+      setParametro(res.parametro);
+      setDivisoes(res.parametro.divisoes);
+      setParametroError(null);
+      setSelectedDivisaoId((prev) =>
+        res.parametro!.divisoes.some((d) => d.id === prev) ? prev : res.parametro!.divisoes[0].id
+      );
+    }
+    loadParametro();
+    return () => { active = false; };
+  }, [turma.id, turma.escolaId]);
+
+  // 2. Carrega alunos, disciplinas, totais, faltas e aulas da divisão selecionada.
+  useEffect(() => {
+    let active = true;
+
     async function loadGridData() {
-      if (!isSupabaseReady()) return;
+      if (!divisaoAtual || !isSupabaseReady()) return;
       setIsLoadingGrid(true);
+      setGridError(null);
 
-      // REGRA OBRIGATÓRIA 1: alunos?turma_id=eq.<TURMA_ID>&escola_id=eq.<ESCOLA_ID>...
-      const resAlunos = await fetchAlunosDaTurmaGrid(turma.id, turma.escolaId);
+      const [resAlunos, resDisc] = await Promise.all([
+        fetchAlunosDaTurmaGrid(turma.id, turma.escolaId),
+        fetchDisciplinasDaTurmaGrid(turma.id),
+      ]);
 
-      // REGRA OBRIGATÓRIA 3: turma_disciplinas?turma_id=eq.<TURMA_ID> + disciplinas?id=in.(<ids>)
-      const resDisc = await fetchDisciplinasDaTurmaGrid(turma.id);
+      if (!active) return;
 
-      let tdIds: string[] = [];
-      if (resDisc.data && resDisc.data.length > 0) {
-        tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
-      } else {
-        tdIds = turma.disciplinas.map((d) => d.id);
-      }
-
-      // REGRA OBRIGATÓRIA 4 & 5
-      const resNotas = await fetchNotasAgregadasGrid(tdIds, selectedDivisao);
-      const resFaltas = await fetchFaltasEAulasGrid(tdIds, turma.id, selectedDivisao);
-
-      // Tabela independente SIPRO (totais manuais da Secretaria)
-      const resSiproTotais = await fetchSiproTotaisSecretaria(turma.id, selectedDivisao);
-
-      if (active) {
-        if (resAlunos.data) setDbStudents(resAlunos.data);
-        if (resDisc.data) setDbDisciplinas(resDisc.data);
-        if (resFaltas.aulasInfo) setDbAulasInfo(resFaltas.aulasInfo);
-        if (resNotas.data) setDbNotasAgregadas(resNotas.data);
-        if (resSiproTotais.data) setDbSiproTotais(resSiproTotais.data);
-
-        // Pre-populate local records: Prioritize sipro_totais_secretaria if defined, else calculate from SIDED+
-        if (resAlunos.data && resDisc.data) {
-          const loadedRecords: AvaliacaoFrequenciaItem[] = [];
-          for (const st of resAlunos.data) {
-            for (const disc of resDisc.data) {
-              const key = `${st.id}_${disc.turmaDisciplinaId}`;
-              const siproItem = resSiproTotais.data?.[key] || resSiproTotais.data?.[`${st.id}_${disc.id}`];
-
-              const calculatedNota = resNotas.data?.[key] ?? resNotas.data?.[`${st.id}_${disc.id}`];
-              const calculatedFalta = resFaltas.faltasMap?.[key] ?? resFaltas.faltasMap?.[`${st.id}_${disc.id}`];
-
-              // Valor final inicial: Prioriza totais_disciplina_trimestre.total diretamente do banco
-              const notaVal = calculatedNota !== undefined && calculatedNota !== null
-                ? calculatedNota
-                : (siproItem && siproItem.notaTotal !== null ? siproItem.notaTotal : null);
-              const faltaVal = calculatedFalta !== undefined && calculatedFalta !== null
-                ? calculatedFalta
-                : (siproItem && siproItem.faltaTotal !== null ? siproItem.faltaTotal : null);
-
-              if (notaVal !== null || faltaVal !== null || siproItem) {
-                loadedRecords.push({
-                  id: siproItem?.id || `db-${st.id}-${disc.id}-${selectedDivisao.replace(/\s+/g, '')}`,
-                  alunoId: st.id,
-                  turmaId: turma.id,
-                  divisao: selectedDivisao,
-                  disciplinaId: disc.id,
-                  nota: notaVal,
-                  falta: faltaVal,
-                });
-              }
-            }
-          }
-          if (loadedRecords.length > 0) {
-            setLocalRecords((prev) => {
-              const existingIds = new Set(loadedRecords.map((r) => `${r.alunoId}_${r.disciplinaId}_${r.divisao}`));
-              const unmerged = prev.filter((p) => !existingIds.has(`${p.alunoId}_${p.disciplinaId}_${p.divisao}`));
-              return [...unmerged, ...loadedRecords];
-            });
-          }
-        }
-
+      if (resAlunos.error) {
+        setGridError(resAlunos.error);
         setIsLoadingGrid(false);
+        return;
       }
+      if (resDisc.error) {
+        setGridError(resDisc.error);
+        setIsLoadingGrid(false);
+        return;
+      }
+      if (resDisc.data.length === 0) {
+        setGridError(
+          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não existe total por disciplina.'
+        );
+        setIsLoadingGrid(false);
+        return;
+      }
+
+      const tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
+
+      const [resTotais, resFaltas] = await Promise.all([
+        fetchTotaisDaDivisao(tdIds, divisaoAtual),
+        fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual),
+      ]);
+
+      if (!active) return;
+
+      if (resTotais.error) setGridError(resTotais.error);
+      if (resFaltas.error) setGridError((prev) => prev ?? resFaltas.error);
+
+      const totaisMap: Record<string, TotalLinha> = {};
+      resTotais.data.forEach((row) => {
+        const key = cellKey(row.alunoId, row.turmaDisciplinaId);
+        const current = totaisMap[key];
+        if (current?.atualizadoEm && row.atualizadoEm && current.atualizadoEm > row.atualizadoEm) return;
+        totaisMap[key] = row;
+      });
+
+      const aulasInfo = resFaltas.aulasInfo;
+      const faltasMap = resFaltas.faltasMap;
+
+      const initialCells: Record<string, CelulaEdicao> = {};
+      resAlunos.data.forEach((aluno) => {
+        resDisc.data.forEach((disc) => {
+          const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+          const aulasDadas = aulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+          initialCells[key] = {
+            nota: totaisMap[key]?.total ?? null,
+            falta: aulasDadas > 0 ? faltasMap[key] ?? 0 : null,
+          };
+        });
+      });
+
+      setDbStudents(resAlunos.data);
+      setDbDisciplinas(resDisc.data);
+      setDbAulasInfo(aulasInfo);
+      setDbTotais(totaisMap);
+      setDbFaltas(faltasMap);
+      setCells(initialCells);
+      setHasUnsavedChanges(false);
+      setIsLoadingGrid(false);
     }
 
     loadGridData();
     return () => { active = false; };
-  }, [turma.id, turma.escolaId, selectedDivisao]);
+  }, [turma.id, turma.escolaId, divisaoAtual?.id, reloadToken]);
 
-  const currentDivisaoInfo = DIVISOES_TRIMESTRAIS.find((d) => d.divisao === selectedDivisao) || DIVISOES_TRIMESTRAIS[0];
+  const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
 
-  // Active student list determination
-  const turmaStudents = allStudents.filter((s) => turma.alunosIds.includes(s.id));
-  const activeStudentList = student ? [student] : turmaStudents.length > 0 ? turmaStudents : allStudents.slice(0, 4);
+  const getCell = (alunoId: string, tdId: string): CelulaEdicao =>
+    cells[cellKey(alunoId, tdId)] ?? { nota: null, falta: null };
 
-  // Active grid students (using PostgREST data when available)
-  const displayStudents = dbStudents.length > 0
-    ? (student ? dbStudents.filter((s) => s.id === student.id) : dbStudents)
-    : activeStudentList;
+  const isDefinedBySecretaria = (alunoId: string, tdId: string) =>
+    dbTotais[cellKey(alunoId, tdId)]?.origem === 'manual_secretaria';
 
-  // Active grid disciplines
-  const displayDisciplinas = dbDisciplinas.length > 0
-    ? dbDisciplinas.map((d) => {
-        const rawDadas = dbAulasInfo.aulasDadasMap[d.turmaDisciplinaId] || 0;
-        const overrideDadas = aulasDadasOverrides[d.turmaDisciplinaId];
-        return {
-          id: d.id,
-          turmaDisciplinaId: d.turmaDisciplinaId,
-          nome: d.nome,
-          aulasPrevistas: dbAulasInfo.aulasPrevistasMap[d.turmaDisciplinaId] || 40,
-          aulasDadas: overrideDadas !== undefined ? overrideDadas : rawDadas,
-          isOverridden: overrideDadas !== undefined && overrideDadas !== rawDadas,
-          rawDadas,
-        };
-      })
-    : turma.disciplinas.map((d) => {
-        const overrideDadas = aulasDadasOverrides[d.id];
-        return {
-          id: d.id,
-          turmaDisciplinaId: d.id,
-          nome: d.nome,
-          aulasPrevistas: d.aulasPrevistas,
-          aulasDadas: overrideDadas !== undefined ? overrideDadas : d.aulasDadas,
-          isOverridden: overrideDadas !== undefined && overrideDadas !== d.aulasDadas,
-          rawDadas: d.aulasDadas,
-        };
-      });
-
-  // Helper to find or build a record
-  const getRecordValue = (alunoId: string, disciplinaId: string, field: 'nota' | 'falta') => {
-    const rec = localRecords.find(
-      (r) => r.alunoId === alunoId && r.turmaId === turma.id && r.disciplinaId === disciplinaId && r.divisao === selectedDivisao
-    );
-    if (!rec) return '';
-    const val = rec[field];
-    return val !== null && val !== undefined ? String(val) : '';
-  };
-
-  // Check if a cell is manually defined by Secretaria
-  const isDefinedBySecretaria = (alunoId: string, disciplinaId: string, tdId: string) => {
-    const key = `${alunoId}_${tdId}`;
-    const altKey = `${alunoId}_${disciplinaId}`;
-    return !!(dbSiproTotais[key] || dbSiproTotais[altKey]);
-  };
-
-  // Helper to update local state for a cell
   const handleCellChange = (
     alunoId: string,
-    disciplinaId: string,
+    turmaDisciplinaId: string,
     field: 'nota' | 'falta',
     rawVal: string,
     aulasDadas: number
   ) => {
+    if (!podeEditarTotais || !divisaoAtual) return;
     setHasUnsavedChanges(true);
 
-    if (['1º Trimestre', '2º Trimestre', '3º Trimestre'].includes(selectedDivisao)) {
-      setEditedTrimesterStudents((prev) => new Set(prev).add(alunoId));
+    let parsedVal: number | null = null;
+    if (rawVal.trim() !== '') {
+      const parsed = parseFloat(rawVal.replace(',', '.'));
+      if (!isNaN(parsed)) parsedVal = parsed;
     }
 
-    setLocalRecords((prev) => {
-      const idx = prev.findIndex(
-        (r) => r.alunoId === alunoId && r.turmaId === turma.id && r.disciplinaId === disciplinaId && r.divisao === selectedDivisao
-      );
-
-      let parsedVal: number | null = null;
-      if (rawVal.trim() !== '') {
-        parsedVal = parseFloat(rawVal.replace(',', '.'));
-        if (isNaN(parsedVal)) parsedVal = null;
-      }
-
-      if (parsedVal !== null) {
-        if (field === 'nota') {
-          if (parsedVal < 0) parsedVal = 0;
-          if (parsedVal > currentDivisaoInfo.notaMaxima) parsedVal = currentDivisaoInfo.notaMaxima;
-        } else if (field === 'falta') {
-          parsedVal = Math.floor(parsedVal);
-          if (parsedVal < 0) parsedVal = 0;
-          if (parsedVal > aulasDadas) parsedVal = aulasDadas;
-        }
-      }
-
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = { ...copy[idx], [field]: parsedVal };
-        return copy;
+    if (parsedVal !== null) {
+      if (field === 'nota') {
+        if (parsedVal < 0) parsedVal = 0;
+        // Limite da divisão vem de parametro_divisoes.valor_divisao.
+        if (parsedVal > divisaoAtual.valorDivisao) parsedVal = divisaoAtual.valorDivisao;
       } else {
-        const newRec: AvaliacaoFrequenciaItem = {
-          id: `rec-${alunoId}-${disciplinaId}-${selectedDivisao.replace(/\s+/g, '')}`,
-          alunoId,
-          turmaId: turma.id,
-          divisao: selectedDivisao,
-          disciplinaId,
-          nota: field === 'nota' ? parsedVal : null,
-          falta: field === 'falta' ? parsedVal : null,
-        };
-        return [...prev, newRec];
+        parsedVal = Math.floor(parsedVal);
+        if (parsedVal < 0) parsedVal = 0;
+        if (aulasDadas > 0 && parsedVal > aulasDadas) parsedVal = aulasDadas;
       }
-    });
+    }
+
+    const key = cellKey(alunoId, turmaDisciplinaId);
+    setCells((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] ?? { nota: null, falta: null }), [field]: parsedVal },
+    }));
   };
 
-  // Trigger Confirmation Modal on Save
   const handleRequestSave = () => {
+    if (!podeEditarTotais) {
+      onShowToast('Somente Secretaria, Direção ou Administração podem sobrescrever totais.', 'warning');
+      return;
+    }
     setIsConfirmModalOpen(true);
   };
 
-  // CONFIRM AND PERSIST TO sipro_totais_secretaria
-  const executeSaveWithLock = async () => {
+  const executeSave = useCallback(async () => {
+    if (!divisaoAtual) return;
     setIsSaving(true);
 
-    // Build items to insert into sipro_totais_secretaria
-    const itemsToPersist: SiproTotalSecretariaItem[] = [];
+    const itensTotais: SiproTotalSecretariaItem[] = [];
+    const itensFaltas: Parameters<typeof saveFaltasManuais>[0] = [];
 
-    for (const st of displayStudents) {
-      for (const disc of displayDisciplinas) {
-        const rec = localRecords.find(
-          (r) => r.alunoId === st.id && r.turmaId === turma.id && r.disciplinaId === disc.id && r.divisao === selectedDivisao
-        );
+    for (const aluno of displayStudents) {
+      for (const disc of dbDisciplinas) {
+        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+        const cell = cells[key];
+        if (!cell) continue;
 
-        if (rec && (rec.nota !== null || rec.falta !== null)) {
-          itemsToPersist.push({
-            id: crypto.randomUUID(),
-            alunoId: st.id,
+        const totalAtual = dbTotais[key]?.total ?? null;
+        const faltaAtual = dbFaltas[key] ?? 0;
+
+        if (cell.nota !== null && cell.nota !== totalAtual) {
+          itensTotais.push({
+            alunoId: aluno.id,
             turmaId: turma.id,
             turmaDisciplinaId: disc.turmaDisciplinaId,
             disciplinaId: disc.id,
-            trimestre: selectedDivisao,
-            notaTotal: rec.nota,
-            faltaTotal: rec.falta,
-            aulasDadas: override !== undefined ? override : disc.rawDadas,
-            bloqueado: true, // REGRA OBRIGATÓRIA 3b: Marcar como BLOQUEADA
+            divisaoId: divisaoAtual.id,
+            divisaoNome: divisaoAtual.nome,
+            divisaoOrdem: divisaoAtual.ordem,
+            valorDivisao: divisaoAtual.valorDivisao,
+            notaTotal: cell.nota,
+            bloqueado: true,
             observacao: 'Total manual definido e travado pela Secretaria (SIPRO)',
+          });
+        }
+
+        const aulasDadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+        if (cell.falta !== null && aulasDadas > 0 && cell.falta !== faltaAtual) {
+          itensFaltas.push({
+            alunoId: aluno.id,
+            turmaId: turma.id,
+            turmaDisciplinaId: disc.turmaDisciplinaId,
+            disciplinaId: disc.id,
+            divisaoId: divisaoAtual.id,
+            divisaoOrdem: divisaoAtual.ordem,
+            faltaTotal: cell.falta,
           });
         }
       }
     }
 
-    // Persist to sipro_totais_secretaria table
-    const saveRes = await saveSiproTotaisSecretaria(itemsToPersist);
+    const mensagens: string[] = [];
+    let houveErro = false;
 
-    let finalRecords = [...localRecords];
-
-    // REGRA DE NEGÓCIO: Exclusão de Estudos Independentes de Recuperação
-    if (editedTrimesterStudents.size > 0) {
-      finalRecords = finalRecords.filter((r) => {
-        const wasEditedInTrimester = editedTrimesterStudents.has(r.alunoId);
-        const isEstudosIndependentes = r.divisao === 'Estudos Independentes de Recuperação';
-        return !(wasEditedInTrimester && isEstudosIndependentes);
-      });
+    if (itensTotais.length > 0) {
+      const resTotais = await saveSiproTotaisSecretaria(itensTotais);
+      if (resTotais.success) {
+        mensagens.push(
+          `${itensTotais.length} total(is) da divisão "${divisaoAtual.nome}" gravado(s) no banco (${resTotais.atualizados} atualizado(s), ${resTotais.criados} criado(s)).`
+        );
+      } else {
+        houveErro = true;
+        mensagens.push(`Falha ao gravar totais: ${resTotais.error}`);
+      }
     }
 
-    onSaveRecords(finalRecords);
+    if (itensFaltas.length > 0) {
+      const resFaltas = await saveFaltasManuais(itensFaltas);
+      if (!resFaltas.success) {
+        houveErro = true;
+        mensagens.push(`Faltas: ${resFaltas.error}`);
+      } else {
+        mensagens.push(`${itensFaltas.length} total(is) de faltas gravado(s).`);
+      }
+    }
 
-    // Update local state map of Secretaria totals so lock badges appear immediately
-    const newMap: SiproTotaisMap = { ...dbSiproTotais };
-    itemsToPersist.forEach((item) => {
-      newMap[`${item.alunoId}_${item.turmaDisciplinaId}`] = item;
-      newMap[`${item.alunoId}_${item.disciplinaId}`] = item;
-    });
-    setDbSiproTotais(newMap);
+    if (itensTotais.length === 0 && itensFaltas.length === 0) {
+      mensagens.push('Nenhuma alteração a gravar.');
+    }
 
     setIsSaving(false);
     setIsConfirmModalOpen(false);
     setHasUnsavedChanges(false);
 
-    if (saveRes.success) {
-      onShowToast(
-        'Totais definidos manualmente pela Secretaria salvos com sucesso e bloqueados para o professor no SIDED+.',
-        'success'
-      );
+    if (houveErro) {
+      onShowToast(mensagens.join(' | '), 'warning');
     } else {
-      onShowToast(`Salvo localmente, mas aviso do banco: ${saveRes.error}`, 'warning');
+      onShowToast(mensagens.join(' '), 'success');
     }
-  };
+
+    setReloadToken((n) => n + 1);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbTotais, dbFaltas, dbAulasInfo, cells, turma.id, onShowToast]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      
+
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">
         <div>
@@ -361,13 +350,37 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <button
           type="button"
           onClick={handleRequestSave}
-          disabled={isSaving}
+          disabled={isSaving || !podeEditarTotais || !!parametroError}
           className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
           <span>Salvar Alterações</span>
         </button>
       </div>
+
+      {!podeEditarTotais && (
+        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
+          <ShieldAlert className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-black uppercase tracking-wider">Somente leitura para o seu perfil</p>
+            <p className="font-semibold mt-0.5">
+              O perfil "{currentUser?.role || 'não autenticado'}" não pode sobrescrever totais consolidados.
+              A sobrescrita manual é restrita a Secretaria, Direção e Administração.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Parâmetro pedagógico ausente/incompatível */}
+      {parametroError && (
+        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-black uppercase tracking-wider">Divisões acadêmicas não configuradas</p>
+            <p className="font-semibold leading-relaxed">{parametroError}</p>
+          </div>
+        </div>
+      )}
 
       {/* BLOCO 1: Dados da Turma */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
@@ -384,38 +397,38 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               Nome da Turma - Endereço
             </span>
             <span className="font-extrabold text-sky-950 text-sm">
-              {turma.nome} — {turma.enderecoEscola}
+              {turma.nome}{turma.enderecoEscola ? ` — ${turma.enderecoEscola}` : ''}
             </span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano Administrativo</span>
-            <span className="font-mono font-bold text-slate-800">{turma.anoAdministrativo}</span>
+            <span className="font-mono font-bold text-slate-800">{turma.anoAdministrativo || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Período Letivo</span>
-            <span className="font-bold text-slate-800">{turma.periodoLetivo}</span>
+            <span className="font-bold text-slate-800">{turma.periodoLetivo || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Tipo de Ensino</span>
-            <span className="font-bold text-slate-800">{turma.tipoEnsino}</span>
+            <span className="font-bold text-slate-800">{turma.tipoEnsino || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Nível de Ensino</span>
-            <span className="font-bold text-slate-800">{turma.nivel}</span>
+            <span className="font-bold text-slate-800">{turma.nivel || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano / Série / Etapa</span>
-            <span className="font-bold text-slate-800">{turma.etapa}</span>
+            <span className="font-bold text-slate-800">{turma.etapa || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Turno</span>
-            <span className="font-bold text-slate-800">{turma.turno}</span>
+            <span className="font-bold text-slate-800">{turma.turno || '—'}</span>
           </div>
         </div>
       </div>
@@ -432,16 +445,18 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
           <div>
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">
-              Selecione a Divisão para Definir o Total Manual do Trimestre:
+              Selecione a Divisão para Definir o Total Manual:
             </label>
             <select
-              value={selectedDivisao}
-              onChange={(e) => setSelectedDivisao(e.target.value as DivisaoTrimestral)}
-              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 shadow-2xs"
+              value={selectedDivisaoId}
+              onChange={(e) => setSelectedDivisaoId(e.target.value)}
+              disabled={divisoes.length === 0}
+              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
             >
-              {DIVISOES_TRIMESTRAIS.map((d) => (
-                <option key={d.divisao} value={d.divisao}>
-                  {d.divisao}
+              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
+              {divisoes.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}{d.recuperacaoFinal ? ' (recuperação)' : ''}
                 </option>
               ))}
             </select>
@@ -452,13 +467,25 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             <Info className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
             <div>
               <p className="font-extrabold text-sky-950 text-xs">Informações da Divisão</p>
-              <p className="text-xs font-bold text-sky-800 mt-0.5">{currentDivisaoInfo.descricao}</p>
+              {divisaoAtual ? (
+                <div className="text-xs font-bold text-sky-800 mt-0.5 space-y-0.5">
+                  <p>
+                    {divisaoAtual.nome} — {divisaoAtual.formulaCalculo || 'fórmula não informada'} — Nota máxima{' '}
+                    {divisaoAtual.valorDivisao.toFixed(2)}
+                  </p>
+                  <p className="font-medium text-sky-700">
+                    Vigência: {divisaoAtual.dataInicio || '—'} a {divisaoAtual.dataFim || '—'}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs font-bold text-sky-800 mt-0.5">Nenhuma divisão ativa configurada</p>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* BANNER INFORMATIVO DAS REGRAS SIPRO */}
+      {/* BANNER INFORMATIVO */}
       <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs text-amber-950 shadow-xs flex items-start space-x-3">
         <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
         <div className="space-y-1">
@@ -466,24 +493,31 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             SIPRO — Regra de Lançamento e Trava Granular do Professor
           </p>
           <p className="font-semibold text-amber-900">
-            • O SIPRO lança apenas o <strong>TOTAL da disciplina no trimestre</strong> por aluno.
+            • O SIPRO lança apenas o <strong>TOTAL da disciplina na divisão</strong> por aluno. Esse total é a
+            soma dos componentes lançados no SIDED+ e <strong>não é a média anual nem a nota final</strong>.
           </p>
           <p className="font-semibold text-amber-900">
-            • O valor padrão exibido é o total calculado a partir das avaliações do SIDED+. Se você alterar e salvar, o total manual <strong>SUBSTITUIRÁ</strong> o total calculado e <strong>BLOQUEARÁ</strong> novos lançamentos do professor para aquele aluno, disciplina e trimestre específico.
+            • O valor exibido é o total consolidado do banco. Se você alterar e salvar, o total manual{' '}
+            <strong>SUBSTITUIRÁ</strong> o total calculado e <strong>BLOQUEARÁ</strong> novos lançamentos do
+            professor para aquele aluno, disciplina e divisão.
+          </p>
+          <p className="font-semibold text-amber-900">
+            • Aulas dadas, aulas previstas, faltas e frequência são lidas de <code>aulas</code>,{' '}
+            <code>chamadas</code> e <code>metas_aulas</code>. Não há valor padrão de aulas previstas.
           </p>
         </div>
       </div>
 
       {/* BLOCO 3: Grid de Lançamento Principal */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden space-y-3">
-        
+
         <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-wider">
-              Grid de Totais — {selectedDivisao}
+              Grid de Totais — {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
             <p className="text-[11px] text-sky-200">
-              Edite os totais de nota (máx: {currentDivisaoInfo.notaMaxima.toFixed(2)}) e faltas por aluno e disciplina.
+              Edite os totais de nota (máx: {divisaoAtual ? divisaoAtual.valorDivisao.toFixed(2) : '—'}) e faltas por aluno e disciplina.
             </p>
           </div>
           {hasUnsavedChanges && (
@@ -493,15 +527,22 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           )}
         </div>
 
+        {gridError && (
+          <div className="mx-4 mt-2 bg-rose-50 border border-rose-300 rounded-xl p-3 text-xs text-rose-900 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span className="font-semibold">{gridError}</span>
+          </div>
+        )}
+
         {isLoadingGrid ? (
           <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
             <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-            <p className="text-sm font-bold text-sky-900">Carregando totais calculados e definições manuais da Secretaria...</p>
+            <p className="text-sm font-bold text-sky-900">Carregando totais consolidados e frequência...</p>
           </div>
         ) : (
           <div className="overflow-x-auto overflow-y-auto max-h-[600px] relative border-t border-sky-200">
             <table className="w-full text-left border-collapse text-xs">
-              
+
               {/* Header da Tabela com Disciplinas */}
               <thead className="sticky top-0 bg-sky-100 text-sky-950 font-extrabold z-20 shadow-2xs">
                 <tr>
@@ -512,48 +553,23 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     Sit.
                   </th>
 
-                  {displayDisciplinas.map((disc) => (
-                    <th key={disc.id} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
-                      <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
-                      <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
-                        <span>Prev: {disc.aulasPrevistas}</span>
-                        <span>|</span>
-                        <span className="flex items-center gap-1">
-                          <span>Dadas: <strong className="font-bold">{disc.aulasDadas}</strong></span>
-                          {disc.isOverridden && (
-                            <span className="bg-amber-200 text-amber-900 text-[9px] font-black px-1.5 py-0.2 rounded-full border border-amber-400" title="Aulas dadas ajustadas manualmente pela Secretaria">
-                              Ajuste Sec.
-                            </span>
-                          )}
-                          {canEditAulasDadas ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const current = disc.aulasDadas;
-                                const valStr = prompt(`Ajustar Aulas Dadas em ${disc.nome} (${selectedDivisao}):`, String(current));
-                                if (valStr !== null) {
-                                  const parsed = parseInt(valStr.trim(), 10);
-                                  if (!isNaN(parsed) && parsed >= 0) {
-                                    setAulasDadasOverrides((prev) => ({ ...prev, [disc.turmaDisciplinaId]: parsed }));
-                                    setHasUnsavedChanges(true);
-                                    onShowToast(`Aulas dadas de ${disc.nome} alteradas para ${parsed} (Ajuste da Secretaria)`, 'info');
-                                  }
-                                }
-                              }}
-                              className="p-0.5 text-sky-700 hover:text-sky-950 hover:bg-sky-200 rounded cursor-pointer transition-colors"
-                              title="Editar Aulas Dadas (Exclusivo Secretaria/Direção)"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                            </button>
-                          ) : (
-                            <span title="Aulas dadas controladas pela Secretaria/Direção (Somente leitura para professores)">
-                              <Lock className="w-2.5 h-2.5 text-slate-500 inline ml-0.5" />
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    </th>
-                  ))}
+                  {dbDisciplinas.map((disc) => {
+                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId];
+                    const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                    return (
+                      <th key={disc.turmaDisciplinaId} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
+                        <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
+                        <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
+                          <span title="Aulas previstas vêm de metas_aulas; sem configuração não há valor">
+                            Prev: {previstas === null || previstas === undefined ? '—' : previstas}
+                          </span>
+                          <span>|</span>
+                          <span>Dadas: <strong className="font-bold">{dadas}</strong></span>
+                          <Lock className="w-2.5 h-2.5 text-slate-500" />
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
 
                 {/* Sub-cabeçalho Nota / Falta */}
@@ -561,8 +577,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   <th className="py-1 px-3 border-r border-sky-300 sticky left-0 z-30 bg-sky-200">Aluno</th>
                   <th className="py-1 px-2 border-r border-sky-300 text-center sticky left-[220px] z-30 bg-sky-200">Sit.</th>
 
-                  {displayDisciplinas.map((disc) => (
-                    <React.Fragment key={`${disc.id}-sub-edit`}>
+                  {dbDisciplinas.map((disc) => (
+                    <React.Fragment key={`${disc.turmaDisciplinaId}-sub-edit`}>
                       <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[100px]">Nota Total</th>
                       <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[65px]">Falta Total</th>
                     </React.Fragment>
@@ -574,19 +590,19 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               <tbody className="divide-y divide-slate-200 bg-white">
                 {displayStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={2 + displayDisciplinas.length * 2} className="py-8 text-center text-slate-500 font-medium">
-                      Não há alunos cadastrados nesta turma.
+                    <td colSpan={2 + dbDisciplinas.length * 2} className="py-8 text-center text-slate-500 font-medium">
+                      Não há alunos enturmados nesta turma.
                     </td>
                   </tr>
                 ) : (
-                  displayStudents.map((st: any) => (
+                  displayStudents.map((st) => (
                     <tr key={st.id} className="hover:bg-sky-50/50 transition-colors">
-                      
+
                       {/* Sticky Aluno Info */}
                       <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900 sticky left-0 bg-white z-10 whitespace-nowrap">
-                        <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || st.codigoSimade || 'SIMADE-N/A'}</div>
-                        <div className="text-xs font-black text-slate-900">{st.nome_completo || st.nomeCompleto}</div>
-                        <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || st.codigoInep || 'N/A'}</div>
+                        <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || 'SIMADE-N/A'}</div>
+                        <div className="text-xs font-black text-slate-900">{st.nome_completo}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || 'N/A'}</div>
                       </td>
 
                       <td className="py-2.5 px-2 border-r border-slate-200 text-center sticky left-[220px] bg-white z-10 font-bold">
@@ -596,27 +612,28 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                       </td>
 
                       {/* Editable Cells per discipline */}
-                      {displayDisciplinas.map((disc) => {
-                        const notaVal = getRecordValue(st.id, disc.id, 'nota');
-                        const faltaVal = getRecordValue(st.id, disc.id, 'falta');
-                        const isSecretaria = isDefinedBySecretaria(st.id, disc.id, disc.turmaDisciplinaId);
+                      {dbDisciplinas.map((disc) => {
+                        const cell = getCell(st.id, disc.turmaDisciplinaId);
+                        const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                        const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
 
                         return (
-                          <React.Fragment key={`${st.id}-${disc.id}`}>
-                            {/* Input Nota com Badge de Trava */}
+                          <React.Fragment key={`${st.id}-${disc.turmaDisciplinaId}`}>
+                            {/* Input Nota com Badge de Origem */}
                             <td className="py-2 px-2 border-r border-slate-200 text-center">
                               <div className="flex flex-col items-center justify-center space-y-1">
                                 <input
                                   type="number"
                                   step="0.1"
                                   min="0"
-                                  max={currentDivisaoInfo.notaMaxima}
-                                  value={notaVal}
+                                  max={divisaoAtual?.valorDivisao ?? undefined}
+                                  value={cell.nota === null ? '' : String(cell.nota)}
+                                  disabled={!podeEditarTotais}
                                   onChange={(e) =>
-                                    handleCellChange(st.id, disc.id, 'nota', e.target.value, disc.aulasDadas)
+                                    handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)
                                   }
                                   placeholder="—"
-                                  className={`w-18 px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs ${
+                                  className={`w-18 px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
                                     isSecretaria
                                       ? 'bg-amber-50 border-amber-400 text-amber-950'
                                       : 'bg-white border-slate-300 text-slate-900'
@@ -624,7 +641,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                 />
                                 {isSecretaria && (
                                   <span
-                                    title="Definido e bloqueado pela Secretaria"
+                                    title="Total definido e bloqueado manualmente"
                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.2 text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300 rounded-full"
                                   >
                                     <Lock className="w-2.5 h-2.5 text-amber-800" />
@@ -640,13 +657,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                 type="number"
                                 step="1"
                                 min="0"
-                                max={disc.aulasDadas}
-                                value={faltaVal}
+                                max={dadas > 0 ? dadas : undefined}
+                                value={cell.falta === null ? '' : String(cell.falta)}
+                                disabled={!podeEditarTotais || dadas === 0}
                                 onChange={(e) =>
-                                  handleCellChange(st.id, disc.id, 'falta', e.target.value, disc.aulasDadas)
+                                  handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)
                                 }
                                 placeholder="—"
-                                className="w-12 px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-bold bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 shadow-2xs"
+                                className="w-12 px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-bold bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
                               />
                             </td>
                           </React.Fragment>
@@ -667,20 +685,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           Componente Curricular Optativo
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
-          <div>
-            <select
-              value={selectedOptativa}
-              onChange={(e) => setSelectedOptativa(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white text-slate-800"
-            >
-              <option value="COMPONENTE OPTATIVO 1">COMPONENTE OPTATIVO 1 - Robótica Escolar</option>
-              <option value="COMPONENTE OPTATIVO 2">COMPONENTE OPTATIVO 2 - Espanhol</option>
-            </select>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-600 font-semibold">
+            O contrato atual não possui tabela de componente optativo. Nenhum valor é exibido para não
+            apresentar dado fictício.
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-around font-extrabold text-slate-800">
-            <span>Nota Optativa: <strong className="text-sky-700 font-mono">85%</strong></span>
-            <span>Frequência Optativa: <strong className="text-emerald-700 font-mono">94%</strong></span>
+            <span>Nota Optativa: <strong className="text-slate-500 font-mono">—</strong></span>
+            <span>Frequência Optativa: <strong className="text-slate-500 font-mono">—</strong></span>
           </div>
         </div>
       </div>
@@ -698,7 +710,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <button
           type="button"
           onClick={handleRequestSave}
-          disabled={isSaving}
+          disabled={isSaving || !podeEditarTotais || !!parametroError}
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
@@ -706,12 +718,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         </button>
       </div>
 
-      {/* MODAL DE CONFIRMAÇÃO OBRIGATÓRIO DA SECRETARIA */}
+      {/* MODAL DE CONFIRMAÇÃO */}
       {isConfirmModalOpen && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-sky-200 overflow-hidden space-y-0">
-            
-            {/* Modal Header */}
+
             <div className="p-5 bg-gradient-to-r from-amber-600 to-amber-700 text-white flex items-center justify-between">
               <div className="flex items-center space-x-2.5">
                 <ShieldAlert className="w-6 h-6 text-amber-200" />
@@ -727,27 +738,37 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               </button>
             </div>
 
-            {/* Modal Content */}
             <div className="p-6 space-y-4 text-xs text-slate-700">
               <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
                 <p className="font-black text-amber-950 text-xs">
-                  Atenção: Sobrescrita de notas calculadas pelo SIDED+
+                  Atenção: sobrescrita do total consolidado
                 </p>
                 <p className="leading-relaxed">
-                  O valor exibido originalmente nesta tela é calculado a partir das avaliações que o professor lançou no SIDED+.
+                  O valor exibido originalmente é o total da divisão gravado em{' '}
+                  <code className="font-mono">totais_disciplina_trimestre</code> (soma dos componentes
+                  lançados no SIDED+), não a média anual.
                 </p>
                 <p className="font-bold text-amber-900 leading-relaxed">
-                  Ao confirmar, o valor manual digitado pela Secretaria vai <strong>SUBSTITUIR</strong> a exibição do total calculado para o aluno nesta disciplina no <strong>{selectedDivisao}</strong>.
+                  Ao confirmar, o valor manual vai <strong>SUBSTITUIR</strong> o total do aluno nesta
+                  disciplina em <strong>{divisaoAtual?.nome}</strong>.
                 </p>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
                 <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
                   <Lock className="w-4 h-4 text-amber-600" />
-                  Efeito de Trava Granular ao Professor:
+                  Efeito de trava granular:
                 </p>
                 <p className="text-slate-600 leading-relaxed">
-                  Esta combinação específica (<strong>Aluno + Disciplina + Trimestre</strong>) será marcada como <strong>BLOQUEADA</strong> no SIDED+. O professor não poderá lançar ou alterar avaliações para este aluno nesta disciplina neste trimestre.
+                  A combinação <strong>Aluno + Disciplina + Divisão</strong> será marcada como{' '}
+                  <strong>BLOQUEADA</strong> (<code className="font-mono">bloqueado_secretaria = true</code>).
+                </p>
+                <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>
+                    Registros existentes são atualizados (nunca apagados) e não há criação de linhas
+                    duplicadas para o mesmo aluno/disciplina/divisão.
+                  </span>
                 </p>
               </div>
 
@@ -756,7 +777,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               </p>
             </div>
 
-            {/* Modal Footer */}
             <div className="p-4 bg-slate-100 border-t border-slate-200 flex items-center justify-end space-x-3">
               <button
                 type="button"
@@ -769,7 +789,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
               <button
                 type="button"
-                onClick={executeSaveWithLock}
+                onClick={executeSave}
                 disabled={isSaving}
                 className="px-6 py-2.5 text-xs font-black text-white bg-amber-600 hover:bg-amber-700 rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
               >
@@ -794,4 +814,3 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     </div>
   );
 };
-

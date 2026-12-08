@@ -1,27 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, User, Layers, Info, CheckCircle2, AlertTriangle, Loader2, Lock } from 'lucide-react';
+import { ArrowLeft, BookOpen, User, Layers, Info, Loader2, Lock, AlertTriangle } from 'lucide-react';
 import { Student, SiproUser } from '../../types/student';
-import { Turma, DivisaoTrimestral, DIVISOES_TRIMESTRAIS, AvaliacaoFrequenciaItem } from '../../types/avaliacao';
+import { Turma } from '../../types/avaliacao';
 import {
   fetchAlunosDaTurmaGrid,
   fetchDisciplinasDaTurmaGrid,
-  fetchNotasAgregadasGrid,
+  fetchParametroAcademico,
+  fetchTotaisDaDivisao,
   fetchFaltasEAulasGrid,
-  fetchSiproTotaisSecretaria,
+  fetchConsolidacaoAcademica,
+  DivisaoAcademica,
+  ParametroAcademico,
   GridAluno,
   GridDisciplina,
-  GridNotaMap,
   GridFaltaMap,
   GridAulasInfo,
-  SiproTotaisMap,
+  TotalLinha,
+  ConsolidacaoAcademica,
 } from '../../lib/siproGridApi';
-import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
+import { isSupabaseReady } from '../../lib/supabase';
 
 interface VisualizarAvaliacaoProps {
   turma: Turma;
   student?: Student;
-  allStudents: Student[];
-  avaliacaoRecords: AvaliacaoFrequenciaItem[];
   currentUser?: SiproUser | null;
   onBack: () => void;
 }
@@ -29,134 +30,173 @@ interface VisualizarAvaliacaoProps {
 export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   turma,
   student,
-  allStudents,
-  avaliacaoRecords,
   currentUser,
   onBack,
 }) => {
-  const [selectedDivisao, setSelectedDivisao] = useState<DivisaoTrimestral>('1º Trimestre');
   const [viewMode, setViewMode] = useState<'MATRIZ' | 'TRANSPOSTO'>(student ? 'TRANSPOSTO' : 'MATRIZ');
-  const [selectedOptativa, setSelectedOptativa] = useState('COMPONENTE OPTATIVO 1');
 
-  // --- POSTGREST REAL DATA STATES ---
+  // --- DIVISÕES VINDAS DO BANCO ---
+  const [parametro, setParametro] = useState<ParametroAcademico | null>(null);
+  const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
+  const [selectedDivisaoId, setSelectedDivisaoId] = useState<string>('');
+  const [parametroError, setParametroError] = useState<string | null>(null);
+
+  // --- DADOS REAIS (PostgREST) ---
   const [dbStudents, setDbStudents] = useState<GridAluno[]>([]);
   const [dbDisciplinas, setDbDisciplinas] = useState<GridDisciplina[]>([]);
-  const [dbNotasMap, setDbNotasMap] = useState<GridNotaMap>({});
+  const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
   const [dbFaltasMap, setDbFaltasMap] = useState<GridFaltaMap>({});
-  const [dbSiproTotais, setDbSiproTotais] = useState<SiproTotaisMap>({});
   const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {} });
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
+  // --- CONSOLIDAÇÃO OFICIAL (média anual / nota final / origem) ---
+  const [consolidacao, setConsolidacao] = useState<ConsolidacaoAcademica | null>(null);
+  const [consolidacaoError, setConsolidacaoError] = useState<string | null>(null);
+  const [isLoadingConsolidacao, setIsLoadingConsolidacao] = useState<boolean>(false);
+
+  const divisaoAtual = divisoes.find((d) => d.id === selectedDivisaoId) || null;
+
   useEffect(() => {
     let active = true;
+    async function loadParametro() {
+      if (!isSupabaseReady()) {
+        setParametroError('Supabase não está configurado.');
+        return;
+      }
+      const res = await fetchParametroAcademico(turma.escolaId, turma.id);
+      if (!active) return;
+      if (res.error || !res.parametro) {
+        setParametro(null);
+        setDivisoes([]);
+        setParametroError(res.error);
+        return;
+      }
+      setParametro(res.parametro);
+      setDivisoes(res.parametro.divisoes);
+      setParametroError(null);
+      setSelectedDivisaoId((prev) =>
+        res.parametro!.divisoes.some((d) => d.id === prev) ? prev : res.parametro!.divisoes[0].id
+      );
+    }
+    loadParametro();
+    return () => { active = false; };
+  }, [turma.id, turma.escolaId]);
+
+  useEffect(() => {
+    let active = true;
+
     async function loadGridData() {
-      if (!isSupabaseReady()) return;
+      if (!divisaoAtual || !isSupabaseReady()) return;
       setIsLoadingGrid(true);
       setApiError(null);
 
-      // TESTE ISOLADO EXATO SOLICITADO
-      try {
-        const client = getSupabaseClient();
-        if (client) {
-          const { data, error } = await client
-            .from('totais_disciplina_trimestre')
-            .select('total')
-            .eq('aluno_id', '34e7eb59-5f1a-4b46-944d-aaf92cab8c4a')
-            .eq('turma_disciplina_id', 'aefaec42-3e66-4869-b5db-aa93320f5143')
-            .eq('trimestre', 1)
-            .single();
+      const [resAlunos, resDisc] = await Promise.all([
+        fetchAlunosDaTurmaGrid(turma.id, turma.escolaId),
+        fetchDisciplinasDaTurmaGrid(turma.id),
+      ]);
 
-          console.log('RESULTADO TESTE:', data, error);
-        }
-      } catch (err) {
-        console.log('RESULTADO TESTE ERR:', err);
-      }
+      if (!active) return;
 
-      // REGRA OBRIGATÓRIA 1: alunos?turma_id=eq.<TURMA_ID>&escola_id=eq.<ESCOLA_ID>...
-      const resAlunos = await fetchAlunosDaTurmaGrid(turma.id, turma.escolaId);
-
-      // REGRA OBRIGATÓRIA 3: turma_disciplinas?turma_id=eq.<TURMA_ID> + disciplinas?id=in.(<ids>)
-      const resDisc = await fetchDisciplinasDaTurmaGrid(turma.id);
-
-      let tdIds: string[] = [];
-      if (resDisc.data && resDisc.data.length > 0) {
-        tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
-      } else {
-        tdIds = turma.disciplinas.map((d) => d.id);
-      }
-
-      // REGRA OBRIGATÓRIA 4: avaliacoes + notas
-      const resNotas = await fetchNotasAgregadasGrid(tdIds, selectedDivisao);
-
-      // REGRA OBRIGATÓRIA 5: aulas + chamadas + metas_aulas
-      const resFaltas = await fetchFaltasEAulasGrid(tdIds, turma.id, selectedDivisao);
-
-      // Totais manuais da Secretaria (SIPRO)
-      const resSipro = await fetchSiproTotaisSecretaria(turma.id, selectedDivisao);
-
-      if (active) {
-        setDbStudents(resAlunos.data || []);
-        setDbDisciplinas(resDisc.data || []);
-        setDbNotasMap(resNotas.data || {});
-        setDbFaltasMap(resFaltas.faltasMap || {});
-        setDbSiproTotais(resSipro.data || {});
-        setDbAulasInfo(resFaltas.aulasInfo || { aulasDadasMap: {}, aulasPrevistasMap: {} });
+      if (resAlunos.error) {
+        setApiError(resAlunos.error);
         setIsLoadingGrid(false);
-
-        if (resAlunos.error) setApiError(resAlunos.error);
+        return;
       }
+      if (resDisc.error) {
+        setApiError(resDisc.error);
+        setIsLoadingGrid(false);
+        return;
+      }
+      if (resDisc.data.length === 0) {
+        setApiError(
+          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não há notas por disciplina.'
+        );
+        setIsLoadingGrid(false);
+        return;
+      }
+
+      const tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
+      const [resTotais, resFaltas] = await Promise.all([
+        fetchTotaisDaDivisao(tdIds, divisaoAtual),
+        fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual),
+      ]);
+
+      if (!active) return;
+
+      if (resTotais.error) setApiError(resTotais.error);
+      if (resFaltas.error) setApiError((prev) => prev ?? resFaltas.error);
+
+      const totaisMap: Record<string, TotalLinha> = {};
+      resTotais.data.forEach((row) => {
+        const key = `${row.alunoId}_${row.turmaDisciplinaId}`;
+        const current = totaisMap[key];
+        if (current?.atualizadoEm && row.atualizadoEm && current.atualizadoEm > row.atualizadoEm) return;
+        totaisMap[key] = row;
+      });
+
+      setDbStudents(resAlunos.data);
+      setDbDisciplinas(resDisc.data);
+      setDbTotais(totaisMap);
+      setDbFaltasMap(resFaltas.faltasMap);
+      setDbAulasInfo(resFaltas.aulasInfo);
+      setIsLoadingGrid(false);
     }
 
     loadGridData();
     return () => { active = false; };
-  }, [turma.id, turma.escolaId, selectedDivisao]);
+  }, [turma.id, turma.escolaId, divisaoAtual?.id]);
 
-  const currentDivisaoInfo = DIVISOES_TRIMESTRAIS.find((d) => d.divisao === selectedDivisao) || DIVISOES_TRIMESTRAIS[0];
+  // Consolidação só é montada na visão por divisões, onde a média/nota final aparecem.
+  useEffect(() => {
+    let active = true;
+    async function loadConsolidacao() {
+      if (viewMode !== 'TRANSPOSTO') return;
+      setIsLoadingConsolidacao(true);
+      setConsolidacaoError(null);
+      const res = await fetchConsolidacaoAcademica(turma.id, turma.escolaId);
+      if (!active) return;
+      if (res.error || !res.data) {
+        setConsolidacao(null);
+        setConsolidacaoError(res.error);
+      } else {
+        setConsolidacao(res.data);
+      }
+      setIsLoadingConsolidacao(false);
+    }
+    loadConsolidacao();
+    return () => { active = false; };
+  }, [viewMode, turma.id, turma.escolaId]);
 
-  // Active student list determination
-  const turmaStudents = allStudents.filter((s) => turma.alunosIds.includes(s.id));
-  const activeStudentList = student ? [student] : turmaStudents.length > 0 ? turmaStudents : allStudents.slice(0, 4);
+  const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
 
-  // Active grid students (using PostgREST data when available)
-  const displayStudents = dbStudents.length > 0
-    ? (student ? dbStudents.filter((s) => s.id === student.id) : dbStudents)
-    : activeStudentList;
+  const getTotal = (alunoId: string, turmaDisciplinaId: string) =>
+    dbTotais[`${alunoId}_${turmaDisciplinaId}`] ?? null;
 
-  // Active grid disciplines (using PostgREST turma_disciplinas + disciplinas)
-  const displayDisciplinas = dbDisciplinas.length > 0
-    ? dbDisciplinas.map((d) => ({
-        id: d.id,
-        turmaDisciplinaId: d.turmaDisciplinaId,
-        nome: d.nome,
-        aulasPrevistas: dbAulasInfo.aulasPrevistasMap[d.turmaDisciplinaId] || 40,
-        aulasDadas: dbAulasInfo.aulasDadasMap[d.turmaDisciplinaId] || 0,
-      }))
-    : turma.disciplinas.map((d) => ({
-        id: d.id,
-        turmaDisciplinaId: d.id,
-        nome: d.nome,
-        aulasPrevistas: d.aulasPrevistas,
-        aulasDadas: d.aulasDadas,
-      }));
-
-  // Helper to find record or DB value
-  const getRecord = (alunoId: string, disciplinaId: string, divisao: DivisaoTrimestral) => {
-    return avaliacaoRecords.find(
-      (r) => r.alunoId === alunoId && r.turmaId === turma.id && r.disciplinaId === disciplinaId && r.divisao === divisao
-    );
+  const getFalta = (alunoId: string, turmaDisciplinaId: string): number | null => {
+    const aulasDadas = dbAulasInfo.aulasDadasMap[turmaDisciplinaId] ?? 0;
+    if (aulasDadas === 0) return null;
+    return dbFaltasMap[`${alunoId}_${turmaDisciplinaId}`] ?? 0;
   };
 
-  // Check if grade is below passing score (e.g. < 60% of max grade for that division)
-  const isBelowAverage = (nota: number | null | undefined) => {
-    if (nota === null || nota === undefined) return false;
-    const threshold = currentDivisaoInfo.notaMaxima * 0.6;
-    return nota < threshold;
-  };
+  const formatNum = (value: number | null | undefined, casas = 2) =>
+    value === null || value === undefined ? '—' : Number(value).toFixed(casas);
+
+  const alunoConsolidado = displayStudents[0]?.id
+    ? consolidacao?.disciplinas.filter((d) => d.alunoId === displayStudents[0].id) ?? []
+    : [];
+
+  const pendenciasAluno = [...new Set(alunoConsolidado.flatMap((d) => d.pendencias))];
+  const origemAluno = alunoConsolidado.find((d) => d.origem)?.origem ?? null;
+  const atualizadoEmAluno = alunoConsolidado
+    .map((d) => d.atualizadoEm)
+    .filter((v): v is string => !!v)
+    .sort()
+    .pop() ?? null;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      
+
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">
         <div>
@@ -175,7 +215,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           </h1>
         </div>
 
-        {/* View mode toggle button */}
         <div className="flex items-center space-x-2 bg-sky-50 p-1 rounded-xl border border-sky-200 text-xs">
           <span className="font-bold text-sky-900 px-2">Visão:</span>
           <button
@@ -192,7 +231,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               viewMode === 'TRANSPOSTO' ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-800 hover:bg-sky-100'
             }`}
           >
-            Aluno x Trimestres
+            Aluno x Divisões
           </button>
         </div>
       </div>
@@ -212,46 +251,55 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               Nome da Turma - Endereço
             </span>
             <span className="font-extrabold text-sky-950 text-sm">
-              {turma.nome} — {turma.enderecoEscola}
+              {turma.nome}{turma.enderecoEscola ? ` — ${turma.enderecoEscola}` : ''}
             </span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano Administrativo</span>
-            <span className="font-mono font-bold text-slate-800">{turma.anoAdministrativo}</span>
+            <span className="font-mono font-bold text-slate-800">{turma.anoAdministrativo || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Período Letivo</span>
-            <span className="font-bold text-slate-800">{turma.periodoLetivo}</span>
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Tipo de Ensino</span>
-            <span className="font-bold text-slate-800">{turma.tipoEnsino}</span>
+            <span className="font-bold text-slate-800">{turma.periodoLetivo || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Nível de Ensino</span>
-            <span className="font-bold text-slate-800">{turma.nivel}</span>
+            <span className="font-bold text-slate-800">{turma.nivel || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano / Série / Etapa</span>
-            <span className="font-bold text-slate-800">{turma.etapa}</span>
+            <span className="font-bold text-slate-800">{turma.etapa || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <span className="text-[10px] font-bold text-slate-500 uppercase block">Turno</span>
-            <span className="font-bold text-slate-800">{turma.turno}</span>
+            <span className="font-bold text-slate-800">{turma.turno || '—'}</span>
           </div>
 
           <div className="md:col-span-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Nome da Matriz Curricular</span>
-            <span className="font-mono font-bold text-slate-800">{turma.matrizCurricular}</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Parâmetro Pedagógico Aplicado</span>
+            <span className="font-semibold text-slate-800">
+              {parametro
+                ? `${parametro.descricao} (${parametro.tipoDivisao || 'tipo não informado'}) • ${parametro.divisoes.length} divisão(ões) • ${parametro.quantidadeCasasDecimais} casa(s) decimal(is)`
+                : '—'}
+            </span>
           </div>
         </div>
       </div>
+
+      {parametroError && (
+        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-black uppercase tracking-wider">Divisões acadêmicas não configuradas</p>
+            <p className="font-semibold leading-relaxed">{parametroError}</p>
+          </div>
+        </div>
+      )}
 
       {/* BLOCO 2: Divisão da Turma */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
@@ -268,44 +316,64 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               Selecione a Divisão da Turma:
             </label>
             <select
-              value={selectedDivisao}
-              onChange={(e) => setSelectedDivisao(e.target.value as DivisaoTrimestral)}
-              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 shadow-2xs"
+              value={selectedDivisaoId}
+              onChange={(e) => setSelectedDivisaoId(e.target.value)}
+              disabled={divisoes.length === 0}
+              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
             >
-              {DIVISOES_TRIMESTRAIS.map((d) => (
-                <option key={d.divisao} value={d.divisao}>
-                  {d.divisao}
+              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
+              {divisoes.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}{d.recuperacaoFinal ? ' (recuperação)' : ''}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Card Informações da Divisão */}
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 flex items-start space-x-3">
             <Info className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
             <div>
               <p className="font-extrabold text-sky-950 text-xs">Informações da Divisão</p>
-              <p className="text-xs font-bold text-sky-800 mt-0.5">{currentDivisaoInfo.descricao}</p>
+              {divisaoAtual ? (
+                <div className="text-xs font-bold text-sky-800 mt-0.5 space-y-0.5">
+                  <p>
+                    {divisaoAtual.nome} — {divisaoAtual.formulaCalculo || 'fórmula não informada'} — Nota máxima{' '}
+                    {divisaoAtual.valorDivisao.toFixed(2)}
+                  </p>
+                  <p className="font-medium text-sky-700">
+                    Vigência: {divisaoAtual.dataInicio || '—'} a {divisaoAtual.dataFim || '—'}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs font-bold text-sky-800 mt-0.5">Nenhuma divisão ativa configurada</p>
+              )}
             </div>
           </div>
         </div>
       </div>
 
+      {apiError && (
+        <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 text-xs text-rose-900 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span className="font-semibold">{apiError}</span>
+        </div>
+      )}
+
       {/* BLOCO 3: Grid Principal */}
       {isLoadingGrid ? (
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-12 text-center flex flex-col items-center justify-center space-y-3">
           <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-          <p className="text-sm font-bold text-sky-900">Carregando dados da turma e notas via API PostgREST...</p>
-          <p className="text-xs text-sky-600">Consultando tabelas: alunos, turma_disciplinas, disciplinas, avaliacoes, notas, aulas e chamadas.</p>
+          <p className="text-sm font-bold text-sky-900">Carregando dados de alunos, notas e frequência...</p>
+          <p className="text-xs text-sky-600">Consultando: alunos, turma_disciplinas, disciplinas, totais_disciplina_trimestre, aulas, chamadas e metas_aulas.</p>
         </div>
       ) : viewMode === 'MATRIZ' ? (
         /* FORMATO 1: Matriz completa (Alunos nas LINHAS x Disciplinas nas COLUNAS) */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden space-y-3">
-          
+
           <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-extrabold uppercase tracking-wider">
-                Alunos Enturmados — {selectedDivisao}
+                Alunos Enturmados — {divisaoAtual?.nome ?? 'sem divisão'}
               </h3>
               <p className="text-[11px] text-sky-200">
                 Total de alunos na turma: <span className="font-extrabold text-white">{displayStudents.length}</span>
@@ -315,19 +383,14 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               <span className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> L = Enturmado Ativo
               </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> F = Faltoso/Transferido
-              </span>
             </div>
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[600px] relative border-t border-sky-200">
             <table className="w-full text-left border-collapse text-xs">
-              
-              {/* Header da Tabela com Disciplinas e Aulas Dadas */}
+
               <thead className="sticky top-0 bg-sky-100 text-sky-950 font-extrabold z-20 shadow-2xs">
                 <tr>
-                  {/* Colunas fixas */}
                   <th className="py-2.5 px-3 border-r border-b border-sky-300 min-w-[220px] bg-sky-100 sticky left-0 z-30">
                     Código SIMADE / Nome do Aluno
                   </th>
@@ -338,25 +401,27 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     SL
                   </th>
 
-                  {/* Colunas dinâmicas das Disciplinas */}
-                  {displayDisciplinas.map((disc) => (
-                    <th key={disc.id} colSpan={3} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
-                      <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
-                      <div className="text-[10px] font-normal text-sky-800 mt-0.5">
-                        Prev: {disc.aulasPrevistas} | Dadas: {disc.aulasDadas}
-                      </div>
-                    </th>
-                  ))}
+                  {dbDisciplinas.map((disc) => {
+                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId];
+                    const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                    return (
+                      <th key={disc.turmaDisciplinaId} colSpan={3} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
+                        <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
+                        <div className="text-[10px] font-normal text-sky-800 mt-0.5">
+                          Prev: {previstas === null || previstas === undefined ? '—' : previstas} | Dadas: {dadas}
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
 
-                {/* Sub-cabeçalho D / Nota / Falta */}
                 <tr className="bg-sky-200/70 text-[10px] uppercase tracking-wider text-sky-950 border-b border-sky-300">
                   <th className="py-1 px-3 border-r border-sky-300 sticky left-0 z-30 bg-sky-200">Aluno</th>
                   <th className="py-1 px-2 border-r border-sky-300 text-center sticky left-[220px] z-30 bg-sky-200">Sit.</th>
                   <th className="py-1 px-2 border-r border-sky-300 text-center sticky left-[268px] z-30 bg-sky-200">SL</th>
 
-                  {displayDisciplinas.map((disc) => (
-                    <React.Fragment key={`${disc.id}-sub`}>
+                  {dbDisciplinas.map((disc) => (
+                    <React.Fragment key={`${disc.turmaDisciplinaId}-sub`}>
                       <th className="py-1 px-1.5 border-r border-sky-300 text-center w-8" title="Dispensa">D</th>
                       <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[50px]">Nota</th>
                       <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[45px]">Falta</th>
@@ -365,23 +430,21 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                 </tr>
               </thead>
 
-              {/* Corpo da Tabela */}
               <tbody className="divide-y divide-slate-200 bg-white">
                 {displayStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={3 + displayDisciplinas.length * 3} className="py-8 text-center text-slate-500 font-medium">
+                    <td colSpan={3 + dbDisciplinas.length * 3} className="py-8 text-center text-slate-500 font-medium">
                       Não há alunos enturmados nesta turma. (Consulta: <code className="font-mono text-xs text-sky-800">alunos?turma_id={turma.id}&escola_id={turma.escolaId}</code>)
                     </td>
                   </tr>
                 ) : (
-                  displayStudents.map((st: any) => (
+                  displayStudents.map((st) => (
                     <tr key={st.id} className="hover:bg-sky-50/50 transition-colors">
-                      
-                      {/* Sticky Aluno Info */}
+
                       <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900 sticky left-0 bg-white z-10 whitespace-nowrap">
-                        <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || st.codigoSimade || 'SIMADE-N/A'}</div>
-                        <div className="text-xs font-black text-slate-900">{st.nome_completo || st.nomeCompleto}</div>
-                        <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || st.codigoInep || 'N/A'}</div>
+                        <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || 'SIMADE-N/A'}</div>
+                        <div className="text-xs font-black text-slate-900">{st.nome_completo}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || 'N/A'}</div>
                       </td>
 
                       <td className="py-2.5 px-2 border-r border-slate-200 text-center sticky left-[220px] bg-white z-10 font-bold">
@@ -391,64 +454,30 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                       </td>
 
                       <td className="py-2.5 px-2 border-r border-slate-200 text-center sticky left-[268px] bg-white z-10 text-[10px] font-bold text-slate-500">
-                        {st.necessidadesEspeciais?.exclusivoSalaRecursos ? 'Sim' : '-'}
+                        {st.exclusivo_sala_recursos ? 'Sim' : '-'}
                       </td>
 
-                      {/* Disciplinas cells */}
-                      {displayDisciplinas.map((disc) => {
-                        const key = `${st.id}_${disc.turmaDisciplinaId}`;
-                        const altKey = `${st.id}_${disc.id}`;
-                        const siproItem = dbSiproTotais[key] || dbSiproTotais[altKey];
-
-                        const notaAgregada = dbNotasMap[key] ?? dbNotasMap[altKey];
-                        const faltaContada = dbFaltasMap[key] ?? dbFaltasMap[altKey];
-                        const rec = getRecord(st.id, disc.id, selectedDivisao);
-
-                        // Prioritize notaAgregada (totais_disciplina_trimestre.total) directly from DB
-                        const isSecretaria = !!siproItem && siproItem.notaTotal !== null;
-                        const finalNota = notaAgregada !== undefined && notaAgregada !== null
-                          ? notaAgregada
-                          : (isSecretaria ? siproItem.notaTotal : rec?.nota);
-                        const finalFalta = (siproItem && siproItem.faltaTotal !== null) ? siproItem.faltaTotal : (faltaContada !== undefined ? faltaContada : rec?.falta);
-
-                        if (st.id === '00546a84-a9db-4554-a7fc-21a3d6b33694' || String(st.nome_completo || st.nomeCompleto || '').toUpperCase().includes('DANIEL')) {
-                          console.log('[SIGEA+ DEBUG Cell] Daniel cell rendering:', {
-                            stId: st.id,
-                            discNome: disc.nome,
-                            key,
-                            altKey,
-                            dbNotasMap_key: dbNotasMap[key],
-                            dbNotasMap_altKey: dbNotasMap[altKey],
-                            notaAgregada,
-                            siproItemNotaTotal: siproItem?.notaTotal,
-                            finalNota,
-                          });
-                        }
-
-                        const isLow = isBelowAverage(finalNota);
+                      {dbDisciplinas.map((disc) => {
+                        const total = getTotal(st.id, disc.turmaDisciplinaId);
+                        const falta = getFalta(st.id, disc.turmaDisciplinaId);
+                        const isSecretaria = total?.origem === 'manual_secretaria';
 
                         return (
-                          <React.Fragment key={`${st.id}-${disc.id}`}>
-                            {/* Dispensa */}
-                            <td className="py-2 px-1.5 border-r border-slate-200 text-center font-mono text-[10px] text-slate-400">
-                              {rec?.dispensa ? 'S' : '-'}
+                          <React.Fragment key={`${st.id}-${disc.turmaDisciplinaId}`}>
+                            <td className="py-2 px-1.5 border-r border-slate-200 text-center font-mono text-[10px] text-slate-400" title="Dispensa não existe no contrato atual">
+                              -
                             </td>
 
-                            {/* Nota */}
                             <td
                               className={`py-2 px-2 border-r border-slate-200 text-center font-mono font-bold text-xs ${
-                                isSecretaria
-                                  ? 'bg-amber-50 text-amber-950 font-black'
-                                  : isLow
-                                  ? 'bg-rose-50 text-rose-700 font-black'
-                                  : 'text-slate-900'
+                                isSecretaria ? 'bg-amber-50 text-amber-950 font-black' : 'text-slate-900'
                               }`}
                             >
                               <div className="flex flex-col items-center justify-center space-y-0.5">
-                                <span>{finalNota !== undefined && finalNota !== null ? Number(finalNota).toFixed(2) : '—'}</span>
+                                <span>{formatNum(total?.total ?? null)}</span>
                                 {isSecretaria && (
                                   <span
-                                    title="Definido e bloqueado pela Secretaria"
+                                    title="Total definido e bloqueado pela Secretaria"
                                     className="inline-flex items-center gap-0.5 px-1 py-0.2 text-[8px] font-black bg-amber-100 text-amber-900 border border-amber-300 rounded-full"
                                   >
                                     <Lock className="w-2.5 h-2.5 text-amber-800" />
@@ -458,9 +487,8 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                               </div>
                             </td>
 
-                            {/* Falta */}
                             <td className="py-2 px-2 border-r border-slate-200 text-center font-mono text-xs text-slate-700">
-                              {finalFalta !== undefined && finalFalta !== null ? finalFalta : '—'}
+                              {falta === null ? '—' : falta}
                             </td>
                           </React.Fragment>
                         );
@@ -473,83 +501,140 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           </div>
         </div>
       ) : (
-        /* FORMATO 2: Visão Transposta (Disciplinas nas LINHAS x Trimestres nas COLUNAS) */
+        /* FORMATO 2: Visão Transposta (Disciplinas nas LINHAS x Divisões nas COLUNAS) */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
           <div className="p-3 bg-sky-900 text-white rounded-xl flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <User className="w-4 h-4 text-sky-200" />
               <span className="font-extrabold text-xs">
-                Aluno: {displayStudents[0]?.codigo_simade || displayStudents[0]?.codigoSimade || 'SIMADE-N/A'} - {displayStudents[0]?.nome_completo || displayStudents[0]?.nomeCompleto}
+                Aluno: {displayStudents[0]?.codigo_simade || 'SIMADE/N-A'} - {displayStudents[0]?.nome_completo || '—'}
               </span>
             </div>
-            <span className="text-[11px] text-sky-200 font-mono">INEP: {displayStudents[0]?.codigo_inep || displayStudents[0]?.codigoInep || 'N/A'}</span>
+            <span className="text-[11px] text-sky-200 font-mono">INEP: {displayStudents[0]?.codigo_inep || 'N/A'}</span>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-sky-100 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
-                  <th className="py-3 px-3 border-r border-sky-200 min-w-[180px]">Componente Curricular</th>
-                  
-                  {DIVISOES_TRIMESTRAIS.map((div) => (
-                    <th key={div.divisao} colSpan={4} className="py-2 px-2 border-r border-sky-200 text-center bg-sky-200/60">
-                      {div.divisao}
+          {!student && displayStudents.length > 1 && (
+            <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Exibindo o primeiro aluno enturmado. Pesquise por aluno para ver a visão individual.
+            </p>
+          )}
+
+          {consolidacaoError && (
+            <div className="bg-rose-50 border border-rose-300 rounded-xl p-3 text-xs text-rose-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span className="font-semibold">{consolidacaoError}</span>
+            </div>
+          )}
+
+          {isLoadingConsolidacao ? (
+            <div className="p-10 text-center flex flex-col items-center space-y-2">
+              <Loader2 className="w-7 h-7 text-sky-600 animate-spin" />
+              <p className="text-xs font-bold text-sky-900">Consolidando médias e frequência...</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-sky-100 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
+                    <th className="py-3 px-3 border-r border-sky-200 min-w-[180px]">Componente Curricular</th>
+
+                    {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => (
+                      <th key={div.id} colSpan={4} className="py-2 px-2 border-r border-sky-200 text-center bg-sky-200/60">
+                        {div.nome}
+                      </th>
+                    ))}
+
+                    <th colSpan={2} className="py-2 px-2 text-center bg-emerald-100 text-emerald-950">
+                      Consolidação
                     </th>
-                  ))}
-                </tr>
-
-                <tr className="bg-sky-50 text-[10px] font-bold text-sky-900 border-b border-sky-200 uppercase">
-                  <th className="py-1.5 px-3 border-r border-sky-200">Disciplina</th>
-                  {DIVISOES_TRIMESTRAIS.map((div) => (
-                    <React.Fragment key={`${div.divisao}-sub`}>
-                      <th className="py-1.5 px-2 border-r border-sky-200 text-center">Nota</th>
-                      <th className="py-1.5 px-1 border-r border-sky-200 text-center">Prev.</th>
-                      <th className="py-1.5 px-1 border-r border-sky-200 text-center">Dadas</th>
-                      <th className="py-1.5 px-2 border-r border-sky-200 text-center">Falta</th>
-                    </React.Fragment>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
-                {displayDisciplinas.map((disc) => (
-                  <tr key={disc.id} className="hover:bg-sky-50/50 transition-colors">
-                    <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900">
-                      {disc.nome}
-                    </td>
-
-                    {DIVISOES_TRIMESTRAIS.map((div) => {
-                      const stId = displayStudents[0]?.id || '';
-                      const key = `${stId}_${disc.turmaDisciplinaId}`;
-                      const notaAgregada = dbNotasMap[key];
-                      const faltaContada = dbFaltasMap[key];
-                      const rec = getRecord(stId, disc.id, div.divisao);
-
-                      const finalNota = notaAgregada !== undefined ? notaAgregada : rec?.nota;
-                      const finalFalta = faltaContada !== undefined ? faltaContada : rec?.falta;
-
-                      const isLow = isBelowAverage(finalNota);
-
-                      return (
-                        <React.Fragment key={`${disc.id}-${div.divisao}`}>
-                          <td className={`py-2 px-2 border-r border-slate-200 text-center font-mono font-bold ${isLow ? 'text-rose-700 bg-rose-50' : 'text-slate-900'}`}>
-                            {finalNota !== undefined && finalNota !== null ? Number(finalNota).toFixed(2) : '—'}
-                          </td>
-                          <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
-                            {disc.aulasPrevistas}
-                          </td>
-                          <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
-                            {disc.aulasDadas}
-                          </td>
-                          <td className="py-2 px-2 border-r border-slate-200 text-center font-mono text-slate-800">
-                            {finalFalta !== undefined && finalFalta !== null ? finalFalta : '—'}
-                          </td>
-                        </React.Fragment>
-                      );
-                    })}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+
+                  <tr className="bg-sky-50 text-[10px] font-bold text-sky-900 border-b border-sky-200 uppercase">
+                    <th className="py-1.5 px-3 border-r border-sky-200">Disciplina</th>
+                    {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => (
+                      <React.Fragment key={`${div.id}-sub`}>
+                        <th className="py-1.5 px-2 border-r border-sky-200 text-center">Nota</th>
+                        <th className="py-1.5 px-1 border-r border-sky-200 text-center">Prev.</th>
+                        <th className="py-1.5 px-1 border-r border-sky-200 text-center">Dadas</th>
+                        <th className="py-1.5 px-2 border-r border-sky-200 text-center">Falta</th>
+                      </React.Fragment>
+                    ))}
+                    <th className="py-1.5 px-2 border-r border-sky-200 text-center bg-emerald-50">Média Anual</th>
+                    <th className="py-1.5 px-2 border-r border-sky-200 text-center bg-emerald-50">Nota Final</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 bg-white">
+                  {dbDisciplinas.map((disc) => {
+                    const consolidado = alunoConsolidado.find((d) => d.turmaDisciplinaId === disc.turmaDisciplinaId);
+
+                    return (
+                      <tr key={disc.turmaDisciplinaId} className="hover:bg-sky-50/50 transition-colors">
+                        <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900">
+                          {disc.nome}
+                        </td>
+
+                        {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => {
+                          const d = consolidado?.divisoes.find((x) => x.divisaoId === div.id);
+                          return (
+                            <React.Fragment key={`${disc.turmaDisciplinaId}-${div.id}`}>
+                              <td className="py-2 px-2 border-r border-slate-200 text-center font-mono font-bold text-slate-900">
+                                {formatNum(d?.notaTotal ?? null)}
+                              </td>
+                              <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
+                                {d?.aulasPrevistas === null || d?.aulasPrevistas === undefined ? '—' : d.aulasPrevistas}
+                              </td>
+                              <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
+                                {d ? d.aulasDadas : '—'}
+                              </td>
+                              <td className="py-2 px-2 border-r border-slate-200 text-center font-mono text-slate-800">
+                                {d?.faltas === null || d?.faltas === undefined ? '—' : d.faltas}
+                              </td>
+                            </React.Fragment>
+                          );
+                        })}
+
+                        <td className="py-2 px-2 border-r border-slate-200 text-center font-mono font-black text-emerald-800 bg-emerald-50/60">
+                          {formatNum(consolidado?.mediaAnual ?? null, parametro?.quantidadeCasasDecimais ?? 2)}
+                        </td>
+                        <td className="py-2 px-2 border-r border-slate-200 text-center font-mono font-black text-emerald-900 bg-emerald-50/60">
+                          {formatNum(consolidado?.notaFinal ?? null, parametro?.quantidadeCasasDecimais ?? 2)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Origem e atualização dos registros */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1">
+            <p>
+              <strong>Origem dos dados:</strong>{' '}
+              {origemAluno === 'manual_secretaria'
+                ? 'total definido manualmente pela Secretaria (SIPRO)'
+                : origemAluno === 'automatico'
+                ? 'total consolidado pelo SIDED+ (avaliações/notas)'
+                : 'sem total consolidado'}
+            </p>
+            <p>
+              <strong>Última atualização:</strong>{' '}
+              {atualizadoEmAluno ? new Date(atualizadoEmAluno).toLocaleString('pt-BR') : '—'}
+            </p>
+            <p>
+              <strong>Consolidação gerada em:</strong>{' '}
+              {consolidacao ? new Date(consolidacao.geradoEm).toLocaleString('pt-BR') : '—'}
+            </p>
+            {pendenciasAluno.length > 0 && (
+              <div className="text-amber-900 font-semibold">
+                <p>Pendências de configuração/dados:</p>
+                <ul className="list-disc pl-5">
+                  {pendenciasAluno.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -560,20 +645,14 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           Componente Curricular Optativo
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
-          <div>
-            <select
-              value={selectedOptativa}
-              onChange={(e) => setSelectedOptativa(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-xl bg-white text-slate-800"
-            >
-              <option value="COMPONENTE OPTATIVO 1">COMPONENTE OPTATIVO 1 - Robótica Escolar</option>
-              <option value="COMPONENTE OPTATIVO 2">COMPONENTE OPTATIVO 2 - Espanhol</option>
-            </select>
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-600 font-semibold">
+            O contrato atual não possui tabela de componente optativo. Nenhum valor é exibido para não
+            apresentar dado fictício.
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-around font-extrabold text-slate-800">
-            <span>Nota: <strong className="text-sky-700 font-mono">85%</strong></span>
-            <span>Frequência: <strong className="text-emerald-700 font-mono">94%</strong></span>
+            <span>Nota: <strong className="text-slate-500 font-mono">—</strong></span>
+            <span>Frequência: <strong className="text-slate-500 font-mono">—</strong></span>
           </div>
         </div>
       </div>

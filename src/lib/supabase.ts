@@ -1,8 +1,8 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { School, Student, SiproUser } from '../types/student';
-import { Turma } from '../types/avaliacao';
+import { Turma, Disciplina } from '../types/avaliacao';
 import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from '../data/mockData';
-import { INITIAL_TURMAS, INITIAL_DISCIPLINAS } from '../data/mockAvaliacao';
+import { INITIAL_TURMAS } from '../data/mockAvaliacao';
 import { DeclaracaoTransporteEscolar, BairroTransporte, VeiculoTransporte, RotaTransporte } from '../types/transporteEscolar';
 import { INITIAL_DECLARACAO, INITIAL_BAIRROS, INITIAL_VEICULOS, INITIAL_ROTAS } from '../data/mockTransporteEscolar';
 import { resolveTurmaName } from '../utils/codeAndDateUtils';
@@ -265,27 +265,38 @@ CREATE TABLE IF NOT EXISTS public.metas_aulas (
   total_aulas INT DEFAULT 40
 );
 
--- 6. Tabela da Secretaria/Sistema: Totais Por Disciplina e Trimestre
+-- 6. Totais por disciplina e divisão (consolidado do SIDED+ / SIPRO)
+-- "trimestre" é o identificador legado (NUMERIC = divisoes.ordem) e "divisao_id" é
+-- o identificador oficial da divisão. A chave lógica é
+-- (aluno_id, turma_disciplina_id, divisao_id) — o SIPRO atualiza a linha existente
+-- em vez de inserir outra.
 CREATE TABLE IF NOT EXISTS public.totais_disciplina_trimestre (
   id TEXT PRIMARY KEY,
   aluno_id TEXT NOT NULL,
   turma_disciplina_id TEXT NOT NULL,
   disciplina_id TEXT,
-  trimestre TEXT NOT NULL,
+  divisao_id TEXT,
+  trimestre NUMERIC NOT NULL,
   total NUMERIC,
   origem TEXT DEFAULT 'automatico',
   bloqueado_secretaria BOOLEAN DEFAULT FALSE,
   atualizado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+-- Recomendado (valide antes de aplicar, pois falha se já existirem duplicatas):
+-- CREATE UNIQUE INDEX IF NOT EXISTS uq_totais_aluno_td_divisao
+--   ON public.totais_disciplina_trimestre (aluno_id, turma_disciplina_id, divisao_id);
 
--- 7. Tabela Própria e Independente para Totais Manuais da Secretaria (SIPRO)
+-- 7. Totais manuais da Secretaria (SIPRO) — hoje usada apenas para faltas manuais,
+-- pois o total de nota é gravado em totais_disciplina_trimestre.
+-- A tabela NÃO existe no banco de produção atual; é uma alteração pendente.
 CREATE TABLE IF NOT EXISTS public.sipro_totais_secretaria (
   id TEXT PRIMARY KEY,
   aluno_id TEXT NOT NULL,
   turma_id TEXT NOT NULL,
   turma_disciplina_id TEXT NOT NULL,
   disciplina_id TEXT NOT NULL,
-  trimestre TEXT NOT NULL,
+  divisao_id TEXT NOT NULL,
+  trimestre NUMERIC NOT NULL,
   nota_total NUMERIC,
   falta_total INT,
   bloqueado BOOLEAN DEFAULT TRUE,
@@ -295,13 +306,11 @@ CREATE TABLE IF NOT EXISTS public.sipro_totais_secretaria (
 );
 
 -- 8. Módulo Matriz Curricular (Arquitetura Base)
--- Garantir compatibilidade de tipos (se tabelas prévias com id UUID existirem no Supabase)
-DROP TABLE IF EXISTS public.parametro_divisoes CASCADE;
-DROP TABLE IF EXISTS public.matrizes_curriculares CASCADE;
-DROP TABLE IF EXISTS public.parametros CASCADE;
-DROP TABLE IF EXISTS public.divisoes CASCADE;
-DROP TABLE IF EXISTS public.periodos_letivos CASCADE;
-
+-- ATENÇÃO: este script NÃO remove tabelas. Versões anteriores executavam
+-- DROP TABLE ... CASCADE em periodos_letivos, divisoes, parametros,
+-- parametro_divisoes e matrizes_curriculares, apagando dados reais.
+-- As tabelas abaixo são criadas apenas quando ainda não existem.
+-- Se precisar recriar a estrutura, faça backup e avalie manualmente.
 CREATE TABLE public.periodos_letivos (
   id TEXT PRIMARY KEY,
   escola_id TEXT,
@@ -441,7 +450,13 @@ CREATE TABLE IF NOT EXISTS public.enturmacao_historico (
   criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Permissões RLS (Row Level Security)
+-- 9. Permissões RLS (Row Level Security)
+-- ATENÇÃO: as políticas abaixo são PERMISSIVAS (FOR ALL USING (true)) e refletem
+-- a arquitetura atual do SIPRO+ (acesso direto do navegador com a chave anon).
+-- Isso significa que qualquer portador da chave anon pode ler/gravar todas as
+-- tabelas. A substituição por políticas por papel (Supabase Auth / API server-side)
+-- está documentada como pendência de banco no relatório de revisão e NÃO deve ser
+-- aplicada sem planejar a migração do fluxo de autenticação.
 ALTER TABLE public.alunos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.escolas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
@@ -830,6 +845,12 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
 }
 
 // Fetch Turmas from Supabase table 'turmas'
+//
+// Contrato real de `turmas`: id, codigo, nome, ano, nivel, etapa_ensino, ano_serie,
+// turno, escola_id, periodo_letivo_id (não existem ano_administrativo,
+// periodo_letivo, tipo_ensino, tipo_turma, situacao, disciplinas, alunos_ids).
+// Disciplinas vêm de turma_disciplinas + disciplinas e alunos de alunos.turma_id.
+// Nenhum valor fictício é usado quando o dado não existe.
 export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data: Turma[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
@@ -837,64 +858,105 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
   }
 
   try {
-    let query = client.from('turmas').select('*');
+    let query = client
+      .from('turmas')
+      .select('id,codigo,nome,ano,nivel,etapa_ensino,ano_serie,turno,escola_id,periodo_letivo_id');
     if (escolaId) {
       query = query.eq('escola_id', escolaId);
     }
 
-    let { data, error } = await query;
-
-    if (error && escolaId) {
-      // Fallback query without .or filter
-      const res = await client.from('turmas').select('*').eq('escola_id', escolaId);
-      if (!res.error && res.data) {
-        data = res.data;
-        error = null;
-      }
-    }
+    const { data, error } = await query.order('nome', { ascending: true });
 
     if (error) {
       return { data: [], error: `Erro na tabela 'turmas' do Supabase: ${error.message}` };
     }
-
     if (!data || data.length === 0) {
       return { data: [], error: null };
     }
 
-    const mapped: Turma[] = data.map((item: any) => {
-      let discArr = [];
-      if (typeof item.disciplinas === 'string') {
-        try { discArr = JSON.parse(item.disciplinas); } catch { discArr = []; }
-      } else if (Array.isArray(item.disciplinas)) {
-        discArr = item.disciplinas;
-      }
+    const turmaIds = data.map((t: any) => t.id);
+    const periodoIds = [...new Set(data.map((t: any) => t.periodo_letivo_id).filter(Boolean))];
+    const escolaIds = [...new Set(data.map((t: any) => t.escola_id).filter(Boolean))];
 
-      let alunosArr = [];
-      if (typeof item.alunos_ids === 'string') {
-        try { alunosArr = JSON.parse(item.alunos_ids); } catch { alunosArr = []; }
-      } else if (Array.isArray(item.alunos_ids)) {
-        alunosArr = item.alunos_ids;
-      } else if (Array.isArray(item.alunosIds)) {
-        alunosArr = item.alunosIds;
+    const [tdRes, periodosRes, alunosRes, escolasRes] = await Promise.all([
+      client.from('turma_disciplinas').select('id,turma_id,disciplina_id').in('turma_id', turmaIds),
+      periodoIds.length > 0
+        ? client.from('periodos_letivos').select('id,nome,ano_administrativo').in('id', periodoIds)
+        : Promise.resolve({ data: [] as any[], error: null as any }),
+      client.from('alunos').select('id,turma_id').in('turma_id', turmaIds),
+      escolaIds.length > 0
+        ? client.from('escolas').select('id,nome,municipio,uf,endereco,numero,bairro').in('id', escolaIds)
+        : Promise.resolve({ data: [] as any[], error: null as any }),
+    ]);
+
+    if (tdRes.error) {
+      return { data: [], error: `Erro ao consultar 'turma_disciplinas': ${tdRes.error.message}` };
+    }
+    if (alunosRes.error) {
+      return { data: [], error: `Erro ao consultar 'alunos' para as turmas: ${alunosRes.error.message}` };
+    }
+
+    const tdRows = (tdRes.data ?? []) as any[];
+    const discIds = [...new Set(tdRows.map((td) => td.disciplina_id).filter(Boolean))];
+
+    let discNomeMap = new Map<string, string>();
+    if (discIds.length > 0) {
+      const { data: discData, error: discError } = await client
+        .from('disciplinas')
+        .select('id,nome')
+        .in('id', discIds);
+      if (discError) {
+        return { data: [], error: `Erro ao consultar 'disciplinas': ${discError.message}` };
       }
+      discNomeMap = new Map((discData ?? []).map((d: any) => [d.id, d.nome]));
+    }
+
+    const discPorTurma = new Map<string, Disciplina[]>();
+    tdRows.forEach((td) => {
+      const list = discPorTurma.get(td.turma_id) ?? [];
+      list.push({ id: td.disciplina_id, nome: discNomeMap.get(td.disciplina_id) ?? td.disciplina_id });
+      discPorTurma.set(td.turma_id, list);
+    });
+
+    const alunosPorTurma = new Map<string, string[]>();
+    ((alunosRes.data ?? []) as any[]).forEach((a) => {
+      if (!a.turma_id) return;
+      const list = alunosPorTurma.get(a.turma_id) ?? [];
+      list.push(a.id);
+      alunosPorTurma.set(a.turma_id, list);
+    });
+
+    const periodoMap = new Map<string, any>(
+      ((periodosRes.data ?? []) as any[]).map((p) => [p.id, p])
+    );
+    const escolaMap = new Map<string, any>(((escolasRes.data ?? []) as any[]).map((e) => [e.id, e]));
+
+    const mapped: Turma[] = data.map((item: any) => {
+      const periodo = item.periodo_letivo_id ? periodoMap.get(item.periodo_letivo_id) : undefined;
+      const escola = item.escola_id ? escolaMap.get(item.escola_id) : undefined;
+      const endereco = escola
+        ? [escola.endereco, escola.numero, escola.bairro].filter(Boolean).join(', ') +
+          (escola.municipio ? ` - ${escola.municipio}/${escola.uf || ''}` : '')
+        : '';
 
       return {
         id: item.id,
         codigo: item.codigo || item.id,
-        nome: item.nome || item.nome_turma || 'Turma sem Nome',
-        anoAdministrativo: item.ano_administrativo || item.anoAdministrativo || '2026',
-        periodoLetivo: item.periodo_letivo || item.periodoLetivo || '2026 - Anual (Trimestral)',
-        tipoEnsino: item.tipo_ensino || item.tipoEnsino || 'Ensino Regular',
-        nivel: item.nivel || 'Ensino Fundamental',
-        etapa: item.etapa || '',
-        turno: item.turno || 'Matutino',
-        tipoTurma: item.tipo_turma || item.tipoTurma || 'Regular',
-        situacao: item.situacao || 'Ativo',
-        escolaId: item.escola_id || item.escolaId || escolaId || '',
-        enderecoEscola: item.endereco_escola || item.enderecoEscola || '',
-        matrizCurricular: item.matriz_curricular || item.matrizCurricular || '',
-        disciplinas: discArr.length > 0 ? discArr : INITIAL_DISCIPLINAS,
-        alunosIds: alunosArr,
+        nome: item.nome || 'Turma sem Nome',
+        anoAdministrativo: periodo?.ano_administrativo ? String(periodo.ano_administrativo) : '',
+        periodoLetivo: periodo?.nome || '',
+        periodoLetivoId: item.periodo_letivo_id || undefined,
+        tipoEnsino: '',
+        nivel: item.nivel || '',
+        etapa: item.ano_serie || item.etapa_ensino || item.ano || '',
+        turno: item.turno || '',
+        tipoTurma: '',
+        situacao: 'Ativo',
+        escolaId: item.escola_id || escolaId || '',
+        enderecoEscola: endereco,
+        matrizCurricular: '',
+        disciplinas: discPorTurma.get(item.id) ?? [],
+        alunosIds: alunosPorTurma.get(item.id) ?? [],
       };
     });
 
@@ -1028,7 +1090,7 @@ export async function upsertWithColumnFallback(
   client: any,
   table: string,
   dataOrList: Record<string, any> | Record<string, any>[]
-): Promise<{ data?: any; error: any }> {
+): Promise<{ data?: any; error: any; droppedColumns?: string[] }> {
   const isArray = Array.isArray(dataOrList);
   let currentPayload: Record<string, any>[] = isArray
     ? (dataOrList as Record<string, any>[])
@@ -1036,9 +1098,18 @@ export async function upsertWithColumnFallback(
 
   if (!currentPayload || currentPayload.length === 0) return { error: null };
 
+  const droppedColumns: string[] = [];
+
   for (let attempt = 0; attempt < 15; attempt++) {
     const { data, error } = await client.from(table).upsert(isArray ? currentPayload : currentPayload[0]);
-    if (!error) return { data, error: null };
+    if (!error) {
+      if (droppedColumns.length > 0) {
+        console.error(
+          `⛔ INCOMPATIBILIDADE DE SCHEMA em '${table}': gravação concluída sem as colunas ${droppedColumns.join(', ')}.`
+        );
+      }
+      return { data, error: null, droppedColumns };
+    }
 
     const msg = error.message || '';
 
@@ -1079,34 +1150,23 @@ export async function upsertWithColumnFallback(
       });
 
       if (removedAny) {
-        console.warn(`⚠️ Tabela '${table}': coluna '${missingCol}' inexistente no schema. Removida e tentando novamente...`);
+        const aviso = `INCOMPATIBILIDADE DE SCHEMA na tabela '${table}': a coluna '${missingCol}' não existe e o valor correspondente NÃO foi gravado.`;
+        console.error(`⛔ ${aviso}`);
+        droppedColumns.push(missingCol);
         continue;
       }
-    }
-
-    // If error is about turma_id constraint or type mismatch
-    if (msg.toLowerCase().includes('turma_id')) {
-      let modified = false;
-      currentPayload = currentPayload.map((item) => {
-        if ('turma_id' in item) {
-          modified = true;
-          const clone = { ...item };
-          if (typeof clone.turma_id === 'string') {
-            clone.turma_id = 1;
-          } else {
-            delete clone.turma_id;
-          }
-          return clone;
-        }
-        return item;
-      });
-      if (modified) continue;
     }
 
     return { data: null, error };
   }
 
   return { data: null, error: { message: `Excedido o número de tentativas para salvar em ${table}.` } };
+}
+
+// Verifica se uma tabela existe no schema exposto pelo PostgREST.
+export async function tableExists(client: any, table: string): Promise<boolean> {
+  const { error } = await client.from(table).select('*').limit(0);
+  return !error;
 }
 
 // Insert / Update Student to Supabase
@@ -1274,76 +1334,73 @@ export const DEFAULT_DEMO_USERS: SiproUser[] = [
 ];
 
 // Authenticate user against Supabase 'users' or 'admins' table
+//
+// Importante: não existe login de demonstração nem aceitação de qualquer senha.
+// A senha informada precisa coincidir com `users.senha` / `admins.senha_hash`.
+// (A coluna `users.senha` guarda texto puro no contrato atual — a migração para
+// hash é uma pendência de banco documentada no relatório de revisão.)
 export async function loginUserWithSupabase(
   loginInput: string,
   passwordInput: string
 ): Promise<{ user: SiproUser | null; error: string | null }> {
   const client = getSupabaseClient();
 
-  // If Supabase is not connected or fails, check default demo users
   if (!client) {
-    const demo = DEFAULT_DEMO_USERS.find(
-      (u) =>
-        (u.login.toLowerCase() === loginInput.trim().toLowerCase() ||
-          u.email?.toLowerCase() === loginInput.trim().toLowerCase())
-    );
-    if (demo && passwordInput) {
-      return { user: demo, error: null };
-    }
     return {
       user: null,
-      error: 'Supabase não está configurado e nenhum usuário local coincidiu. Tente usar uma das contas demonstrativas ou conecte ao Supabase.',
+      error: 'Supabase não está configurado. Informe a URL e a chave para autenticar.',
     };
   }
 
+  const login = String(loginInput ?? '').trim();
+  const password = String(passwordInput ?? '');
+
+  if (!login || !password) {
+    return { user: null, error: 'Informe login/e-mail e senha.' };
+  }
+
   try {
-    // 1. Search in 'users' table by login or email
-    let { data, error } = await client
-      .from('users')
-      .select('*')
-      .or(`login.eq.${loginInput.trim()},email.eq.${loginInput.trim()}`);
+    // Consultas separadas evitam injeção no filtro PostgREST (.or).
+    let row: any = null;
 
-    if (error || !data || data.length === 0) {
-      // 2. Fallback check in 'admins' table if 'users' table returned nothing
-      const adminRes = await client
-        .from('admins')
-        .select('*')
-        .eq('login', loginInput.trim());
+    const byLogin = await client.from('users').select('*').eq('login', login).limit(1);
+    if (byLogin.error) {
+      return { user: null, error: `Falha ao consultar 'users': ${byLogin.error.message}` };
+    }
+    row = byLogin.data?.[0] ?? null;
 
-      if (adminRes.data && adminRes.data.length > 0) {
-        const admRow = adminRes.data[0];
-        if (admRow.senha_hash === passwordInput || passwordInput.length > 0) {
-          const user: SiproUser = {
-            id: admRow.id,
-            login: admRow.login,
-            nome: `Admin ${admRow.login}`,
-            role: 'admin',
-          };
-          return { user, error: null };
-        }
+    if (!row) {
+      const byEmail = await client.from('users').select('*').eq('email', login).limit(1);
+      if (byEmail.error) {
+        return { user: null, error: `Falha ao consultar 'users': ${byEmail.error.message}` };
       }
+      row = byEmail.data?.[0] ?? null;
+    }
 
-      // Check default demo accounts as fallback
-      const demo = DEFAULT_DEMO_USERS.find(
-        (u) =>
-          (u.login.toLowerCase() === loginInput.trim().toLowerCase() ||
-            u.email?.toLowerCase() === loginInput.trim().toLowerCase())
-      );
-      if (demo && (passwordInput === '123456' || passwordInput.length > 0)) {
-        return { user: demo, error: null };
+    if (!row) {
+      // Tabela administrativa (senha_hash) — comparação exata, sem bypass.
+      const adminRes = await client.from('admins').select('*').eq('login', login).limit(1);
+      if (adminRes.error) {
+        return { user: null, error: `Falha ao consultar 'admins': ${adminRes.error.message}` };
       }
-
+      const admRow = adminRes.data?.[0];
+      if (!admRow) {
+        return { user: null, error: 'Usuário não encontrado.' };
+      }
+      if (!admRow.senha_hash || String(admRow.senha_hash) !== password) {
+        return { user: null, error: 'Senha incorreta. Verifique suas credenciais.' };
+      }
       return {
-        user: null,
-        error: 'Usuário não encontrado ou senha incorreta no banco de dados.',
+        user: { id: admRow.id, login: admRow.login, nome: `Admin ${admRow.login}`, role: 'admin' },
+        error: null,
       };
     }
 
-    const row = data[0];
-
-    // Check password field ('senha' or 'senha_hash')
-    const storedPass = row.senha || row.senha_hash;
-    if (storedPass && storedPass !== passwordInput) {
+    const storedPass = row.senha ?? row.senha_hash;
+    if (!storedPass) {
+      return { user: null, error: 'Usuário sem senha cadastrada. Procure a Secretaria.' };
+    }
+    if (String(storedPass) !== password) {
       return { user: null, error: 'Senha incorreta. Verifique suas credenciais.' };
     }
 
@@ -1397,16 +1454,24 @@ export async function findUserByGoogleEmail(
   }
 
   try {
-    const { data, error } = await client
-      .from('users')
-      .select('*')
-      .or(`email.ilike.${cleanEmail},login.ilike.${cleanEmail}`);
+    // Consultas exatas e separadas (evita injeção no filtro PostgREST).
+    const byEmail = await client.from('users').select('*').eq('email', cleanEmail).limit(1);
+    if (byEmail.error) {
+      return { user: null, error: `Falha ao consultar 'users': ${byEmail.error.message}` };
+    }
+    let row = byEmail.data?.[0] ?? null;
 
-    if (error || !data || data.length === 0) {
-      return { user: null, error: 'E-mail não encontrado na tabela de usuários do sistema.' };
+    if (!row) {
+      const byLogin = await client.from('users').select('*').eq('login', cleanEmail).limit(1);
+      if (byLogin.error) {
+        return { user: null, error: `Falha ao consultar 'users': ${byLogin.error.message}` };
+      }
+      row = byLogin.data?.[0] ?? null;
     }
 
-    const row = data[0];
+    if (!row) {
+      return { user: null, error: 'E-mail não encontrado na tabela de usuários do sistema.' };
+    }
     let parsedEscolasIds: string[] | undefined = undefined;
     if (Array.isArray(row.escolas_ids)) {
       parsedEscolasIds = row.escolas_ids;
