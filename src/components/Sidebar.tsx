@@ -84,6 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: School,
       id: 'escola',
       subItems: [
+        { title: 'Horários e Aulas', id: 'horarios-aulas' },
         { title: 'Transporte Escolar', id: 'transporte-escolar' },
       ],
     },

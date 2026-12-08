@@ -1,0 +1,591 @@
+// horariosAulasApi.ts
+//
+// Horários das turmas e geração de aulas reais no SIPRO+.
+//
+// Contrato real do banco (inspecionado via PostgREST em 2026-12-08):
+//   horarios(id uuid, turma_id uuid, dia_semana int 1=seg..7=dom, slot int,
+//            hora_inicio time, hora_fim time, disciplina text, professor_id uuid,
+//            criado_em timestamptz)
+//   aulas(id uuid, data date, nome text (tema), descricao text (conteúdo),
+//         status text, turma_id uuid, professor_id uuid, turma_disciplina_id uuid,
+//         divisao_id text, reposicao bool, created_at timestamptz, ...)
+//   calendario_escolar(id uuid, escola_id uuid, data date, data_fim date,
+//                      tipo text, descricao text)
+//   periodos_letivos(id text, escola_id, nome, ano_administrativo, data_inicial, data_final)
+//   divisoes(id text, escola_id, nome, ordem, data_inicio, data_fim, situacao)
+//
+// Nenhuma tabela nova é criada: os horários usam `horarios` e as aulas usam
+// `aulas` (o mesmo registro lido pelo SIDED+ em `aulas.nome` / `aulas.descricao`).
+
+import { getSupabaseClient } from './supabase';
+
+// ─────────────────────────────────────────────
+// Tipos
+// ─────────────────────────────────────────────
+
+export interface TurmaHorario {
+  id: string;
+  nome: string;
+  codigo: string | null;
+  turno: string | null;
+  escolaId: string | null;
+  periodoLetivoId: string | null;
+}
+
+export interface HorarioAula {
+  id: string;
+  turmaId: string;
+  diaSemana: number;
+  slot: number;
+  horaInicio: string;
+  horaFim: string;
+  disciplina: string;
+  professorId: string | null;
+}
+
+export interface AulaRegistro {
+  id: string;
+  turmaId: string | null;
+  turmaDisciplinaId: string | null;
+  data: string | null;
+  nome: string | null;
+  descricao: string | null;
+  status: string | null;
+  divisaoId: string | null;
+  professorId: string | null;
+}
+
+export interface PeriodoLetivoJanela {
+  id: string;
+  nome: string;
+  dataInicial: string | null;
+  dataFinal: string | null;
+}
+
+export interface CalendarioBloqueio {
+  data: string;
+  dataFim: string | null;
+  tipo: string;
+  descricao: string | null;
+}
+
+export interface PlanejamentoAulas {
+  datas: string[];
+  proximoNumero: number;
+  avisos: string[];
+}
+
+export const DIAS_SEMANA = [
+  { id: 1, nome: 'Segunda-feira', curto: 'SEG' },
+  { id: 2, nome: 'Terça-feira', curto: 'TER' },
+  { id: 3, nome: 'Quarta-feira', curto: 'QUA' },
+  { id: 4, nome: 'Quinta-feira', curto: 'QUI' },
+  { id: 5, nome: 'Sexta-feira', curto: 'SEX' },
+  { id: 6, nome: 'Sábado', curto: 'SÁB' },
+];
+
+export const CONTEUDO_PADRAO_AULA = 'Cumprimento de carga horária';
+
+// ─────────────────────────────────────────────
+// Utilitários
+// ─────────────────────────────────────────────
+
+/** Compara nomes de disciplina ignorando acentos, caixa e pontuação. */
+export function normalizarDisciplina(nome?: string | null): string {
+  return (nome || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function novoIdUuid(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/** Data no formato YYYY-MM-DD a partir de componentes locais (sem fuso). */
+function formatarData(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dataLocal(iso: string): Date {
+  const [ano, mes, dia] = iso.split('-').map((n) => Number(n));
+  return new Date(ano, (mes || 1) - 1, dia || 1);
+}
+
+/** Dia da semana ISO: 1=segunda ... 7=domingo. */
+function diaSemanaIso(d: Date): number {
+  return ((d.getDay() + 6) % 7) + 1;
+}
+
+function diaSeguinte(iso: string): string {
+  const d = dataLocal(iso);
+  d.setDate(d.getDate() + 1);
+  return formatarData(d);
+}
+
+function dataValida(iso?: string | null): iso is string {
+  if (!iso) return false;
+  return /^\d{4}-\d{2}-\d{2}/.test(iso.slice(0, 10));
+}
+
+/** Tipos do calendário escolar que suspendem aula. */
+function tipoSemAula(tipo?: string | null): boolean {
+  const t = normalizarDisciplina(tipo);
+  if (!t) return false;
+  if (t.startsWith('feriado')) return true;
+  return ['recesso', 'ferias', 'feriasescolares', 'naoletivo', 'pontofacultativo'].includes(t);
+}
+
+// ─────────────────────────────────────────────
+// Consultas
+// ─────────────────────────────────────────────
+
+export async function fetchTurmasDaEscolaHorarios(
+  escolaId: string
+): Promise<{ data: TurmaHorario[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+
+  const { data, error } = await client
+    .from('turmas')
+    .select('id,nome,codigo,turno,escola_id,periodo_letivo_id')
+    .eq('escola_id', escolaId)
+    .order('nome', { ascending: true });
+
+  if (error) return { data: [], error: `Erro ao consultar turmas: ${error.message}` };
+
+  return {
+    data: (data ?? []).map((t: any) => ({
+      id: String(t.id),
+      nome: t.nome ?? '',
+      codigo: t.codigo ?? null,
+      turno: t.turno ?? null,
+      escolaId: t.escola_id ?? null,
+      periodoLetivoId: t.periodo_letivo_id ?? null,
+    })),
+    error: null,
+  };
+}
+
+export async function fetchHorariosDaTurma(
+  turmaId: string
+): Promise<{ data: HorarioAula[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!turmaId) return { data: [], error: null };
+
+  const { data, error } = await client
+    .from('horarios')
+    .select('id,turma_id,dia_semana,slot,hora_inicio,hora_fim,disciplina,professor_id')
+    .eq('turma_id', turmaId)
+    .order('dia_semana', { ascending: true })
+    .order('hora_inicio', { ascending: true });
+
+  if (error) return { data: [], error: `Erro ao consultar horários: ${error.message}` };
+
+  return {
+    data: (data ?? []).map((h: any) => ({
+      id: String(h.id),
+      turmaId: String(h.turma_id),
+      diaSemana: Number(h.dia_semana),
+      slot: Number(h.slot ?? 0),
+      horaInicio: String(h.hora_inicio ?? '').slice(0, 5),
+      horaFim: String(h.hora_fim ?? '').slice(0, 5),
+      disciplina: h.disciplina ?? '',
+      professorId: h.professor_id ?? null,
+    })),
+    error: null,
+  };
+}
+
+export async function salvarHorario(input: {
+  id?: string;
+  turmaId: string;
+  diaSemana: number;
+  horaInicio: string;
+  horaFim: string;
+  disciplina: string;
+  professorId?: string | null;
+}): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+
+  const inicio = input.horaInicio.slice(0, 5);
+  const fim = input.horaFim.slice(0, 5);
+
+  if (!normalizarDisciplina(input.disciplina)) {
+    return { success: false, error: 'Selecione a disciplina do horário.' };
+  }
+  if (!/^\d{2}:\d{2}$/.test(inicio) || !/^\d{2}:\d{2}$/.test(fim)) {
+    return { success: false, error: 'Informe o horário de início e de término.' };
+  }
+  if (fim <= inicio) {
+    return { success: false, error: 'O horário de término deve ser posterior ao de início.' };
+  }
+
+  // Evita duplicar o mesmo horário no mesmo dia da turma.
+  const { data: existentes, error: errExistentes } = await client
+    .from('horarios')
+    .select('id,slot,hora_inicio,hora_fim,disciplina')
+    .eq('turma_id', input.turmaId)
+    .eq('dia_semana', input.diaSemana);
+
+  if (errExistentes) return { success: false, error: `Erro ao consultar horários: ${errExistentes.message}` };
+
+  const rows = (existentes ?? []) as any[];
+  const duplicado = rows.some(
+    (r) => r.id !== input.id && String(r.hora_inicio).slice(0, 5) === inicio
+  );
+  if (duplicado) {
+    return { success: false, error: 'Já existe um horário com este início neste dia da semana.' };
+  }
+
+  const conflito = rows.some(
+    (r) => r.id !== input.id && String(r.hora_inicio).slice(0, 5) < fim && String(r.hora_fim).slice(0, 5) > inicio
+  );
+  if (conflito) {
+    return { success: false, error: 'Este horário se sobrepõe a outro já cadastrado para a turma.' };
+  }
+
+  if (input.id) {
+    const { error } = await client
+      .from('horarios')
+      .update({
+        dia_semana: input.diaSemana,
+        hora_inicio: inicio,
+        hora_fim: fim,
+        disciplina: input.disciplina,
+        professor_id: input.professorId ?? null,
+      })
+      .eq('id', input.id);
+    if (error) return { success: false, error: error.message };
+    return { success: true, error: null };
+  }
+
+  const proximoSlot = rows.reduce((max, r) => Math.max(max, Number(r.slot ?? 0)), 0) + 1;
+
+  const { error } = await client.from('horarios').insert({
+    id: novoIdUuid(),
+    turma_id: input.turmaId,
+    dia_semana: input.diaSemana,
+    slot: proximoSlot,
+    hora_inicio: inicio,
+    hora_fim: fim,
+    disciplina: input.disciplina,
+    professor_id: input.professorId ?? null,
+    criado_em: new Date().toISOString(),
+  });
+
+  if (error) return { success: false, error: error.message };
+  return { success: true, error: null };
+}
+
+export async function excluirHorario(id: string): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  const { error } = await client.from('horarios').delete().eq('id', id);
+  if (error) return { success: false, error: error.message };
+  return { success: true, error: null };
+}
+
+export async function fetchAulasDaTurmaDisciplina(
+  turmaDisciplinaId: string
+): Promise<{ data: AulaRegistro[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!turmaDisciplinaId) return { data: [], error: null };
+
+  const { data, error } = await client
+    .from('aulas')
+    .select('id,turma_id,turma_disciplina_id,data,nome,descricao,status,divisao_id,professor_id')
+    .eq('turma_disciplina_id', turmaDisciplinaId)
+    .order('data', { ascending: true })
+    .limit(2000);
+
+  if (error) return { data: [], error: `Erro ao consultar aulas: ${error.message}` };
+
+  return {
+    data: (data ?? []).map((a: any) => ({
+      id: String(a.id),
+      turmaId: a.turma_id ?? null,
+      turmaDisciplinaId: a.turma_disciplina_id ?? null,
+      data: a.data ? String(a.data).slice(0, 10) : null,
+      nome: a.nome ?? null,
+      descricao: a.descricao ?? null,
+      status: a.status ?? null,
+      divisaoId: a.divisao_id ?? null,
+      professorId: a.professor_id ?? null,
+    })),
+    error: null,
+  };
+}
+
+export async function atualizarAula(
+  aulaId: string,
+  nome: string,
+  descricao: string
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!nome.trim()) return { success: false, error: 'O tema da aula não pode ficar vazio.' };
+
+  const { error } = await client
+    .from('aulas')
+    .update({ nome: nome.trim(), descricao: descricao.trim() })
+    .eq('id', aulaId);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true, error: null };
+}
+
+export async function fetchCalendarioEscolar(
+  escolaId: string
+): Promise<{ data: CalendarioBloqueio[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+
+  let query = client
+    .from('calendario_escolar')
+    .select('data,data_fim,tipo,descricao')
+    .order('data', { ascending: true });
+
+  if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+
+  const { data, error } = await query;
+  if (error) return { data: [], error: `Erro ao consultar calendário escolar: ${error.message}` };
+
+  return {
+    data: (data ?? [])
+      .filter((c: any) => dataValida(c.data))
+      .map((c: any) => ({
+        data: String(c.data).slice(0, 10),
+        dataFim: dataValida(c.data_fim) ? String(c.data_fim).slice(0, 10) : null,
+        tipo: c.tipo ?? '',
+        descricao: c.descricao ?? null,
+      })),
+    error: null,
+  };
+}
+
+export async function fetchPeriodoLetivoDaTurma(
+  turma: TurmaHorario,
+  escolaId?: string
+): Promise<{ data: PeriodoLetivoJanela | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+
+  if (turma.periodoLetivoId) {
+    const { data, error } = await client
+      .from('periodos_letivos')
+      .select('id,nome,data_inicial,data_final')
+      .eq('id', turma.periodoLetivoId)
+      .maybeSingle();
+    if (error) return { data: null, error: error.message };
+    if (data) {
+      return {
+        data: {
+          id: String(data.id),
+          nome: data.nome ?? '',
+          dataInicial: data.data_inicial ? String(data.data_inicial).slice(0, 10) : null,
+          dataFinal: data.data_final ? String(data.data_final).slice(0, 10) : null,
+        },
+        error: null,
+      };
+    }
+  }
+
+  let query = client
+    .from('periodos_letivos')
+    .select('id,nome,data_inicial,data_final,situacao')
+    .order('ano_administrativo', { ascending: false })
+    .limit(20);
+  if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+
+  const { data, error } = await query;
+  if (error) return { data: null, error: error.message };
+
+  const rows = (data ?? []) as any[];
+  const ativo = rows.find((p) => String(p.situacao || '').toLowerCase() === 'ativo') ?? rows[0];
+  if (!ativo) return { data: null, error: null };
+
+  return {
+    data: {
+      id: String(ativo.id),
+      nome: ativo.nome ?? '',
+      dataInicial: ativo.data_inicial ? String(ativo.data_inicial).slice(0, 10) : null,
+      dataFinal: ativo.data_final ? String(ativo.data_final).slice(0, 10) : null,
+    },
+    error: null,
+  };
+}
+
+// ─────────────────────────────────────────────
+// Planejamento (puro, sem banco) e geração
+// ─────────────────────────────────────────────
+
+/**
+ * Distribui as aulas nas datas da divisão que tenham horário cadastrado para a
+ * disciplina e que não estejam bloqueadas pelo calendário escolar.
+ * Não grava nada: o resultado é usado na prévia e pela geração.
+ */
+export function planejarAulas(params: {
+  horarios: HorarioAula[];
+  disciplinaNome: string;
+  aulasExistentes: { data: string | null; nome: string | null }[];
+  inicio: string;
+  fim: string;
+  quantidade: number;
+  bloqueios: CalendarioBloqueio[];
+  periodo?: PeriodoLetivoJanela | null;
+}): PlanejamentoAulas {
+  const avisos: string[] = [];
+  const alvo = normalizarDisciplina(params.disciplinaNome);
+
+  const diasComHorario = new Set(
+    params.horarios
+      .filter((h) => normalizarDisciplina(h.disciplina) === alvo)
+      .map((h) => Number(h.diaSemana))
+  );
+
+  if (diasComHorario.size === 0) {
+    return {
+      datas: [],
+      proximoNumero: 1,
+      avisos: [
+        `Nenhum horário cadastrado para a disciplina "${params.disciplinaNome}" nesta turma. Cadastre os horários antes de gerar as aulas.`,
+      ],
+    };
+  }
+
+  // Numeração: continua a sequência já existente (Aula 01, Aula 02...).
+  let maiorNumero = 0;
+  for (const aula of params.aulasExistentes) {
+    const m = /aula\s*0*(\d+)/i.exec(aula.nome || '');
+    if (m) maiorNumero = Math.max(maiorNumero, Number(m[1]));
+  }
+  const proximoNumero = maiorNumero > 0 ? maiorNumero + 1 : params.aulasExistentes.length + 1;
+
+  const ocupadas = new Set(
+    params.aulasExistentes
+      .map((a) => (dataValida(a.data) ? a.data.slice(0, 10) : null))
+      .filter((d): d is string => !!d)
+  );
+
+  const bloqueadas = new Set<string>();
+  for (const b of params.bloqueios) {
+    if (!tipoSemAula(b.tipo)) continue;
+    let atual = b.data;
+    let guarda = 0;
+    const fimBloqueio = dataValida(b.dataFim) && b.dataFim > atual ? b.dataFim : atual;
+    while (atual <= fimBloqueio && guarda < 400) {
+      bloqueadas.add(atual);
+      if (atual === fimBloqueio) break;
+      atual = diaSeguinte(atual);
+      guarda += 1;
+    }
+  }
+
+  let inicio = params.inicio;
+  let fim = params.fim;
+
+  if (!dataValida(inicio) || !dataValida(fim)) {
+    return { datas: [], proximoNumero, avisos: ['A divisão selecionada não possui data de início e fim definidas.'] };
+  }
+
+  if (fim < inicio) {
+    return {
+      datas: [],
+      proximoNumero,
+      avisos: ['A divisão selecionada tem a data final anterior à data de início. Corrija as datas da divisão.'],
+    };
+  }
+
+  if (params.periodo?.dataInicial && params.periodo.dataInicial > inicio) inicio = params.periodo.dataInicial;
+  if (params.periodo?.dataFinal && params.periodo.dataFinal < fim) fim = params.periodo.dataFinal;
+
+  if (fim < inicio) {
+    return {
+      datas: [],
+      proximoNumero,
+      avisos: ['A divisão está fora do período letivo da turma.'],
+    };
+  }
+
+  const datas: string[] = [];
+  let atual = inicio;
+  let guarda = 0;
+  let ignoradasCalendario = 0;
+
+  while (atual <= fim && datas.length < params.quantidade && guarda < 1000) {
+    guarda += 1;
+    const d = dataLocal(atual);
+    if (diasComHorario.has(diaSemanaIso(d))) {
+      if (bloqueadas.has(atual)) {
+        ignoradasCalendario += 1;
+      } else if (!ocupadas.has(atual)) {
+        datas.push(atual);
+      }
+    }
+    atual = diaSeguinte(atual);
+  }
+
+  if (ignoradasCalendario > 0) {
+    avisos.push(`${ignoradasCalendario} dia(s) com horário foram ignorados por feriado/recesso no calendário escolar.`);
+  }
+  if (datas.length < params.quantidade) {
+    avisos.push(
+      `Apenas ${datas.length} data(s) disponível(is) na divisão para esta disciplina — as demais já possuem aula ou não têm horário.`
+    );
+  }
+
+  return { datas, proximoNumero, avisos };
+}
+
+/** Status coerente com o que o SIPRO/SIDED+ entendem como aula realizada. */
+function statusPorData(iso: string): string {
+  const hoje = formatarData(new Date());
+  return iso > hoje ? 'FUTURA' : 'pendente';
+}
+
+export async function gerarAulasReais(params: {
+  turmaId: string;
+  turmaDisciplinaId: string;
+  professorId?: string | null;
+  divisaoId: string;
+  planejamento: PlanejamentoAulas;
+  quantidade: number;
+}): Promise<{ criadas: number; error: string | null; avisos: string[] }> {
+  const client = getSupabaseClient();
+  if (!client) return { criadas: 0, error: 'Supabase não está configurado.', avisos: params.planejamento.avisos };
+
+  const datas = params.planejamento.datas.slice(0, params.quantidade);
+  if (datas.length === 0) {
+    return { criadas: 0, error: null, avisos: params.planejamento.avisos };
+  }
+
+  const rows = datas.map((data, idx) => ({
+    id: novoIdUuid(),
+    data,
+    nome: `Aula ${String(params.planejamento.proximoNumero + idx).padStart(2, '0')}`,
+    descricao: CONTEUDO_PADRAO_AULA,
+    status: statusPorData(data),
+    turma_id: params.turmaId,
+    turma_disciplina_id: params.turmaDisciplinaId,
+    professor_id: params.professorId ?? null,
+    divisao_id: params.divisaoId,
+    reposicao: false,
+    created_at: new Date().toISOString(),
+  }));
+
+  const { error } = await client.from('aulas').insert(rows);
+  if (error) return { criadas: 0, error: error.message, avisos: params.planejamento.avisos };
+
+  return { criadas: rows.length, error: null, avisos: params.planejamento.avisos };
+}

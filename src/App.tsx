@@ -9,6 +9,7 @@ import { InicioDashboard } from './components/InicioDashboard';
 import { MatriculasMain } from './components/Matriculas/MatriculasMain';
 import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
 import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
+import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
 import { LocationBreadcrumbBar } from './components/LocationBreadcrumbBar';
 import {
   DeleteConfirmModal,
@@ -58,6 +59,9 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'escola/transporte-escolar' || clean === 'transporte-escolar') {
     return { view: 'transporte-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
+  if (clean === 'escola/horarios-aulas' || clean === 'horarios-aulas') {
+    return { view: 'horarios-aulas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
   if (clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
     const sub = clean.split('/')[1] || clean;
     if (sub === 'componentes') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -96,6 +100,8 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'transporte-escolar':
     case 'transporte':
       return '#/escola/transporte-escolar';
+    case 'horarios-aulas':
+      return '#/escola/horarios-aulas';
     case 'matriz-matriz':
     case 'matriz-curricular':
       return '#/matriz-curricular/matriz';
@@ -437,6 +443,7 @@ export default function App() {
     if (currentView === 'matriz-componentes') return 'Estrutura Escolar - Componentes Curriculares (Grade)';
     if (currentView === 'matriz-matriz' || currentView === 'matriz-curricular') return 'Estrutura Escolar - Matriz Curricular';
     if (currentView === 'transporte-escolar' || currentView === 'transporte') return 'Escola - Transporte Escolar';
+    if (currentView === 'horarios-aulas') return 'Escola - Horários e Geração de Aulas';
     if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
     if (isFormOpen) {
       if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';
@@ -541,6 +548,8 @@ export default function App() {
               allStudents={students}
               onShowToast={showToast}
             />
+          ) : currentView === 'horarios-aulas' ? (
+            <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'matriculas' || currentView === 'matricula' ? (
             <MatriculasMain
               activeSchool={activeSchool}
