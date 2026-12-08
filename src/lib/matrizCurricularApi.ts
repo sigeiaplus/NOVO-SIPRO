@@ -970,9 +970,15 @@ export interface MetaAulaMatriz {
   totalAulas: number | null;
 }
 
-/** ID determinístico da meta da matriz — permite atualizar sem duplicar linhas. */
-export function metaAulaMatrizId(componenteCurricularId: string, divisaoId: string): string {
-  return `meta-${componenteCurricularId}-${divisaoId}`;
+/** UUID v4 para bases onde `metas_aulas.id` é UUID e não tem default. */
+function novoIdMeta(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 export async function fetchMetasAulasMatriz(
@@ -1073,12 +1079,9 @@ export async function saveMetasAulasMatriz(
       const { error } = await client.from('metas_aulas').insert(row);
       if (!error) continue;
 
-      // Bancos onde `metas_aulas.id` é TEXT sem default: grava o id determinístico.
+      // Bancos onde `metas_aulas.id` não tem default: gera o identificador.
       if (/null value in column "id"/i.test(error.message)) {
-        const retry = await client.from('metas_aulas').insert({
-          ...row,
-          id: metaAulaMatrizId(meta.componenteCurricularId, meta.divisaoId),
-        });
+        const retry = await client.from('metas_aulas').insert({ ...row, id: novoIdMeta() });
         if (retry.error) return { success: false, error: retry.error.message };
         continue;
       }
