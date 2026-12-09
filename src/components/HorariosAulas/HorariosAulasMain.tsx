@@ -36,6 +36,7 @@ import {
   TurmaHorario,
   atualizarAula,
   corrigirDivisoesDeAulas,
+  criarAulaReposicao,
   diagnosticarDivisoesDaEscola,
   diasZerados,
   excluirAula,
@@ -140,6 +141,11 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     vinculos: AulaVinculos | null;
     carregando: boolean;
     excluindo: boolean;
+  } | null>(null);
+  const [reposicaoForm, setReposicaoForm] = useState<{
+    aula: AulaRegistro;
+    data: string;
+    salvando: boolean;
   } | null>(null);
 
   const turma = useMemo(() => turmas.find((t) => t.id === turmaId) || null, [turmas, turmaId]);
@@ -626,6 +632,24 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     setExclusao(null);
   };
 
+  const handleCriarReposicao = async () => {
+    if (!reposicaoForm) return;
+    setReposicaoForm((prev) => (prev ? { ...prev, salvando: true } : prev));
+    const res = await criarAulaReposicao(reposicaoForm.aula.id, reposicaoForm.data);
+
+    if (res.error || !res.data) {
+      setReposicaoForm((prev) => (prev ? { ...prev, salvando: false } : prev));
+      onShowToast(res.error || 'Não foi possível criar a reposição.', 'warning');
+      return;
+    }
+
+    res.data.avisos.forEach((aviso) => onShowToast(aviso, 'warning'));
+    onShowToast(`Reposição criada em ${formatarDataBr(res.data.data)}.`, 'success');
+    setReposicaoForm(null);
+    if (gerDisciplinaId) await carregarAulas(gerDisciplinaId);
+    await recarregarDiagnostico();
+  };
+
   // ── Render ─────────────────────────────────────────────────
   if (loadingTurmas) {
     return (
@@ -954,9 +978,9 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                   <Wrench className="w-4 h-4 text-sky-700" /> Aulas antigas sem divisão
                 </h2>
                 <p className="text-[10px] font-semibold text-slate-500 max-w-2xl">
-                  O diagnóstico compara a data de cada aula com as datas de <code className="font-mono">divisoes</code>.
-                  A divisão só é preenchida quando existe uma única divisão para a data. Reposições, datas
-                  sobrepostas e datas fora das divisões ficam para análise manual.
+                  O diagnóstico usa a divisão da aula original nas reposições e, nas demais aulas, a data quando
+                  existe uma única divisão para ela. Datas sobrepostas e casos sem identificação segura ficam
+                  para análise manual.
                 </p>
               </div>
               <button
@@ -985,6 +1009,16 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                     <p className="text-lg font-black text-amber-900">{diagnostico.manuais.length}</p>
                   </div>
                 </div>
+
+                {diagnostico.reposicoesHerdadas + diagnostico.reposicoesPorData > 0 && (
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    {diagnostico.reposicoesHerdadas} reposição(ões) usam a divisão da aula original
+                    {diagnostico.reposicoesPorData > 0
+                      ? ` · ${diagnostico.reposicoesPorData} sem vínculo usam a única divisão da própria data`
+                      : ''}
+                    .
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] font-semibold text-slate-600">
@@ -1208,6 +1242,16 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                                 <Save className="w-3 h-3" />
                                 <span>{salvandoAulaId === aula.id ? '...' : 'Salvar'}</span>
                               </button>
+                              {!aula.reposicao && (
+                                <button
+                                  onClick={() => setReposicaoForm({ aula, data: '', salvando: false })}
+                                  title="Criar reposição"
+                                  aria-label={`Criar reposição da aula de ${formatarDataBr(aula.data)}`}
+                                  className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 transition-colors cursor-pointer"
+                                >
+                                  <CalendarDays className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 onClick={() => abrirExclusaoAula(aula)}
                                 title="Excluir aula"
@@ -1246,9 +1290,9 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
 
             <div className="p-4 space-y-3">
               <p className="text-xs font-semibold text-slate-700 leading-relaxed">
-                {diagnostico.corrigiveis.length} aula(s) receberão a divisão correspondente à data. Somente aulas com{' '}
-                <code className="font-mono">divisao_id</code> vazio e com uma única divisão válida para a data serão
-                alteradas. As demais continuam sem divisão.
+                {diagnostico.corrigiveis.length} aula(s) receberão a divisão da aula original (reposições) ou a única
+                divisão válida para a data. Somente aulas com <code className="font-mono">divisao_id</code> vazio
+                serão alteradas. As demais continuam sem divisão.
               </p>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 space-y-1">
@@ -1375,6 +1419,73 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                     ? `Excluir aula e ${exclusao.vinculos.chamadas} chamada(s)`
                     : 'Excluir aula'}
                 </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de criação de reposição */}
+      {reposicaoForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 bg-sky-50 flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-black text-sky-950 uppercase tracking-wider">Criar reposição</h3>
+                <p className="text-[10px] font-semibold text-sky-700">
+                  Aula original de {formatarDataBr(reposicaoForm.aula.data)} · {reposicaoForm.aula.nome || 'Sem tema'}
+                </p>
+              </div>
+              <button
+                onClick={() => setReposicaoForm(null)}
+                className="p-1.5 rounded-lg text-sky-700 hover:bg-sky-100 transition-colors cursor-pointer"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                  Data da reposição
+                </label>
+                <input
+                  type="date"
+                  value={reposicaoForm.data}
+                  onChange={(e) => setReposicaoForm((prev) => (prev ? { ...prev, data: e.target.value } : prev))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
+                />
+              </div>
+
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 space-y-1">
+                <p className="text-[11px] font-black text-sky-950">Divisão herdada da aula original</p>
+                <p className="text-[11px] font-semibold text-sky-800">
+                  {divisoes.find((d) => d.id === reposicaoForm.aula.divisaoId)?.nome ||
+                    'A aula original não tem divisão. A reposição usará a única divisão da data original, se existir.'}
+                </p>
+              </div>
+
+              <p className="text-[11px] font-semibold text-slate-600">
+                Turma, disciplina, professor e conteúdo são copiados da aula original. A data da reposição não
+                altera a divisão.
+              </p>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setReposicaoForm(null)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleCriarReposicao}
+                disabled={!reposicaoForm.data || reposicaoForm.salvando}
+                className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-sky-700 text-white text-xs font-extrabold hover:bg-sky-800 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{reposicaoForm.salvando ? 'Criando...' : 'Criar reposição'}</span>
               </button>
             </div>
           </div>

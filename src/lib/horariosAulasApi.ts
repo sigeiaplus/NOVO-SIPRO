@@ -54,6 +54,8 @@ export interface AulaRegistro {
   status: string | null;
   divisaoId: string | null;
   professorId: string | null;
+  reposicao: boolean;
+  aulaOrigemId: string | null;
 }
 
 export interface PeriodoLetivoJanela {
@@ -309,7 +311,7 @@ export async function fetchAulasDaTurmaDisciplina(
 
   const { data, error } = await client
     .from('aulas')
-    .select('id,turma_id,turma_disciplina_id,data,nome,descricao,status,divisao_id,professor_id')
+    .select('id,turma_id,turma_disciplina_id,data,nome,descricao,status,divisao_id,professor_id,reposicao,aula_origem_id')
     .eq('turma_disciplina_id', turmaDisciplinaId)
     .order('data', { ascending: true })
     .limit(2000);
@@ -327,6 +329,8 @@ export async function fetchAulasDaTurmaDisciplina(
       status: a.status ?? null,
       divisaoId: a.divisao_id ?? null,
       professorId: a.professor_id ?? null,
+      reposicao: a.reposicao === true,
+      aulaOrigemId: a.aula_origem_id ?? null,
     })),
     error: null,
   };
@@ -357,7 +361,7 @@ export async function atualizarAula(
 /** Motivos que impedem atribuir a divisão com segurança. */
 export type MotivoDivisaoManual =
   | 'sem_data'
-  | 'reposicao'
+  | 'reposicao_sem_origem'
   | 'escola_sem_divisoes'
   | 'divisoes_sem_datas'
   | 'fora_das_divisoes'
@@ -370,11 +374,18 @@ export interface AulaSemDivisao {
   turmaNome: string | null;
   reposicao: boolean;
   status: string | null;
+  /** Aula original da reposição (`aulas.aula_origem_id`). */
+  aulaOrigemId: string | null;
 }
 
 export interface AulaCorrigivel extends AulaSemDivisao {
   divisaoId: string;
   divisaoNome: string;
+  /**
+   * `true` quando a divisão vem da aula original. Neste caso a data da
+   * reposição pode estar fora da vigência e não serve como guarda da correção.
+   */
+  divisaoHerdada: boolean;
 }
 
 export interface AulaDivisaoManual extends AulaSemDivisao {
@@ -391,6 +402,10 @@ export interface DiagnosticoDivisoes {
   manuais: AulaDivisaoManual[];
   divisoes: Divisao[];
   avisos: string[];
+  /** Reposições com divisão herdada da aula original. */
+  reposicoesHerdadas: number;
+  /** Reposições sem vínculo que usam a divisão da própria data. */
+  reposicoesPorData: number;
 }
 
 /** Lê as divisões da escola sem criar divisões padrão (somente leitura). */
@@ -496,7 +511,7 @@ export async function diagnosticarDivisoesDaEscola(
   for (let from = 0; ; from += 1000) {
     const { data, error } = await client
       .from('aulas')
-      .select('id,data,turma_id,turma_disciplina_id,reposicao,status,turmas!inner(nome,escola_id)')
+      .select('id,data,turma_id,turma_disciplina_id,reposicao,status,aula_origem_id,turmas!inner(nome,escola_id)')
       .eq('turmas.escola_id', escolaId)
       .is('divisao_id', null)
       .order('data', { ascending: true })
@@ -508,9 +523,38 @@ export async function diagnosticarDivisoesDaEscola(
     if ((data ?? []).length < 1000) break;
   }
 
+  // Aulas originais das reposições: a reposição preserva a divisão da original.
+  const origemIds = Array.from(
+    new Set(aulas.map((a) => a.aula_origem_id).filter((id: any): id is string => !!id))
+  );
+  const origens = new Map<string, { data: string | null; divisaoId: string | null }>();
+  for (const lote of emLotes(origemIds, 100)) {
+    const { data, error } = await client.from('aulas').select('id,data,divisao_id').in('id', lote);
+    if (error) return { data: null, error: `Erro ao consultar aulas de origem: ${error.message}` };
+    (data ?? []).forEach((o: any) => {
+      origens.set(String(o.id), {
+        data: o.data ? String(o.data).slice(0, 10) : null,
+        divisaoId: o.divisao_id ?? null,
+      });
+    });
+  }
+
   const divisoes = divRes.data.filter(
     (d) => String(d.situacao || 'Ativo').toLowerCase() !== 'inativo'
   );
+
+  /** Divisão da aula original: `divisao_id` quando existe, senão a data original. */
+  const divisaoDaOrigem = (
+    origem: { data: string | null; divisaoId: string | null } | undefined
+  ): Divisao | null => {
+    if (!origem) return null;
+    if (origem.divisaoId) {
+      const vinculada = divRes.data.find((d) => d.id === origem.divisaoId);
+      if (vinculada) return vinculada;
+    }
+    if (!origem.data) return null;
+    return localizarDivisaoPorData(origem.data, divisoes).divisao;
+  };
 
   const corrigiveis: AulaCorrigivel[] = [];
   const manuais: AulaDivisaoManual[] = [];
@@ -524,10 +568,47 @@ export async function diagnosticarDivisoesDaEscola(
       turmaNome: turma?.nome ?? null,
       reposicao: row.reposicao === true,
       status: row.status ?? null,
+      aulaOrigemId: row.aula_origem_id ? String(row.aula_origem_id) : null,
     };
 
     if (base.reposicao) {
-      manuais.push({ ...base, motivo: 'reposicao', detalhe: 'Reposição: a divisão deve ser conferida manualmente.' });
+      // A reposição preserva a divisão da aula original. A data da reposição
+      // nunca substitui essa divisão.
+      const herdada = divisaoDaOrigem(base.aulaOrigemId ? origens.get(base.aulaOrigemId) : undefined);
+      if (herdada) {
+        corrigiveis.push({
+          ...base,
+          divisaoId: herdada.id,
+          divisaoNome: herdada.nome,
+          divisaoHerdada: true,
+        });
+        continue;
+      }
+      if (!base.data) {
+        manuais.push({ ...base, motivo: 'sem_data', detalhe: 'A reposição não tem data registrada.' });
+        continue;
+      }
+      if (divisoes.length === 0) {
+        manuais.push({ ...base, motivo: 'escola_sem_divisoes', detalhe: 'A escola não tem divisões cadastradas.' });
+        continue;
+      }
+      // Sem vínculo com a original: a data da reposição só é usada quando há
+      // uma única divisão correspondente.
+      const pelaData = localizarDivisaoPorData(base.data, divisoes);
+      if (!pelaData.divisao) {
+        manuais.push({
+          ...base,
+          motivo: 'reposicao_sem_origem',
+          detalhe: `Reposição sem aula original vinculada e sem divisão única para a data ${base.data}.`,
+        });
+        continue;
+      }
+      corrigiveis.push({
+        ...base,
+        divisaoId: pelaData.divisao.id,
+        divisaoNome: pelaData.divisao.nome,
+        divisaoHerdada: false,
+      });
       continue;
     }
     if (!base.data) {
@@ -549,12 +630,21 @@ export async function diagnosticarDivisoesDaEscola(
       ...base,
       divisaoId: localizada.divisao.id,
       divisaoNome: localizada.divisao.nome,
+      divisaoHerdada: false,
     });
   }
+
+  const reposicoesHerdadas = corrigiveis.filter((c) => c.reposicao && c.divisaoHerdada).length;
+  const reposicoesPorData = corrigiveis.filter((c) => c.reposicao && !c.divisaoHerdada).length;
 
   const avisos: string[] = [];
   if (divisoes.length === 0) {
     avisos.push('A escola não tem divisões. Cadastre as datas em Matriz Curricular antes de corrigir as aulas.');
+  }
+  if (reposicoesPorData > 0) {
+    avisos.push(
+      `${reposicoesPorData} reposição(ões) não têm vínculo com a aula original e usam a única divisão da própria data.`
+    );
   }
   const sobrepostas = manuais.filter((m) => m.motivo === 'datas_sobrepostas').length;
   if (sobrepostas > 0) {
@@ -571,45 +661,69 @@ export async function diagnosticarDivisoesDaEscola(
       manuais,
       divisoes,
       avisos,
+      reposicoesHerdadas,
+      reposicoesPorData,
     },
     error: null,
   };
 }
 
+/** Item da correção: divisão herdada de reposição dispensa a checagem de data. */
+export interface ItemCorrecaoDivisao {
+  id: string;
+  divisaoId: string;
+  divisaoHerdada?: boolean;
+}
+
 /**
  * Preenche `divisao_id` somente nas aulas listadas pelo diagnóstico seguro.
- * A atualização repete a validação de data e ignora aulas que já receberam divisão.
+ * A atualização repete a validação e ignora aulas que já receberam divisão.
  */
 export async function corrigirDivisoesDeAulas(
-  itens: { id: string; divisaoId: string }[],
+  itens: ItemCorrecaoDivisao[],
   divisoes: Divisao[]
 ): Promise<{ corrigidas: number; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { corrigidas: 0, error: 'Supabase não está configurado.' };
   if (itens.length === 0) return { corrigidas: 0, error: null };
 
-  const porDivisao = new Map<string, string[]>();
-  itens.forEach(({ id, divisaoId }) => {
+  // Grupos separados por divisão e por origem da divisão (original x data).
+  const porGrupo = new Map<string, { divisaoId: string; herdada: boolean; ids: string[] }>();
+  itens.forEach(({ id, divisaoId, divisaoHerdada }) => {
     if (!id || !divisaoId) return;
-    porDivisao.set(divisaoId, [...(porDivisao.get(divisaoId) || []), id]);
+    const herdada = divisaoHerdada === true;
+    const chave = `${divisaoId}#${herdada ? 'origem' : 'data'}`;
+    const grupo = porGrupo.get(chave) ?? { divisaoId, herdada, ids: [] };
+    grupo.ids.push(id);
+    porGrupo.set(chave, grupo);
   });
 
   let corrigidas = 0;
 
-  for (const [divisaoId, ids] of porDivisao) {
-    const divisao = divisoes.find((d) => d.id === divisaoId);
-    if (!divisao?.dataInicio || !divisao?.dataFim) continue;
-    if (divisao.dataInicio > divisao.dataFim) continue;
+  for (const grupo of porGrupo.values()) {
+    const divisao = divisoes.find((d) => d.id === grupo.divisaoId);
+    if (!divisao) continue;
 
-    for (const lote of emLotes(ids, TAMANHO_LOTE)) {
-      const { data, error } = await client
+    if (!grupo.herdada) {
+      if (!divisao.dataInicio || !divisao.dataFim) continue;
+      if (divisao.dataInicio > divisao.dataFim) continue;
+    }
+
+    for (const lote of emLotes(grupo.ids, TAMANHO_LOTE)) {
+      const base = client
         .from('aulas')
-        .update({ divisao_id: divisaoId })
+        .update({ divisao_id: grupo.divisaoId })
         .in('id', lote)
-        .is('divisao_id', null)
-        .gte('data', divisao.dataInicio)
-        .lte('data', divisao.dataFim)
-        .select('id');
+        .is('divisao_id', null);
+
+      // Reposição com divisão herdada: a data pode estar fora da vigência da
+      // divisão, então a guarda é o próprio vínculo de reposição.
+      const { data, error } = grupo.herdada
+        ? await base.eq('reposicao', true).select('id')
+        : await base
+            .gte('data', String(divisao.dataInicio))
+            .lte('data', String(divisao.dataFim))
+            .select('id');
 
       if (error) return { corrigidas, error: error.message };
       corrigidas += (data ?? []).length;
@@ -617,6 +731,109 @@ export async function corrigirDivisoesDeAulas(
   }
 
   return { corrigidas, error: null };
+}
+
+// ─────────────────────────────────────────────
+// Criação de reposição
+// ─────────────────────────────────────────────
+
+export interface NovaReposicao {
+  id: string;
+  data: string;
+  divisaoId: string;
+  avisos: string[];
+}
+
+/**
+ * Cria uma reposição ligada à aula original. Herda turma, disciplina,
+ * professor e `divisao_id` da original. A data da reposição não troca a
+ * divisão: só é usada quando a própria aula original não tem divisão.
+ */
+export async function criarAulaReposicao(
+  aulaOrigemId: string,
+  data: string
+): Promise<{ data: NovaReposicao | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+
+  const iso = String(data || '').slice(0, 10);
+  if (!dataValida(iso)) return { data: null, error: 'Informe uma data válida para a reposição.' };
+
+  const { data: origem, error: origemError } = await client
+    .from('aulas')
+    .select('id,data,nome,descricao,turma_id,turma_disciplina_id,professor_id,divisao_id,reposicao')
+    .eq('id', aulaOrigemId)
+    .maybeSingle();
+
+  if (origemError) return { data: null, error: `Erro ao consultar a aula original: ${origemError.message}` };
+  if (!origem) return { data: null, error: 'Aula original não encontrada.' };
+  if (origem.reposicao === true) {
+    return { data: null, error: 'Uma reposição não pode ser origem de outra reposição. Use a aula original.' };
+  }
+  if (!origem.turma_id || !origem.turma_disciplina_id) {
+    return { data: null, error: 'A aula original não tem turma ou disciplina vinculada.' };
+  }
+
+  const avisos: string[] = [];
+  let divisaoId: string | null = origem.divisao_id ?? null;
+
+  if (!divisaoId) {
+    // A original não tem divisão: identifica pela data original, nunca pela
+    // data da reposição.
+    const { data: turmaRes } = await client
+      .from('turmas')
+      .select('escola_id')
+      .eq('id', origem.turma_id)
+      .maybeSingle();
+    const escolaId = turmaRes?.escola_id ? String(turmaRes.escola_id) : '';
+    if (escolaId) {
+      const divRes = await fetchDivisoesParaCorrecao(escolaId);
+      const ativas = divRes.data.filter((d) => String(d.situacao || 'Ativo').toLowerCase() !== 'inativo');
+      const dataOriginal = origem.data ? String(origem.data).slice(0, 10) : '';
+      if (dataOriginal) {
+        const localizada = localizarDivisaoPorData(dataOriginal, ativas);
+        if (localizada.divisao) {
+          divisaoId = localizada.divisao.id;
+          avisos.push(
+            `A aula original não tinha divisão. A divisão ${localizada.divisao.nome} foi identificada pela data original.`
+          );
+        }
+      }
+    }
+  }
+
+  if (!divisaoId) {
+    avisos.push('A aula original não tem divisão identificável. A reposição ficará sem divisão para conferência manual.');
+  }
+
+  // Evita duas reposições iguais para a mesma aula e data.
+  const { data: existentes, error: existentesError } = await client
+    .from('aulas')
+    .select('id')
+    .eq('aula_origem_id', aulaOrigemId)
+    .eq('data', iso)
+    .limit(1);
+  if (existentesError) return { data: null, error: `Erro ao consultar reposições existentes: ${existentesError.message}` };
+  if ((existentes ?? []).length > 0) return { data: null, error: 'Esta aula já tem uma reposição nesta data.' };
+
+  const id = novoIdUuid();
+  const { error } = await client.from('aulas').insert({
+    id,
+    data: iso,
+    nome: origem.nome ? `Reposição — ${origem.nome}` : 'Reposição',
+    descricao: origem.descricao ?? CONTEUDO_PADRAO_AULA,
+    status: statusPorData(iso),
+    turma_id: origem.turma_id,
+    turma_disciplina_id: origem.turma_disciplina_id,
+    professor_id: origem.professor_id ?? null,
+    divisao_id: divisaoId,
+    reposicao: true,
+    aula_origem_id: aulaOrigemId,
+    created_at: new Date().toISOString(),
+  });
+
+  if (error) return { data: null, error: error.message };
+  return { data: { id, data: iso, divisaoId: divisaoId ?? '', avisos }, error: null };
 }
 
 // ─────────────────────────────────────────────
