@@ -18,6 +18,7 @@
 // `aulas` (o mesmo registro lido pelo SIDED+ em `aulas.nome` / `aulas.descricao`).
 
 import { getSupabaseClient } from './supabase';
+import type { Divisao } from '../types/matrizCurricular';
 
 // ─────────────────────────────────────────────
 // Tipos
@@ -347,6 +348,354 @@ export async function atualizarAula(
 
   if (error) return { success: false, error: error.message };
   return { success: true, error: null };
+}
+
+// ─────────────────────────────────────────────
+// Divisões ausentes em aulas antigas (diagnóstico e correção retroativa)
+// ─────────────────────────────────────────────
+
+/** Motivos que impedem atribuir a divisão com segurança. */
+export type MotivoDivisaoManual =
+  | 'sem_data'
+  | 'reposicao'
+  | 'escola_sem_divisoes'
+  | 'divisoes_sem_datas'
+  | 'fora_das_divisoes'
+  | 'datas_sobrepostas';
+
+export interface AulaSemDivisao {
+  id: string;
+  data: string | null;
+  turmaId: string | null;
+  turmaNome: string | null;
+  reposicao: boolean;
+  status: string | null;
+}
+
+export interface AulaCorrigivel extends AulaSemDivisao {
+  divisaoId: string;
+  divisaoNome: string;
+}
+
+export interface AulaDivisaoManual extends AulaSemDivisao {
+  motivo: MotivoDivisaoManual;
+  detalhe: string;
+}
+
+export interface DiagnosticoDivisoes {
+  escolaId: string;
+  total: number;
+  comDivisao: number;
+  semDivisao: number;
+  corrigiveis: AulaCorrigivel[];
+  manuais: AulaDivisaoManual[];
+  divisoes: Divisao[];
+  avisos: string[];
+}
+
+/** Lê as divisões da escola sem criar divisões padrão (somente leitura). */
+export async function fetchDivisoesParaCorrecao(
+  escolaId: string
+): Promise<{ data: Divisao[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+
+  const { data, error } = await client
+    .from('divisoes')
+    .select('id,escola_id,nome,tipo,ordem,data_inicio,data_fim,situacao')
+    .or(`escola_id.eq.${escolaId},escola_id.is.null`)
+    .order('ordem', { ascending: true });
+
+  if (error) return { data: [], error: `Erro ao consultar divisões: ${error.message}` };
+
+  return {
+    data: (data ?? []).map((d: any) => ({
+      id: String(d.id),
+      escolaId: d.escola_id ?? undefined,
+      nome: d.nome ?? '',
+      tipo: d.tipo ?? 'Trimestral',
+      ordem: Number(d.ordem) || 1,
+      recuperacaoFinal: !!d.recuperacao_final,
+      conceitoFinal: !!d.conceito_final,
+      considerarMaiorNota: !!d.considerar_maior_nota,
+      dataInicio: d.data_inicio ? String(d.data_inicio).slice(0, 10) : undefined,
+      dataFim: d.data_fim ? String(d.data_fim).slice(0, 10) : undefined,
+      situacao: d.situacao || 'Ativo',
+    })),
+    error: null,
+  };
+}
+
+/**
+ * Localiza a divisão de uma data. Retorna motivo quando não há correspondência
+ * segura (nenhuma divisão, datas inválidas ou mais de uma divisão no dia).
+ */
+export function localizarDivisaoPorData(
+  data: string,
+  divisoes: Divisao[]
+): { divisao: Divisao | null; motivo: MotivoDivisaoManual | null; detalhe: string } {
+  const iso = String(data).slice(0, 10);
+  const validas = divisoes.filter(
+    (d) => d.dataInicio && d.dataFim && String(d.dataInicio).slice(0, 10) <= String(d.dataFim).slice(0, 10)
+  );
+
+  if (validas.length === 0) {
+    return {
+      divisao: null,
+      motivo: 'divisoes_sem_datas',
+      detalhe: 'Nenhuma divisão da escola tem data de início e fim válidas.',
+    };
+  }
+
+  const coberturas = validas.filter(
+    (d) => iso >= String(d.dataInicio).slice(0, 10) && iso <= String(d.dataFim).slice(0, 10)
+  );
+
+  if (coberturas.length === 0) {
+    return { divisao: null, motivo: 'fora_das_divisoes', detalhe: `A data ${iso} não está em nenhuma divisão.` };
+  }
+  if (coberturas.length > 1) {
+    return {
+      divisao: null,
+      motivo: 'datas_sobrepostas',
+      detalhe: `A data ${iso} está em mais de uma divisão: ${coberturas.map((d) => d.nome).join(', ')}.`,
+    };
+  }
+
+  return { divisao: coberturas[0], motivo: null, detalhe: '' };
+}
+
+const TAMANHO_LOTE = 150;
+
+function emLotes<T>(lista: T[], tamanho: number): T[][] {
+  const lotes: T[][] = [];
+  for (let i = 0; i < lista.length; i += tamanho) lotes.push(lista.slice(i, i + tamanho));
+  return lotes;
+}
+
+/** Diagnóstico das aulas da escola sem `divisao_id`. Somente leitura. */
+export async function diagnosticarDivisoesDaEscola(
+  escolaId: string
+): Promise<{ data: DiagnosticoDivisoes | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+
+  const [divRes, totalRes] = await Promise.all([
+    fetchDivisoesParaCorrecao(escolaId),
+    client
+      .from('aulas')
+      .select('id,turmas!inner(escola_id)', { count: 'exact', head: true })
+      .eq('turmas.escola_id', escolaId)
+      .not('divisao_id', 'is', null),
+  ]);
+
+  if (divRes.error) return { data: null, error: divRes.error };
+  if (totalRes.error) return { data: null, error: `Erro ao contar aulas: ${totalRes.error.message}` };
+
+  const aulas: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client
+      .from('aulas')
+      .select('id,data,turma_id,turma_disciplina_id,reposicao,status,turmas!inner(nome,escola_id)')
+      .eq('turmas.escola_id', escolaId)
+      .is('divisao_id', null)
+      .order('data', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + 999);
+
+    if (error) return { data: null, error: `Erro ao consultar aulas sem divisão: ${error.message}` };
+    aulas.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+
+  const divisoes = divRes.data.filter(
+    (d) => String(d.situacao || 'Ativo').toLowerCase() !== 'inativo'
+  );
+
+  const corrigiveis: AulaCorrigivel[] = [];
+  const manuais: AulaDivisaoManual[] = [];
+
+  for (const row of aulas) {
+    const turma = Array.isArray(row.turmas) ? row.turmas[0] : row.turmas;
+    const base: AulaSemDivisao = {
+      id: String(row.id),
+      data: row.data ? String(row.data).slice(0, 10) : null,
+      turmaId: row.turma_id ?? null,
+      turmaNome: turma?.nome ?? null,
+      reposicao: row.reposicao === true,
+      status: row.status ?? null,
+    };
+
+    if (base.reposicao) {
+      manuais.push({ ...base, motivo: 'reposicao', detalhe: 'Reposição: a divisão deve ser conferida manualmente.' });
+      continue;
+    }
+    if (!base.data) {
+      manuais.push({ ...base, motivo: 'sem_data', detalhe: 'A aula não tem data registrada.' });
+      continue;
+    }
+    if (divisoes.length === 0) {
+      manuais.push({ ...base, motivo: 'escola_sem_divisoes', detalhe: 'A escola não tem divisões cadastradas.' });
+      continue;
+    }
+
+    const localizada = localizarDivisaoPorData(base.data, divisoes);
+    if (!localizada.divisao) {
+      manuais.push({ ...base, motivo: localizada.motivo!, detalhe: localizada.detalhe });
+      continue;
+    }
+
+    corrigiveis.push({
+      ...base,
+      divisaoId: localizada.divisao.id,
+      divisaoNome: localizada.divisao.nome,
+    });
+  }
+
+  const avisos: string[] = [];
+  if (divisoes.length === 0) {
+    avisos.push('A escola não tem divisões. Cadastre as datas em Matriz Curricular antes de corrigir as aulas.');
+  }
+  const sobrepostas = manuais.filter((m) => m.motivo === 'datas_sobrepostas').length;
+  if (sobrepostas > 0) {
+    avisos.push(`${sobrepostas} aula(s) ficaram de fora: a data está em mais de uma divisão.`);
+  }
+
+  return {
+    data: {
+      escolaId,
+      total: aulas.length + Number(totalRes.count ?? 0),
+      comDivisao: Number(totalRes.count ?? 0),
+      semDivisao: aulas.length,
+      corrigiveis,
+      manuais,
+      divisoes,
+      avisos,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Preenche `divisao_id` somente nas aulas listadas pelo diagnóstico seguro.
+ * A atualização repete a validação de data e ignora aulas que já receberam divisão.
+ */
+export async function corrigirDivisoesDeAulas(
+  itens: { id: string; divisaoId: string }[],
+  divisoes: Divisao[]
+): Promise<{ corrigidas: number; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { corrigidas: 0, error: 'Supabase não está configurado.' };
+  if (itens.length === 0) return { corrigidas: 0, error: null };
+
+  const porDivisao = new Map<string, string[]>();
+  itens.forEach(({ id, divisaoId }) => {
+    if (!id || !divisaoId) return;
+    porDivisao.set(divisaoId, [...(porDivisao.get(divisaoId) || []), id]);
+  });
+
+  let corrigidas = 0;
+
+  for (const [divisaoId, ids] of porDivisao) {
+    const divisao = divisoes.find((d) => d.id === divisaoId);
+    if (!divisao?.dataInicio || !divisao?.dataFim) continue;
+    if (divisao.dataInicio > divisao.dataFim) continue;
+
+    for (const lote of emLotes(ids, TAMANHO_LOTE)) {
+      const { data, error } = await client
+        .from('aulas')
+        .update({ divisao_id: divisaoId })
+        .in('id', lote)
+        .is('divisao_id', null)
+        .gte('data', divisao.dataInicio)
+        .lte('data', divisao.dataFim)
+        .select('id');
+
+      if (error) return { corrigidas, error: error.message };
+      corrigidas += (data ?? []).length;
+    }
+  }
+
+  return { corrigidas, error: null };
+}
+
+// ─────────────────────────────────────────────
+// Exclusão segura de aulas
+// ─────────────────────────────────────────────
+
+export interface AulaVinculos {
+  chamadas: number;
+  reposicoes: number;
+}
+
+export interface ResultadoExclusaoAula {
+  success: boolean;
+  error: string | null;
+  needsConfirmation?: boolean;
+  vinculos?: AulaVinculos;
+  chamadasExcluidas?: number;
+}
+
+/** Conta os registros que dependem da aula antes de excluir. */
+export async function fetchAulaVinculos(
+  aulaId: string
+): Promise<{ data: AulaVinculos | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+
+  const [chamadasRes, reposicoesRes] = await Promise.all([
+    client.from('chamadas').select('id', { count: 'exact', head: true }).eq('aula_id', aulaId),
+    client.from('aulas').select('id', { count: 'exact', head: true }).eq('aula_origem_id', aulaId),
+  ]);
+
+  if (chamadasRes.error) return { data: null, error: `Erro ao consultar chamadas: ${chamadasRes.error.message}` };
+  if (reposicoesRes.error) return { data: null, error: `Erro ao consultar reposições: ${reposicoesRes.error.message}` };
+
+  return {
+    data: { chamadas: Number(chamadasRes.count ?? 0), reposicoes: Number(reposicoesRes.count ?? 0) },
+    error: null,
+  };
+}
+
+/**
+ * Exclui a aula. Sem confirmação, apenas informa os vínculos. Com confirmação,
+ * remove primeiro as chamadas da aula (sem órfãos) e depois a aula. Uma aula que
+ * serve de origem para reposições não é excluída.
+ */
+export async function excluirAula(
+  aulaId: string,
+  opcoes?: { excluirChamadas?: boolean }
+): Promise<ResultadoExclusaoAula> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+
+  const vinculosRes = await fetchAulaVinculos(aulaId);
+  if (vinculosRes.error || !vinculosRes.data) {
+    return { success: false, error: vinculosRes.error || 'Não foi possível consultar os vínculos da aula.' };
+  }
+  const vinculos = vinculosRes.data;
+
+  if (vinculos.reposicoes > 0) {
+    return {
+      success: false,
+      error: `Esta aula é origem de ${vinculos.reposicoes} reposição(ões). Exclua as reposições antes desta aula.`,
+      vinculos,
+    };
+  }
+
+  if (vinculos.chamadas > 0 && !opcoes?.excluirChamadas) {
+    return { success: false, error: null, needsConfirmation: true, vinculos };
+  }
+
+  if (vinculos.chamadas > 0) {
+    const { error } = await client.from('chamadas').delete().eq('aula_id', aulaId);
+    if (error) return { success: false, error: `Erro ao excluir chamadas: ${error.message}`, vinculos };
+  }
+
+  const { error } = await client.from('aulas').delete().eq('id', aulaId);
+  if (error) return { success: false, error: `Erro ao excluir a aula: ${error.message}`, vinculos };
+
+  return { success: true, error: null, vinculos, chamadasExcluidas: vinculos.chamadas };
 }
 
 export async function fetchCalendarioEscolar(

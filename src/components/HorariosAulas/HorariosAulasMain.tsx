@@ -14,7 +14,9 @@ import {
   RefreshCw,
   Save,
   Sparkles,
+  Trash2,
   Wand2,
+  Wrench,
   X,
 } from 'lucide-react';
 import { School } from '../../types/student';
@@ -23,16 +25,22 @@ import { fetchDivisoes } from '../../lib/matrizCurricularApi';
 import { GridDisciplina, fetchDisciplinasDaTurmaGrid } from '../../lib/siproGridApi';
 import {
   AulaRegistro,
+  AulaVinculos,
   CalendarioBloqueio,
   DIAS_SEMANA,
+  DiagnosticoDivisoes,
   DistribuicaoSemanal,
   HorarioAula,
   PlanejamentoAulas,
   ProfessorRef,
   TurmaHorario,
   atualizarAula,
+  corrigirDivisoesDeAulas,
+  diagnosticarDivisoesDaEscola,
   diasZerados,
+  excluirAula,
   excluirHorario,
+  fetchAulaVinculos,
   fetchAulasDaTurmaDisciplina,
   fetchCalendarioEscolar,
   fetchCargaHorariaSemanal,
@@ -121,6 +129,18 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
   const [loadingAulas, setLoadingAulas] = useState(false);
   const [rascunhos, setRascunhos] = useState<Record<string, { nome: string; descricao: string }>>({});
   const [salvandoAulaId, setSalvandoAulaId] = useState<string | null>(null);
+
+  // Correção retroativa de divisões e exclusão de aulas
+  const [diagnostico, setDiagnostico] = useState<DiagnosticoDivisoes | null>(null);
+  const [carregandoDiagnostico, setCarregandoDiagnostico] = useState(false);
+  const [corrigindoDivisoes, setCorrigindoDivisoes] = useState(false);
+  const [confirmarCorrecao, setConfirmarCorrecao] = useState(false);
+  const [exclusao, setExclusao] = useState<{
+    aula: AulaRegistro;
+    vinculos: AulaVinculos | null;
+    carregando: boolean;
+    excluindo: boolean;
+  } | null>(null);
 
   const turma = useMemo(() => turmas.find((t) => t.id === turmaId) || null, [turmas, turmaId]);
   const disciplinaSelecionada = useMemo(
@@ -239,6 +259,22 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     setPlanejamento(null);
     carregarAulas(gerDisciplinaId);
   }, [gerDisciplinaId, carregarAulas]);
+
+  // ── Diagnóstico das aulas sem divisão ──────────────────────
+  const recarregarDiagnostico = useCallback(async () => {
+    setCarregandoDiagnostico(true);
+    const res = await diagnosticarDivisoesDaEscola(activeSchool.id);
+    setCarregandoDiagnostico(false);
+    if (res.error || !res.data) {
+      onShowToast(res.error || 'Erro ao analisar as aulas sem divisão.', 'warning');
+      return;
+    }
+    setDiagnostico(res.data);
+  }, [activeSchool.id, onShowToast]);
+
+  useEffect(() => {
+    if (tab === 'aulas') recarregarDiagnostico();
+  }, [tab, recarregarDiagnostico]);
 
   // ── Distribuição semanal ───────────────────────────────────
   const chaveConfig = normalizarDisciplina(configDisciplina);
@@ -535,6 +571,59 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     }
     onShowToast('Tema e conteúdo atualizados.', 'success');
     setAulas((prev) => prev.map((a) => (a.id === aula.id ? { ...a, nome: draft.nome, descricao: draft.descricao } : a)));
+  };
+
+  const handleCorrigirDivisoes = async () => {
+    if (!diagnostico || diagnostico.corrigiveis.length === 0) return;
+    setCorrigindoDivisoes(true);
+    const res = await corrigirDivisoesDeAulas(diagnostico.corrigiveis, diagnostico.divisoes);
+    setCorrigindoDivisoes(false);
+    setConfirmarCorrecao(false);
+
+    if (res.error) {
+      onShowToast(`Correção interrompida: ${res.error}`, 'warning');
+    } else {
+      onShowToast(`${res.corrigidas} aula(s) receberam divisão.`, 'success');
+    }
+
+    await recarregarDiagnostico();
+    if (gerDisciplinaId) await carregarAulas(gerDisciplinaId);
+  };
+
+  const abrirExclusaoAula = async (aula: AulaRegistro) => {
+    setExclusao({ aula, vinculos: null, carregando: true, excluindo: false });
+    const res = await fetchAulaVinculos(aula.id);
+    if (res.error || !res.data) {
+      onShowToast(res.error || 'Erro ao consultar os vínculos da aula.', 'warning');
+      setExclusao(null);
+      return;
+    }
+    setExclusao((prev) => (prev && prev.aula.id === aula.id ? { ...prev, vinculos: res.data, carregando: false } : prev));
+  };
+
+  const confirmarExclusaoAula = async () => {
+    if (!exclusao) return;
+    setExclusao((prev) => (prev ? { ...prev, excluindo: true } : prev));
+    const res = await excluirAula(exclusao.aula.id, { excluirChamadas: true });
+
+    if (!res.success) {
+      setExclusao((prev) => (prev ? { ...prev, excluindo: false } : prev));
+      onShowToast(res.error || 'Não foi possível excluir a aula.', 'warning');
+      return;
+    }
+
+    const chamadas = res.chamadasExcluidas || 0;
+    onShowToast(
+      chamadas > 0 ? `Aula excluída com ${chamadas} chamada(s).` : 'Aula excluída.',
+      'info'
+    );
+    setAulas((prev) => prev.filter((a) => a.id !== exclusao.aula.id));
+    setRascunhos((prev) => {
+      const copia = { ...prev };
+      delete copia[exclusao.aula.id];
+      return copia;
+    });
+    setExclusao(null);
   };
 
   // ── Render ─────────────────────────────────────────────────
@@ -857,6 +946,91 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
 
       {tab === 'aulas' && (
         <div className="space-y-4">
+          {/* Diagnóstico e correção retroativa de divisões */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-sky-700" /> Aulas antigas sem divisão
+                </h2>
+                <p className="text-[10px] font-semibold text-slate-500 max-w-2xl">
+                  O diagnóstico compara a data de cada aula com as datas de <code className="font-mono">divisoes</code>.
+                  A divisão só é preenchida quando existe uma única divisão para a data. Reposições, datas
+                  sobrepostas e datas fora das divisões ficam para análise manual.
+                </p>
+              </div>
+              <button
+                onClick={recarregarDiagnostico}
+                disabled={carregandoDiagnostico}
+                className="inline-flex items-center space-x-2 px-3 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`w-4 h-4 ${carregandoDiagnostico ? 'animate-spin' : ''}`} />
+                <span>{carregandoDiagnostico ? 'Analisando...' : 'Reanalisar'}</span>
+              </button>
+            </div>
+
+            {diagnostico && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Aulas sem divisão</p>
+                    <p className="text-lg font-black text-slate-900">{diagnostico.semDivisao}</p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">Correção segura</p>
+                    <p className="text-lg font-black text-emerald-900">{diagnostico.corrigiveis.length}</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-700">Análise manual</p>
+                    <p className="text-lg font-black text-amber-900">{diagnostico.manuais.length}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    {diagnostico.comDivisao} aula(s) já têm divisão. A correção altera só o campo{' '}
+                    <code className="font-mono">divisao_id</code> — nenhuma aula é apagada ou recriada.
+                  </p>
+                  <button
+                    onClick={() => setConfirmarCorrecao(true)}
+                    disabled={diagnostico.corrigiveis.length === 0 || corrigindoDivisoes}
+                    className="inline-flex items-center space-x-2 px-3 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold hover:bg-emerald-800 transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    <Wrench className="w-4 h-4" />
+                    <span>Corrigir {diagnostico.corrigiveis.length} aula(s)</span>
+                  </button>
+                </div>
+
+                {diagnostico.avisos.map((aviso, idx) => (
+                  <p key={idx} className="text-[11px] font-semibold text-amber-800 flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> {aviso}
+                  </p>
+                ))}
+
+                {diagnostico.manuais.length > 0 && (
+                  <details className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+                    <summary className="text-[11px] font-black text-slate-700 cursor-pointer">
+                      {diagnostico.manuais.length} aula(s) precisam de análise manual
+                    </summary>
+                    <ul className="mt-2 space-y-1 max-h-56 overflow-y-auto pr-1">
+                      {diagnostico.manuais.slice(0, 50).map((item) => (
+                        <li key={item.id} className="text-[10px] font-semibold text-slate-600">
+                          <span className="font-black text-slate-800">{formatarDataBr(item.data)}</span>
+                          {item.turmaNome ? ` · ${item.turmaNome}` : ''} · {item.detalhe}
+                        </li>
+                      ))}
+                      {diagnostico.manuais.length > 50 && (
+                        <li className="text-[10px] font-semibold text-slate-500">
+                          … e mais {diagnostico.manuais.length - 50} aula(s).
+                        </li>
+                      )}
+                    </ul>
+                  </details>
+                )}
+              </>
+            )}
+          </div>
+
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-3">
             <h2 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-sky-700" /> Gerar aulas da divisão
@@ -1025,14 +1199,24 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                             {aula.status || '—'}
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <button
-                              onClick={() => handleSalvarAula(aula)}
-                              disabled={!alterado || salvandoAulaId === aula.id}
-                              className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-sky-700 text-white text-[10px] font-extrabold hover:bg-sky-800 transition-all disabled:opacity-40 cursor-pointer"
-                            >
-                              <Save className="w-3 h-3" />
-                              <span>{salvandoAulaId === aula.id ? '...' : 'Salvar'}</span>
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleSalvarAula(aula)}
+                                disabled={!alterado || salvandoAulaId === aula.id}
+                                className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-sky-700 text-white text-[10px] font-extrabold hover:bg-sky-800 transition-all disabled:opacity-40 cursor-pointer"
+                              >
+                                <Save className="w-3 h-3" />
+                                <span>{salvandoAulaId === aula.id ? '...' : 'Salvar'}</span>
+                              </button>
+                              <button
+                                onClick={() => abrirExclusaoAula(aula)}
+                                title="Excluir aula"
+                                aria-label={`Excluir aula de ${formatarDataBr(aula.data)}`}
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1041,6 +1225,158 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Confirmação da correção retroativa de divisões */}
+      {confirmarCorrecao && diagnostico && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+              <h3 className="text-xs font-black text-sky-950 uppercase tracking-wider">Confirmar correção das divisões</h3>
+              <button
+                onClick={() => setConfirmarCorrecao(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <p className="text-xs font-semibold text-slate-700 leading-relaxed">
+                {diagnostico.corrigiveis.length} aula(s) receberão a divisão correspondente à data. Somente aulas com{' '}
+                <code className="font-mono">divisao_id</code> vazio e com uma única divisão válida para a data serão
+                alteradas. As demais continuam sem divisão.
+              </p>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 space-y-1">
+                {diagnostico.divisoes
+                  .filter((d) => diagnostico.corrigiveis.some((c) => c.divisaoId === d.id))
+                  .map((d) => {
+                    const quantidade = diagnostico.corrigiveis.filter((c) => c.divisaoId === d.id).length;
+                    return (
+                      <p key={d.id} className="text-[11px] font-bold text-slate-700 flex justify-between gap-2">
+                        <span>{d.nome}</span>
+                        <span>{quantidade} aula(s)</span>
+                      </p>
+                    );
+                  })}
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+                <p className="text-[11px] font-semibold text-amber-900">
+                  {diagnostico.manuais.length} aula(s) não serão alteradas e ficam na lista de análise manual.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmarCorrecao(false)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleCorrigirDivisoes}
+                disabled={corrigindoDivisoes}
+                className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-extrabold hover:bg-emerald-800 transition-all disabled:opacity-60 cursor-pointer"
+              >
+                <Wrench className="w-4 h-4" />
+                <span>{corrigindoDivisoes ? 'Corrigindo...' : 'Confirmar correção'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmação de exclusão de aula */}
+      {exclusao && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 bg-rose-50 flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-black text-rose-900 uppercase tracking-wider">Excluir aula</h3>
+                <p className="text-[10px] font-semibold text-rose-700">
+                  {formatarDataBr(exclusao.aula.data)} · {exclusao.aula.nome || 'Sem tema'}
+                </p>
+              </div>
+              <button
+                onClick={() => setExclusao(null)}
+                className="p-1.5 rounded-lg text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {exclusao.carregando ? (
+                <p className="text-xs font-bold text-slate-600">Consultando chamadas e vínculos...</p>
+              ) : exclusao.vinculos ? (
+                <>
+                  {exclusao.vinculos.reposicoes > 0 ? (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 space-y-1">
+                      <p className="text-[11px] font-black text-rose-900 flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5" /> Exclusão bloqueada
+                      </p>
+                      <p className="text-[11px] font-semibold text-rose-800">
+                        Esta aula é origem de {exclusao.vinculos.reposicoes} reposição(ões). Exclua primeiro as
+                        reposições para não quebrar o histórico.
+                      </p>
+                    </div>
+                  ) : exclusao.vinculos.chamadas > 0 ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 space-y-1">
+                      <p className="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5" /> Esta aula tem chamadas
+                      </p>
+                      <p className="text-[11px] font-semibold text-amber-800">
+                        {exclusao.vinculos.chamadas} registro(s) de frequência serão excluídos junto com a aula para
+                        não deixar chamadas órfãs. Não é possível manter a chamada sem a aula.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] font-semibold text-slate-700">
+                      Nenhuma chamada ou reposição vinculada. Somente o registro da aula será excluído.
+                    </p>
+                  )}
+
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Tema, conteúdo e datas das outras aulas não são alterados. A ação não pode ser desfeita.
+                  </p>
+                </>
+              ) : null}
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+              <button
+                onClick={() => setExclusao(null)}
+                className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={confirmarExclusaoAula}
+                disabled={
+                  exclusao.carregando ||
+                  exclusao.excluindo ||
+                  !exclusao.vinculos ||
+                  exclusao.vinculos.reposicoes > 0
+                }
+                className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-extrabold hover:bg-rose-800 transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>
+                  {exclusao.excluindo
+                    ? 'Excluindo...'
+                    : exclusao.vinculos && exclusao.vinculos.chamadas > 0
+                    ? `Excluir aula e ${exclusao.vinculos.chamadas} chamada(s)`
+                    : 'Excluir aula'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
