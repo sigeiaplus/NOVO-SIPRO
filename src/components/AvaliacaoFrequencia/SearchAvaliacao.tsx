@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  CalendarDays,
 } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
@@ -26,6 +27,8 @@ interface SearchAvaliacaoProps {
   onOpenNotaFinal?: () => void;
   /** Abre o registro simplificado de aulas dadas e faltas. */
   onOpenRegistroAulas?: () => void;
+  /** Abre a geração de aulas pela distribuição semanal. */
+  onOpenGerarAulas?: () => void;
 }
 
 export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
@@ -36,6 +39,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   onOpenEdit,
   onOpenNotaFinal,
   onOpenRegistroAulas,
+  onOpenGerarAulas,
 }) => {
   const [activeTab, setActiveTab] = useState<'aluno' | 'turma' | 'disciplina'>('aluno');
 
@@ -217,6 +221,17 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenGerarAulas && (
+            <button
+              type="button"
+              onClick={onOpenGerarAulas}
+              className="px-5 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
+            >
+              <CalendarDays className="w-4 h-4" />
+              Gerar Aulas (Distribuição)
+            </button>
+          )}
+
           {onOpenRegistroAulas && (
             <button
               type="button"

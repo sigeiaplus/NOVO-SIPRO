@@ -1,0 +1,716 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  Loader2,
+  Plus,
+  X,
+  Save,
+  Info,
+  AlertTriangle,
+  RotateCcw,
+  Trash2,
+  MousePointerClick,
+} from 'lucide-react';
+import { School } from '../../types/student';
+import { Turma } from '../../types/avaliacao';
+import {
+  fetchDisciplinasDaTurmaGrid,
+  fetchParametroAcademico,
+  DivisaoAcademica,
+  GridDisciplina,
+} from '../../lib/siproGridApi';
+import {
+  DataSugerida,
+  DistribuicaoDaDisciplina,
+  fetchAulasExistentesPorData,
+  fetchDistribuicaoDaDisciplina,
+  gerarAulasPelaDistribuicao,
+  listarDatasSugeridas,
+} from '../../lib/geracaoAulasSemanalApi';
+import { dataLocalISO, somarDias } from '../../lib/registroAulasApi';
+import { isSupabaseReady } from '../../lib/supabase';
+
+interface GerarAulasDistribuicaoSemanalProps {
+  activeSchool: School;
+  turmas: Turma[];
+  onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
+  onBack: () => void;
+}
+
+const NOMES_DIAS: Record<number, string> = {
+  1: 'Segunda',
+  2: 'Terça',
+  3: 'Quarta',
+  4: 'Quinta',
+  5: 'Sexta',
+  6: 'Sábado',
+  7: 'Domingo',
+};
+
+const formatarBR = (iso: string): string => {
+  const partes = String(iso).slice(0, 10).split('-');
+  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : iso;
+};
+
+/**
+ * Geração de aulas pela distribuição semanal da turma.
+ *
+ * A distribuição semanal é a única referência para sugerir datas. Nenhum
+ * horário fixo é lido, exigido ou criado.
+ */
+export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSemanalProps> = ({
+  activeSchool,
+  turmas,
+  onShowToast,
+  onBack,
+}) => {
+  const [turmaId, setTurmaId] = useState<string>('');
+  const [turmaDisciplinaId, setTurmaDisciplinaId] = useState<string>('');
+
+  const [disciplinas, setDisciplinas] = useState<GridDisciplina[]>([]);
+  const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
+  const [distribuicao, setDistribuicao] = useState<DistribuicaoDaDisciplina | null>(null);
+
+  const [periodoInicio, setPeriodoInicio] = useState<string>(dataLocalISO());
+  const [periodoFim, setPeriodoFim] = useState<string>(somarDias(dataLocalISO(), 30));
+  const [existentes, setExistentes] = useState<Record<string, number>>({});
+
+  const [selecao, setSelecao] = useState<Record<string, number>>({});
+  const [manualData, setManualData] = useState<string>('');
+  const [modalData, setModalData] = useState<string | null>(null);
+  const [modalQtd, setModalQtd] = useState<string>('1');
+
+  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
+  const [isLoadingDist, setIsLoadingDist] = useState<boolean>(false);
+  const [isLoadingExistentes, setIsLoadingExistentes] = useState<boolean>(false);
+  const [isGerando, setIsGerando] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const turma = turmas.find((t) => t.id === turmaId) || null;
+  const disciplinaAtual = disciplinas.find((d) => d.turmaDisciplinaId === turmaDisciplinaId) || null;
+
+  useEffect(() => {
+    if (!turmaId && turmas.length > 0) setTurmaId(turmas[0].id);
+  }, [turmas, turmaId]);
+
+  // Turma: disciplinas e divisões.
+  useEffect(() => {
+    let active = true;
+    if (!turmaId || !isSupabaseReady()) return;
+
+    async function loadBase() {
+      setIsLoadingBase(true);
+      setError(null);
+      const [pRes, dRes] = await Promise.all([
+        fetchParametroAcademico(activeSchool.id, turmaId),
+        fetchDisciplinasDaTurmaGrid(turmaId),
+      ]);
+      if (!active) return;
+
+      setDivisoes(pRes.parametro?.divisoes ?? []);
+      setDisciplinas(dRes.data);
+      setTurmaDisciplinaId((prev) =>
+        dRes.data.some((d) => d.turmaDisciplinaId === prev) ? prev : dRes.data[0]?.turmaDisciplinaId ?? ''
+      );
+      setSelecao({});
+      if (pRes.error) setError(pRes.error);
+      if (dRes.error) setError(dRes.error);
+      if (dRes.data.length === 0) {
+        setError('A turma não possui disciplinas vinculadas em "turma_disciplinas".');
+      }
+      setIsLoadingBase(false);
+    }
+
+    loadBase();
+    return () => {
+      active = false;
+    };
+  }, [turmaId, activeSchool.id]);
+
+  // Disciplina: distribuição semanal.
+  useEffect(() => {
+    let active = true;
+    if (!turmaId || !turmaDisciplinaId) {
+      setDistribuicao(null);
+      return;
+    }
+
+    async function loadDistribuicao() {
+      setIsLoadingDist(true);
+      const res = await fetchDistribuicaoDaDisciplina(turmaId, turmaDisciplinaId);
+      if (!active) return;
+      setDistribuicao(res.data);
+      setSelecao({});
+      setError(res.error);
+      setIsLoadingDist(false);
+    }
+
+    loadDistribuicao();
+    return () => {
+      active = false;
+    };
+  }, [turmaId, turmaDisciplinaId]);
+
+  // Aulas já cadastradas no período.
+  const carregarExistentes = useCallback(async () => {
+    if (!turmaDisciplinaId) return;
+    setIsLoadingExistentes(true);
+    const res = await fetchAulasExistentesPorData(turmaDisciplinaId, periodoInicio, periodoFim);
+    setIsLoadingExistentes(false);
+    if (res.error) {
+      setError(res.error);
+      return;
+    }
+    setExistentes(res.data);
+  }, [turmaDisciplinaId, periodoInicio, periodoFim]);
+
+  useEffect(() => {
+    carregarExistentes();
+  }, [carregarExistentes]);
+
+  /** Lê as aulas já cadastradas de uma data fora do período consultado. */
+  const carregarExistentesDaData = useCallback(
+    async (data: string) => {
+      if (!turmaDisciplinaId) return;
+      const res = await fetchAulasExistentesPorData(turmaDisciplinaId, data, data);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setExistentes((prev) => ({ ...prev, ...res.data }));
+    },
+    [turmaDisciplinaId]
+  );
+
+  const sugeridas: DataSugerida[] = useMemo(
+    () =>
+      distribuicao
+        ? listarDatasSugeridas({ inicio: periodoInicio, fim: periodoFim, dias: distribuicao.dias })
+        : [],
+    [distribuicao, periodoInicio, periodoFim]
+  );
+
+  // Linhas = datas sugeridas + datas adicionadas manualmente + período com
+  // aulas já cadastradas, sempre ordenadas por data.
+  const linhas = useMemo(() => {
+    const mapa = new Map<string, { data: string; diaSemana: number; previstas: number; sugerida: boolean }>();
+    sugeridas.forEach((s) =>
+      mapa.set(s.data, { data: s.data, diaSemana: s.diaSemana, previstas: s.aulasPrevistas, sugerida: true })
+    );
+    Object.keys(selecao).forEach((data) => {
+      if (mapa.has(data)) return;
+      mapa.set(data, {
+        data,
+        diaSemana: diaDaSemana(data),
+        previstas: distribuicao?.dias[diaDaSemana(data)] ?? 0,
+        sugerida: false,
+      });
+    });
+    return [...mapa.values()].sort((a, b) => a.data.localeCompare(b.data));
+  }, [sugeridas, selecao, distribuicao]);
+
+  const totalSelecionado = Object.keys(selecao).length;
+  const totalACriar = (Object.entries(selecao) as [string, number][]).reduce(
+    (acc: number, [data, qtd]) => acc + Math.max(0, Number(qtd) - (existentes[data] ?? 0)),
+    0
+  );
+
+  const alternarData = (data: string, previstas: number) => {
+    setSelecao((prev) => {
+      const next = { ...prev };
+      if (next[data] !== undefined) delete next[data];
+      else next[data] = 1;
+      return next;
+    });
+    setError(null);
+    void previstas;
+  };
+
+  const removerData = (data: string) => {
+    setSelecao((prev) => {
+      const next = { ...prev };
+      delete next[data];
+      return next;
+    });
+  };
+
+  const abrirModal = (data: string) => {
+    setSelecao((prev) => (prev[data] !== undefined ? prev : { ...prev, [data]: 1 }));
+    setModalData(data);
+    setModalQtd(String(selecao[data] ?? 1));
+    setError(null);
+    if (data < periodoInicio || data > periodoFim) void carregarExistentesDaData(data);
+  };
+
+  const confirmarModal = () => {
+    if (!modalData) return;
+    const qtd = Number(modalQtd);
+    if (!Number.isInteger(qtd) || qtd < 1) {
+      setError('A quantidade de aulas da data deve ser um número inteiro maior que zero.');
+      return;
+    }
+    setSelecao((prev) => ({ ...prev, [modalData]: qtd }));
+    setModalData(null);
+    setError(null);
+  };
+
+  const adicionarDataManual = () => {
+    const data = String(manualData || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+      setError('Informe uma data válida para adicionar.');
+      return;
+    }
+    setSelecao((prev) => ({ ...prev, [data]: prev[data] ?? 1 }));
+    setManualData('');
+    setError(null);
+    if (data < periodoInicio || data > periodoFim) {
+      void carregarExistentesDaData(data);
+      onShowToast(
+        `A data ${formatarBR(data)} está fora do período consultado. Confira o calendário e as aulas já cadastradas.`,
+        'info'
+      );
+    }
+  };
+
+  const handleGerar = async () => {
+    if (!turma || !disciplinaAtual) {
+      setError('Selecione turma e disciplina.');
+      return;
+    }
+    if (totalSelecionado === 0) {
+      setError('Selecione pelo menos uma data.');
+      return;
+    }
+    if (totalACriar === 0) {
+      setError('Todas as datas selecionadas já têm a quantidade de aulas informada. Nada a criar.');
+      return;
+    }
+
+    setIsGerando(true);
+    const res = await gerarAulasPelaDistribuicao({
+      turmaId: turma.id,
+      turmaDisciplinaId: disciplinaAtual.turmaDisciplinaId,
+      professorId: disciplinaAtual.professorId ?? null,
+      itens: (Object.entries(selecao) as [string, number][]).map(([data, quantidade]) => ({
+        data,
+        quantidade: Number(quantidade),
+      })),
+      divisoes,
+    });
+    setIsGerando(false);
+
+    if (!res.success) {
+      setError(res.error);
+      onShowToast(res.error || 'Falha ao gerar as aulas.', 'warning');
+      return;
+    }
+
+    onShowToast(
+      `${res.criadas} aula(s) criada(s) em ${disciplinaAtual.nome}. ` +
+        `${res.ignoradas > 0 ? `${res.ignoradas} aula(s) já existiam na data. ` : ''}` +
+        `${res.avisos.join(' ')}`,
+      res.criadas > 0 ? 'success' : 'info'
+    );
+    setError(null);
+    setSelecao({});
+    await carregarExistentes();
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">
+        <div>
+          <button
+            onClick={onBack}
+            className="inline-flex items-center text-xs font-extrabold text-sky-800 hover:text-sky-950 mb-1 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 mr-1" />
+            Voltar para Pesquisa
+          </button>
+          <h1 className="text-xl font-black text-sky-950 tracking-tight">Gerar Aulas pela Distribuição Semanal</h1>
+          <p className="text-[11px] font-semibold text-slate-500">
+            As datas são sugeridas pela distribuição semanal da turma. Nenhum horário fixo é usado.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGerar}
+          disabled={isGerando || !disciplinaAtual || totalACriar === 0}
+          className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isGerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          <span>Gerar {totalACriar} aula(s)</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+          <span className="font-semibold leading-relaxed">{error}</span>
+        </div>
+      )}
+
+      {/* Seletores e período */}
+      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div>
+            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Turma</label>
+            <select
+              value={turmaId}
+              onChange={(e) => setTurmaId(e.target.value)}
+              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+            >
+              {turmas.length === 0 && <option value="">Sem turmas cadastradas</option>}
+              {turmas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Disciplina</label>
+            <select
+              value={turmaDisciplinaId}
+              onChange={(e) => setTurmaDisciplinaId(e.target.value)}
+              disabled={disciplinas.length === 0}
+              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
+            >
+              {disciplinas.length === 0 && <option value="">Sem disciplinas vinculadas</option>}
+              {disciplinas.map((d) => (
+                <option key={d.turmaDisciplinaId} value={d.turmaDisciplinaId}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Período — início</label>
+            <input
+              type="date"
+              value={periodoInicio}
+              onChange={(e) => setPeriodoInicio(e.target.value)}
+              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Período — fim</label>
+            <input
+              type="date"
+              value={periodoFim}
+              onChange={(e) => setPeriodoFim(e.target.value)}
+              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+        </div>
+
+        {/* Distribuição semanal da disciplina */}
+        {isLoadingDist ? (
+          <div className="flex items-center gap-2 text-xs font-bold text-sky-800">
+            <Loader2 className="w-4 h-4 animate-spin" /> Lendo a distribuição semanal...
+          </div>
+        ) : distribuicao ? (
+          <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-2">
+            <p className="text-xs font-extrabold text-sky-950 flex items-center gap-2">
+              <Info className="w-4 h-4 text-sky-700" />
+              Distribuição semanal de {distribuicao.nomeReferencia} ({distribuicao.totalSemanal} aula(s) por semana)
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[1, 2, 3, 4, 5, 6, 7].map((dia) => {
+                const qtd = distribuicao.dias[dia] ?? 0;
+                return (
+                  <span
+                    key={dia}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                      qtd > 0
+                        ? 'bg-white border-sky-300 text-sky-900'
+                        : 'bg-slate-100 border-slate-200 text-slate-400'
+                    }`}
+                  >
+                    {NOMES_DIAS[dia]}: {qtd}
+                  </span>
+                );
+              })}
+            </div>
+            <p className="text-[11px] font-semibold text-sky-800">
+              Chave usada no banco: <code className="font-mono">{distribuicao.chave}</code>
+              {distribuicao.fonte === 'componente' ? ' (componente curricular da turma)' : ' (nome da disciplina)'}
+              {distribuicao.cargaHorariaSemanal !== null
+                ? ` — carga horária semanal cadastrada: ${distribuicao.cargaHorariaSemanal}`
+                : ''}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Calendário / lista de datas */}
+      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
+        <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="w-4 h-4 text-sky-200" />
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">
+              Datas do período — {formatarBR(periodoInicio)} a {formatarBR(periodoFim)}
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-extrabold bg-white/10 px-3 py-1 rounded-full">
+              {totalSelecionado} data(s) — {totalACriar} aula(s) a criar
+            </span>
+            <button
+              type="button"
+              onClick={carregarExistentes}
+              disabled={isLoadingExistentes}
+              className="text-[11px] font-extrabold bg-white/10 hover:bg-white/20 px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw className="w-3 h-3" /> Recarregar
+            </button>
+          </div>
+        </div>
+
+        <div className="p-3 flex flex-col sm:flex-row items-start sm:items-center gap-2 border-b border-sky-100 bg-sky-50">
+          <span className="text-[11px] font-extrabold text-sky-900 uppercase tracking-wider">
+            Adicionar data manual:
+          </span>
+          <input
+            type="date"
+            value={manualData}
+            onChange={(e) => setManualData(e.target.value)}
+            className="px-3 py-1.5 text-xs font-bold border border-sky-300 rounded-full bg-white text-sky-950"
+          />
+          <button
+            type="button"
+            onClick={adicionarDataManual}
+            className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-sky-700 hover:bg-sky-800 text-white rounded-full flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3 h-3" /> Adicionar
+          </button>
+          <span className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
+            <MousePointerClick className="w-3.5 h-3.5" />
+            Duplo clique na data para definir a quantidade de aulas.
+          </span>
+        </div>
+
+        {isLoadingBase ? (
+          <div className="p-12 text-center flex flex-col items-center gap-3">
+            <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
+            <p className="text-sm font-bold text-sky-900">Carregando disciplinas...</p>
+          </div>
+        ) : linhas.length === 0 ? (
+          <div className="p-10 text-center text-xs font-semibold text-slate-600">
+            {distribuicao
+              ? 'Nenhuma data deste período tem aula prevista na distribuição semanal. Ajuste o período ou adicione uma data manual.'
+              : 'Selecione turma e disciplina para ver as datas sugeridas.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-sky-100 text-sky-950 font-extrabold">
+                <tr>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 w-16 text-center">Usar</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300">Data</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300">Dia</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-36">
+                    Previstas na distribuição
+                  </th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-32">Já cadastradas</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-32">Aulas</th>
+                  <th className="py-2.5 px-3 border-b border-sky-300 text-center w-24">A criar</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {linhas.map((linha) => {
+                  const selecionada = selecao[linha.data] !== undefined;
+                  const qtd = selecao[linha.data] ?? 0;
+                  const jaTem = existentes[linha.data] ?? 0;
+                  const aCriar = selecionada ? Math.max(0, qtd - jaTem) : 0;
+
+                  return (
+                    <tr
+                      key={linha.data}
+                      onDoubleClick={() => abrirModal(linha.data)}
+                      className={`transition-colors cursor-pointer ${
+                        selecionada ? 'bg-emerald-50/60 hover:bg-emerald-50' : 'hover:bg-sky-50/60'
+                      }`}
+                      title="Duplo clique para definir a quantidade de aulas"
+                    >
+                      <td className="py-2 px-3 border-r border-slate-200 text-center">
+                        <button
+                          type="button"
+                          onClick={() => alternarData(linha.data, linha.previstas)}
+                          aria-label={`Selecionar ${formatarBR(linha.data)}`}
+                          className={`w-6 h-6 rounded-md border-2 flex items-center justify-center cursor-pointer ${
+                            selecionada
+                              ? 'bg-emerald-600 border-emerald-600 text-white'
+                              : 'bg-white border-slate-300 text-transparent'
+                          }`}
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 font-mono font-extrabold text-slate-900">
+                        {formatarBR(linha.data)}
+                        {!linha.sugerida && (
+                          <span className="ml-2 text-[10px] font-black uppercase text-amber-700 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded-full">
+                            manual
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 font-bold text-slate-700">
+                        {NOMES_DIAS[linha.diaSemana]}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 text-center font-mono font-bold text-sky-800">
+                        {linha.previstas > 0 ? linha.previstas : '—'}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
+                        {jaTem}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 text-center">
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={selecionada ? qtd : ''}
+                          disabled={!selecionada}
+                          onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (!Number.isInteger(n) || n < 1) {
+                              setSelecao((prev) => ({ ...prev, [linha.data]: 1 }));
+                              return;
+                            }
+                            setSelecao((prev) => ({ ...prev, [linha.data]: n }));
+                          }}
+                          placeholder="—"
+                          aria-label={`Aulas em ${formatarBR(linha.data)}`}
+                          className="w-20 px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-extrabold bg-white text-slate-900 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100 disabled:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2 px-3 text-center font-mono font-extrabold text-emerald-700">
+                        {aCriar > 0 ? aCriar : '—'}
+                        {selecionada && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removerData(linha.data);
+                            }}
+                            aria-label={`Remover ${formatarBR(linha.data)}`}
+                            className="ml-1 inline-flex items-center text-rose-600 hover:text-rose-800 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between pt-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="px-6 py-2.5 text-xs font-extrabold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-full shadow-2xs transition-all cursor-pointer"
+        >
+          CANCELAR / VOLTAR
+        </button>
+
+        <button
+          type="button"
+          onClick={handleGerar}
+          disabled={isGerando || !disciplinaAtual || totalACriar === 0}
+          className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isGerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          <span>GERAR AULAS ({totalACriar})</span>
+        </button>
+      </div>
+
+      {/* Modal de quantidade (duplo clique) */}
+      {modalData && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full shadow-2xl border border-sky-200 overflow-hidden">
+            <div className="p-4 bg-sky-900 text-white flex items-center justify-between">
+              <h3 className="font-extrabold text-sm uppercase tracking-wide">
+                Aulas em {formatarBR(modalData)} — {NOMES_DIAS[diaDaSemana(modalData)]}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalData(null)}
+                className="text-sky-200 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-xs">
+              <label className="block text-xs font-extrabold text-sky-900">Quantidade de aulas</label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                autoFocus
+                value={modalQtd}
+                onChange={(e) => setModalQtd(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') confirmarModal();
+                  if (e.key === 'Escape') setModalData(null);
+                }}
+                className="w-full px-4 py-2.5 text-sm font-extrabold text-center border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+              />
+              <p className="text-[11px] font-semibold text-slate-600">
+                Já cadastradas nesta data: {existentes[modalData] ?? 0}. A quantidade informada é o total
+                desejado para a data; o sistema cria apenas o que falta.
+              </p>
+              {distribuicao && (distribuicao.dias[diaDaSemana(modalData)] ?? 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setModalQtd(String(distribuicao.dias[diaDaSemana(modalData)]))}
+                  className="text-[11px] font-extrabold text-sky-800 underline cursor-pointer"
+                >
+                  Usar a quantidade da distribuição ({distribuicao.dias[diaDaSemana(modalData)]})
+                </button>
+              )}
+            </div>
+
+            <div className="p-4 bg-slate-100 border-t border-slate-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setModalData(null)}
+                className="px-5 py-2.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-200 border border-slate-300 rounded-full cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarModal}
+                className="px-6 py-2.5 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-full shadow-md cursor-pointer uppercase tracking-wider"
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** 1 = segunda ... 7 = domingo (mesma regra da API). */
+function diaDaSemana(iso: string): number {
+  const [ano, mes, dia] = String(iso).slice(0, 10).split('-').map(Number);
+  const d = new Date(Date.UTC(ano, (mes || 1) - 1, dia || 1));
+  const js = d.getUTCDay();
+  return js === 0 ? 7 : js;
+}
