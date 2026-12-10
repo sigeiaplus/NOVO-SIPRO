@@ -6,6 +6,7 @@ import { fetchTurmasFromSupabase, isSupabaseReady } from '../../lib/supabase';
 import { SearchAvaliacao } from './SearchAvaliacao';
 import { VisualizarAvaliacao } from './VisualizarAvaliacao';
 import { LancarAvaliacao } from './LancarAvaliacao';
+import { LancarNotaFinal } from './LancarNotaFinal';
 
 interface AvaliacaoFrequenciaMainProps {
   activeSchool: School;
@@ -20,7 +21,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
   onShowToast,
   currentUser,
 }) => {
-  const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT'>('SEARCH');
+  const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT' | 'NOTA_FINAL'>('SEARCH');
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
   const [isLoadingDb, setIsLoadingDb] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,12 +130,21 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
           turmas={dbTurmas}
           onOpenView={handleOpenView}
           onOpenEdit={handleOpenEdit}
+          onOpenNotaFinal={() => setScreenMode('NOTA_FINAL')}
         />
       ) : screenMode === 'VIEW' && activeTurma ? (
         <VisualizarAvaliacao
           turma={activeTurma}
           student={activeStudent}
           currentUser={currentUser}
+          onBack={() => setScreenMode('SEARCH')}
+        />
+      ) : screenMode === 'NOTA_FINAL' ? (
+        <LancarNotaFinal
+          activeSchool={activeSchool}
+          turmas={dbTurmas}
+          currentUser={currentUser}
+          onShowToast={onShowToast}
           onBack={() => setScreenMode('SEARCH')}
         />
       ) : screenMode === 'EDIT' && activeTurma ? (

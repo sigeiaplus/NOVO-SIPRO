@@ -22,6 +22,8 @@ interface SearchAvaliacaoProps {
   turmas: Turma[];
   onOpenView: (turma: Turma, selectedStudent?: Student) => void;
   onOpenEdit: (turma: Turma, selectedStudent?: Student) => void;
+  /** Abre o lançamento direto da nota final (por turma, disciplina e divisão). */
+  onOpenNotaFinal?: () => void;
 }
 
 export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
@@ -30,6 +32,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   turmas,
   onOpenView,
   onOpenEdit,
+  onOpenNotaFinal,
 }) => {
   const [activeTab, setActiveTab] = useState<'aluno' | 'turma' | 'disciplina'>('aluno');
 
@@ -200,13 +203,26 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
     <div className="space-y-6">
       
       {/* Title & Page Header */}
-      <div>
-        <h1 className="text-2xl font-black text-sky-950 tracking-tight flex items-center gap-2">
-          <span>Pesquisar Avaliação/Frequência</span>
-        </h1>
-        <p className="text-xs text-sky-800 mt-1">
-          Localize o lançamento de avaliação e frequência de alunos, turmas completas ou componentes curriculares da sua escola.
-        </p>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-sky-950 tracking-tight flex items-center gap-2">
+            <span>Pesquisar Avaliação/Frequência</span>
+          </h1>
+          <p className="text-xs text-sky-800 mt-1">
+            Localize o lançamento de avaliação e frequência de alunos, turmas completas ou componentes curriculares da sua escola.
+          </p>
+        </div>
+
+        {onOpenNotaFinal && (
+          <button
+            type="button"
+            onClick={onOpenNotaFinal}
+            className="shrink-0 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4" />
+            Lançar Nota Final Direta
+          </button>
+        )}
       </div>
 
       {/* Active School Banner */}

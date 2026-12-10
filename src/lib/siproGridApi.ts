@@ -74,6 +74,8 @@ export interface DivisaoAcademica {
   recuperacaoFinal: boolean;
   conceitoFinal: boolean;
   considerarMaiorNota: boolean;
+  /** `divisoes.situacao` (Ativo/Inativo/...). Divisão fora de 'Ativo' está fechada. */
+  situacao?: string;
   dataInicio?: string;
   dataFim?: string;
   escolaId?: string;
@@ -182,6 +184,16 @@ export function legacyTrimestre(divisao: DivisaoAcademica): number {
   return divisao.ordem;
 }
 
+/**
+ * Divisão fechada: usa o mecanismo existente no banco, `divisoes.situacao`.
+ * Qualquer valor diferente de 'Ativo' (Inativo, Encerrado, Fechado...) fecha a
+ * divisão para lançamentos. Não existe tabela de fechamento neste contrato.
+ */
+export function divisaoEstaFechada(divisao: { situacao?: string | null }): boolean {
+  const situacao = normalize(divisao.situacao);
+  return situacao !== '' && situacao !== 'ATIVO' && situacao !== 'ABERTO';
+}
+
 function mapParametroRow(row: any): { parametro: ParametroAcademico; error: string | null } {
   const casas = Number(row.quantidade_casas_decimais);
   const quantidadeCasasDecimais = Number.isFinite(casas) && casas >= 0 ? casas : 2;
@@ -219,6 +231,7 @@ function mapParametroRow(row: any): { parametro: ParametroAcademico; error: stri
       recuperacaoFinal: !!div.recuperacao_final,
       conceitoFinal: !!div.conceito_final,
       considerarMaiorNota: !!div.considerar_maior_nota,
+      situacao: div.situacao || undefined,
       // As datas de `parametro_divisoes` são as vigentes; as de `divisoes` podem
       // estar desatualizadas. Só usa as últimas quando as primeiras não existem.
       dataInicio: pd.data_inicio || div.data_inicio || undefined,
@@ -742,6 +755,26 @@ export async function saveSiproTotaisSecretaria(items: SiproTotalSecretariaItem[
 
   const tdIds = [...new Set(pending.map((i) => i.turmaDisciplinaId))];
   const divisaoIds = [...new Set(pending.map((i) => i.divisaoId))];
+
+  // Proteção da API: relê a situação da divisão no banco antes de gravar.
+  const divCheck = await client.from('divisoes').select('id,nome,situacao').in('id', divisaoIds);
+  if (divCheck.error) {
+    return {
+      success: false,
+      error: schemaError('verificar a situação das divisões antes de gravar', divCheck.error.message),
+      atualizados: 0,
+      criados: 0,
+    };
+  }
+  const fechadas = ((divCheck.data ?? []) as any[]).filter((d) => divisaoEstaFechada({ situacao: d.situacao }));
+  if (fechadas.length > 0) {
+    return {
+      success: false,
+      error: `Divisão fechada (${fechadas.map((d) => d.nome || d.id).join(', ')}): não é permitido lançar ou alterar notas em divisão com situação diferente de Ativo.`,
+      atualizados: 0,
+      criados: 0,
+    };
+  }
 
   const existing = await fetchAllRows<any>(() =>
     client
