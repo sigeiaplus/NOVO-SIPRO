@@ -1260,6 +1260,17 @@ export interface MetaAulaMatrizPayload {
   totalAulas: number | null;
 }
 
+/**
+ * `metas_aulas.trimestre` é a coluna legada do SIDED+ e tem a constraint
+ * `metas_aulas_trimestre_check`, que só aceita os trimestres letivos 1, 2 e 3.
+ * Divisões de recuperação/personalizadas têm `divisoes.ordem` 4 ou mais e não
+ * podem ser gravadas nessa coluna. As metas delas não são enviadas.
+ */
+export function aceitaMetaLegada(ordemDivisao: number): boolean {
+  const ordem = Number(ordemDivisao);
+  return Number.isInteger(ordem) && ordem >= 1 && ordem <= 3;
+}
+
 export async function saveMetasAulasMatriz(
   metas: MetaAulaMatrizPayload[],
   escolaId?: string
@@ -1280,6 +1291,9 @@ export async function saveMetasAulasMatriz(
         .is('turma_disciplina_id', null);
 
     for (const meta of metas) {
+      // A constraint legada `metas_aulas_trimestre_check` bloqueia ordem 4+.
+      if (!aceitaMetaLegada(meta.ordemDivisao)) continue;
+
       if (meta.totalAulas === null) {
         const { error } = await client
           .from('metas_aulas')
