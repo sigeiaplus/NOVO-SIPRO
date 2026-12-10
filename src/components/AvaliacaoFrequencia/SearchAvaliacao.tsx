@@ -24,6 +24,8 @@ interface SearchAvaliacaoProps {
   onOpenEdit: (turma: Turma, selectedStudent?: Student) => void;
   /** Abre o lançamento direto da nota final (por turma, disciplina e divisão). */
   onOpenNotaFinal?: () => void;
+  /** Abre o registro simplificado de aulas dadas e faltas. */
+  onOpenRegistroAulas?: () => void;
 }
 
 export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
@@ -33,6 +35,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   onOpenView,
   onOpenEdit,
   onOpenNotaFinal,
+  onOpenRegistroAulas,
 }) => {
   const [activeTab, setActiveTab] = useState<'aluno' | 'turma' | 'disciplina'>('aluno');
 
@@ -213,16 +216,29 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
           </p>
         </div>
 
-        {onOpenNotaFinal && (
-          <button
-            type="button"
-            onClick={onOpenNotaFinal}
-            className="shrink-0 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
-          >
-            <BookOpen className="w-4 h-4" />
-            Lançar Nota Final Direta
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenRegistroAulas && (
+            <button
+              type="button"
+              onClick={onOpenRegistroAulas}
+              className="px-5 py-2.5 bg-sky-700 hover:bg-sky-800 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4" />
+              Registrar Aulas e Faltas
+            </button>
+          )}
+
+          {onOpenNotaFinal && (
+            <button
+              type="button"
+              onClick={onOpenNotaFinal}
+              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4" />
+              Lançar Nota Final Direta
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Active School Banner */}

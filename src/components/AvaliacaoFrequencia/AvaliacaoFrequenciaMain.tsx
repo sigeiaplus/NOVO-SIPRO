@@ -7,6 +7,7 @@ import { SearchAvaliacao } from './SearchAvaliacao';
 import { VisualizarAvaliacao } from './VisualizarAvaliacao';
 import { LancarAvaliacao } from './LancarAvaliacao';
 import { LancarNotaFinal } from './LancarNotaFinal';
+import { RegistrarAulasFaltas } from './RegistrarAulasFaltas';
 
 interface AvaliacaoFrequenciaMainProps {
   activeSchool: School;
@@ -21,7 +22,9 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
   onShowToast,
   currentUser,
 }) => {
-  const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT' | 'NOTA_FINAL'>('SEARCH');
+  const [screenMode, setScreenMode] = useState<
+    'SEARCH' | 'VIEW' | 'EDIT' | 'NOTA_FINAL' | 'REGISTRO_AULAS'
+  >('SEARCH');
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
   const [isLoadingDb, setIsLoadingDb] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -131,12 +134,21 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
           onOpenView={handleOpenView}
           onOpenEdit={handleOpenEdit}
           onOpenNotaFinal={() => setScreenMode('NOTA_FINAL')}
+          onOpenRegistroAulas={() => setScreenMode('REGISTRO_AULAS')}
         />
       ) : screenMode === 'VIEW' && activeTurma ? (
         <VisualizarAvaliacao
           turma={activeTurma}
           student={activeStudent}
           currentUser={currentUser}
+          onBack={() => setScreenMode('SEARCH')}
+        />
+      ) : screenMode === 'REGISTRO_AULAS' ? (
+        <RegistrarAulasFaltas
+          activeSchool={activeSchool}
+          turmas={dbTurmas}
+          currentUser={currentUser}
+          onShowToast={onShowToast}
           onBack={() => setScreenMode('SEARCH')}
         />
       ) : screenMode === 'NOTA_FINAL' ? (
