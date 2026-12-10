@@ -99,6 +99,8 @@ export interface ComponenteCurricular {
   id: string;
   escolaId?: string;
   matrizId: string;
+  /** Vínculo real com `disciplinas.id`. Nulo quando não há correspondência segura. */
+  disciplinaId?: string;
   disciplinaNome: string; // ex: "LÍNGUA PORTUGUESA"
   codigoDisciplina?: string;
   areaConhecimento: AreaConhecimento;

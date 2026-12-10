@@ -31,6 +31,9 @@ import {
   saveComponenteCurricular,
   deleteComponenteCurricular,
   generateDefaultBNCCForMatriz,
+  fetchDisciplinasCatalogo,
+  diagnosticarVinculosDisciplinas,
+  DiagnosticoVinculosDisciplinas,
 } from '../../lib/matrizCurricularApi';
 
 interface Props {
@@ -67,6 +70,8 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
   const [loading, setLoading] = useState(false);
   const [componentes, setComponentes] = useState<ComponenteCurricular[]>([]);
+  const [catalogoDisciplinas, setCatalogoDisciplinas] = useState<Record<string, string>>({});
+  const [diagnosticoVinculos, setDiagnosticoVinculos] = useState<DiagnosticoVinculosDisciplinas | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [areaFilter, setAreaFilter] = useState<string>('TODAS');
 
@@ -100,6 +105,31 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
   useEffect(() => {
     loadComponentes();
   }, [selectedMatrizId]);
+
+  useEffect(() => {
+    let ativo = true;
+    async function carregarVinculos() {
+      const [catRes, diagRes] = await Promise.all([
+        fetchDisciplinasCatalogo(),
+        activeSchool?.id
+          ? diagnosticarVinculosDisciplinas(activeSchool.id)
+          : Promise.resolve({ data: null, error: null } as any),
+      ]);
+      if (!ativo) return;
+      if (!catRes.error) {
+        const mapa: Record<string, string> = {};
+        catRes.data.forEach((d) => {
+          mapa[d.id] = d.nivel ? `${d.nome} (${d.nivel})` : d.nome;
+        });
+        setCatalogoDisciplinas(mapa);
+      }
+      setDiagnosticoVinculos(diagRes.data ?? null);
+    }
+    carregarVinculos();
+    return () => {
+      ativo = false;
+    };
+  }, [activeSchool?.id]);
 
   const handleOpenModal = (
     mode: 'INCLUIR' | 'EDITAR' | 'VISUALIZAR',
@@ -171,6 +201,10 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
       );
       setModalMode(null);
       loadComponentes();
+      if (activeSchool?.id) {
+        const diag = await diagnosticarVinculosDisciplinas(activeSchool.id);
+        setDiagnosticoVinculos(diag.data ?? null);
+      }
     } else {
       onShowToast(`Erro ao salvar componente: ${res.error}`, 'warning');
     }
@@ -640,6 +674,58 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* Diagnóstico dos vínculos reais de disciplina */}
+      {diagnosticoVinculos && (
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+          <div className="flex items-center space-x-2">
+            <Layers className="w-4 h-4 text-sky-700" />
+            <h3 className="text-[11px] font-black uppercase tracking-wider text-sky-950">
+              Vínculos reais entre componentes, disciplinas, horários e aulas
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-[11px] font-semibold text-slate-700">
+            <p>
+              <strong className="text-sky-950">Componentes:</strong> {diagnosticoVinculos.componentes.vinculados} de{' '}
+              {diagnosticoVinculos.componentes.total} com disciplina real
+              {diagnosticoVinculos.componentes.semVinculo > 0 &&
+                ` · ${diagnosticoVinculos.componentes.semVinculo} sem vínculo (${diagnosticoVinculos.componentes.ambiguos} com nome repetido)`}
+            </p>
+            <p>
+              <strong className="text-sky-950">Horários:</strong> {diagnosticoVinculos.horarios.vinculados} de{' '}
+              {diagnosticoVinculos.horarios.total} vinculados à turma
+              {diagnosticoVinculos.horarios.semVinculo > 0 && ` · ${diagnosticoVinculos.horarios.semVinculo} só com texto`}
+              {diagnosticoVinculos.horarios.invalidos > 0 && ` · ${diagnosticoVinculos.horarios.invalidos} inválidos`}
+            </p>
+            <p>
+              <strong className="text-sky-950">Aulas sem vínculo:</strong> {diagnosticoVinculos.aulas.semVinculo}
+              {diagnosticoVinculos.aulas.semVinculo > 0 &&
+                ` · ${diagnosticoVinculos.aulas.seguras} com correspondência segura`}
+              {diagnosticoVinculos.aulas.pendentes > 0 && ` · ${diagnosticoVinculos.aulas.pendentes} para conferência`}
+            </p>
+            <p>
+              <strong className="text-sky-950">Turma_disciplinas:</strong> {diagnosticoVinculos.turmaDisciplinas.total}
+              {diagnosticoVinculos.turmaDisciplinas.semComponente > 0 &&
+                ` · ${diagnosticoVinculos.turmaDisciplinas.semComponente} sem componente`}
+              {diagnosticoVinculos.turmaDisciplinas.nomesDivergentes > 0 &&
+                ` · ${diagnosticoVinculos.turmaDisciplinas.nomesDivergentes} com nome divergente`}
+            </p>
+          </div>
+
+          {(!diagnosticoVinculos.colunas.componenteDisciplinaId ||
+            !diagnosticoVinculos.colunas.horarioTurmaDisciplinaId) && (
+            <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Falta aplicar o SQL das colunas de vínculo:
+              {!diagnosticoVinculos.colunas.componenteDisciplinaId && ' componentes_curriculares.disciplina_id'}
+              {!diagnosticoVinculos.colunas.componenteDisciplinaId &&
+                !diagnosticoVinculos.colunas.horarioTurmaDisciplinaId &&
+                ' e'}
+              {!diagnosticoVinculos.colunas.horarioTurmaDisciplinaId && ' horarios.turma_disciplina_id'}.
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Summary KPI Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-sky-200 shadow-2xs flex items-center space-x-3">
@@ -819,6 +905,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
                   </th>
                   <th className="py-3 px-3 text-center w-12">#</th>
                   <th className="py-3 px-4">Disciplina / Componente</th>
+                  <th className="py-3 px-4">Vínculo real (disciplinas)</th>
                   <th className="py-3 px-4">Área de Conhecimento</th>
                   <th className="py-3 px-4">Tipo</th>
                   <th className="py-3 px-3 text-center">Aulas / Sem</th>
@@ -856,6 +943,21 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
                       {comp.codigoDisciplina && (
                         <span className="text-[10px] text-slate-500 font-mono font-bold">
                           Cód: {comp.codigoDisciplina}
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4">
+                      {comp.disciplinaId && catalogoDisciplinas[comp.disciplinaId] ? (
+                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                          {catalogoDisciplinas[comp.disciplinaId]}
+                        </span>
+                      ) : (
+                        <span
+                          className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"
+                          title="Sem correspondência segura em disciplinas. O componente não será usado por horários/aulas até ser vinculado."
+                        >
+                          Sem vínculo
                         </span>
                       )}
                     </td>

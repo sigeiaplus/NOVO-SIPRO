@@ -824,6 +824,7 @@ function mapComponenteRow(c: any): ComponenteCurricular {
     id: c.id,
     escolaId: c.escola_id || undefined,
     matrizId: c.matriz_id,
+    disciplinaId: c.disciplina_id || undefined,
     disciplinaNome: c.disciplina_nome,
     codigoDisciplina: c.codigo_disciplina,
     areaConhecimento: c.area_conhecimento || 'Linguagens',
@@ -851,10 +852,18 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
   try {
     await ensureMatrizInSupabase(compWithEscola.matrizId);
 
+    // Vínculo real com `disciplinas`. Só é gravado quando a correspondência é
+    // segura (nome exato e, se houver mais de um, nível compatível com a etapa).
+    const disciplinaId =
+      compWithEscola.disciplinaId ||
+      (await resolverDisciplinaDoComponente(compWithEscola.disciplinaNome, compWithEscola.matrizId)) ||
+      null;
+
     const row = {
       id: compWithEscola.id,
       escola_id: targetEscolaId || null,
       matriz_id: compWithEscola.matrizId,
+      disciplina_id: disciplinaId,
       disciplina_nome: compWithEscola.disciplinaNome,
       codigo_disciplina: compWithEscola.codigoDisciplina || null,
       area_conhecimento: compWithEscola.areaConhecimento || 'Linguagens',
@@ -869,6 +878,13 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
     };
 
     let { error } = await client.from('componentes_curriculares').upsert(row);
+
+    // Banco ainda sem a coluna de vínculo: salva o componente sem ela.
+    if (error && /disciplina_id/i.test(error.message)) {
+      const { disciplina_id, ...semVinculo } = row;
+      const res = await client.from('componentes_curriculares').upsert(semVinculo);
+      error = res.error;
+    }
 
     if (error) {
       // Se der erro de sintaxe por ser coluna INTEGER no Supabase
@@ -899,6 +915,227 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
     return { success: true, error: null };
   } catch (e: any) {
     return { success: false, error: e?.message || 'Falha ao salvar componente curricular.' };
+  }
+}
+
+// --- 5b. VÍNCULO REAL ENTRE COMPONENTES, DISCIPLINAS E TURMA_DISCIPLINAS ---
+//
+// `componentes_curriculares` identifica a disciplina pelo nome, o que confunde
+// componentes diferentes com o mesmo nome (ex.: Português do Fundamental I e do
+// Fundamental II). O vínculo oficial é `componentes_curriculares.disciplina_id`
+// → `disciplinas.id`; a turma usa `turma_disciplinas` (disciplina_id +
+// componente_id) e horários/aulas usam `turma_disciplina_id`.
+
+export interface DisciplinaCatalogo {
+  id: string;
+  nome: string;
+  nivel: string | null;
+}
+
+function normalizarNome(valor?: string | null): string {
+  return (valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Nível escolar esperado pela etapa da matriz (ex.: "6º AO 9º ANO" → Fundamental II). */
+function nivelDaEtapa(etapa?: string | null): string | null {
+  const texto = normalizarNome(etapa);
+  if (!texto) return null;
+  const faixa = /([1-9])ao([1-9])/.exec(texto) || /([1-9])([1-9])ano/.exec(texto);
+  if (faixa) return Number(faixa[1]) <= 5 ? 'Fundamental I' : 'Fundamental II';
+  if (/fundamental1|primeiroaoquinto/.test(texto)) return 'Fundamental I';
+  if (/fundamental2|sextoaonono/.test(texto)) return 'Fundamental II';
+  return null;
+}
+
+export async function fetchDisciplinasCatalogo(): Promise<{ data: DisciplinaCatalogo[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+
+  const { data, error } = await client.from('disciplinas').select('id,nome,nivel').order('nome', { ascending: true });
+  if (error) return { data: [], error: error.message };
+
+  return {
+    data: (data ?? []).map((d: any) => ({ id: String(d.id), nome: d.nome ?? '', nivel: d.nivel ?? null })),
+    error: null,
+  };
+}
+
+/**
+ * Procura a disciplina real do componente. Só devolve id quando há uma única
+ * correspondência segura: nome exato; se o nome repetir em mais de um nível,
+ * exige que o nível seja o da etapa da matriz. Nunca cria disciplina.
+ */
+export async function resolverDisciplinaDoComponente(
+  disciplinaNome: string,
+  matrizId?: string
+): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const alvo = normalizarNome(disciplinaNome);
+  if (!alvo) return null;
+
+  const [discRes, matrizRes] = await Promise.all([
+    client.from('disciplinas').select('id,nome,nivel'),
+    matrizId
+      ? client.from('matrizes_curriculares').select('nivel,etapa').eq('id', matrizId).maybeSingle()
+      : Promise.resolve({ data: null, error: null } as any),
+  ]);
+
+  if (discRes.error || !discRes.data) return null;
+
+  const candidatas = (discRes.data as any[]).filter((d) => normalizarNome(d.nome) === alvo);
+  if (candidatas.length === 0) return null;
+  if (candidatas.length === 1) return String(candidatas[0].id);
+
+  const nivel = nivelDaEtapa(matrizRes?.data?.etapa) || matrizRes?.data?.nivel || null;
+  if (!nivel) return null;
+  const compativeis = candidatas.filter((d) => normalizarNome(d.nivel) === normalizarNome(nivel));
+  return compativeis.length === 1 ? String(compativeis[0].id) : null;
+}
+
+export interface DiagnosticoVinculosDisciplinas {
+  componentes: { total: number; vinculados: number; semVinculo: number; ambiguos: number };
+  horarios: { total: number; vinculados: number; semVinculo: number; invalidos: number };
+  aulas: { total: number; semVinculo: number; seguras: number; pendentes: number };
+  turmaDisciplinas: { total: number; semComponente: number; nomesDivergentes: number };
+  colunas: { componenteDisciplinaId: boolean; horarioTurmaDisciplinaId: boolean };
+}
+
+/** Diagnóstico somente leitura dos vínculos de disciplina da escola. */
+export async function diagnosticarVinculosDisciplinas(
+  escolaId: string
+): Promise<{ data: DiagnosticoVinculosDisciplinas | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: null, error: 'Cliente Supabase não configurado.' };
+  if (!escolaId) return { data: null, error: 'Escola não informada.' };
+
+  try {
+    const [compRes, discRes, turmasRes] = await Promise.all([
+      client.from('componentes_curriculares').select('*').or(`escola_id.eq.${escolaId},escola_id.is.null`),
+      client.from('disciplinas').select('id,nome,nivel'),
+      client.from('turmas').select('id').eq('escola_id', escolaId),
+    ]);
+    if (compRes.error) return { data: null, error: `Erro ao consultar componentes: ${compRes.error.message}` };
+    if (discRes.error) return { data: null, error: `Erro ao consultar disciplinas: ${discRes.error.message}` };
+    if (turmasRes.error) return { data: null, error: `Erro ao consultar turmas: ${turmasRes.error.message}` };
+
+    const turmaIds = (turmasRes.data ?? []).map((t: any) => String(t.id));
+    const disciplinas = (discRes.data ?? []) as any[];
+    const componentes = (compRes.data ?? []) as any[];
+    const colunaComponente = componentes.some((c) => Object.prototype.hasOwnProperty.call(c, 'disciplina_id'));
+
+    const tdRes = turmaIds.length
+      ? await client.from('turma_disciplinas').select('id,turma_id,disciplina_id,professor_id,componente_id').in('turma_id', turmaIds)
+      : { data: [], error: null as any };
+    if (tdRes.error) return { data: null, error: `Erro ao consultar turma_disciplinas: ${tdRes.error.message}` };
+
+    const horariosSemVinculo = 'id,turma_id,turma_disciplina_id';
+    let horRes: any = turmaIds.length
+      ? await client.from('horarios').select(horariosSemVinculo).in('turma_id', turmaIds)
+      : { data: [], error: null };
+    let colunaHorario = !horRes.error;
+    if (horRes.error && /turma_disciplina_id/i.test(horRes.error.message)) {
+      colunaHorario = false;
+      horRes = turmaIds.length
+        ? await client.from('horarios').select('id,turma_id').in('turma_id', turmaIds)
+        : { data: [], error: null };
+    }
+    if (horRes.error) return { data: null, error: `Erro ao consultar horários: ${horRes.error.message}` };
+
+    // Lê todas as aulas da escola em páginas de 1000 (limite padrão do PostgREST).
+    const aulas: any[] = [];
+    if (turmaIds.length) {
+      for (let offset = 0; ; offset += 1000) {
+        const pagina = await client
+          .from('aulas')
+          .select('id,turma_id,turma_disciplina_id,professor_id')
+          .in('turma_id', turmaIds)
+          .order('id', { ascending: true })
+          .range(offset, offset + 999);
+        if (pagina.error) return { data: null, error: `Erro ao consultar aulas: ${pagina.error.message}` };
+        aulas.push(...((pagina.data ?? []) as any[]));
+        if ((pagina.data ?? []).length < 1000) break;
+      }
+    }
+
+    const tds = (tdRes.data ?? []) as any[];
+    const tdIds = new Set(tds.map((r) => String(r.id)));
+    const compById = new Map(componentes.map((c) => [String(c.id), c]));
+    const discById = new Map(disciplinas.map((d) => [String(d.id), d]));
+
+    const porNome = new Map<string, number>();
+    disciplinas.forEach((d) => {
+      const chave = normalizarNome(d.nome);
+      porNome.set(chave, (porNome.get(chave) || 0) + 1);
+    });
+
+    const comVinculo = componentes.filter((c) => c.disciplina_id).length;
+    const ambiguos = componentes.filter(
+      (c) => !c.disciplina_id && (porNome.get(normalizarNome(c.disciplina_nome)) || 0) > 1
+    ).length;
+
+    let horariosVinculados = 0;
+    let horariosInvalidos = 0;
+    for (const h of (horRes.data ?? []) as any[]) {
+      if (!h.turma_disciplina_id) continue;
+      if (tdIds.has(String(h.turma_disciplina_id))) horariosVinculados += 1;
+      else horariosInvalidos += 1;
+    }
+
+    let aulasSeguras = 0;
+    let aulasPendentes = 0;
+    for (const a of aulas) {
+      if (a.turma_disciplina_id) continue;
+      const candidatas = tds.filter(
+        (r) => String(r.turma_id) === String(a.turma_id) && a.professor_id && String(r.professor_id) === String(a.professor_id)
+      );
+      if (candidatas.length === 1) aulasSeguras += 1;
+      else aulasPendentes += 1;
+    }
+
+    const semComponente = tds.filter((r) => !r.componente_id).length;
+    const nomesDivergentes = tds.filter((r) => {
+      if (!r.componente_id) return false;
+      const comp = compById.get(String(r.componente_id));
+      const disc = discById.get(String(r.disciplina_id));
+      if (!comp || !disc) return false;
+      return normalizarNome(comp.disciplina_nome) !== normalizarNome(disc.nome);
+    }).length;
+
+    const totalAulas = aulas.length;
+    const totalHorarios = (horRes.data ?? []).length;
+
+    return {
+      data: {
+        componentes: {
+          total: componentes.length,
+          vinculados: comVinculo,
+          semVinculo: componentes.length - comVinculo,
+          ambiguos,
+        },
+        horarios: {
+          total: totalHorarios,
+          vinculados: horariosVinculados,
+          semVinculo: totalHorarios - horariosVinculados - horariosInvalidos,
+          invalidos: horariosInvalidos,
+        },
+        aulas: {
+          total: totalAulas,
+          semVinculo: aulasSeguras + aulasPendentes,
+          seguras: aulasSeguras,
+          pendentes: aulasPendentes,
+        },
+        turmaDisciplinas: { total: tds.length, semComponente, nomesDivergentes },
+        colunas: { componenteDisciplinaId: colunaComponente, horarioTurmaDisciplinaId: colunaHorario },
+      },
+      error: null,
+    };
+  } catch (e: any) {
+    return { data: null, error: e?.message || 'Falha no diagnóstico de vínculos de disciplina.' };
   }
 }
 

@@ -69,6 +69,7 @@ interface SlotForm {
   horaInicio: string;
   horaFim: string;
   disciplina: string;
+  turmaDisciplinaId: string;
   professorId: string;
 }
 
@@ -289,9 +290,19 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
   const cargaSemanalConfig = cargasSemanais[chaveConfig] || 0;
   const diferencaCarga = totalSemanalConfig - cargaSemanalConfig;
   const distribuicaoAlterada = JSON.stringify(distribuicao) !== JSON.stringify(distribuicaoSalva);
+  const configTdId = useMemo(
+    () => disciplinas.find((d) => normalizarDisciplina(d.nome) === chaveConfig)?.turmaDisciplinaId || '',
+    [disciplinas, chaveConfig]
+  );
   const aulasCadastradasConfig = useMemo(
-    () => horarios.filter((h) => normalizarDisciplina(h.disciplina) === chaveConfig).length,
-    [horarios, chaveConfig]
+    () =>
+      horarios.filter((h) =>
+        configTdId
+          ? h.turmaDisciplinaId === configTdId ||
+            (!h.turmaDisciplinaId && normalizarDisciplina(h.disciplina) === chaveConfig)
+          : normalizarDisciplina(h.disciplina) === chaveConfig
+      ).length,
+    [horarios, configTdId, chaveConfig]
   );
 
   const atualizarDiaConfig = (dia: number, valor: string) => {
@@ -369,31 +380,41 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
   const maxSlots = Math.max(1, ...DIAS_SEMANA.map((d) => posicoesPorDia[d.id] || 0));
 
   const disciplinasSemVinculo = useMemo(() => {
+    const ids = new Set(disciplinas.map((d) => d.turmaDisciplinaId));
     const nomes = new Set(disciplinas.map((d) => normalizarDisciplina(d.nome)));
-    return horarios.filter((h) => !nomes.has(normalizarDisciplina(h.disciplina)));
+    return horarios.filter((h) =>
+      h.turmaDisciplinaId
+        ? !ids.has(h.turmaDisciplinaId)
+        : !nomes.has(normalizarDisciplina(h.disciplina))
+    );
   }, [horarios, disciplinas]);
 
   const nomeProfessor = (id?: string | null) =>
     (id && professores.find((p) => p.id === id)?.nome) || '';
 
-  const professorDaDisciplina = (nome: string) =>
-    disciplinas.find((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(nome))?.professorId || '';
-
   const abrirNovoSlot = (dia: number, posicao: number) => {
     const lista = horariosPorDia[dia] || [];
     const anterior = lista[posicao - 2] || lista[lista.length - 1];
     const inicio = anterior?.horaFim || '13:00';
+    const base =
+      disciplinas.find((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(configDisciplina)) ||
+      disciplinas[0];
     setSlotForm({
       dia,
       posicao,
       horaInicio: inicio,
       horaFim: somarMinutos(inicio, 50),
-      disciplina: configDisciplina || disciplinas[0]?.nome || '',
-      professorId: professorDaDisciplina(configDisciplina || disciplinas[0]?.nome || ''),
+      disciplina: base?.nome || '',
+      turmaDisciplinaId: base?.turmaDisciplinaId || '',
+      professorId: base?.professorId || '',
     });
   };
 
   const abrirEdicao = (dia: number, posicao: number, horario: HorarioAula) => {
+    const vinculo =
+      horario.turmaDisciplinaId ||
+      disciplinas.find((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(horario.disciplina))?.turmaDisciplinaId ||
+      '';
     setSlotForm({
       id: horario.id,
       dia,
@@ -401,6 +422,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       horaInicio: horario.horaInicio,
       horaFim: horario.horaFim,
       disciplina: horario.disciplina,
+      turmaDisciplinaId: vinculo,
       professorId: horario.professorId || '',
     });
   };
@@ -425,13 +447,15 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     });
   };
 
-  const alterarDisciplinaSlot = (nome: string) => {
+  const alterarDisciplinaSlot = (turmaDisciplinaId: string) => {
+    const disciplina = disciplinas.find((d) => d.turmaDisciplinaId === turmaDisciplinaId);
     setSlotForm((prev) =>
       prev
         ? {
             ...prev,
-            disciplina: nome,
-            professorId: prev.professorId || professorDaDisciplina(nome),
+            turmaDisciplinaId,
+            disciplina: disciplina?.nome || prev.disciplina,
+            professorId: prev.professorId || disciplina?.professorId || '',
           }
         : prev
     );
@@ -443,8 +467,8 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       onShowToast('Selecione a turma.', 'warning');
       return;
     }
-    if (!normalizarDisciplina(slotForm.disciplina)) {
-      onShowToast('Selecione a disciplina do horário.', 'warning');
+    if (!slotForm.turmaDisciplinaId || !normalizarDisciplina(slotForm.disciplina)) {
+      onShowToast('Selecione a disciplina vinculada à turma.', 'warning');
       return;
     }
 
@@ -457,6 +481,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       horaInicio: slotForm.horaInicio,
       horaFim: slotForm.horaFim,
       disciplina: slotForm.disciplina,
+      turmaDisciplinaId: slotForm.turmaDisciplinaId,
       professorId: slotForm.professorId || null,
     });
     setSalvandoSlot(false);
@@ -466,6 +491,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       return;
     }
 
+    if (res.aviso) onShowToast(res.aviso, 'warning');
     onShowToast(slotForm.id ? 'Horário atualizado.' : 'Horário cadastrado com sucesso.', 'success');
     setSlotForm(null);
     const hRes = await fetchHorariosDaTurma(turmaId);
@@ -521,6 +547,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     const plano = planejarAulas({
       horarios,
       disciplinaNome: disciplinaSelecionada.nome,
+      turmaDisciplinaId: disciplinaSelecionada.turmaDisciplinaId,
       aulasExistentes: aulasRes.data,
       inicio: divisaoSelecionada.dataInicio || '',
       fim: divisaoSelecionada.dataFim || '',
@@ -1565,17 +1592,21 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
               <div className="space-y-1 sm:col-span-2">
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Disciplina</label>
                 <select
-                  value={slotForm.disciplina}
+                  value={slotForm.turmaDisciplinaId}
                   onChange={(e) => alterarDisciplinaSlot(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-sky-400"
                 >
-                  {disciplinas.length === 0 && <option value="">Sem disciplinas na turma</option>}
-                  {slotForm.disciplina &&
-                    !disciplinas.some((d) => normalizarDisciplina(d.nome) === normalizarDisciplina(slotForm.disciplina)) && (
-                      <option value={slotForm.disciplina}>{slotForm.disciplina}</option>
+                  <option value="">
+                    {disciplinas.length === 0 ? 'Sem disciplinas na turma' : 'Selecione a disciplina da turma'}
+                  </option>
+                  {slotForm.turmaDisciplinaId &&
+                    !disciplinas.some((d) => d.turmaDisciplinaId === slotForm.turmaDisciplinaId) && (
+                      <option value={slotForm.turmaDisciplinaId}>
+                        {slotForm.disciplina || 'Disciplina não vinculada à turma'}
+                      </option>
                     )}
                   {disciplinas.map((d) => (
-                    <option key={d.turmaDisciplinaId} value={d.nome}>
+                    <option key={d.turmaDisciplinaId} value={d.turmaDisciplinaId}>
                       {d.nome}
                     </option>
                   ))}

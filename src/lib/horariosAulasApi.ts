@@ -41,6 +41,8 @@ export interface HorarioAula {
   horaInicio: string;
   horaFim: string;
   disciplina: string;
+  /** Vínculo real em `turma_disciplinas`. Nulo em horários antigos. */
+  turmaDisciplinaId: string | null;
   professorId: string | null;
 }
 
@@ -178,6 +180,12 @@ export async function fetchTurmasDaEscolaHorarios(
   };
 }
 
+// `horarios.turma_disciplina_id` é o vínculo oficial com `turma_disciplinas`.
+// Enquanto a coluna não existir no banco, a leitura e a gravação usam o
+// formato antigo (somente `disciplina` texto) e a tela avisa a diferença.
+let horarioTemVinculo: boolean | null = null;
+const ERRO_COLUNA_VINCULO = /turma_disciplina_id/i;
+
 export async function fetchHorariosDaTurma(
   turmaId: string
 ): Promise<{ data: HorarioAula[]; error: string | null }> {
@@ -185,13 +193,26 @@ export async function fetchHorariosDaTurma(
   if (!client) return { data: [], error: 'Supabase não está configurado.' };
   if (!turmaId) return { data: [], error: null };
 
-  const { data, error } = await client
-    .from('horarios')
-    .select('id,turma_id,dia_semana,slot,hora_inicio,hora_fim,disciplina,professor_id')
-    .eq('turma_id', turmaId)
-    .order('dia_semana', { ascending: true })
-    .order('hora_inicio', { ascending: true });
+  const semVinculo = 'id,turma_id,dia_semana,slot,hora_inicio,hora_fim,disciplina,professor_id';
+  const comVinculo = `${semVinculo},turma_disciplina_id`;
 
+  const consultar = (colunas: string) =>
+    client
+      .from('horarios')
+      .select(colunas)
+      .eq('turma_id', turmaId)
+      .order('dia_semana', { ascending: true })
+      .order('hora_inicio', { ascending: true });
+
+  let resposta = await consultar(horarioTemVinculo === false ? semVinculo : comVinculo);
+  if (resposta.error && ERRO_COLUNA_VINCULO.test(resposta.error.message)) {
+    horarioTemVinculo = false;
+    resposta = await consultar(semVinculo);
+  } else if (!resposta.error) {
+    horarioTemVinculo = true;
+  }
+
+  const { data, error } = resposta;
   if (error) return { data: [], error: `Erro ao consultar horários: ${error.message}` };
 
   return {
@@ -203,6 +224,7 @@ export async function fetchHorariosDaTurma(
       horaInicio: String(h.hora_inicio ?? '').slice(0, 5),
       horaFim: String(h.hora_fim ?? '').slice(0, 5),
       disciplina: h.disciplina ?? '',
+      turmaDisciplinaId: h.turma_disciplina_id ?? null,
       professorId: h.professor_id ?? null,
     })),
     error: null,
@@ -218,8 +240,10 @@ export async function salvarHorario(input: {
   horaInicio: string;
   horaFim: string;
   disciplina: string;
+  /** Vínculo real da disciplina da turma (`turma_disciplinas.id`). */
+  turmaDisciplinaId: string;
   professorId?: string | null;
-}): Promise<{ success: boolean; error: string | null }> {
+}): Promise<{ success: boolean; error: string | null; aviso?: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { success: false, error: 'Supabase não está configurado.' };
 
@@ -228,6 +252,9 @@ export async function salvarHorario(input: {
 
   if (!normalizarDisciplina(input.disciplina)) {
     return { success: false, error: 'Selecione a disciplina do horário.' };
+  }
+  if (!input.turmaDisciplinaId) {
+    return { success: false, error: 'Selecione a disciplina vinculada à turma.' };
   }
   if (!/^\d{2}:\d{2}$/.test(inicio) || !/^\d{2}:\d{2}$/.test(fim)) {
     return { success: false, error: 'Informe o horário de início e de término.' };
@@ -260,35 +287,58 @@ export async function salvarHorario(input: {
     return { success: false, error: 'Este horário se sobrepõe a outro já cadastrado para a turma.' };
   }
 
+  const avisoSemColuna =
+    'O vínculo real da disciplina não foi gravado: aplique o SQL da coluna horarios.turma_disciplina_id.';
+
   if (input.id) {
-    const { error } = await client
-      .from('horarios')
-      .update({
-        dia_semana: input.diaSemana,
-        ...(input.slot !== undefined ? { slot: input.slot } : {}),
-        hora_inicio: inicio,
-        hora_fim: fim,
-        disciplina: input.disciplina,
-        professor_id: input.professorId ?? null,
-      })
-      .eq('id', input.id);
+    const atualizar = (comVinculo: boolean) =>
+      client
+        .from('horarios')
+        .update({
+          dia_semana: input.diaSemana,
+          ...(input.slot !== undefined ? { slot: input.slot } : {}),
+          hora_inicio: inicio,
+          hora_fim: fim,
+          disciplina: input.disciplina,
+          ...(comVinculo ? { turma_disciplina_id: input.turmaDisciplinaId } : {}),
+          professor_id: input.professorId ?? null,
+        })
+        .eq('id', input.id);
+
+    let { error } = await atualizar(horarioTemVinculo !== false);
+    if (error && ERRO_COLUNA_VINCULO.test(error.message)) {
+      horarioTemVinculo = false;
+      const retry = await atualizar(false);
+      error = retry.error;
+      if (!error) return { success: true, error: null, aviso: avisoSemColuna };
+    }
     if (error) return { success: false, error: error.message };
     return { success: true, error: null };
   }
 
   const proximoSlot = input.slot ?? rows.reduce((max, r) => Math.max(max, Number(r.slot ?? 0)), 0) + 1;
 
-  const { error } = await client.from('horarios').insert({
-    id: novoIdUuid(),
-    turma_id: input.turmaId,
-    dia_semana: input.diaSemana,
-    slot: proximoSlot,
-    hora_inicio: inicio,
-    hora_fim: fim,
-    disciplina: input.disciplina,
-    professor_id: input.professorId ?? null,
-    criado_em: new Date().toISOString(),
-  });
+  const inserir = (comVinculo: boolean) =>
+    client.from('horarios').insert({
+      id: novoIdUuid(),
+      turma_id: input.turmaId,
+      dia_semana: input.diaSemana,
+      slot: proximoSlot,
+      hora_inicio: inicio,
+      hora_fim: fim,
+      disciplina: input.disciplina,
+      ...(comVinculo ? { turma_disciplina_id: input.turmaDisciplinaId } : {}),
+      professor_id: input.professorId ?? null,
+      criado_em: new Date().toISOString(),
+    });
+
+  let { error } = await inserir(horarioTemVinculo !== false);
+  if (error && ERRO_COLUNA_VINCULO.test(error.message)) {
+    horarioTemVinculo = false;
+    const retry = await inserir(false);
+    error = retry.error;
+    if (!error) return { success: true, error: null, aviso: avisoSemColuna };
+  }
 
   if (error) return { success: false, error: error.message };
   return { success: true, error: null };
@@ -1008,6 +1058,8 @@ export async function fetchPeriodoLetivoDaTurma(
 export function planejarAulas(params: {
   horarios: HorarioAula[];
   disciplinaNome: string;
+  /** Vínculo real da disciplina; tem prioridade sobre o nome. */
+  turmaDisciplinaId?: string | null;
   aulasExistentes: { data: string | null; nome: string | null }[];
   inicio: string;
   fim: string;
@@ -1020,7 +1072,11 @@ export function planejarAulas(params: {
 
   const diasComHorario = new Set(
     params.horarios
-      .filter((h) => normalizarDisciplina(h.disciplina) === alvo)
+      .filter((h) =>
+        params.turmaDisciplinaId && h.turmaDisciplinaId
+          ? h.turmaDisciplinaId === params.turmaDisciplinaId
+          : normalizarDisciplina(h.disciplina) === alvo
+      )
       .map((h) => Number(h.diaSemana))
   );
 
