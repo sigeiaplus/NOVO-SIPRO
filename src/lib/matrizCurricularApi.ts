@@ -1253,21 +1253,16 @@ export async function fetchMetasAulasMatriz(
 
 export interface MetaAulaMatrizPayload {
   componenteCurricularId: string;
+  /** Chave única da meta: a divisão. Não há mais dependência de `trimestre`/ordem. */
   divisaoId: string;
-  /** `divisoes.ordem`, gravado em `metas_aulas.trimestre` (compatibilidade SIDED+). */
-  ordemDivisao: number;
+  /** Só usado como fallback em bancos antigos com `trimestre` NOT NULL (1..3). */
+  ordemDivisao?: number;
   /** null limpa a meta da disciplina naquela divisão. */
   totalAulas: number | null;
 }
 
-/**
- * `metas_aulas.trimestre` é a coluna legada do SIDED+ e tem a constraint
- * `metas_aulas_trimestre_check`, que só aceita os trimestres letivos 1, 2 e 3.
- * Divisões de recuperação/personalizadas têm `divisoes.ordem` 4 ou mais e não
- * podem ser gravadas nessa coluna. As metas delas não são enviadas.
- */
-export function aceitaMetaLegada(ordemDivisao: number): boolean {
-  const ordem = Number(ordemDivisao);
+/** Ordem 1 a 3: único intervalo aceito pela coluna legada `metas_aulas.trimestre`. */
+function aceitaTrimestreLegado(ordem: number): boolean {
   return Number.isInteger(ordem) && ordem >= 1 && ordem <= 3;
 }
 
@@ -1290,10 +1285,37 @@ export async function saveMetasAulasMatriz(
         .eq('divisao_id', meta.divisaoId)
         .is('turma_disciplina_id', null);
 
-    for (const meta of metas) {
-      // A constraint legada `metas_aulas_trimestre_check` bloqueia ordem 4+.
-      if (!aceitaMetaLegada(meta.ordemDivisao)) continue;
+    // Insere a meta sem `trimestre`. Bancos antigos com a coluna `trimestre`
+    // NOT NULL / limitada a 1..3 recebem um retry legado (ver abaixo).
+    const inserirMeta = async (base: Record<string, any>, ordemDivisao?: number) => {
+      let row: Record<string, any> = { ...base };
+      let { error } = await client.from('metas_aulas').insert(row);
+      if (!error) return null;
 
+      // Bancos onde `metas_aulas.id` não tem default: gera o identificador.
+      if (/null value in column "id"/i.test(error.message)) {
+        row = { ...row, id: novoIdMeta() };
+        ({ error } = await client.from('metas_aulas').insert(row));
+        if (!error) return null;
+      }
+
+      if (/trimestre/i.test(error.message)) {
+        // Compatibilidade: base antiga sem o patch SQL. Grava o trimestre
+        // legado quando a ordem cabe nele (1..3).
+        if (aceitaTrimestreLegado(Number(ordemDivisao))) {
+          const retry = await client
+            .from('metas_aulas')
+            .insert({ ...row, trimestre: String(Number(ordemDivisao)) });
+          if (!retry.error) return null;
+          return retry.error.message;
+        }
+        return 'A coluna metas_aulas.trimestre ainda bloqueia esta divisão. Execute o SQL entregue para liberar metas por divisão.';
+      }
+
+      return error.message;
+    };
+
+    for (const meta of metas) {
       if (meta.totalAulas === null) {
         const { error } = await client
           .from('metas_aulas')
@@ -1309,7 +1331,6 @@ export async function saveMetasAulasMatriz(
         escola_id: escolaId || null,
         componente_curricular_id: meta.componenteCurricularId,
         divisao_id: meta.divisaoId,
-        trimestre: String(Number(meta.ordemDivisao) || 1),
         total_aulas: Math.round(Number(meta.totalAulas)),
       };
 
@@ -1327,17 +1348,8 @@ export async function saveMetasAulasMatriz(
         continue;
       }
 
-      const { error } = await client.from('metas_aulas').insert(row);
-      if (!error) continue;
-
-      // Bancos onde `metas_aulas.id` não tem default: gera o identificador.
-      if (/null value in column "id"/i.test(error.message)) {
-        const retry = await client.from('metas_aulas').insert({ ...row, id: novoIdMeta() });
-        if (retry.error) return { success: false, error: retry.error.message };
-        continue;
-      }
-
-      return { success: false, error: error.message };
+      const erroInsert = await inserirMeta(row, meta.ordemDivisao);
+      if (erroInsert) return { success: false, error: erroInsert };
     }
 
     return { success: true, error: null };

@@ -14,7 +14,6 @@ import {
 import { ComponenteCurricular, MatrizCurricular, Parametro } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import {
-  aceitaMetaLegada,
   fetchComponentesCurriculares,
   fetchMetasAulasMatriz,
   saveMediasParametro,
@@ -200,9 +199,6 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
 
     for (const componente of componentes) {
       for (const divisao of divisoes) {
-        // `metas_aulas.trimestre` (legado SIDED+) só aceita 1, 2 e 3.
-        if (!aceitaMetaLegada(divisao.ordemDivisao)) continue;
-
         const value = parseMeta(componente.id, divisao.divisaoId);
         if (Number.isNaN(value)) {
           onShowToast(
@@ -413,8 +409,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
             </span>
           </div>
           <span className="text-[11px] font-semibold text-slate-600">
-            Em branco = meta não configurada (o SIDED+ não assume valor padrão). Divisões de
-            recuperação não recebem aulas previstas.
+            Em branco = meta não configurada (o SIDED+ não assume valor padrão).
           </span>
         </div>
 
@@ -456,9 +451,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
                     <th key={div.divisaoId} className="py-2.5 px-2 text-center min-w-[110px]">
                       <div>{div.divisaoNome}</div>
                       <div className="text-[10px] font-bold text-sky-200 normal-case">
-                        {aceitaMetaLegada(div.ordemDivisao)
-                          ? `Valor: ${div.valorDivisao}`
-                          : 'Sem aulas previstas'}
+                        Valor: {div.valorDivisao}
                       </div>
                     </th>
                   ))}
@@ -480,30 +473,22 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
                       <td className="py-2 px-2 text-center font-mono font-bold text-slate-700">
                         {Number(comp.aulasAnuais || 0)}
                       </td>
-                      {divisoes.map((div) => {
-                        const metaLegada = aceitaMetaLegada(div.ordemDivisao);
-                        return (
-                          <td key={div.divisaoId} className="py-2 px-2 text-center">
-                            <input
-                              type="number"
-                              min={0}
-                              step={1}
-                              disabled={saving || !!schemaError || !metaLegada}
-                              value={metas[comp.id]?.[div.divisaoId] ?? ''}
-                              onChange={(e) =>
-                                handleMetaChange(comp.id, div.divisaoId, e.target.value)
-                              }
-                              placeholder="—"
-                              title={
-                                metaLegada
-                                  ? undefined
-                                  : 'Divisão de recuperação: não tem aulas previstas no trimestre legado (1 a 3).'
-                              }
-                              className="w-20 px-2 py-1 text-xs text-center border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-bold bg-white disabled:bg-slate-100"
-                            />
-                          </td>
-                        );
-                      })}
+                      {divisoes.map((div) => (
+                        <td key={div.divisaoId} className="py-2 px-2 text-center">
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            disabled={saving || !!schemaError}
+                            value={metas[comp.id]?.[div.divisaoId] ?? ''}
+                            onChange={(e) =>
+                              handleMetaChange(comp.id, div.divisaoId, e.target.value)
+                            }
+                            placeholder="—"
+                            className="w-20 px-2 py-1 text-xs text-center border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-bold bg-white disabled:bg-slate-100"
+                          />
+                        </td>
+                      ))}
                       <td className="py-2 px-2 text-center">
                         <span
                           className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
