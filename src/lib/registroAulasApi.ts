@@ -207,47 +207,194 @@ export function somarDias(iso: string, delta: number): string {
 }
 
 // ─────────────────────────────────────────────
-// Marcar aula como dada (não cria aula)
+// Marcar aulas como dadas (não cria aula)
 // ─────────────────────────────────────────────
+//
+// O banco tem a restrição `aulas_status_check`, que só aceita alguns valores
+// de `aulas.status`. Os valores aceitos variam entre instalações, por isso a
+// gravação tenta os candidatos até um ser aceito. O valor aceito é reaproveitado
+// nas próximas gravações da mesma sessão.
 
-export async function marcarAulaDada(
-  aulaId: string,
+const STATUS_DADA_CANDIDATOS = [
+  'Realizada',
+  'realizada',
+  'REALIZADA',
+  'Lecionada',
+  'lecionada',
+  'LECIONADA',
+  'DADA',
+];
+const STATUS_NAO_DADA_CANDIDATOS = ['pendente', 'Pendente', 'FUTURA', 'PENDENTE', 'Pendente de lançamento'];
+
+let statusDadaAceito: string | null = null;
+let statusNaoDadaAceito: string | null = null;
+
+function ehErroDeCheckConstraint(mensagem: string): boolean {
+  return /check constraint|aulas_status_check|violates check/i.test(mensagem);
+}
+
+async function gravarStatusAulas(
+  ids: string[],
   dada: boolean
-): Promise<{ success: boolean; error: string | null }> {
+): Promise<{ error: string | null; status: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { success: false, error: 'Supabase não está configurado.' };
-  if (!aulaId) return { success: false, error: 'Aula não informada.' };
+  if (!client) return { error: 'Supabase não está configurado.', status: null };
 
-  const { data: aula, error: aulaError } = await client
+  const memorizado = dada ? statusDadaAceito : statusNaoDadaAceito;
+  const candidatos = [
+    ...(memorizado ? [memorizado] : []),
+    ...(dada ? STATUS_DADA_CANDIDATOS : STATUS_NAO_DADA_CANDIDATOS),
+  ].filter((s, i, arr) => arr.indexOf(s) === i);
+
+  let ultimoErro = '';
+  for (const status of candidatos) {
+    let falha: string | null = null;
+    for (const lote of chunks(ids, 100)) {
+      const { error } = await client.from('aulas').update({ status }).in('id', lote);
+      if (error) {
+        falha = error.message;
+        break;
+      }
+    }
+    if (!falha) {
+      if (dada) statusDadaAceito = status;
+      else statusNaoDadaAceito = status;
+      return { error: null, status };
+    }
+    ultimoErro = falha;
+    if (!ehErroDeCheckConstraint(falha)) break;
+  }
+
+  return { error: ultimoErro, status: null };
+}
+
+/**
+ * Garante uma linha de chamada com presença para cada aluno e aula dada.
+ * Ausência de linha em `chamadas` já significa presença, mas o fluxo oficial
+ * (SIDED+) espera as chamadas lançadas quando a aula é marcada como dada.
+ */
+async function garantirPresencas(
+  aulaIds: string[],
+  alunos: string[]
+): Promise<{ inseridas: number; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { inseridas: 0, error: 'Supabase não está configurado.' };
+  if (aulaIds.length === 0 || alunos.length === 0) return { inseridas: 0, error: null };
+
+  const existentes = new Set<string>();
+  for (const lote of chunks(aulaIds, TAMANHO_LOTE)) {
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await client
+        .from('chamadas')
+        .select('aula_id,aluno_id')
+        .in('aula_id', lote)
+        .order('id', { ascending: true })
+        .range(from, from + 999);
+      if (error) return { inseridas: 0, error: `Erro ao consultar chamadas: ${error.message}` };
+      const rows = data ?? [];
+      rows.forEach((c: any) => existentes.add(`${c.aula_id}|${c.aluno_id}`));
+      if (rows.length < 1000) break;
+    }
+  }
+
+  const agora = new Date().toISOString();
+  const inserir: any[] = [];
+  aulaIds.forEach((aulaId) => {
+    alunos.forEach((alunoId) => {
+      if (existentes.has(`${aulaId}|${alunoId}`)) return;
+      inserir.push({
+        id: novoIdUuid(),
+        aula_id: aulaId,
+        aluno_id: alunoId,
+        presente: true,
+        salvo_em: agora,
+        falta_justificada: false,
+        falta_abonada: false,
+      });
+    });
+  });
+
+  for (const lote of chunks(inserir, 400)) {
+    const { error } = await client.from('chamadas').insert(lote);
+    if (error) return { inseridas: 0, error: `Erro ao gravar a chamada: ${error.message}` };
+  }
+
+  return { inseridas: inserir.length, error: null };
+}
+
+/**
+ * Marca (ou desmarca) aulas como dadas.
+ * Marcar como dada também lança a chamada com presença de todos os alunos.
+ */
+export async function marcarAulasDadas(
+  aulaIds: string[],
+  dada: boolean,
+  alunos: string[] = []
+): Promise<{ success: boolean; error: string | null; atualizadas: number; chamadasCriadas: number }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return { success: false, error: 'Supabase não está configurado.', atualizadas: 0, chamadasCriadas: 0 };
+  }
+  const ids = aulaIds.filter(Boolean);
+  if (ids.length === 0) {
+    return { success: false, error: 'Nenhuma aula selecionada.', atualizadas: 0, chamadasCriadas: 0 };
+  }
+
+  const { data: aulas, error: aulaError } = await client
     .from('aulas')
-    .select('id,status,divisao_id')
-    .eq('id', aulaId)
-    .maybeSingle();
-  if (aulaError) return { success: false, error: `Erro ao consultar a aula: ${aulaError.message}` };
-  if (!aula) return { success: false, error: 'Aula não encontrada. Nenhuma aula é criada aqui.' };
+    .select('id,divisao_id')
+    .in('id', ids);
+  if (aulaError) {
+    return { success: false, error: `Erro ao consultar as aulas: ${aulaError.message}`, atualizadas: 0, chamadasCriadas: 0 };
+  }
+  if (!aulas || aulas.length === 0) {
+    return { success: false, error: 'Aula não encontrada. Nenhuma aula é criada aqui.', atualizadas: 0, chamadasCriadas: 0 };
+  }
 
-  if (aula.divisao_id) {
-    const { data: div, error: divError } = await client
+  const divisaoIds = Array.from(new Set(aulas.map((a: any) => a.divisao_id).filter(Boolean)));
+  if (divisaoIds.length > 0) {
+    const { data: divs, error: divError } = await client
       .from('divisoes')
       .select('id,nome,situacao')
-      .eq('id', aula.divisao_id)
-      .maybeSingle();
-    if (divError) return { success: false, error: `Erro ao consultar a divisão: ${divError.message}` };
-    if (div && divisaoEstaFechada({ situacao: div.situacao })) {
+      .in('id', divisaoIds);
+    if (divError) {
+      return { success: false, error: `Erro ao consultar a divisão: ${divError.message}`, atualizadas: 0, chamadasCriadas: 0 };
+    }
+    const fechada = (divs ?? []).find((d: any) => divisaoEstaFechada({ situacao: d.situacao }));
+    if (fechada) {
       return {
         success: false,
-        error: `A divisão "${div.nome ?? div.id}" está fechada. Não é permitido marcar aulas nesta divisão.`,
+        error: `A divisão "${(fechada as any).nome ?? (fechada as any).id}" está fechada. Não é permitido marcar aulas nesta divisão.`,
+        atualizadas: 0,
+        chamadasCriadas: 0,
       };
     }
   }
 
-  const { error } = await client
-    .from('aulas')
-    .update({ status: dada ? 'realizada' : 'pendente' })
-    .eq('id', aulaId);
-  if (error) return { success: false, error: `Erro ao atualizar a aula: ${error.message}` };
+  const status = await gravarStatusAulas(ids.map((id) => String(id)), dada);
+  if (status.error) {
+    return { success: false, error: `Erro ao atualizar a aula: ${status.error}`, atualizadas: 0, chamadasCriadas: 0 };
+  }
 
-  return { success: true, error: null };
+  let chamadasCriadas = 0;
+  if (dada && alunos.length > 0) {
+    const presencas = await garantirPresencas(ids.map((id) => String(id)), alunos);
+    if (presencas.error) {
+      return { success: false, error: presencas.error, atualizadas: ids.length, chamadasCriadas: 0 };
+    }
+    chamadasCriadas = presencas.inseridas;
+  }
+
+  return { success: true, error: null, atualizadas: ids.length, chamadasCriadas };
+}
+
+export async function marcarAulaDada(
+  aulaId: string,
+  dada: boolean,
+  alunos: string[] = []
+): Promise<{ success: boolean; error: string | null; chamadasCriadas: number }> {
+  const res = await marcarAulasDadas([aulaId], dada, alunos);
+  return { success: res.success, error: res.error, chamadasCriadas: res.chamadasCriadas };
 }
 
 // ─────────────────────────────────────────────

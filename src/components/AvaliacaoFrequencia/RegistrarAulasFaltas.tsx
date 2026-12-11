@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   Circle,
   Users,
+  CheckCheck,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { School, SiproUser } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
@@ -26,7 +29,7 @@ import {
 } from '../../lib/siproGridApi';
 import {
   fetchSituacaoAulasDivisao,
-  marcarAulaDada,
+  marcarAulasDadas,
   salvarFaltasSimplificadas,
   AulaRegistrada,
   SituacaoAulasDivisao,
@@ -88,6 +91,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const [isLoadingDados, setIsLoadingDados] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [marcandoId, setMarcandoId] = useState<string>('');
+  const [selecionadas, setSelecionadas] = useState<string[]>([]);
+  const [isMarcandoLote, setIsMarcandoLote] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState<number>(0);
 
@@ -100,6 +105,18 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const aulas: AulaRegistrada[] = situacao?.aulas ?? [];
   const aulasDadas = situacao?.aulasDadas ?? 0;
   const aulasNaoDadas = aulas.length - aulasDadas;
+
+  const selecionadasValidas = useMemo(
+    () => selecionadas.filter((id) => aulas.some((a) => a.id === id)),
+    [selecionadas, aulas]
+  );
+  const todasSelecionadas = aulas.length > 0 && selecionadasValidas.length === aulas.length;
+  const selecionadasParaMarcar = selecionadasValidas.filter(
+    (id) => !(aulas.find((a) => a.id === id)?.dada ?? false)
+  );
+  const selecionadasParaDesmarcar = selecionadasValidas.filter(
+    (id) => aulas.find((a) => a.id === id)?.dada ?? false
+  );
 
   const userRole = (currentUser?.role || '').toLowerCase();
   const podeSalvar =
@@ -205,23 +222,60 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     setError(null);
   };
 
+  const alternarSelecao = (aulaId: string) => {
+    setSelecionadas((prev) =>
+      prev.includes(aulaId) ? prev.filter((id) => id !== aulaId) : [...prev, aulaId]
+    );
+  };
+
+  const alternarSelecionarTudo = () => {
+    setSelecionadas(todasSelecionadas ? [] : aulas.map((a) => a.id));
+  };
+
+  const alunosIds = useMemo(() => alunos.map((a) => a.id), [alunos]);
+
+  const marcarLote = useCallback(
+    async (ids: string[], dada: boolean) => {
+      if (!podeEditar || ids.length === 0) return;
+      setIsMarcandoLote(true);
+      const res = await marcarAulasDadas(ids, dada, dada ? alunosIds : []);
+      setIsMarcandoLote(false);
+      if (!res.success) {
+        onShowToast(res.error || 'Falha ao marcar as aulas.', 'warning');
+        return;
+      }
+      onShowToast(
+        dada
+          ? `${res.atualizadas} aula(s) marcada(s) como dadas. Chamada lançada com presença para ${alunosIds.length} aluno(s).`
+          : `${res.atualizadas} aula(s) desmarcada(s).`,
+        'success'
+      );
+      setSelecionadas([]);
+      setReloadToken((n) => n + 1);
+    },
+    [podeEditar, alunosIds, onShowToast]
+  );
+
   const handleMarcar = useCallback(
     async (aula: AulaRegistrada) => {
       if (!podeEditar) return;
       setMarcandoId(aula.id);
-      const res = await marcarAulaDada(aula.id, !aula.dada);
+      const res = await marcarAulasDadas([aula.id], !aula.dada, aula.dada ? [] : alunosIds);
       setMarcandoId('');
       if (!res.success) {
         onShowToast(res.error || 'Falha ao marcar a aula.', 'warning');
         return;
       }
       onShowToast(
-        aula.dada ? 'Aula desmarcada (não conta como dada).' : 'Aula marcada como dada.',
+        aula.dada
+          ? 'Aula desmarcada (não conta como dada).'
+          : `Aula marcada como dada. Chamada lançada com presença para ${alunosIds.length} aluno(s).`,
         'success'
       );
+      setSelecionadas((prev) => prev.filter((id) => id !== aula.id));
       setReloadToken((n) => n + 1);
     },
-    [podeEditar, onShowToast]
+    [podeEditar, alunosIds, onShowToast]
   );
 
   const handleSalvar = useCallback(async () => {
@@ -415,15 +469,35 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
               {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={() => setReloadToken((n) => n + 1)}
-            disabled={isLoadingDados}
-            className="text-[11px] font-extrabold bg-white/10 hover:bg-white/20 px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RotateCcw className="w-3 h-3" />
-            Recarregar
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => marcarLote(selecionadasParaMarcar, true)}
+              disabled={!podeEditar || isMarcandoLote || selecionadasParaMarcar.length === 0}
+              className="text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-500 px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {isMarcandoLote ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCheck className="w-3 h-3" />}
+              Marcar selecionadas ({selecionadasParaMarcar.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => marcarLote(selecionadasParaDesmarcar, false)}
+              disabled={!podeEditar || isMarcandoLote || selecionadasParaDesmarcar.length === 0}
+              className="text-[11px] font-extrabold bg-white/10 hover:bg-white/20 px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Desmarcar ({selecionadasParaDesmarcar.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setReloadToken((n) => n + 1)}
+              disabled={isLoadingDados}
+              className="text-[11px] font-extrabold bg-white/10 hover:bg-white/20 px-3 py-1 rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Recarregar
+            </button>
+          </div>
         </div>
 
         {isLoadingBase || isLoadingDados ? (
@@ -443,6 +517,16 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-sky-100 text-sky-950 font-extrabold sticky top-0">
                 <tr>
+                  <th className="py-2.5 px-2 border-b border-r border-sky-300 text-center w-10">
+                    <input
+                      type="checkbox"
+                      checked={todasSelecionadas}
+                      onChange={alternarSelecionarTudo}
+                      disabled={!podeEditar || aulas.length === 0}
+                      aria-label="Selecionar todas as aulas"
+                      className="w-4 h-4 accent-sky-700 cursor-pointer align-middle"
+                    />
+                  </th>
                   <th className="py-2.5 px-3 border-b border-r border-sky-300 min-w-[110px]">Data</th>
                   <th className="py-2.5 px-3 border-b border-r border-sky-300">Status</th>
                   <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-40">Situação</th>
@@ -451,7 +535,22 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {aulas.map((aula) => (
-                  <tr key={aula.id} className="hover:bg-sky-50/50 transition-colors">
+                  <tr
+                    key={aula.id}
+                    className={`transition-colors ${
+                      selecionadas.includes(aula.id) ? 'bg-sky-50' : 'hover:bg-sky-50/50'
+                    }`}
+                  >
+                    <td className="py-2 px-2 border-r border-slate-200 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selecionadas.includes(aula.id)}
+                        onChange={() => alternarSelecao(aula.id)}
+                        disabled={!podeEditar}
+                        aria-label={`Selecionar aula de ${formatarData(aula.data)}`}
+                        className="w-4 h-4 accent-sky-700 cursor-pointer align-middle"
+                      />
+                    </td>
                     <td className="py-2 px-3 border-r border-slate-200 font-mono font-bold text-slate-800">
                       {formatarData(aula.data)}
                     </td>
@@ -484,9 +583,13 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
                         {marcandoId === aula.id ? (
                           <Loader2 className="w-3 h-3 animate-spin inline" />
                         ) : aula.dada ? (
-                          'Desmarcar'
+                          <span className="inline-flex items-center gap-1">
+                            <Square className="w-3 h-3" /> Desmarcar
+                          </span>
                         ) : (
-                          'Marcar como dada'
+                          <span className="inline-flex items-center gap-1">
+                            <CheckSquare className="w-3 h-3" /> Marcar como dada
+                          </span>
                         )}
                       </button>
                     </td>
@@ -586,10 +689,11 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-[11px] font-semibold text-sky-900 flex items-start gap-2">
         <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <span>
-          Este painel só altera o status da aula em <code className="font-mono">aulas</code> e grava a
-          frequência em <code className="font-mono">chamadas</code> (1 linha por aluno e aula dada). O SIDED+
-          lê as faltas como <code className="font-mono">presente = false</code> sem abono. Nenhuma aula é
-          criada aqui.
+          Ao marcar a aula como dada, a chamada é lançada com presença para todos os alunos. Depois, a
+          quantidade de faltas de cada aluno é aplicada em ordem cronológica das aulas da divisão. Tudo
+          fica em <code className="font-mono">chamadas</code> (1 linha por aluno e aula). O SIDED+ lê as
+          faltas como <code className="font-mono">presente = false</code> sem abono. Nenhuma aula é criada
+          aqui.
         </span>
       </div>
     </div>
