@@ -231,8 +231,20 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     0
   );
 
+  /**
+   * Quantidade padrão de uma data: a quantidade configurada na distribuição
+   * semanal para aquele dia da semana. Sem configuração, usa 1.
+   * É isto que garante 2 ou 3 aulas independentes na mesma data.
+   */
+  const quantidadePadrao = (data: string): number => {
+    const previstas = distribuicao?.dias[diaDaSemana(data)] ?? 0;
+    return previstas > 0 ? previstas : 1;
+  };
+
   const selecionarData = (data: string) => {
-    setSelecao((prev) => (prev[data] !== undefined ? prev : { ...prev, [data]: memoQtd[data] ?? 1 }));
+    setSelecao((prev) =>
+      prev[data] !== undefined ? prev : { ...prev, [data]: memoQtd[data] ?? quantidadePadrao(data) }
+    );
   };
 
   const desselecionarData = (data: string) => {
@@ -258,7 +270,9 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     setSelecao((prev) => {
       const next = { ...prev };
       linhas.forEach((l) => {
-        if (next[l.data] === undefined) next[l.data] = memoQtd[l.data] ?? 1;
+        if (next[l.data] === undefined) {
+          next[l.data] = memoQtd[l.data] ?? quantidadePadrao(l.data);
+        }
       });
       return next;
     });
@@ -296,9 +310,13 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   };
 
   const abrirModal = (data: string) => {
-    setSelecao((prev) => (prev[data] !== undefined ? prev : { ...prev, [data]: memoQtd[data] ?? 1 }));
+    setSelecao((prev) =>
+      prev[data] !== undefined
+        ? prev
+        : { ...prev, [data]: memoQtd[data] ?? quantidadePadrao(data) }
+    );
     setModalData(data);
-    setModalQtd(String(selecao[data] ?? memoQtd[data] ?? 1));
+    setModalQtd(String(selecao[data] ?? memoQtd[data] ?? quantidadePadrao(data)));
     setModalTitulo(personalizacoes[data]?.titulo ?? '');
     setModalDescricao(personalizacoes[data]?.descricao ?? '');
     setError(null);
@@ -330,7 +348,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       setError('Informe uma data válida para adicionar.');
       return;
     }
-    setSelecao((prev) => ({ ...prev, [data]: prev[data] ?? 1 }));
+    setSelecao((prev) => ({ ...prev, [data]: prev[data] ?? quantidadePadrao(data) }));
     setManualData('');
     setError(null);
     if (data < periodoInicio || data > periodoFim) {
