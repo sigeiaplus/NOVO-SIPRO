@@ -9,7 +9,8 @@ import {
   Layers,
   RotateCcw,
   Info,
-  CalendarDays,
+  CheckCircle2,
+  Circle,
   Users,
 } from 'lucide-react';
 import { School, SiproUser } from '../../types/student';
@@ -25,8 +26,10 @@ import {
 } from '../../lib/siproGridApi';
 import {
   fetchSituacaoAulasDivisao,
-  salvarRegistroAulas,
-  dataReferenciaPadrao,
+  marcarAulaDada,
+  salvarFaltasSimplificadas,
+  AulaRegistrada,
+  SituacaoAulasDivisao,
 } from '../../lib/registroAulasApi';
 import { isSupabaseReady } from '../../lib/supabase';
 
@@ -47,12 +50,21 @@ const parseInteiro = (raw: string): number | null => {
   return Number.isInteger(n) ? n : null;
 };
 
+const formatarData = (iso: string | null): string => {
+  if (!iso) return 'sem data';
+  const [ano, mes, dia] = iso.slice(0, 10).split('-');
+  if (!ano || !mes || !dia) return iso;
+  return `${dia}/${mes}/${ano}`;
+};
+
 /**
- * Registro simplificado de aulas dadas e faltas.
+ * Painel de Aulas Dadas e Faltas.
  *
- * Grava na estrutura existente: 1 linha em `aulas` por aula dada e 1 linha em
- * `chamadas` por aluno/aula (presença automática). A falta é a chamada com
- * `presente = false`. É a mesma leitura usada pelo SIDED+.
+ * - Lista as aulas que JÁ existem em `aulas` e permite apenas marcar/desmarcar
+ *   a aula como dada (`aulas.status`). Nenhuma aula é criada, duplicada ou
+ *   apagada aqui.
+ * - As faltas são gravadas em `chamadas` (1 linha por aluno e aula dada) e são
+ *   lidas pelo SIDED+ como `presente = false` sem abono.
  */
 export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   activeSchool,
@@ -69,15 +81,13 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const [alunos, setAlunos] = useState<GridAluno[]>([]);
   const [disciplinas, setDisciplinas] = useState<GridDisciplina[]>([]);
 
-  const [aulasDadas, setAulasDadas] = useState<string>('0');
-  const [aulasRegistradas, setAulasRegistradas] = useState<number | null>(null);
-  const [dataReferencia, setDataReferencia] = useState<string>(dataReferenciaPadrao(null));
+  const [situacao, setSituacao] = useState<SituacaoAulasDivisao | null>(null);
   const [faltas, setFaltas] = useState<MapaFaltas>({});
-  const [faltasAtuais, setFaltasAtuais] = useState<Record<string, number>>({});
 
   const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
   const [isLoadingDados, setIsLoadingDados] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [marcandoId, setMarcandoId] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState<number>(0);
 
@@ -87,11 +97,21 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
   const podeEditar = !!turma && !!disciplinaAtual && !!divisaoAtual && !divisaoFechada;
 
+  const aulas: AulaRegistrada[] = situacao?.aulas ?? [];
+  const aulasDadas = situacao?.aulasDadas ?? 0;
+  const aulasNaoDadas = aulas.length - aulasDadas;
+
+  const userRole = (currentUser?.role || '').toLowerCase();
+  const podeSalvar =
+    userRole.includes('secretaria') ||
+    userRole.includes('diretor') ||
+    userRole.includes('admin') ||
+    userRole.includes('professor');
+
   useEffect(() => {
     if (!turmaId && turmas.length > 0) setTurmaId(turmas[0].id);
   }, [turmas, turmaId]);
 
-  // Parâmetro (divisões), alunos e disciplinas da turma.
   useEffect(() => {
     let active = true;
     if (!turmaId || !isSupabaseReady()) return;
@@ -122,7 +142,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       else if (dRes.error) setError(dRes.error);
       else if (dRes.data.length === 0) {
         setError(
-          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não há aula a registrar.'
+          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não existe aula.'
         );
       }
 
@@ -135,13 +155,11 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     };
   }, [turmaId, activeSchool.id]);
 
-  // Aulas e faltas já gravadas na disciplina + divisão.
   useEffect(() => {
     let active = true;
     if (!turmaDisciplinaId || !divisaoAtual || !isSupabaseReady()) {
-      setAulasRegistradas(null);
+      setSituacao(null);
       setFaltas({});
-      setFaltasAtuais({});
       return;
     }
 
@@ -157,16 +175,12 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       }
 
       const mapa: MapaFaltas = {};
-      res.data.faltasPorAluno &&
-        Object.entries(res.data.faltasPorAluno).forEach(([alunoId, qtd]) => {
-          mapa[alunoId] = String(qtd);
-        });
+      Object.entries(res.data.faltasPorAluno).forEach(([alunoId, qtd]) => {
+        mapa[alunoId] = String(qtd);
+      });
 
-      setAulasRegistradas(res.data.aulasDadas);
-      setAulasDadas(String(res.data.aulasDadas));
-      setFaltasAtuais(res.data.faltasPorAluno ?? {});
+      setSituacao(res.data);
       setFaltas(mapa);
-      setDataReferencia(dataReferenciaPadrao(divisaoAtual));
       setIsLoadingDados(false);
     }
 
@@ -175,10 +189,6 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       active = false;
     };
   }, [turmaDisciplinaId, divisaoAtual?.id, reloadToken]);
-
-  const aulasInformadas = parseInteiro(aulasDadas);
-  const deltaAulas =
-    aulasInformadas !== null && aulasRegistradas !== null ? aulasInformadas - aulasRegistradas : 0;
 
   const totalFaltas = useMemo(
     () =>
@@ -195,6 +205,25 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     setError(null);
   };
 
+  const handleMarcar = useCallback(
+    async (aula: AulaRegistrada) => {
+      if (!podeEditar) return;
+      setMarcandoId(aula.id);
+      const res = await marcarAulaDada(aula.id, !aula.dada);
+      setMarcandoId('');
+      if (!res.success) {
+        onShowToast(res.error || 'Falha ao marcar a aula.', 'warning');
+        return;
+      }
+      onShowToast(
+        aula.dada ? 'Aula desmarcada (não conta como dada).' : 'Aula marcada como dada.',
+        'success'
+      );
+      setReloadToken((n) => n + 1);
+    },
+    [podeEditar, onShowToast]
+  );
+
   const handleSalvar = useCallback(async () => {
     setError(null);
 
@@ -209,10 +238,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       );
       return;
     }
-
-    const aulas = parseInteiro(aulasDadas);
-    if (aulas === null || aulas < 0) {
-      setError('Informe a quantidade de aulas dadas como número inteiro maior ou igual a zero.');
+    if (aulasDadas === 0) {
+      setError('Não há aula marcada como dada nesta divisão. Marque as aulas antes de lançar faltas.');
       return;
     }
 
@@ -225,9 +252,9 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         setError(`Faltas inválidas para ${aluno.nome_completo}. Use número inteiro maior ou igual a zero.`);
         return;
       }
-      if (n > aulas) {
+      if (n > aulasDadas) {
         setError(
-          `As faltas de ${aluno.nome_completo} (${n}) não podem passar do total de aulas dadas (${aulas}).`
+          `As faltas de ${aluno.nome_completo} (${n}) não podem passar do total de aulas dadas (${aulasDadas}).`
         );
         return;
       }
@@ -235,38 +262,26 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     }
 
     setIsSaving(true);
-    const res = await salvarRegistroAulas({
-      turmaId: turma.id,
+    const res = await salvarFaltasSimplificadas({
       turmaDisciplinaId: disciplinaAtual.turmaDisciplinaId,
-      professorId: disciplinaAtual.professorId ?? null,
-      divisaoId: divisaoAtual.id,
-      dataReferencia,
-      aulasDadas: aulas,
+      divisao: divisaoAtual,
+      alunos: alunos.map((a) => a.id),
       faltasPorAluno: faltasEnviar,
     });
     setIsSaving(false);
 
     if (!res.success) {
       setError(res.error);
-      onShowToast(res.error || 'Falha ao registrar aulas e faltas.', 'warning');
+      onShowToast(res.error || 'Falha ao gravar as faltas.', 'warning');
       return;
     }
 
     onShowToast(
-      `Registro salvo em "${divisaoAtual.nome}" — ${disciplinaAtual.nome}. ${res.detalhes.join(' ')}`,
+      `Faltas gravadas em "chamadas" — ${Object.keys(faltasEnviar).length} aluno(s), ${res.aulasDadas} aula(s) dada(s).`,
       'success'
     );
     setReloadToken((n) => n + 1);
-  }, [
-    turma,
-    disciplinaAtual,
-    divisaoAtual,
-    aulasDadas,
-    faltas,
-    alunos,
-    dataReferencia,
-    onShowToast,
-  ]);
+  }, [turma, disciplinaAtual, divisaoAtual, aulasDadas, faltas, alunos, onShowToast]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -279,22 +294,20 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
             <ArrowLeft className="w-3.5 h-3.5 mr-1" />
             Voltar para Pesquisa
           </button>
-          <h1 className="text-xl font-black text-sky-950 tracking-tight">
-            Registrar Aulas Dadas e Faltas
-          </h1>
+          <h1 className="text-xl font-black text-sky-950 tracking-tight">Aulas Dadas e Faltas</h1>
           <p className="text-[11px] font-semibold text-slate-500">
-            Informe a quantidade de aulas e só o número de faltas de cada aluno. A presença é automática.
+            Marque as aulas existentes como dadas e informe só a quantidade de faltas de cada aluno.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleSalvar}
-          disabled={isSaving || !podeEditar || isLoadingDados}
+          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar}
           className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>Salvar Registro</span>
+          <span>Salvar Faltas</span>
         </button>
       </div>
 
@@ -304,7 +317,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           <div>
             <p className="font-black uppercase tracking-wider">Divisão fechada</p>
             <p className="font-semibold mt-0.5">
-              A divisão "{divisaoAtual?.nome}" está com situação "{divisaoAtual?.situacao}". O registro está
+              A divisão "{divisaoAtual?.nome}" está com situação "{divisaoAtual?.situacao}". O painel está
               bloqueado na tela e também na API.
             </p>
           </div>
@@ -318,7 +331,6 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         </div>
       )}
 
-      {/* Seletores */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
           <BookOpen className="w-4 h-4 text-sky-700" />
@@ -380,72 +392,27 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">
-              Aulas dadas nesta disciplina e divisão
-            </label>
-            <input
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              value={aulasDadas}
-              disabled={!podeEditar || isLoadingDados}
-              onChange={(e) => {
-                setAulasDadas(e.target.value);
-                setError(null);
-              }}
-              className="w-full px-4 py-2.5 text-xs font-extrabold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
-            />
-            <p className="mt-1 text-[11px] font-semibold text-slate-500">
-              Total já registrado no banco: {aulasRegistradas === null ? '—' : aulasRegistradas}
-              {deltaAulas !== 0 && aulasInformadas !== null
-                ? deltaAulas > 0
-                  ? ` — ${deltaAulas} aula(s) nova(s)`
-                  : ` — ${Math.abs(deltaAulas)} aula(s) a remover`
-                : ''}
-            </p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-bold text-sky-900">
+          <div className="bg-sky-50 border border-sky-200 rounded-xl p-3">
+            Aulas cadastradas: <strong className="font-mono">{aulas.length}</strong>
           </div>
-
-          <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Data de referência</label>
-            <div className="relative">
-              <CalendarDays className="w-4 h-4 text-sky-700 absolute left-3 top-3" />
-              <input
-                type="date"
-                value={dataReferencia}
-                disabled={!podeEditar || isLoadingDados}
-                onChange={(e) => setDataReferencia(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
-              />
-            </div>
-            <p className="mt-1 text-[11px] font-semibold text-slate-500">
-              As aulas novas começam nesta data e recuam nos dias de horário da disciplina, quando existir.
-            </p>
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+            Marcadas como dadas: <strong className="font-mono">{aulasDadas}</strong>
           </div>
-
-          <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 flex items-start space-x-3">
-            <Info className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
-            <div className="text-xs font-bold text-sky-800 space-y-0.5">
-              <p>
-                Aulas dadas: {aulasInformadas === null ? '—' : aulasInformadas} | Faltas lançadas: {totalFaltas}
-              </p>
-              <p className="font-medium text-sky-700">
-                Presença automática para {alunos.length} aluno(s). Faltas nunca maiores que as aulas.
-              </p>
-            </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            Não dadas: <strong className="font-mono">{aulasNaoDadas}</strong>
           </div>
         </div>
       </div>
 
-      {/* Lista de alunos */}
+      {/* Aulas existentes */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
         <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-sky-200" />
+            <Layers className="w-4 h-4 text-sky-200" />
             <h3 className="text-xs font-extrabold uppercase tracking-wider">
-              {disciplinaAtual ? disciplinaAtual.nome : 'Disciplina'} — {divisaoAtual?.nome ?? 'sem divisão'}
+              Aulas existentes — {disciplinaAtual ? disciplinaAtual.nome : 'Disciplina'} —{' '}
+              {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
           </div>
           <button
@@ -462,8 +429,89 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         {isLoadingBase || isLoadingDados ? (
           <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
             <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-            <p className="text-sm font-bold text-sky-900">Carregando aulas e faltas...</p>
+            <p className="text-sm font-bold text-sky-900">Carregando aulas...</p>
           </div>
+        ) : aulas.length === 0 ? (
+          <div className="p-10 text-center text-xs font-semibold text-slate-600 space-y-1">
+            <p>Nenhuma aula cadastrada para esta disciplina e divisão.</p>
+            <p className="text-slate-500">
+              As aulas são criadas em GERAR AULAS (distribuição semanal). Este painel não cria aulas.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-[460px]">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-sky-100 text-sky-950 font-extrabold sticky top-0">
+                <tr>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 min-w-[110px]">Data</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300">Status</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-40">Situação</th>
+                  <th className="py-2.5 px-3 border-b border-sky-300 text-center w-40">Ação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {aulas.map((aula) => (
+                  <tr key={aula.id} className="hover:bg-sky-50/50 transition-colors">
+                    <td className="py-2 px-3 border-r border-slate-200 font-mono font-bold text-slate-800">
+                      {formatarData(aula.data)}
+                    </td>
+                    <td className="py-2 px-3 border-r border-slate-200 font-bold text-slate-600">
+                      {aula.status || '—'}
+                      {aula.reposicao ? ' (reposição)' : ''}
+                    </td>
+                    <td className="py-2 px-3 border-r border-slate-200 text-center">
+                      {aula.dada ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          <CheckCircle2 className="w-3 h-3" /> DADA
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600 border border-slate-300">
+                          <Circle className="w-3 h-3" /> NÃO DADA
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleMarcar(aula)}
+                        disabled={!podeEditar || marcandoId === aula.id}
+                        className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider border cursor-pointer disabled:opacity-50 ${
+                          aula.dada
+                            ? 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                            : 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
+                        }`}
+                      >
+                        {marcandoId === aula.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin inline" />
+                        ) : aula.dada ? (
+                          'Desmarcar'
+                        ) : (
+                          'Marcar como dada'
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Faltas */}
+      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
+        <div className="p-4 bg-emerald-800 text-white flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-emerald-200" />
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">Faltas por aluno</h3>
+          </div>
+          <span className="text-[11px] font-bold text-emerald-100">
+            Aulas dadas: {aulasDadas} | Faltas lançadas: {totalFaltas}
+          </span>
+        </div>
+
+        {isLoadingBase || isLoadingDados ? (
+          <div className="p-10 text-center text-xs font-bold text-sky-900">Carregando...</div>
         ) : alunos.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600">
             Não há alunos enturmados nesta turma.
@@ -490,17 +538,17 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
                       <div className="text-xs font-black text-slate-900">{aluno.nome_completo}</div>
                     </td>
                     <td className="py-2.5 px-3 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
-                      {faltasAtuais[aluno.id] ?? 0}
+                      {situacao?.faltasPorAluno[aluno.id] ?? 0}
                     </td>
                     <td className="py-2.5 px-3 text-center">
                       <input
                         type="number"
                         min={0}
-                        max={aulasInformadas ?? undefined}
+                        max={aulasDadas}
                         step={1}
                         inputMode="numeric"
                         value={faltas[aluno.id] ?? ''}
-                        disabled={!podeEditar || isLoadingDados}
+                        disabled={!podeEditar || isLoadingDados || aulasDadas === 0}
                         onChange={(e) => handleFaltaChange(aluno.id, e.target.value)}
                         placeholder="0"
                         aria-label={`Faltas de ${aluno.nome_completo}`}
@@ -527,20 +575,21 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         <button
           type="button"
           onClick={handleSalvar}
-          disabled={isSaving || !podeEditar || isLoadingDados}
+          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar}
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>SALVAR AULAS E FALTAS</span>
+          <span>SALVAR FALTAS</span>
         </button>
       </div>
 
       <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-[11px] font-semibold text-sky-900 flex items-start gap-2">
-        <Layers className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+        <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <span>
-          Cada aula registrada vira uma linha em <code className="font-mono">aulas</code> e uma chamada por aluno
-          em <code className="font-mono">chamadas</code>. O SIDED+ lê as aulas dadas pela contagem de linhas e as
-          faltas pelas chamadas com <code className="font-mono">presente = false</code> sem abono.
+          Este painel só altera o status da aula em <code className="font-mono">aulas</code> e grava a
+          frequência em <code className="font-mono">chamadas</code> (1 linha por aluno e aula dada). O SIDED+
+          lê as faltas como <code className="font-mono">presente = false</code> sem abono. Nenhuma aula é
+          criada aqui.
         </span>
       </div>
     </div>

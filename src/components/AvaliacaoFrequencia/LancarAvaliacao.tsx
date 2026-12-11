@@ -9,7 +9,6 @@ import {
   fetchTotaisDaDivisao,
   fetchFaltasEAulasGrid,
   saveSiproTotaisSecretaria,
-  saveFaltasManuais,
   DivisaoAcademica,
   ParametroAcademico,
   GridAluno,
@@ -19,6 +18,8 @@ import {
   TotalLinha,
   SiproTotalSecretariaItem,
 } from '../../lib/siproGridApi';
+import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
+import { lancarNotaFinal } from '../../lib/notaFinalApi';
 import { isSupabaseReady } from '../../lib/supabase';
 
 interface LancarAvaliacaoProps {
@@ -242,7 +243,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     setIsSaving(true);
 
     const itensTotais: SiproTotalSecretariaItem[] = [];
-    const itensFaltas: Parameters<typeof saveFaltasManuais>[0] = [];
+    // Faltas por disciplina: gravadas em `chamadas` das aulas já existentes.
+    const faltasPorDisciplina = new Map<string, Record<string, number>>();
 
     for (const aluno of displayStudents) {
       for (const disc of dbDisciplinas) {
@@ -271,15 +273,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
         const aulasDadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
         if (cell.falta !== null && aulasDadas > 0 && cell.falta !== faltaAtual) {
-          itensFaltas.push({
-            alunoId: aluno.id,
-            turmaId: turma.id,
-            turmaDisciplinaId: disc.turmaDisciplinaId,
-            disciplinaId: disc.id,
-            divisaoId: divisaoAtual.id,
-            divisaoOrdem: divisaoAtual.ordem,
-            faltaTotal: cell.falta,
-          });
+          const mapa = faltasPorDisciplina.get(disc.turmaDisciplinaId) ?? {};
+          mapa[aluno.id] = cell.falta;
+          faltasPorDisciplina.set(disc.turmaDisciplinaId, mapa);
         }
       }
     }
@@ -299,17 +295,24 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
     }
 
-    if (itensFaltas.length > 0) {
-      const resFaltas = await saveFaltasManuais(itensFaltas);
+    for (const [tdId, faltasPorAluno] of faltasPorDisciplina) {
+      const resFaltas = await salvarFaltasSimplificadas({
+        turmaDisciplinaId: tdId,
+        divisao: divisaoAtual,
+        alunos: displayStudents.map((a) => a.id),
+        faltasPorAluno,
+      });
       if (!resFaltas.success) {
         houveErro = true;
         mensagens.push(`Faltas: ${resFaltas.error}`);
       } else {
-        mensagens.push(`${itensFaltas.length} total(is) de faltas gravado(s).`);
+        mensagens.push(
+          `Faltas gravadas para ${Object.keys(faltasPorAluno).length} aluno(s) em ${resFaltas.aulasDadas} aula(s) dada(s).`
+        );
       }
     }
 
-    if (itensTotais.length === 0 && itensFaltas.length === 0) {
+    if (itensTotais.length === 0 && faltasPorDisciplina.size === 0) {
       mensagens.push('Nenhuma alteração a gravar.');
     }
 
@@ -325,6 +328,75 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
     setReloadToken((n) => n + 1);
   }, [divisaoAtual, displayStudents, dbDisciplinas, dbTotais, dbFaltas, dbAulasInfo, cells, turma.id, onShowToast]);
+
+  /**
+   * Confirma a NOTA FINAL da divisão no contrato do SIDED+:
+   * avaliação "__NOTA_FINAL__" (tipo confirmar_nota) + `notas` +
+   * `notas_confirmadas`. Usa os totais exibidos na tabela oficial.
+   */
+  const handleLancarNotaFinal = useCallback(async () => {
+    if (!divisaoAtual) return;
+    if (!podeEditarTotais) {
+      onShowToast('Somente Secretaria, Direção ou Administração podem confirmar a nota final.', 'warning');
+      return;
+    }
+
+    const itens = displayStudents.flatMap((aluno) =>
+      dbDisciplinas.flatMap((disc) => {
+        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+        const total = cells[key]?.nota ?? dbTotais[key]?.total ?? null;
+        if (total === null) return [];
+        return [
+          {
+            alunoId: aluno.id,
+            turmaDisciplinaId: disc.turmaDisciplinaId,
+            disciplinaId: disc.id,
+            professorId: disc.professorId ?? null,
+            total,
+          },
+        ];
+      })
+    );
+
+    if (itens.length === 0) {
+      onShowToast('Nenhum total lançado nesta divisão para confirmar a nota final.', 'warning');
+      return;
+    }
+
+    const confirmado = window.confirm(
+      `Confirmar a NOTA FINAL de "${divisaoAtual.nome}" para ${itens.length} aluno(s)/disciplina(s)? ` +
+        'Os totais exibidos serão gravados em notas e notas_confirmadas.'
+    );
+    if (!confirmado) return;
+
+    setIsSaving(true);
+    const res = await lancarNotaFinal({
+      turmaId: turma.id,
+      divisao: { id: divisaoAtual.id, ordem: divisaoAtual.ordem },
+      itens,
+    });
+    setIsSaving(false);
+
+    if (!res.success) {
+      onShowToast(res.error || 'Falha ao lançar a NOTA FINAL.', 'warning');
+      return;
+    }
+
+    onShowToast(
+      `Nota final confirmada: ${res.notas} nota(s) e ${res.confirmadas} confirmação(ões) gravadas.`,
+      'success'
+    );
+    setReloadToken((n) => n + 1);
+  }, [
+    divisaoAtual,
+    podeEditarTotais,
+    displayStudents,
+    dbDisciplinas,
+    cells,
+    dbTotais,
+    turma.id,
+    onShowToast,
+  ]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -347,15 +419,26 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRequestSave}
-          disabled={isSaving || !podeEditarTotais || !!parametroError}
-          className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          <span>Salvar Alterações</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleLancarNotaFinal}
+            disabled={isSaving || !podeEditarTotais || !!parametroError}
+            className="px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
+          >
+            <span>Lançar NOTA FINAL</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRequestSave}
+            disabled={isSaving || !podeEditarTotais || !!parametroError}
+            className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
+          >
+            <Save className="w-4 h-4" />
+            <span>Salvar Alterações</span>
+          </button>
+        </div>
       </div>
 
       {!podeEditarTotais && (

@@ -497,7 +497,8 @@ export interface AulaLinha {
   status: string | null;
 }
 
-const STATUS_NAO_REALIZADO = ['CANCELADA', 'FUTURA'];
+// Aula planejada/cancelada/futura não é aula dada.
+const STATUS_NAO_REALIZADO = ['CANCELADA', 'FUTURA', 'PENDENTE'];
 
 /**
  * Atribui a aula à divisão pelo `divisao_id` quando existe e, para registros
@@ -579,17 +580,25 @@ export async function fetchFaltasPorAula(
   };
 }
 
-/** Metas de aulas por divisão configuradas na turma (sem valor padrão). */
+/** Metas de aulas configuradas para a turma (sem valor padrão). */
+export interface MetaAulaTurma {
+  divisaoId: string | null;
+  trimestre: number | null;
+  turmaDisciplinaId: string | null;
+  componenteCurricularId: string | null;
+  totalAulas: number;
+}
+
 export async function fetchMetasAulas(
   turmaId: string
-): Promise<{ data: { divisaoId: string | null; trimestre: number | null; totalAulas: number }[]; error: string | null }> {
+): Promise<{ data: MetaAulaTurma[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não conectado' };
 
   const res = await fetchAllRows<any>(() =>
     client
       .from('metas_aulas')
-      .select('id,turma_id,trimestre,divisao_id,total_aulas')
+      .select('id,turma_id,trimestre,divisao_id,turma_disciplina_id,componente_curricular_id,total_aulas')
       .eq('turma_id', turmaId)
       .order('id', { ascending: true })
   );
@@ -599,6 +608,8 @@ export async function fetchMetasAulas(
     data: res.data.map((m: any) => ({
       divisaoId: m.divisao_id ?? null,
       trimestre: m.trimestre === null || m.trimestre === undefined ? null : Number(m.trimestre),
+      turmaDisciplinaId: m.turma_disciplina_id ? String(m.turma_disciplina_id) : null,
+      componenteCurricularId: m.componente_curricular_id ? String(m.componente_curricular_id) : null,
       totalAulas: m.total_aulas === null || m.total_aulas === undefined ? 0 : Number(m.total_aulas),
     })),
     error: null,
@@ -656,14 +667,38 @@ export async function fetchFaltasEAulasGrid(
   const metasRes = await fetchMetasAulas(turmaId);
   if (metasRes.error) return { ...empty, error: metasRes.error };
 
-  const meta =
-    metasRes.data.find((m) => m.divisaoId === divisao.id) ??
-    metasRes.data.find((m) => m.divisaoId === null && m.trimestre === legacyTrimestre(divisao));
-
+  // Aulas previstas por disciplina: meta real da disciplina da turma
+  // (`turma_disciplina_id`) ou meta do componente curricular na divisão.
+  // Sem configuração o valor fica nulo: não há estimativa nem rateio.
   const aulasPrevistasMap: { [tdId: string]: number | null } = {};
   turmaDisciplinaIds.forEach((tdId) => {
+    const meta = metasRes.data.find(
+      (m) => m.divisaoId === divisao.id && m.turmaDisciplinaId === tdId
+    );
     aulasPrevistasMap[tdId] = meta ? meta.totalAulas : null;
   });
+
+  const semMeta = turmaDisciplinaIds.filter((tdId) => aulasPrevistasMap[tdId] === null);
+  if (semMeta.length > 0) {
+    const client = getSupabaseClient();
+    if (client) {
+      const { data: tdRows, error: tdError } = await client
+        .from('turma_disciplinas')
+        .select('id,componente_id')
+        .in('id', semMeta);
+      if (tdError) {
+        return { ...empty, error: schemaError('consultar componentes da turma', tdError.message) };
+      }
+      (tdRows ?? []).forEach((td: any) => {
+        const compId = td.componente_id ? String(td.componente_id) : '';
+        if (!compId) return;
+        const meta = metasRes.data.find(
+          (m) => m.divisaoId === divisao.id && m.componenteCurricularId === compId
+        );
+        if (meta) aulasPrevistasMap[String(td.id)] = meta.totalAulas;
+      });
+    }
+  }
 
   return { faltasMap, aulasInfo: { aulasDadasMap, aulasPrevistasMap }, error: null };
 }
@@ -893,66 +928,6 @@ export async function saveSiproTotaisSecretaria(items: SiproTotalSecretariaItem[
     atualizados,
     criados,
   };
-}
-
-/**
- * Persistência de faltas manuais.
- *
- * O contrato atual NÃO possui armazenamento de total manual de faltas:
- * `totais_disciplina_trimestre` não tem coluna de faltas e a tabela
- * `sipro_totais_secretaria` não existe no banco. Enquanto o DDL proposto não for
- * aplicado, esta função devolve erro explícito em vez de descartar o lançamento
- * silenciosamente.
- */
-export async function saveFaltasManuais(items: {
-  alunoId: string;
-  turmaId: string;
-  turmaDisciplinaId: string;
-  disciplinaId: string;
-  divisaoId: string;
-  divisaoOrdem: number;
-  faltaTotal: number;
-}[]): Promise<{ success: boolean; error: string | null }> {
-  const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { success: false, error: 'Supabase não conectado' };
-  if (items.length === 0) return { success: true, error: null };
-
-  const rows = items.map((item) => ({
-    id: `${item.alunoId}_${item.turmaDisciplinaId}_${item.divisaoId}`,
-    aluno_id: item.alunoId,
-    turma_id: item.turmaId,
-    turma_disciplina_id: item.turmaDisciplinaId,
-    disciplina_id: item.disciplinaId,
-    divisao_id: item.divisaoId,
-    trimestre: item.divisaoOrdem,
-    falta_total: item.faltaTotal,
-    bloqueado: true,
-    criado_por: 'Secretaria (SIPRO)',
-    atualizado_em: new Date().toISOString(),
-  }));
-
-  const { error } = await client.from('sipro_totais_secretaria').upsert(rows, { onConflict: 'id' });
-
-  if (error) {
-    const missingTable =
-      error.code === '42P01' ||
-      normalize(error.message).includes('COULD NOT FIND THE TABLE') ||
-      normalize(error.message).includes('DOES NOT EXIST');
-
-    if (missingTable) {
-      return {
-        success: false,
-        error:
-          'As faltas manuais não foram gravadas: a tabela "sipro_totais_secretaria" não existe neste banco. ' +
-          'As faltas oficiais continuam sendo consolidadas a partir de "aulas" + "chamadas". ' +
-          'Aplique o DDL proposto (relatório de revisão) para habilitar a sobrescrita manual.',
-      };
-    }
-
-    return { success: false, error: schemaError('gravar faltas manuais', error.message) };
-  }
-
-  return { success: true, error: null };
 }
 
 /** Verifica se a combinação aluno + disciplina da turma + divisão está bloqueada pela secretaria. */

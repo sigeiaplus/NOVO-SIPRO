@@ -1,25 +1,22 @@
 // registroAulasApi.ts
 //
-// Registro simplificado de aulas dadas e faltas do SIPRO.
-//
-// Contrato real do banco (inspecionado via PostgREST em 2026-12-10):
+// Aulas dadas e faltas do SIPRO sobre o contrato real do banco:
 //   aulas(id, data, nome, descricao, status, turma_id, turma_disciplina_id,
-//     professor_id, divisao_id, reposicao, aula_origem_id, created_at, ...)
+//     professor_id, divisao_id, reposicao, aula_origem_id, created_at)
 //   chamadas(id, aula_id, aluno_id, presente, salvo_em, falta_justificada,
 //     tipo_justificativa, detalhes_justificativa, observacoes_justificativa,
 //     falta_abonada)
 //
-// Regras que este módulo segue:
-//   - 1 linha em `aulas` = 1 aula dada. O total da disciplina na divisão é a
-//     contagem de linhas (mesma leitura usada pelo SIDED+ em
-//     `fetchConsolidacaoAcademica`).
-//   - 1 linha em `chamadas` por aluno e aula. Falta = `presente = false` sem
-//     `falta_abonada` (mesma leitura do SIDED+ em `fetchFaltasPorAula`).
-//   - Nada de tabela nova, nada de coluna nova, nada de registro artificial.
-//   - A gravação é por diferença (delta): salvar duas vezes o mesmo valor não
-//     cria aula nem duplica chamada.
-//   - Divisão fechada (`divisoes.situacao` diferente de Ativo/Aberto) é
-//     recusada aqui, na API, relendo o banco antes de gravar.
+// Regras:
+//   - `aulas` é criada apenas por GERAR AULAS / distribuição semanal. Este
+//     módulo NUNCA cria, duplica nem apaga aulas. Ele só marca a aula como dada
+//     (aulas.status) e grava a chamada em `chamadas`.
+//   - Aula dada = `aulas.status` diferente de CANCELADA, FUTURA ou PENDENTE.
+//   - Falta = `chamadas.presente = false` sem `falta_abonada` (mesma leitura do
+//     SIDED+ em `fetchFaltasPorAula`).
+//   - Ausência de linha em `chamadas` = presença. Por isso a falta simplificada
+//     cria a linha de presença nas aulas existentes antes de marcar a falta.
+//   - Divisão fechada é recusada relendo `divisoes.situacao` antes de gravar.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import {
@@ -28,7 +25,10 @@ import {
   DivisaoAcademica,
 } from './siproGridApi';
 
-const STATUS_NAO_REALIZADO = ['CANCELADA', 'FUTURA'];
+/** Status que NÃO representam aula efetivamente dada. */
+export const STATUS_NAO_DADA = ['CANCELADA', 'FUTURA', 'PENDENTE'];
+
+const STATUS_NAO_REALIZADO = STATUS_NAO_DADA;
 const TAMANHO_LOTE = 80;
 
 function normalize(value?: string | null): string {
@@ -46,6 +46,10 @@ function chunks<T>(list: T[], size: number): T[][] {
   return out;
 }
 
+export function aulaEstaDada(status?: string | null): boolean {
+  return !STATUS_NAO_REALIZADO.includes(normalize(status));
+}
+
 export interface AulaRegistrada {
   id: string;
   data: string | null;
@@ -53,6 +57,8 @@ export interface AulaRegistrada {
   divisaoId: string | null;
   turmaDisciplinaId: string | null;
   reposicao: boolean;
+  /** true quando o status representa aula efetivamente dada. */
+  dada: boolean;
 }
 
 export interface ChamadaAula {
@@ -65,10 +71,12 @@ export interface ChamadaAula {
 }
 
 export interface SituacaoAulasDivisao {
+  /** Todas as aulas da disciplina na divisão, dadas e não dadas. */
   aulas: AulaRegistrada[];
   chamadas: ChamadaAula[];
   /** Faltas por aluno: chamadas com `presente = false` e sem abono. */
   faltasPorAluno: Record<string, number>;
+  /** Aulas com status de aula dada (contabilizadas). */
   aulasDadas: number;
 }
 
@@ -114,7 +122,7 @@ export async function fetchChamadasDasAulas(
 }
 
 /**
- * Aulas realmente contabilizadas da disciplina na divisão.
+ * Aulas da disciplina na divisão (todas) e chamadas das aulas dadas.
  * A divisão vem de `divisao_id` quando existe; registros legados sem divisão
  * são atribuídos pela vigência configurada (mesma regra do consolidado).
  */
@@ -125,7 +133,10 @@ export async function fetchSituacaoAulasDivisao(
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { data: null, error: 'Supabase não está configurado.' };
   if (!turmaDisciplinaId || !divisao?.id) {
-    return { data: { aulas: [], chamadas: [], faltasPorAluno: {}, aulasDadas: 0 }, error: null };
+    return {
+      data: { aulas: [], chamadas: [], faltasPorAluno: {}, aulasDadas: 0 },
+      error: null,
+    };
   }
 
   const { data, error } = await client
@@ -140,7 +151,6 @@ export async function fetchSituacaoAulasDivisao(
 
   const aulas: AulaRegistrada[] = [];
   (data ?? []).forEach((a: any) => {
-    if (STATUS_NAO_REALIZADO.includes(normalize(a.status))) return;
     const div = atribuirDivisaoPorData(
       { divisao_id: a.divisao_id ?? null, data: a.data ?? null },
       [divisao]
@@ -153,10 +163,12 @@ export async function fetchSituacaoAulasDivisao(
       divisaoId: a.divisao_id ?? null,
       turmaDisciplinaId: a.turma_disciplina_id ?? null,
       reposicao: a.reposicao === true,
+      dada: aulaEstaDada(a.status),
     });
   });
 
-  const chamadasRes = await fetchChamadasDasAulas(aulas.map((a) => a.id));
+  const aulasDadasIds = aulas.filter((a) => a.dada).map((a) => a.id);
+  const chamadasRes = await fetchChamadasDasAulas(aulasDadasIds);
   if (chamadasRes.error) return { data: null, error: chamadasRes.error };
 
   const faltasPorAluno: Record<string, number> = {};
@@ -166,42 +178,18 @@ export async function fetchSituacaoAulasDivisao(
   });
 
   return {
-    data: { aulas, chamadas: chamadasRes.data, faltasPorAluno, aulasDadas: aulas.length },
+    data: {
+      aulas,
+      chamadas: chamadasRes.data,
+      faltasPorAluno,
+      aulasDadas: aulasDadasIds.length,
+    },
     error: null,
   };
 }
 
-/** Dias da semana (1=segunda ... 7=domingo) com horário fixo da disciplina. */
-export async function fetchDiasDaDisciplina(
-  turmaId: string,
-  turmaDisciplinaId: string
-): Promise<{ data: number[]; error: string | null }> {
-  const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não está configurado.' };
-
-  let { data, error } = await client
-    .from('horarios')
-    .select('dia_semana')
-    .eq('turma_disciplina_id', turmaDisciplinaId);
-
-  // Bancos antigos podem não ter `turma_disciplina_id` em `horarios`.
-  if (error) {
-    const fallback = await client.from('horarios').select('dia_semana').eq('turma_id', turmaId);
-    if (fallback.error) return { data: [], error: null };
-    data = fallback.data as any;
-    error = null;
-  }
-
-  const dias = new Set<number>();
-  (data ?? []).forEach((h: any) => {
-    const d = Number(h.dia_semana);
-    if (d >= 1 && d <= 7) dias.add(d);
-  });
-  return { data: [...dias], error: null };
-}
-
 // ─────────────────────────────────────────────
-// Datas
+// Datas (usadas pela geração de aulas)
 // ─────────────────────────────────────────────
 
 export function dataLocalISO(d: Date = new Date()): string {
@@ -218,85 +206,78 @@ export function somarDias(iso: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** 1=segunda ... 7=domingo. */
-export function diaDaSemana(iso: string): number {
-  const [ano, mes, dia] = String(iso).slice(0, 10).split('-').map(Number);
-  const d = new Date(Date.UTC(ano, (mes || 1) - 1, dia || 1));
-  const js = d.getUTCDay(); // 0=domingo
-  return js === 0 ? 7 : js;
-}
+// ─────────────────────────────────────────────
+// Marcar aula como dada (não cria aula)
+// ─────────────────────────────────────────────
 
-/**
- * Datas das novas aulas: parte da data informada e recua no calendário usando
- * os dias de horário fixo da disciplina quando existem. O horário é apenas
- * referência: sem horário cadastrado as aulas usam a data informada.
- */
-export function planejarDatasDeAulas(params: {
-  dataReferencia: string;
-  quantidade: number;
-  diasSemana: number[];
-  datasOcupadas: string[];
-}): string[] {
-  const { quantidade, dataReferencia } = params;
-  if (quantidade <= 0) return [];
+export async function marcarAulaDada(
+  aulaId: string,
+  dada: boolean
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) return { success: false, error: 'Supabase não está configurado.' };
+  if (!aulaId) return { success: false, error: 'Aula não informada.' };
 
-  const ocupadas = new Set(params.datasOcupadas.map((d) => String(d).slice(0, 10)));
-  const dias = new Set(params.diasSemana.filter((d) => d >= 1 && d <= 7));
-  const out: string[] = [];
+  const { data: aula, error: aulaError } = await client
+    .from('aulas')
+    .select('id,status,divisao_id')
+    .eq('id', aulaId)
+    .maybeSingle();
+  if (aulaError) return { success: false, error: `Erro ao consultar a aula: ${aulaError.message}` };
+  if (!aula) return { success: false, error: 'Aula não encontrada. Nenhuma aula é criada aqui.' };
 
-  if (dias.size > 0) {
-    let cursor = dataReferencia;
-    let guarda = 0;
-    while (out.length < quantidade && guarda < 800) {
-      if (dias.has(diaDaSemana(cursor)) && !ocupadas.has(cursor)) out.push(cursor);
-      cursor = somarDias(cursor, -1);
-      guarda += 1;
+  if (aula.divisao_id) {
+    const { data: div, error: divError } = await client
+      .from('divisoes')
+      .select('id,nome,situacao')
+      .eq('id', aula.divisao_id)
+      .maybeSingle();
+    if (divError) return { success: false, error: `Erro ao consultar a divisão: ${divError.message}` };
+    if (div && divisaoEstaFechada({ situacao: div.situacao })) {
+      return {
+        success: false,
+        error: `A divisão "${div.nome ?? div.id}" está fechada. Não é permitido marcar aulas nesta divisão.`,
+      };
     }
   }
 
-  while (out.length < quantidade) out.push(dataReferencia);
-  return out;
-}
+  const { error } = await client
+    .from('aulas')
+    .update({ status: dada ? 'realizada' : 'pendente' })
+    .eq('id', aulaId);
+  if (error) return { success: false, error: `Erro ao atualizar a aula: ${error.message}` };
 
-/** Data padrão dentro da vigência da divisão (não inventa datas fora dela). */
-export function dataReferenciaPadrao(divisao: {
-  dataInicio?: string;
-  dataFim?: string;
-} | null): string {
-  const hoje = dataLocalISO();
-  const inicio = divisao?.dataInicio ? String(divisao.dataInicio).slice(0, 10) : '';
-  const fim = divisao?.dataFim ? String(divisao.dataFim).slice(0, 10) : '';
-  if (inicio && hoje < inicio) return inicio;
-  if (fim && hoje > fim) return fim;
-  return hoje;
+  return { success: true, error: null };
 }
 
 // ─────────────────────────────────────────────
-// Gravação
+// Faltas simplificadas (quantidade por aluno)
 // ─────────────────────────────────────────────
 
-export interface EntradaRegistroAulas {
-  turmaId: string;
+export interface EntradaFaltasSimplificadas {
   turmaDisciplinaId: string;
-  professorId?: string | null;
-  divisaoId: string;
-  /** Data de referência das novas aulas (AAAA-MM-DD). */
-  dataReferencia: string;
-  /** Total de aulas dadas desejado na disciplina + divisão. */
-  aulasDadas: number;
-  /** Faltas por aluno. Aluno ausente do mapa fica sem alteração. */
+  divisao: DivisaoAcademica;
+  /** Todos os alunos que devem ter chamada nas aulas dadas. */
+  alunos: string[];
+  /** Aluno ausente do mapa fica sem alteração. */
   faltasPorAluno: Record<string, number>;
 }
 
-export interface ResultadoRegistroAulas {
+export interface ResultadoFaltas {
   success: boolean;
   error: string | null;
-  aulasCriadas: number;
-  aulasRemovidas: number;
+  chamadasCriadas: number;
   faltasAjustadas: number;
   aulasDadas: number;
-  detalhes: string[];
 }
+
+const falhaFaltas = (error: string): ResultadoFaltas => ({
+  success: false,
+  error,
+  chamadasCriadas: 0,
+  faltasAjustadas: 0,
+  aulasDadas: 0,
+});
 
 function novoIdUuid(): string {
   const c = (globalThis as any).crypto;
@@ -308,348 +289,161 @@ function novoIdUuid(): string {
   });
 }
 
-const falha = (error: string): ResultadoRegistroAulas => ({
-  success: false,
-  error,
-  aulasCriadas: 0,
-  aulasRemovidas: 0,
-  faltasAjustadas: 0,
-  aulasDadas: 0,
-  detalhes: [],
-});
-
-export async function salvarRegistroAulas(
-  entrada: EntradaRegistroAulas
-): Promise<ResultadoRegistroAulas> {
+/**
+ * Lança a quantidade de faltas por aluno nas aulas que JÁ existem e estão
+ * marcadas como dadas. Não cria aula. As chamadas que faltam são inseridas com
+ * presença; a falta é gravada em `chamadas.presente = false`.
+ */
+export async function salvarFaltasSimplificadas(
+  entrada: EntradaFaltasSimplificadas
+): Promise<ResultadoFaltas> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return falha('Supabase não está configurado.');
-
-  const { turmaId, turmaDisciplinaId, divisaoId, dataReferencia } = entrada;
-  if (!turmaId) return falha('Selecione a turma.');
-  if (!turmaDisciplinaId) return falha('Selecione a disciplina.');
-  if (!divisaoId) return falha('Selecione a divisão.');
-
-  const aulasDesejadas = Number(entrada.aulasDadas);
-  if (!Number.isInteger(aulasDesejadas) || aulasDesejadas < 0) {
-    return falha('A quantidade de aulas dadas deve ser um número inteiro maior ou igual a zero.');
-  }
-
-  const dataRef = String(dataReferencia || '').slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataRef)) return falha('Informe uma data válida para as aulas.');
+  if (!client || !isSupabaseReady()) return falhaFaltas('Supabase não está configurado.');
+  if (!entrada.turmaDisciplinaId) return falhaFaltas('Selecione a disciplina da turma.');
+  if (!entrada.divisao?.id) return falhaFaltas('Selecione a divisão.');
+  if (entrada.alunos.length === 0) return falhaFaltas('A turma não possui alunos vinculados.');
 
   for (const [alunoId, valor] of Object.entries(entrada.faltasPorAluno)) {
     const faltas = Number(valor);
+    if (!alunoId) return falhaFaltas('Aluno inválido no lançamento de faltas.');
     if (!Number.isInteger(faltas) || faltas < 0) {
-      return falha('A quantidade de faltas não pode ser negativa nem fracionada.');
+      return falhaFaltas('A quantidade de faltas deve ser um número inteiro maior ou igual a zero.');
     }
-    if (faltas > aulasDesejadas) {
-      return falha('A quantidade de faltas não pode ser maior que a quantidade de aulas dadas.');
-    }
-    if (!alunoId) return falha('Aluno inválido no lançamento de faltas.');
   }
 
   // Situação oficial da divisão, relida do banco antes de qualquer gravação.
   const { data: divRow, error: divError } = await client
     .from('divisoes')
-    .select('id,nome,tipo,ordem,situacao,data_inicio,data_fim')
-    .eq('id', divisaoId)
+    .select('id,nome,situacao')
+    .eq('id', entrada.divisao.id)
     .maybeSingle();
-
-  if (divError) return falha(`Erro ao consultar a divisão: ${divError.message}`);
-  if (!divRow) return falha('Divisão não encontrada no banco.');
+  if (divError) return falhaFaltas(`Erro ao consultar a divisão: ${divError.message}`);
+  if (!divRow) return falhaFaltas('Divisão não encontrada no banco.');
   if (divisaoEstaFechada({ situacao: divRow.situacao })) {
-    return falha(
+    return falhaFaltas(
       `A divisão "${divRow.nome ?? divRow.id}" está fechada (situação ${divRow.situacao}). ` +
-        'Não é permitido registrar nem alterar aulas e faltas em divisão fechada.'
+        'Não é permitido alterar faltas nesta divisão.'
     );
   }
 
-  const divisao: DivisaoAcademica = {
-    id: String(divRow.id),
-    nome: divRow.nome ?? '',
-    tipo: divRow.tipo ?? '',
-    ordem: Number(divRow.ordem) || 1,
-    valorDivisao: 0,
-    formulaCalculo: '',
-    tipoLancamento: '',
-    recuperacaoFinal: false,
-    conceitoFinal: false,
-    considerarMaiorNota: false,
-    situacao: divRow.situacao ?? undefined,
-    dataInicio: divRow.data_inicio ? String(divRow.data_inicio).slice(0, 10) : undefined,
-    dataFim: divRow.data_fim ? String(divRow.data_fim).slice(0, 10) : undefined,
-    parametroId: '',
-  };
-
-  const situacaoRes = await fetchSituacaoAulasDivisao(turmaDisciplinaId, divisao);
+  const situacaoRes = await fetchSituacaoAulasDivisao(entrada.turmaDisciplinaId, entrada.divisao);
   if (situacaoRes.error || !situacaoRes.data) {
-    return falha(situacaoRes.error || 'Não foi possível ler as aulas da disciplina.');
+    return falhaFaltas(situacaoRes.error || 'Não foi possível ler as aulas da disciplina.');
   }
   const situacao = situacaoRes.data;
+  const aulasDadas = situacao.aulas.filter((a) => a.dada);
 
-  // `aulas.professor_id` é NOT NULL neste banco: usa o professor informado ou o
-  // professor vinculado à disciplina da turma.
-  let professorId = entrada.professorId ? String(entrada.professorId) : '';
-  if (!professorId) {
-    const { data: tdRow, error: tdError } = await client
-      .from('turma_disciplinas')
-      .select('id,professor_id')
-      .eq('id', turmaDisciplinaId)
-      .maybeSingle();
-    if (tdError) return falha(`Erro ao consultar a disciplina da turma: ${tdError.message}`);
-    professorId = tdRow?.professor_id ? String(tdRow.professor_id) : '';
-  }
-
-  // Alunos da turma (somente ids): usados para criar presença automática.
-  const { data: alunosRows, error: alunosError } = await client
-    .from('alunos')
-    .select('id')
-    .eq('turma_id', turmaId)
-    .order('nome_completo', { ascending: true });
-  if (alunosError) return falha(`Erro ao consultar alunos da turma: ${alunosError.message}`);
-  const alunos = (alunosRows ?? []).map((a: any) => String(a.id));
-  if (alunos.length === 0) return falha('A turma não possui alunos vinculados.');
-
-  const aulasAtuais = [...situacao.aulas].sort((a, b) =>
-    String(a.data ?? '').localeCompare(String(b.data ?? ''))
-  );
-  const totalAtual = aulasAtuais.length;
-
-  // ── Redução de aulas: só remove as mais recentes sem faltas registradas ──
-  const remover: AulaRegistrada[] = [];
-  if (aulasDesejadas < totalAtual) {
-    const quantidadeRemover = totalAtual - aulasDesejadas;
-    const candidatas = [...aulasAtuais].reverse().slice(0, quantidadeRemover);
-
-    if (candidatas.length < quantidadeRemover) {
-      return falha('Não foi possível identificar as aulas a remover com segurança.');
-    }
-
-    const idsCandidatas = candidatas.map((a) => a.id);
-    const { data: origens, error: origensError } = await client
-      .from('aulas')
-      .select('id,aula_origem_id')
-      .in('aula_origem_id', idsCandidatas);
-    if (origensError) return falha(`Erro ao consultar reposições: ${origensError.message}`);
-    if ((origens ?? []).length > 0) {
-      return falha(
-        'A redução foi bloqueada: uma das aulas mais recentes é origem de reposição. ' +
-          'Exclua a reposição antes de reduzir a quantidade de aulas.'
+  for (const valor of Object.values(entrada.faltasPorAluno)) {
+    if (Number(valor) > aulasDadas.length) {
+      return falhaFaltas(
+        `As faltas (${Number(valor)}) não podem passar do total de aulas dadas (${aulasDadas.length}).`
       );
     }
+  }
 
-    const chamadasPorAula = new Map<string, ChamadaAula[]>();
-    situacao.chamadas.forEach((c) => {
-      chamadasPorAula.set(c.aulaId, [...(chamadasPorAula.get(c.aulaId) ?? []), c]);
+  // Chamada existente por aula + aluno.
+  const existentes = new Map<string, ChamadaAula>();
+  situacao.chamadas.forEach((c) => existentes.set(`${c.aulaId}|${c.alunoId}`, c));
+
+  // Presenças que faltam (aulas dadas sem linha em `chamadas`).
+  const agora = new Date().toISOString();
+  const inserir: any[] = [];
+  entrada.alunos.forEach((alunoId) => {
+    aulasDadas.forEach((aula) => {
+      if (existentes.has(`${aula.id}|${alunoId}`)) return;
+      inserir.push({
+        id: novoIdUuid(),
+        aula_id: aula.id,
+        aluno_id: alunoId,
+        presente: true,
+        salvo_em: agora,
+        falta_justificada: false,
+        falta_abonada: false,
+      });
     });
+  });
 
-    for (const aula of candidatas) {
-      const faltasDaAula = (chamadasPorAula.get(aula.id) ?? []).filter((c) => !c.presente && !c.abonada);
-      if (faltasDaAula.length > 0) {
-        return falha(
-          `A redução foi bloqueada: a aula de ${aula.data ?? 'data não informada'} tem faltas registradas. ` +
-            'Reduza as faltas dos alunos antes de diminuir a quantidade de aulas, para não apagar histórico.'
+  if (inserir.length > 0) {
+    for (const lote of chunks(inserir, 400)) {
+      const { error } = await client.from('chamadas').insert(lote);
+      if (error) return falhaFaltas(`Erro ao gravar a chamada: ${error.message}`);
+    }
+  }
+
+  // Ordena as chamadas pela data da aula para escolher de forma estável.
+  const dataDaAula = new Map<string, string>();
+  aulasDadas.forEach((a) => dataDaAula.set(a.id, String(a.data ?? '')));
+
+  const chamadasPorAluno = new Map<string, ChamadaAula[]>();
+  const todas = [...situacao.chamadas];
+  inserir.forEach((row) => {
+    todas.push({
+      id: row.id,
+      aulaId: row.aula_id,
+      alunoId: row.aluno_id,
+      presente: true,
+      abonada: false,
+      justificada: false,
+    });
+  });
+  todas.forEach((c) => {
+    chamadasPorAluno.set(c.alunoId, [...(chamadasPorAluno.get(c.alunoId) ?? []), c]);
+  });
+
+  const paraFalta: string[] = [];
+  const paraPresenca: string[] = [];
+
+  for (const [alunoId, valor] of Object.entries(entrada.faltasPorAluno)) {
+    const desejadas = Number(valor);
+    const doAluno = chamadasPorAluno.get(alunoId) ?? [];
+    const faltasAtuais = doAluno.filter((c) => !c.presente && !c.abonada);
+
+    if (desejadas > faltasAtuais.length) {
+      const candidatas = doAluno
+        .filter((c) => c.presente && !c.justificada)
+        .sort((a, b) => String(dataDaAula.get(a.aulaId) ?? '').localeCompare(String(dataDaAula.get(b.aulaId) ?? '')));
+      const faltam = desejadas - faltasAtuais.length;
+      if (candidatas.length < faltam) {
+        return falhaFaltas(
+          `Não há aulas dadas suficientes para ${faltam} falta(s). Confira as aulas marcadas como dadas.`
         );
       }
-      remover.push(aula);
-    }
-  }
-
-  // ── Criação de aulas: presença automática para todos os alunos ──
-  const criar: { id: string; data: string }[] = [];
-  if (aulasDesejadas > totalAtual) {
-    if (!professorId) {
-      return falha(
-        'A disciplina da turma não tem professor vinculado e a tabela "aulas" exige professor. ' +
-          'Vincule o professor em turma_disciplinas antes de registrar aulas.'
-      );
-    }
-    const quantidadeCriar = aulasDesejadas - totalAtual;
-    const { data: dias } = await fetchDiasDaDisciplina(turmaId, turmaDisciplinaId);
-    const datas = planejarDatasDeAulas({
-      dataReferencia: dataRef,
-      quantidade: quantidadeCriar,
-      diasSemana: dias,
-      datasOcupadas: aulasAtuais.map((a) => String(a.data ?? '')).filter(Boolean),
-    });
-    datas.forEach((data) => criar.push({ id: novoIdUuid(), data }));
-  }
-
-  // ── Plano de faltas: calculado antes de escrever qualquer linha ──
-  const novasPorAluno = new Map<string, number>(); // faltas já previstas nas aulas novas
-  const atualizarParaFalta: string[] = [];
-  const atualizarParaPresenca: string[] = [];
-  const aulasRemovidasSet = new Set(remover.map((a) => a.id));
-  const chamadasValidas = situacao.chamadas.filter((c) => !aulasRemovidasSet.has(c.aulaId));
-
-  const presentesPorAluno = new Map<string, ChamadaAula[]>();
-  const faltasPorAlunoChamadas = new Map<string, ChamadaAula[]>();
-  for (const c of chamadasValidas) {
-    if (c.presente) {
-      presentesPorAluno.set(c.alunoId, [...(presentesPorAluno.get(c.alunoId) ?? []), c]);
-    } else if (!c.abonada) {
-      faltasPorAlunoChamadas.set(c.alunoId, [...(faltasPorAlunoChamadas.get(c.alunoId) ?? []), c]);
-    }
-  }
-
-  // Aulas novas entram com presença; a falta de cada aluno é marcada nelas primeiro.
-  const faltasDisponiveisNovas = new Map<string, number>(alunos.map((id) => [id, criar.length]));
-
-  for (const alunoId of alunos) {
-    const bruto = entrada.faltasPorAluno[alunoId];
-    if (bruto === undefined || bruto === null) continue;
-    const desejadas = Number(bruto);
-    const atuais = (faltasPorAlunoChamadas.get(alunoId) ?? []).length;
-
-    if (desejadas > atuais) {
-      let faltam = desejadas - atuais;
-
-      // 1) marca faltas nas aulas novas (mais recentes primeiro).
-      const disponiveisNovas = faltasDisponiveisNovas.get(alunoId) ?? 0;
-      const usarNovas = Math.min(faltam, disponiveisNovas);
-      if (usarNovas > 0) {
-        faltasDisponiveisNovas.set(alunoId, disponiveisNovas - usarNovas);
-        novasPorAluno.set(alunoId, (novasPorAluno.get(alunoId) ?? 0) + usarNovas);
-        faltam -= usarNovas;
-      }
-
-      // 2) converte presenças existentes em faltas nas aulas mais antigas:
-      // assim as aulas mais recentes continuam livres para uma redução futura.
-      if (faltam > 0) {
-        const candidatas = [...(presentesPorAluno.get(alunoId) ?? [])]
-          .filter((c) => !c.justificada)
-          .sort((a, b) => {
-            const aulaA = situacao.aulas.find((x) => x.id === a.aulaId);
-            const aulaB = situacao.aulas.find((x) => x.id === b.aulaId);
-            return String(aulaA?.data ?? '').localeCompare(String(aulaB?.data ?? ''));
-          });
-        if (candidatas.length < faltam) {
-          return falha(
-            `As faltas informadas para um aluno excedem as aulas sem chamada registrada. ` +
-              'Confira a quantidade de aulas dadas antes de salvar.'
-          );
-        }
-        candidatas.slice(0, faltam).forEach((c) => atualizarParaFalta.push(c.id));
-      }
-    } else if (desejadas < atuais) {
-      const sobram = atuais - desejadas;
-      const candidatas = [...(faltasPorAlunoChamadas.get(alunoId) ?? [])]
+      candidatas.slice(0, faltam).forEach((c) => paraFalta.push(c.id));
+    } else if (desejadas < faltasAtuais.length) {
+      const candidatas = faltasAtuais
         .filter((c) => !c.justificada)
-        .sort((a, b) => {
-          const aulaA = situacao.aulas.find((x) => x.id === a.aulaId);
-          const aulaB = situacao.aulas.find((x) => x.id === b.aulaId);
-          return String(aulaB?.data ?? '').localeCompare(String(aulaA?.data ?? ''));
-        });
+        .sort((a, b) => String(dataDaAula.get(b.aulaId) ?? '').localeCompare(String(dataDaAula.get(a.aulaId) ?? '')));
+      const sobram = faltasAtuais.length - desejadas;
       if (candidatas.length < sobram) {
-        return falha(
+        return falhaFaltas(
           'Não foi possível reduzir as faltas: as faltas restantes estão justificadas e são preservadas.'
         );
       }
-      candidatas.slice(0, sobram).forEach((c) => atualizarParaPresenca.push(c.id));
+      candidatas.slice(0, sobram).forEach((c) => paraPresenca.push(c.id));
     }
   }
 
-  // ── Escrita ──
-  const detalhes: string[] = [];
-  let aulasRemovidas = 0;
-  let aulasCriadas = 0;
-  let faltasAjustadas = 0;
-
-  if (remover.length > 0) {
-    const ids = remover.map((a) => a.id);
-    for (const lote of chunks(ids, TAMANHO_LOTE)) {
-      const { error } = await client.from('chamadas').delete().in('aula_id', lote);
-      if (error) return falha(`Erro ao remover chamadas das aulas: ${error.message}`);
-    }
-    for (const lote of chunks(ids, TAMANHO_LOTE)) {
-      const { error } = await client.from('aulas').delete().in('id', lote);
-      if (error) return falha(`Erro ao remover aulas: ${error.message}`);
-    }
-    aulasRemovidas = ids.length;
-    detalhes.push(`${aulasRemovidas} aula(s) removida(s) por redução da quantidade.`);
+  for (const lote of chunks(paraFalta, 100)) {
+    const { error } = await client
+      .from('chamadas')
+      .update({ presente: false, salvo_em: agora })
+      .in('id', lote);
+    if (error) return falhaFaltas(`Erro ao registrar faltas: ${error.message}`);
   }
 
-  if (criar.length > 0) {
-    const agora = new Date().toISOString();
-    const rows = criar.map((aula, idx) => ({
-      id: aula.id,
-      data: aula.data,
-      nome: `Aula ${String(totalAtual + idx + 1).padStart(2, '0')}`,
-      descricao: '',
-      status: 'pendente',
-      turma_id: turmaId,
-      turma_disciplina_id: turmaDisciplinaId,
-      professor_id: professorId,
-      divisao_id: divisaoId,
-      reposicao: false,
-      created_at: agora,
-    }));
-
-    const { error } = await client.from('aulas').insert(rows);
-    if (error) return falha(`Erro ao gravar as aulas: ${error.message}`);
-    aulasCriadas = rows.length;
-
-    const chamadasRows: any[] = [];
-    criar.forEach((aula, posicao) => {
-      alunos.forEach((alunoId) => {
-        const marcadas = novasPorAluno.get(alunoId) ?? 0;
-        // As faltas ocupam as aulas novas mais recentes (fim da lista).
-        const indiceFalta = criar.length - marcadas;
-        const ausente = marcadas > 0 && posicao >= indiceFalta;
-        chamadasRows.push({
-          id: novoIdUuid(),
-          aula_id: aula.id,
-          aluno_id: alunoId,
-          presente: !ausente,
-          salvo_em: agora,
-          falta_justificada: false,
-          falta_abonada: false,
-        });
-      });
-    });
-
-    for (const lote of chunks(chamadasRows, 400)) {
-      const { error } = await client.from('chamadas').insert(lote);
-      if (error) return falha(`Erro ao gravar a presença dos alunos: ${error.message}`);
-    }
-    detalhes.push(`${aulasCriadas} aula(s) registrada(s) com presença automática.`);
-  }
-
-  if (atualizarParaFalta.length > 0) {
-    for (const lote of chunks(atualizarParaFalta, 100)) {
-      const { error } = await client
-        .from('chamadas')
-        .update({ presente: false, salvo_em: new Date().toISOString() })
-        .in('id', lote);
-      if (error) return falha(`Erro ao registrar faltas: ${error.message}`);
-    }
-    faltasAjustadas += atualizarParaFalta.length;
-  }
-
-  if (atualizarParaPresenca.length > 0) {
-    for (const lote of chunks(atualizarParaPresenca, 100)) {
-      const { error } = await client
-        .from('chamadas')
-        .update({ presente: true, salvo_em: new Date().toISOString() })
-        .in('id', lote);
-      if (error) return falha(`Erro ao ajustar faltas: ${error.message}`);
-    }
-    faltasAjustadas += atualizarParaPresenca.length;
-  }
-
-  if (aulasCriadas === 0 && aulasRemovidas === 0 && faltasAjustadas === 0) {
-    detalhes.push('Nada a alterar: os valores informados já estavam registrados.');
-  } else if (faltasAjustadas > 0) {
-    detalhes.push(`${faltasAjustadas} chamada(s) ajustada(s) para faltas/presença.`);
+  for (const lote of chunks(paraPresenca, 100)) {
+    const { error } = await client
+      .from('chamadas')
+      .update({ presente: true, salvo_em: agora })
+      .in('id', lote);
+    if (error) return falhaFaltas(`Erro ao ajustar faltas: ${error.message}`);
   }
 
   return {
     success: true,
     error: null,
-    aulasCriadas,
-    aulasRemovidas,
-    faltasAjustadas,
-    aulasDadas: aulasDesejadas,
-    detalhes,
+    chamadasCriadas: inserir.length,
+    faltasAjustadas: paraFalta.length + paraPresenca.length,
+    aulasDadas: aulasDadas.length,
   };
 }

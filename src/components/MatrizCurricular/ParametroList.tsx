@@ -458,7 +458,7 @@ export const ParametroList: React.FC<Props> = ({
                     </div>
 
                     {isSelected && selectedConfig && (
-                      <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-3 mt-3 border-t border-slate-100">
+                      <div className="grid grid-cols-1 md:grid-cols-6 gap-3 pt-3 mt-3 border-t border-slate-100">
                         <div>
                           <label className="block text-[10px] font-bold text-slate-600 mb-1">
                             Tipo de Lançamento
@@ -507,6 +507,33 @@ export const ParametroList: React.FC<Props> = ({
                               handleUpdateDivisaoConfig(div.id, 'valorDivisao', Number(e.target.value))
                             }
                             className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-bold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                            Média Mínima
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.01}
+                            disabled={modalMode === 'VISUALIZAR' || formMedida !== 'Nota'}
+                            value={
+                              selectedConfig.mediaMinima === null ||
+                              selectedConfig.mediaMinima === undefined
+                                ? ''
+                                : selectedConfig.mediaMinima
+                            }
+                            onChange={(e) =>
+                              handleUpdateDivisaoConfig(
+                                div.id,
+                                'mediaMinima',
+                                e.target.value === '' ? null : Number(e.target.value)
+                              )
+                            }
+                            placeholder={formMedida === 'Nota' ? 'Ex: 6,00' : 'Não aplicável'}
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-bold disabled:bg-slate-100"
                           />
                         </div>
 

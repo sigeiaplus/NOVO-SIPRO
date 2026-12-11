@@ -23,11 +23,9 @@ interface SearchAvaliacaoProps {
   turmas: Turma[];
   onOpenView: (turma: Turma, selectedStudent?: Student) => void;
   onOpenEdit: (turma: Turma, selectedStudent?: Student) => void;
-  /** Abre o lançamento direto da nota final (por turma, disciplina e divisão). */
-  onOpenNotaFinal?: () => void;
-  /** Abre o registro simplificado de aulas dadas e faltas. */
+  /** Abre o painel de aulas dadas e faltas (usa as aulas já existentes). */
   onOpenRegistroAulas?: () => void;
-  /** Abre a geração de aulas pela distribuição semanal. */
+  /** Abre a funcionalidade existente de distribuição semanal de aulas. */
   onOpenGerarAulas?: () => void;
 }
 
@@ -37,7 +35,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   turmas,
   onOpenView,
   onOpenEdit,
-  onOpenNotaFinal,
   onOpenRegistroAulas,
   onOpenGerarAulas,
 }) => {
@@ -228,7 +225,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
               className="px-5 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
             >
               <CalendarDays className="w-4 h-4" />
-              Gerar Aulas (Distribuição)
+              DISTRIBUIÇÃO SEMANAL DE AULAS
             </button>
           )}
 
@@ -239,18 +236,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
               className="px-5 py-2.5 bg-sky-700 hover:bg-sky-800 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
             >
               <UserCheck className="w-4 h-4" />
-              Registrar Aulas e Faltas
-            </button>
-          )}
-
-          {onOpenNotaFinal && (
-            <button
-              type="button"
-              onClick={onOpenNotaFinal}
-              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer"
-            >
-              <BookOpen className="w-4 h-4" />
-              Lançar Nota Final Direta
+              Aulas Dadas e Faltas
             </button>
           )}
         </div>
