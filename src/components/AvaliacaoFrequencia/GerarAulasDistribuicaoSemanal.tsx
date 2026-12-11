@@ -27,6 +27,7 @@ import {
   fetchAulasExistentesPorData,
   fetchDistribuicaoDaDisciplina,
   gerarAulasPelaDistribuicao,
+  LIMITE_TITULO_AULA,
   listarDatasSugeridas,
 } from '../../lib/geracaoAulasSemanalApi';
 import { dataLocalISO, somarDias } from '../../lib/registroAulasApi';
@@ -81,6 +82,15 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   const [manualData, setManualData] = useState<string>('');
   const [modalData, setModalData] = useState<string | null>(null);
   const [modalQtd, setModalQtd] = useState<string>('1');
+  const [modalTitulo, setModalTitulo] = useState<string>('');
+  const [modalDescricao, setModalDescricao] = useState<string>('');
+
+  // Quantidade lembrada de datas desmarcadas (desmarcar não apaga a configuração).
+  const [memoQtd, setMemoQtd] = useState<Record<string, number>>({});
+  // Aula personalizada por data (título -> aulas.nome, descrição -> aulas.descricao).
+  const [personalizacoes, setPersonalizacoes] = useState<Record<string, { titulo: string; descricao: string }>>({});
+  const [tituloGeral, setTituloGeral] = useState<string>('');
+  const [descricaoGeral, setDescricaoGeral] = useState<string>('');
 
   const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
   const [isLoadingDist, setIsLoadingDist] = useState<boolean>(false);
@@ -115,6 +125,8 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
         dRes.data.some((d) => d.turmaDisciplinaId === prev) ? prev : dRes.data[0]?.turmaDisciplinaId ?? ''
       );
       setSelecao({});
+      setMemoQtd({});
+      setPersonalizacoes({});
       if (pRes.error) setError(pRes.error);
       if (dRes.error) setError(dRes.error);
       if (dRes.data.length === 0) {
@@ -143,6 +155,8 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       if (!active) return;
       setDistribuicao(res.data);
       setSelecao({});
+      setMemoQtd({});
+      setPersonalizacoes({});
       setError(res.error);
       setIsLoadingDist(false);
     }
@@ -217,18 +231,13 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     0
   );
 
-  const alternarData = (data: string, previstas: number) => {
-    setSelecao((prev) => {
-      const next = { ...prev };
-      if (next[data] !== undefined) delete next[data];
-      else next[data] = 1;
-      return next;
-    });
-    setError(null);
-    void previstas;
+  const selecionarData = (data: string) => {
+    setSelecao((prev) => (prev[data] !== undefined ? prev : { ...prev, [data]: memoQtd[data] ?? 1 }));
   };
 
-  const removerData = (data: string) => {
+  const desselecionarData = (data: string) => {
+    if (selecao[data] === undefined) return;
+    setMemoQtd((m) => ({ ...m, [data]: selecao[data] }));
     setSelecao((prev) => {
       const next = { ...prev };
       delete next[data];
@@ -236,10 +245,62 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     });
   };
 
+  const alternarData = (data: string) => {
+    if (selecao[data] !== undefined) desselecionarData(data);
+    else selecionarData(data);
+    setError(null);
+  };
+
+  const removerData = (data: string) => desselecionarData(data);
+
+  /** Marca todas as datas da lista. Quantidades já definidas são preservadas. */
+  const selecionarTodas = () => {
+    setSelecao((prev) => {
+      const next = { ...prev };
+      linhas.forEach((l) => {
+        if (next[l.data] === undefined) next[l.data] = memoQtd[l.data] ?? 1;
+      });
+      return next;
+    });
+    setError(null);
+  };
+
+  /** Desmarca todas. Quantidades e títulos ficam guardados para uma nova marcação. */
+  const desmarcarTodas = () => {
+    setMemoQtd((m) => ({ ...m, ...selecao }));
+    setSelecao({});
+    setError(null);
+  };
+
+  const aplicarPersonalizacaoGeral = () => {
+    const datas = Object.keys(selecao);
+    if (datas.length === 0) {
+      setError('Selecione pelo menos uma data para aplicar o título e a descrição.');
+      return;
+    }
+    const titulo = tituloGeral.trim();
+    if (titulo.length > LIMITE_TITULO_AULA) {
+      setError(`O título da aula deve ter no máximo ${LIMITE_TITULO_AULA} caracteres.`);
+      return;
+    }
+    const descricao = descricaoGeral.trim();
+    setPersonalizacoes((prev) => {
+      const next = { ...prev };
+      datas.forEach((d) => {
+        next[d] = { titulo, descricao };
+      });
+      return next;
+    });
+    setError(null);
+    onShowToast(`Título e descrição aplicados a ${datas.length} data(s).`, 'success');
+  };
+
   const abrirModal = (data: string) => {
-    setSelecao((prev) => (prev[data] !== undefined ? prev : { ...prev, [data]: 1 }));
+    setSelecao((prev) => (prev[data] !== undefined ? prev : { ...prev, [data]: memoQtd[data] ?? 1 }));
     setModalData(data);
-    setModalQtd(String(selecao[data] ?? 1));
+    setModalQtd(String(selecao[data] ?? memoQtd[data] ?? 1));
+    setModalTitulo(personalizacoes[data]?.titulo ?? '');
+    setModalDescricao(personalizacoes[data]?.descricao ?? '');
     setError(null);
     if (data < periodoInicio || data > periodoFim) void carregarExistentesDaData(data);
   };
@@ -251,7 +312,14 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       setError('A quantidade de aulas da data deve ser um número inteiro maior que zero.');
       return;
     }
-    setSelecao((prev) => ({ ...prev, [modalData]: qtd }));
+    const titulo = modalTitulo.trim();
+    if (titulo.length > LIMITE_TITULO_AULA) {
+      setError(`O título da aula deve ter no máximo ${LIMITE_TITULO_AULA} caracteres.`);
+      return;
+    }
+    const data = modalData;
+    setSelecao((prev) => ({ ...prev, [data]: qtd }));
+    setPersonalizacoes((prev) => ({ ...prev, [data]: { titulo, descricao: modalDescricao.trim() } }));
     setModalData(null);
     setError(null);
   };
@@ -296,6 +364,8 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       itens: (Object.entries(selecao) as [string, number][]).map(([data, quantidade]) => ({
         data,
         quantidade: Number(quantidade),
+        titulo: personalizacoes[data]?.titulo ?? '',
+        descricao: personalizacoes[data]?.descricao ?? '',
       })),
       divisoes,
     });
@@ -315,6 +385,8 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     );
     setError(null);
     setSelecao({});
+    setMemoQtd({});
+    setPersonalizacoes({});
     await carregarExistentes();
   };
 
@@ -496,6 +568,66 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
           </span>
         </div>
 
+        <div className="p-3 flex flex-wrap items-center gap-2 border-b border-sky-100 bg-white">
+          <button
+            type="button"
+            onClick={selecionarTodas}
+            disabled={linhas.length === 0}
+            className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-emerald-600 hover:bg-emerald-700 text-white rounded-full flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Check className="w-3 h-3" /> Selecionar todas
+          </button>
+          <button
+            type="button"
+            onClick={desmarcarTodas}
+            disabled={totalSelecionado === 0}
+            className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-full flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <X className="w-3 h-3" /> Desmarcar todas
+          </button>
+          <span className="text-[11px] font-semibold text-slate-600">
+            As quantidades e os títulos de cada data são mantidos.
+          </span>
+        </div>
+
+        <div className="p-4 border-b border-sky-100 bg-sky-50/50 space-y-3">
+          <p className="text-[11px] font-extrabold text-sky-900 uppercase tracking-wider">
+            Aula personalizada (opcional)
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              type="text"
+              value={tituloGeral}
+              maxLength={LIMITE_TITULO_AULA}
+              onChange={(e) => setTituloGeral(e.target.value)}
+              placeholder="Título da aula"
+              aria-label="Título da aula"
+              className="w-full px-4 py-2 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+            />
+            <textarea
+              rows={2}
+              value={descricaoGeral}
+              onChange={(e) => setDescricaoGeral(e.target.value)}
+              placeholder="Descrição / conteúdo da aula"
+              aria-label="Descrição da aula"
+              className="w-full px-4 py-2 text-xs font-semibold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={aplicarPersonalizacaoGeral}
+              disabled={totalSelecionado === 0}
+              className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider bg-sky-700 hover:bg-sky-800 text-white rounded-full cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Aplicar às {totalSelecionado} data(s) selecionada(s)
+            </button>
+            <span className="text-[11px] font-semibold text-slate-600">
+              Para ajustar uma data, use o duplo clique na linha.
+            </span>
+          </div>
+        </div>
+
         {isLoadingBase ? (
           <div className="p-12 text-center flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
@@ -542,7 +674,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
                       <td className="py-2 px-3 border-r border-slate-200 text-center">
                         <button
                           type="button"
-                          onClick={() => alternarData(linha.data, linha.previstas)}
+                          onClick={() => alternarData(linha.data)}
                           aria-label={`Selecionar ${formatarBR(linha.data)}`}
                           className={`w-6 h-6 rounded-md border-2 flex items-center justify-center cursor-pointer ${
                             selecionada
@@ -558,6 +690,11 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
                         {!linha.sugerida && (
                           <span className="ml-2 text-[10px] font-black uppercase text-amber-700 bg-amber-100 border border-amber-300 px-1.5 py-0.2 rounded-full">
                             manual
+                          </span>
+                        )}
+                        {selecionada && personalizacoes[linha.data]?.titulo && (
+                          <span className="block text-[11px] font-bold text-sky-800 truncate max-w-[220px]">
+                            {personalizacoes[linha.data].titulo}
                           </span>
                         )}
                       </td>
@@ -673,6 +810,21 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
                 Já cadastradas nesta data: {existentes[modalData] ?? 0}. A quantidade informada é o total
                 desejado para a data; o sistema cria apenas o que falta.
               </p>
+              <label className="block text-xs font-extrabold text-sky-900 pt-1">Título da aula (opcional)</label>
+              <input
+                type="text"
+                value={modalTitulo}
+                maxLength={LIMITE_TITULO_AULA}
+                onChange={(e) => setModalTitulo(e.target.value)}
+                className="w-full px-4 py-2 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+              />
+              <label className="block text-xs font-extrabold text-sky-900">Descrição / conteúdo (opcional)</label>
+              <textarea
+                rows={3}
+                value={modalDescricao}
+                onChange={(e) => setModalDescricao(e.target.value)}
+                className="w-full px-4 py-2 text-xs font-semibold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+              />
               {distribuicao && (distribuicao.dias[diaDaSemana(modalData)] ?? 0) > 0 && (
                 <button
                   type="button"

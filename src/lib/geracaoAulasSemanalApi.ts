@@ -209,7 +209,13 @@ export interface ItemGeracao {
   data: string;
   /** Total de aulas desejado NAQUELA data (não é soma ao que já existe). */
   quantidade: number;
+  /** Aula personalizada (opcional): gravado em `aulas.nome`. Vazio = nome padrão "Aula NN". */
+  titulo?: string | null;
+  /** Aula personalizada (opcional): gravado em `aulas.descricao`. */
+  descricao?: string | null;
 }
+
+export const LIMITE_TITULO_AULA = 120;
 
 export interface ResultadoGeracao {
   success: boolean;
@@ -276,7 +282,12 @@ export async function gerarAulasPelaDistribuicao(params: {
     if (quantidade > LIMITE_AULAS_POR_DATA) {
       return falhaGeracao(`A data ${data} passa do limite de ${LIMITE_AULAS_POR_DATA} aulas.`);
     }
-    itens.push({ data, quantidade });
+    const titulo = String(item.titulo ?? '').trim();
+    if (titulo.length > LIMITE_TITULO_AULA) {
+      return falhaGeracao(`O título da data ${data} passa do limite de ${LIMITE_TITULO_AULA} caracteres.`);
+    }
+    const descricao = String(item.descricao ?? '').trim();
+    itens.push({ data, quantidade, titulo, descricao });
   }
   if (itens.length > 366) return falhaGeracao('A seleção tem datas demais. Reduza o período.');
 
@@ -335,6 +346,9 @@ export async function gerarAulasPelaDistribuicao(params: {
       divisoesFechadas.add(`${divisao.nome} (${divisao.situacao})`);
     }
 
+    const tituloItem = String(item.titulo ?? '');
+    const descricaoItem = String(item.descricao ?? '');
+
     for (let i = 0; i < criar; i++) {
       sequencia += 1;
       const id = novoIdUuid();
@@ -342,8 +356,12 @@ export async function gerarAulasPelaDistribuicao(params: {
       rows.push({
         id,
         data: item.data,
-        nome: `Aula ${String(sequencia).padStart(2, '0')}`,
-        descricao: '',
+        nome: tituloItem
+          ? criar > 1
+            ? `${tituloItem} ${i + 1}`
+            : tituloItem
+          : `Aula ${String(sequencia).padStart(2, '0')}`,
+        descricao: descricaoItem,
         status: item.data > hoje ? 'FUTURA' : 'pendente',
         turma_id: params.turmaId,
         turma_disciplina_id: params.turmaDisciplinaId,
