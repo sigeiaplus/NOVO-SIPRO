@@ -312,7 +312,46 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
     }
 
-    if (itensTotais.length === 0 && faltasPorDisciplina.size === 0) {
+    // NOTA FINAL (contrato do SIDED+): cria/reutiliza a avaliacao
+    // "__NOTA_FINAL__" (tipo normal) por disciplina/divisao e grava `notas` +
+    // `notas_confirmadas`. O botao SALVAR e o unico ponto de entrada.
+    const itensNotaFinal = displayStudents.flatMap((aluno) =>
+      dbDisciplinas.flatMap((disc) => {
+        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+        const total = cells[key]?.nota ?? dbTotais[key]?.total ?? null;
+        if (total === null) return [];
+        return [
+          {
+            alunoId: aluno.id,
+            turmaDisciplinaId: disc.turmaDisciplinaId,
+            disciplinaNome: disc.nome,
+            professorId: disc.professorId ?? null,
+            total,
+          },
+        ];
+      })
+    );
+
+    if (itensNotaFinal.length > 0) {
+      const resNotaFinal = await lancarNotaFinal({
+        turmaId: turma.id,
+        divisao: { id: divisaoAtual.id, ordem: divisaoAtual.ordem },
+        itens: itensNotaFinal,
+      });
+      if (!resNotaFinal.success) {
+        houveErro = true;
+        mensagens.push(`NOTA FINAL: ${resNotaFinal.error}`);
+      } else {
+        mensagens.push(
+          `NOTA FINAL: ${resNotaFinal.avaliacoes} avaliação(ões) criada(s), ` +
+            `${resNotaFinal.notas} nota(s) e ${resNotaFinal.confirmadas} confirmação(ões) gravadas.`
+        );
+      }
+    } else {
+      mensagens.push('NOTA FINAL: nenhum total lançado nesta divisão, nada a confirmar.');
+    }
+
+    if (itensTotais.length === 0 && faltasPorDisciplina.size === 0 && itensNotaFinal.length === 0) {
       mensagens.push('Nenhuma alteração a gravar.');
     }
 
@@ -329,74 +368,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     setReloadToken((n) => n + 1);
   }, [divisaoAtual, displayStudents, dbDisciplinas, dbTotais, dbFaltas, dbAulasInfo, cells, turma.id, onShowToast]);
 
-  /**
-   * Confirma a NOTA FINAL da divisão no contrato do SIDED+:
-   * avaliação "__NOTA_FINAL__" (tipo confirmar_nota) + `notas` +
-   * `notas_confirmadas`. Usa os totais exibidos na tabela oficial.
-   */
-  const handleLancarNotaFinal = useCallback(async () => {
-    if (!divisaoAtual) return;
-    if (!podeEditarTotais) {
-      onShowToast('Somente Secretaria, Direção ou Administração podem confirmar a nota final.', 'warning');
-      return;
-    }
-
-    const itens = displayStudents.flatMap((aluno) =>
-      dbDisciplinas.flatMap((disc) => {
-        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
-        const total = cells[key]?.nota ?? dbTotais[key]?.total ?? null;
-        if (total === null) return [];
-        return [
-          {
-            alunoId: aluno.id,
-            turmaDisciplinaId: disc.turmaDisciplinaId,
-            disciplinaId: disc.id,
-            professorId: disc.professorId ?? null,
-            total,
-          },
-        ];
-      })
-    );
-
-    if (itens.length === 0) {
-      onShowToast('Nenhum total lançado nesta divisão para confirmar a nota final.', 'warning');
-      return;
-    }
-
-    const confirmado = window.confirm(
-      `Confirmar a NOTA FINAL de "${divisaoAtual.nome}" para ${itens.length} aluno(s)/disciplina(s)? ` +
-        'Os totais exibidos serão gravados em notas e notas_confirmadas.'
-    );
-    if (!confirmado) return;
-
-    setIsSaving(true);
-    const res = await lancarNotaFinal({
-      turmaId: turma.id,
-      divisao: { id: divisaoAtual.id, ordem: divisaoAtual.ordem },
-      itens,
-    });
-    setIsSaving(false);
-
-    if (!res.success) {
-      onShowToast(res.error || 'Falha ao lançar a NOTA FINAL.', 'warning');
-      return;
-    }
-
-    onShowToast(
-      `Nota final confirmada: ${res.notas} nota(s) e ${res.confirmadas} confirmação(ões) gravadas.`,
-      'success'
-    );
-    setReloadToken((n) => n + 1);
-  }, [
-    divisaoAtual,
-    podeEditarTotais,
-    displayStudents,
-    dbDisciplinas,
-    cells,
-    dbTotais,
-    turma.id,
-    onShowToast,
-  ]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -420,14 +391,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleLancarNotaFinal}
-            disabled={isSaving || !podeEditarTotais || !!parametroError}
-            className="px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
-          >
-            <span>Lançar NOTA FINAL</span>
-          </button>
 
           <button
             type="button"
@@ -852,6 +815,17 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     Registros existentes são atualizados (nunca apagados) e não há criação de linhas
                     duplicadas para o mesmo aluno/disciplina/divisão.
                   </span>
+                </p>
+              </div>
+
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
+                <p className="font-extrabold text-emerald-900">NOTA FINAL incluida no SALVAR</p>
+                <p className="text-emerald-900 leading-relaxed">
+                  Ao confirmar, o sistema cria ou reutiliza a avaliacao{" "}
+                  <code className="font-mono">__NOTA_FINAL__</code> desta divisao e grava os totais
+                  em <code className="font-mono">notas</code> e{" "}
+                  <code className="font-mono">notas_confirmadas</code> do SIDED+. Nao existe botao
+                  separado de nota final.
                 </p>
               </div>
 

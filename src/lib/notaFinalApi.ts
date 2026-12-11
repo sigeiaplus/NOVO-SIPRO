@@ -1,27 +1,39 @@
 // notaFinalApi.ts
 //
 // NOTA FINAL no contrato real do SIDED+ (avaliacoes.js):
-//   - A avaliação de nota final é uma linha em `avaliacoes` com
-//     `nome` iniciado por "__NOTA_FINAL__" e `tipo = 'confirmar_nota'`,
-//     `pontos = 1`, `trimestre` = ordem da divisão.
-//   - O valor lançado fica em `notas` com a chave (avaliacao_id, aluno_id):
-//     `nota` = soma do aluno na divisão e `recuperacao_paralela` = nota final.
-//   - A consolidação para o relatório fica em `notas_confirmadas`, com chave
-//     (aluno_id, trimestre, turma_disciplina_id): `nota_final`,
-//     `soma_original`, `justificativa`, `professor_id` e `divisao_id` (quando a
-//     coluna existir).
 //
-// Nenhuma tabela nova é criada aqui. Quando a base não tem alguma coluna, a
-// gravação usa o conjunto mínimo aceito e devolve a mensagem do banco.
+// Criação da avaliação (POST em `avaliacoes`), campos reais:
+//   nome              = "__NOTA_FINAL__Nota Final"
+//   pontos            = 1
+//   trimestre         = ordem/valor da divisão
+//   tipo              = "normal"   (a nota final NÃO usa tipo "confirmar_nota")
+//   turma_id, turma_disciplina_id, professor_id
+//   disciplina        = NOME da disciplina (texto), quando houver
+//   observacoes       = null
+//   divisao_id        = só quando a coluna existe
+// Não existe (e não é enviado) `titulo`; a avaliação é identificada pelo
+// prefixo "__NOTA_FINAL__" em `nome`.
+//
+// Lançamento:
+//   notas              → (avaliacao_id, aluno_id): nota = soma da divisão,
+//                        recuperacao_paralela = nota final, nao_realizado = false
+//   notas_confirmadas  → chave (aluno_id, trimestre, turma_disciplina_id):
+//                        nota_final, soma_original, professor_id, justificativa,
+//                        updated_at e divisao_id (quando a coluna existe)
+//
+// Nenhuma tabela ou coluna é criada aqui. Se o banco recusar uma coluna
+// opcional, essa coluna é retirada do payload e a gravação é repetida.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 
 export const NOTA_FINAL_PREFIX = '__NOTA_FINAL__';
+export const NOTA_FINAL_NOME = `${NOTA_FINAL_PREFIX}Nota Final`;
 
 export interface ItemNotaFinal {
   alunoId: string;
   turmaDisciplinaId: string;
-  disciplinaId?: string | null;
+  /** Nome da disciplina, gravado em `avaliacoes.disciplina` (texto). */
+  disciplinaNome?: string | null;
   professorId?: string | null;
   /** Total do aluno na divisão (soma das avaliações). */
   total: number;
@@ -43,26 +55,51 @@ const falhaNotaFinal = (error: string): ResultadoNotaFinal => ({
   confirmadas: 0,
 });
 
-function novoIdUuid(): string {
-  const c = (globalThis as any).crypto;
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
-    const r = (Math.random() * 16) | 0;
-    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+/** Coluna citada pelo erro do PostgREST/Supabase, quando houver. */
+function colunaCitada(message: string): string | null {
+  const m = /['"`]([a-zA-Z0-9_]+)['"`]\s+column/i.exec(String(message || ''));
+  if (m) return m[1];
+  const m2 = /column\s+['"`]?([a-zA-Z0-9_]+)/i.exec(String(message || ''));
+  return m2 ? m2[1] : null;
 }
 
-function colunaAusente(message: string, coluna: string): boolean {
-  const m = String(message || '').toLowerCase();
-  return m.includes(coluna.toLowerCase()) && (m.includes('column') || m.includes('coluna'));
+/**
+ * Insere em `avaliacoes` com as colunas reais do SIDED+. Se o banco não tiver
+ * uma coluna opcional, retira essa coluna e tenta de novo (sem `titulo`).
+ */
+async function inserirAvaliacaoNotaFinal(
+  payloadInicial: Record<string, any>
+): Promise<{ id: string | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { id: null, error: 'Supabase não está configurado.' };
+
+  const payload = { ...payloadInicial };
+  let ultimoErro = '';
+
+  for (let tentativa = 0; tentativa < 5; tentativa++) {
+    const { data, error } = await client.from('avaliacoes').insert(payload).select('id');
+    if (!error) {
+      const id = (data ?? [])[0]?.id != null ? String((data ?? [])[0].id) : null;
+      return { id, error: null };
+    }
+    ultimoErro = error.message;
+    const coluna = colunaCitada(error.message);
+    if (coluna && coluna in payload) {
+      delete payload[coluna];
+      continue;
+    }
+    break;
+  }
+
+  return { id: null, error: ultimoErro };
 }
 
 /**
  * Lança/atualiza a NOTA FINAL de uma divisão.
  *
- * Reutiliza a avaliação NOTA FINAL existente da mesma turma/disciplina/divisão.
- * Não cria outra tabela e não duplica a avaliação.
+ * Reutiliza a avaliação NOTA FINAL existente da mesma turma/disciplina/divisão
+ * (uma só por turma_disciplina + trimestre) e atualiza as notas. Não cria
+ * tabela nova e não duplica a avaliação.
  */
 export async function lancarNotaFinal(params: {
   turmaId: string;
@@ -77,7 +114,9 @@ export async function lancarNotaFinal(params: {
     return falhaNotaFinal('Nenhum total de aluno foi lançado nesta divisão. Confirme as notas antes.');
   }
 
-  const trimestre = String(params.divisao.ordem);
+  const trimestre = Number(params.divisao.ordem);
+  if (!Number.isFinite(trimestre)) return falhaNotaFinal('A divisão não tem ordem válida.');
+
   const grupos = new Map<string, ItemNotaFinal[]>();
   params.itens.forEach((item) => {
     if (!item.alunoId || !item.turmaDisciplinaId) return;
@@ -92,57 +131,54 @@ export async function lancarNotaFinal(params: {
 
   try {
     for (const [tdId, alunos] of grupos) {
-      // 1. Avaliação NOTA FINAL: reutiliza a existente da turma/disciplina/divisão.
+      // Professor obrigatório no padrão do SIDED+.
+      let professorId = alunos.find((a) => a.professorId)?.professorId ?? null;
+      if (!professorId) {
+        const { data: td } = await client
+          .from('turma_disciplinas')
+          .select('professor_id')
+          .eq('id', tdId)
+          .maybeSingle();
+        professorId = td?.professor_id ?? null;
+      }
+
+      // 1. Reutiliza a avaliação NOTA FINAL da turma/disciplina/divisão.
       const { data: avais, error: avError } = await client
         .from('avaliacoes')
-        .select('id,nome,turma_disciplina_id,trimestre')
+        .select('id,nome,trimestre')
         .eq('turma_disciplina_id', tdId)
         .eq('trimestre', trimestre);
       if (avError) return falhaNotaFinal(`Erro ao consultar a avaliação NOTA FINAL: ${avError.message}`);
 
       let avaliacaoId =
-        (avais ?? []).find((a: any) => String(a.nome ?? '').startsWith(NOTA_FINAL_PREFIX))?.id ??
-        (avais ?? []).find((a: any) => String(a.nome ?? '').toLowerCase().includes('nota final'))?.id ??
-        '';
+        (avais ?? []).find((a: any) => String(a.nome ?? '').startsWith(NOTA_FINAL_PREFIX))?.id ?? '';
 
       if (!avaliacaoId) {
-        const disciplinaId = alunos.find((a) => a.disciplinaId)?.disciplinaId ?? null;
-        const completo = {
-          id: novoIdUuid(),
-          turma_disciplina_id: tdId,
-          trimestre,
-          nome: `${NOTA_FINAL_PREFIX}Nota Final`,
-          titulo: 'Nota Final',
-          tipo: 'confirmar_nota',
+        const disciplinaNome = alunos.find((a) => a.disciplinaNome)?.disciplinaNome ?? null;
+        const payload: Record<string, any> = {
+          nome: NOTA_FINAL_NOME,
           pontos: 1,
+          trimestre,
+          tipo: 'normal',
           turma_id: params.turmaId,
-          ...(disciplinaId ? { disciplina: disciplinaId } : {}),
+          turma_disciplina_id: tdId,
+          professor_id: professorId,
+          observacoes: null,
+          divisao_id: params.divisao.id,
         };
+        if (disciplinaNome) payload.disciplina = disciplinaNome;
 
-        let { error } = await client.from('avaliacoes').insert(completo);
-        if (error) {
-          // Base sem alguma coluna usada pelo SIDED+: grava o mínimo do contrato
-          // local e devolve o motivo no erro apenas se nem isso funcionar.
-          const { error: erroMinimo } = await client.from('avaliacoes').insert({
-            id: completo.id,
-            turma_disciplina_id: tdId,
-            trimestre,
-            titulo: 'Nota Final',
-            pontos: 1,
-          });
-          if (erroMinimo) {
-            return falhaNotaFinal(
-              `Erro ao criar a avaliação NOTA FINAL: ${erroMinimo.message} ` +
-                '(a base precisa das colunas nome/tipo usadas pelo SIDED+).'
-            );
-          }
-          error = null;
+        const criada = await inserirAvaliacaoNotaFinal(payload);
+        if (criada.error || !criada.id) {
+          return falhaNotaFinal(
+            `Erro ao criar a avaliação NOTA FINAL: ${criada.error || 'o banco não devolveu o id.'}`
+          );
         }
-        avaliacaoId = completo.id;
+        avaliacaoId = criada.id;
         avaliacoes += 1;
       }
 
-      // 2. `notas`: soma do aluno na divisão + nota final confirmada.
+      // 2. `notas`: soma do aluno na divisão + nota final em recuperacao_paralela.
       const notasRows = alunos.map((item) => ({
         avaliacao_id: avaliacaoId,
         aluno_id: item.alunoId,
@@ -154,7 +190,7 @@ export async function lancarNotaFinal(params: {
       let resNotas = await client
         .from('notas')
         .upsert(notasRows, { onConflict: 'avaliacao_id,aluno_id' });
-      if (resNotas.error && colunaAusente(resNotas.error.message, 'recuperacao_paralela')) {
+      if (resNotas.error && colunaCitada(resNotas.error.message) === 'recuperacao_paralela') {
         resNotas = await client.from('notas').upsert(
           notasRows.map(({ recuperacao_paralela, ...rest }) => rest),
           { onConflict: 'avaliacao_id,aluno_id' }
@@ -166,16 +202,6 @@ export async function lancarNotaFinal(params: {
       notas += notasRows.length;
 
       // 3. `notas_confirmadas`: consolidação oficial lida pelo SIDED+.
-      const professorId =
-        alunos.find((a) => a.professorId)?.professorId ??
-        (await client
-          .from('turma_disciplinas')
-          .select('professor_id')
-          .eq('id', tdId)
-          .maybeSingle()
-        ).data?.professor_id ??
-        null;
-
       const confirmadasRows = alunos.map((item) => ({
         turma_id: params.turmaId,
         turma_disciplina_id: tdId,
@@ -184,7 +210,7 @@ export async function lancarNotaFinal(params: {
         trimestre,
         nota_final: item.total,
         soma_original: item.total,
-        justificativa: 'Lançado via Nota Final (SIPRO)',
+        justificativa: 'Lançado via Nota Final',
         updated_at: new Date().toISOString(),
         divisao_id: params.divisao.id,
       }));
@@ -192,16 +218,14 @@ export async function lancarNotaFinal(params: {
       let resConf = await client
         .from('notas_confirmadas')
         .upsert(confirmadasRows, { onConflict: 'aluno_id,trimestre,turma_disciplina_id' });
-      if (resConf.error && colunaAusente(resConf.error.message, 'divisao_id')) {
+      if (resConf.error && colunaCitada(resConf.error.message) === 'divisao_id') {
         resConf = await client.from('notas_confirmadas').upsert(
           confirmadasRows.map(({ divisao_id, ...rest }) => rest),
           { onConflict: 'aluno_id,trimestre,turma_disciplina_id' }
         );
       }
       if (resConf.error) {
-        return falhaNotaFinal(
-          `Erro ao gravar em "notas_confirmadas": ${resConf.error.message}`
-        );
+        return falhaNotaFinal(`Erro ao gravar em "notas_confirmadas": ${resConf.error.message}`);
       }
       confirmadas += confirmadasRows.length;
     }
