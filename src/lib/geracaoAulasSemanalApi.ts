@@ -21,6 +21,12 @@ import {
 } from './siproGridApi';
 import { fetchDistribuicaoSemanal, normalizarDisciplina } from './horariosAulasApi';
 import { dataLocalISO, somarDias } from './registroAulasApi';
+import {
+  CalendarioLetivo,
+  DataBloqueada,
+  fetchCalendarioLetivo,
+  motivoNaoLetivo,
+} from './calendarioLetivoApi';
 
 const LIMITE_AULAS_POR_DATA = 30;
 const LIMITE_TOTAL_AULAS = 300;
@@ -225,6 +231,8 @@ export interface ResultadoGeracao {
   ids: string[];
   avisos: string[];
   porData: { data: string; criadas: number; existentes: number }[];
+  /** Datas não letivas recusadas na gravação, com o motivo. */
+  bloqueadas: DataBloqueada[];
 }
 
 const falhaGeracao = (error: string): ResultadoGeracao => ({
@@ -235,6 +243,7 @@ const falhaGeracao = (error: string): ResultadoGeracao => ({
   ids: [],
   avisos: [],
   porData: [],
+  bloqueadas: [],
 });
 
 function novoIdUuid(): string {
@@ -261,6 +270,9 @@ export async function gerarAulasPelaDistribuicao(params: {
   professorId?: string | null;
   itens: ItemGeracao[];
   divisoes: DivisaoAcademica[];
+  escolaId?: string | null;
+  /** Calendário já lido pela interface. Sem ele, a API lê do banco. */
+  calendario?: CalendarioLetivo | null;
 }): Promise<ResultadoGeracao> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return falhaGeracao('Supabase não está configurado.');
@@ -268,7 +280,7 @@ export async function gerarAulasPelaDistribuicao(params: {
   if (!params.turmaDisciplinaId) return falhaGeracao('Selecione a disciplina.');
   if (params.itens.length === 0) return falhaGeracao('Selecione pelo menos uma data.');
 
-  const itens: ItemGeracao[] = [];
+  const itensSelecionados: ItemGeracao[] = [];
   const vistos = new Set<string>();
   for (const item of params.itens) {
     const data = String(item.data || '').slice(0, 10);
@@ -287,9 +299,37 @@ export async function gerarAulasPelaDistribuicao(params: {
       return falhaGeracao(`O título da data ${data} passa do limite de ${LIMITE_TITULO_AULA} caracteres.`);
     }
     const descricao = String(item.descricao ?? '').trim();
-    itens.push({ data, quantidade, titulo, descricao });
+    itensSelecionados.push({ data, quantidade, titulo, descricao });
   }
-  if (itens.length > 366) return falhaGeracao('A seleção tem datas demais. Reduza o período.');
+  if (itensSelecionados.length > 366) return falhaGeracao('A seleção tem datas demais. Reduza o período.');
+
+  // Calendário letivo: lido sempre antes de gravar, mesmo que a chamada venha
+  // de outro caminho. Nenhuma aula é criada em data não letiva.
+  let calendario = params.calendario ?? null;
+  if (!calendario) {
+    const calRes = await fetchCalendarioLetivo({
+      escolaId: params.escolaId ?? null,
+      turmaId: params.turmaId,
+    });
+    if (calRes.error) return falhaGeracao(calRes.error);
+    calendario = calRes.data;
+  }
+
+  const bloqueadas: DataBloqueada[] = [];
+  const itens: ItemGeracao[] = [];
+  for (const item of itensSelecionados) {
+    const motivo = motivoNaoLetivo(item.data, calendario);
+    if (motivo) bloqueadas.push({ data: item.data, motivo });
+    else itens.push(item);
+  }
+  if (itens.length === 0) {
+    return {
+      ...falhaGeracao(
+        'Todas as datas selecionadas são não letivas segundo o calendário escolar. Nenhuma aula foi criada.'
+      ),
+      bloqueadas,
+    };
+  }
 
   // Professor obrigatório em `aulas`.
   let professorId = params.professorId ? String(params.professorId) : '';
@@ -318,6 +358,12 @@ export async function gerarAulasPelaDistribuicao(params: {
   if (existentesRes.error) return falhaGeracao(existentesRes.error);
 
   const avisos: string[] = [];
+  if (bloqueadas.length > 0) {
+    avisos.push(
+      `${bloqueadas.length} data(s) não letiva(s) ignorada(s): ` +
+        bloqueadas.map((b) => `${b.data} (${b.motivo})`).join('; ')
+    );
+  }
   const divisoesFechadas = new Set<string>();
   const semDivisao: string[] = [];
 
@@ -383,14 +429,24 @@ export async function gerarAulasPelaDistribuicao(params: {
     return falhaGeracao(`A seleção cria ${rows.length} aulas e passa do limite de ${LIMITE_TOTAL_AULAS}.`);
   }
   if (rows.length === 0) {
+    if (itens.length === 0 && bloqueadas.length > 0) {
+      return {
+        ...falhaGeracao(
+          'Todas as datas selecionadas são não letivas segundo o calendário escolar. ' +
+            'Nenhuma aula foi criada.'
+        ),
+        bloqueadas,
+      };
+    }
     return {
       success: true,
       error: null,
       criadas: 0,
       ignoradas: itens.length,
       ids: [],
-      avisos: ['Todas as datas selecionadas já têm a quantidade informada de aulas. Nada foi criado.'],
+      avisos: [...avisos, 'Todas as datas selecionadas já têm a quantidade informada de aulas. Nada foi criado.'],
       porData,
+      bloqueadas,
     };
   }
   if (semDivisao.length > 0) {
@@ -414,5 +470,6 @@ export async function gerarAulasPelaDistribuicao(params: {
     ids,
     avisos,
     porData,
+    bloqueadas,
   };
 }

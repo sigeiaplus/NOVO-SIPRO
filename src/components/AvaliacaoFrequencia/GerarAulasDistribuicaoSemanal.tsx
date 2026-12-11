@@ -31,6 +31,13 @@ import {
   listarDatasSugeridas,
 } from '../../lib/geracaoAulasSemanalApi';
 import { dataLocalISO, somarDias } from '../../lib/registroAulasApi';
+import {
+  CalendarioLetivo,
+  DataBloqueada,
+  fetchCalendarioLetivo,
+  motivoNaoLetivo,
+  proximaDataLetiva,
+} from '../../lib/calendarioLetivoApi';
 import { isSupabaseReady } from '../../lib/supabase';
 
 interface GerarAulasDistribuicaoSemanalProps {
@@ -77,6 +84,11 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   const [periodoInicio, setPeriodoInicio] = useState<string>(dataLocalISO());
   const [periodoFim, setPeriodoFim] = useState<string>(somarDias(dataLocalISO(), 30));
   const [existentes, setExistentes] = useState<Record<string, number>>({});
+  // Calendário letivo real (calendario_escolar + periodos_letivos).
+  const [calendario, setCalendario] = useState<CalendarioLetivo | null>(null);
+  const [isLoadingCalendario, setIsLoadingCalendario] = useState<boolean>(false);
+  // Datas adicionadas à mão: nunca são remarcadas automaticamente.
+  const [datasManuais, setDatasManuais] = useState<Record<string, true>>({});
 
   const [selecao, setSelecao] = useState<Record<string, number>>({});
   const [manualData, setManualData] = useState<string>('');
@@ -105,6 +117,30 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     if (!turmaId && turmas.length > 0) setTurmaId(turmas[0].id);
   }, [turmas, turmaId]);
 
+  // Calendário escolar e período letivo da turma.
+  useEffect(() => {
+    let active = true;
+    if (!turmaId || !isSupabaseReady()) return;
+
+    async function loadCalendario() {
+      setIsLoadingCalendario(true);
+      const res = await fetchCalendarioLetivo({ escolaId: activeSchool.id, turmaId });
+      if (!active) return;
+      setIsLoadingCalendario(false);
+      if (res.error) {
+        setCalendario(null);
+        setError(res.error);
+        return;
+      }
+      setCalendario(res.data);
+    }
+
+    loadCalendario();
+    return () => {
+      active = false;
+    };
+  }, [turmaId, activeSchool.id]);
+
   // Turma: disciplinas e divisões.
   useEffect(() => {
     let active = true;
@@ -127,6 +163,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       setSelecao({});
       setMemoQtd({});
       setPersonalizacoes({});
+      setDatasManuais({});
       if (pRes.error) setError(pRes.error);
       if (dRes.error) setError(dRes.error);
       if (dRes.data.length === 0) {
@@ -157,6 +194,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       setSelecao({});
       setMemoQtd({});
       setPersonalizacoes({});
+      setDatasManuais({});
       setError(res.error);
       setIsLoadingDist(false);
     }
@@ -208,11 +246,23 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
 
   // Linhas = datas sugeridas + datas adicionadas manualmente + período com
   // aulas já cadastradas, sempre ordenadas por data.
+  /** Datas sugeridas pela distribuição que o calendário bloqueia. */
+  const datasIgnoradas = useMemo(() => {
+    if (!calendario) return [] as DataBloqueada[];
+    const out: DataBloqueada[] = [];
+    for (const s of sugeridas) {
+      const motivo = motivoNaoLetivo(s.data, calendario);
+      if (motivo) out.push({ data: s.data, motivo });
+    }
+    return out;
+  }, [sugeridas, calendario]);
+
   const linhas = useMemo(() => {
     const mapa = new Map<string, { data: string; diaSemana: number; previstas: number; sugerida: boolean }>();
-    sugeridas.forEach((s) =>
-      mapa.set(s.data, { data: s.data, diaSemana: s.diaSemana, previstas: s.aulasPrevistas, sugerida: true })
-    );
+    sugeridas.forEach((s) => {
+      if (calendario && motivoNaoLetivo(s.data, calendario)) return;
+      mapa.set(s.data, { data: s.data, diaSemana: s.diaSemana, previstas: s.aulasPrevistas, sugerida: true });
+    });
     Object.keys(selecao).forEach((data) => {
       if (mapa.has(data)) return;
       mapa.set(data, {
@@ -223,7 +273,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       });
     });
     return [...mapa.values()].sort((a, b) => a.data.localeCompare(b.data));
-  }, [sugeridas, selecao, distribuicao]);
+  }, [sugeridas, selecao, distribuicao, calendario]);
 
   const totalSelecionado = Object.keys(selecao).length;
   const totalACriar = (Object.entries(selecao) as [string, number][]).reduce(
@@ -348,6 +398,13 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       setError('Informe uma data válida para adicionar.');
       return;
     }
+    const motivo = calendario ? motivoNaoLetivo(data, calendario) : null;
+    if (motivo) {
+      setError(`A data ${formatarBR(data)} não é letiva: ${motivo}`);
+      onShowToast(`Data não letiva: ${formatarBR(data)}.`, 'warning');
+      return;
+    }
+    setDatasManuais((prev) => ({ ...prev, [data]: true }));
     setSelecao((prev) => ({ ...prev, [data]: prev[data] ?? quantidadePadrao(data) }));
     setManualData('');
     setError(null);
@@ -374,18 +431,70 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       return;
     }
 
+    // Revalida o calendário antes de salvar. Datas automáticas passam para a
+    // próxima data letiva do mesmo dia da semana; datas manuais exigem ajuste.
+    const novas: Record<string, { quantidade: number; titulo: string; descricao: string }> = {};
+    const manuaisBloqueadas: DataBloqueada[] = [];
+    const substituicoes: string[] = [];
+
+    const adicionarItem = (
+      data: string,
+      quantidade: number,
+      personal?: { titulo: string; descricao: string }
+    ) => {
+      const atual = novas[data];
+      novas[data] = {
+        quantidade: (atual?.quantidade ?? 0) + quantidade,
+        titulo: personal?.titulo ?? atual?.titulo ?? '',
+        descricao: personal?.descricao ?? atual?.descricao ?? '',
+      };
+    };
+
+    for (const [data, qtdBruta] of Object.entries(selecao) as [string, number][]) {
+      const quantidade = Math.max(1, Math.trunc(Number(qtdBruta) || 1));
+      const personal = personalizacoes[data];
+      const motivo = calendario ? motivoNaoLetivo(data, calendario) : null;
+      if (!motivo) {
+        adicionarItem(data, quantidade, personal);
+        continue;
+      }
+      if (datasManuais[data]) {
+        manuaisBloqueadas.push({ data, motivo });
+        continue;
+      }
+      const alvo = proximaDataLetiva(data, calendario, diaDaSemana(data));
+      if (!alvo) {
+        manuaisBloqueadas.push({ data, motivo: `${motivo} Nenhuma data letiva seguinte encontrada.` });
+        continue;
+      }
+      substituicoes.push(`${formatarBR(data)} → ${formatarBR(alvo)}`);
+      adicionarItem(alvo, quantidade, personal);
+    }
+
+    if (manuaisBloqueadas.length > 0) {
+      setError(
+        'Datas não letivas na seleção manual: ' +
+          manuaisBloqueadas.map((b) => `${formatarBR(b.data)} (${b.motivo})`).join('; ') +
+          '. Ajuste ou remova essas datas antes de gerar.'
+      );
+      onShowToast('Há datas não letivas na seleção. Nenhuma aula foi criada.', 'warning');
+      return;
+    }
+
     setIsGerando(true);
     const res = await gerarAulasPelaDistribuicao({
       turmaId: turma.id,
       turmaDisciplinaId: disciplinaAtual.turmaDisciplinaId,
       professorId: disciplinaAtual.professorId ?? null,
-      itens: (Object.entries(selecao) as [string, number][]).map(([data, quantidade]) => ({
+      itens: Object.entries(novas).map(([data, item]) => ({
         data,
-        quantidade: Number(quantidade),
-        titulo: personalizacoes[data]?.titulo ?? '',
-        descricao: personalizacoes[data]?.descricao ?? '',
+        quantidade: item.quantidade,
+        titulo: item.titulo,
+        descricao: item.descricao,
       })),
       divisoes,
+      escolaId: activeSchool.id,
+      calendario,
     });
     setIsGerando(false);
 
@@ -397,6 +506,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
 
     onShowToast(
       `${res.criadas} aula(s) criada(s) em ${disciplinaAtual.nome}. ` +
+        `${substituicoes.length > 0 ? `${substituicoes.length} data(s) não letiva(s) remarcada(s): ${substituicoes.join(', ')}. ` : ''}` +
         `${res.ignoradas > 0 ? `${res.ignoradas} aula(s) já existiam na data. ` : ''}` +
         `${res.avisos.join(' ')}`,
       res.criadas > 0 ? 'success' : 'info'
@@ -405,6 +515,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     setSelecao({});
     setMemoQtd({});
     setPersonalizacoes({});
+    setDatasManuais({});
     await carregarExistentes();
   };
 
@@ -537,6 +648,48 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
             </p>
           </div>
         ) : null}
+      </div>
+
+      {/* Calendário letivo real (calendario_escolar + periodos_letivos) */}
+      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-4 space-y-2 text-xs">
+        {isLoadingCalendario ? (
+          <p className="flex items-center gap-2 font-bold text-sky-800">
+            <Loader2 className="w-4 h-4 animate-spin" /> Lendo o calendário escolar...
+          </p>
+        ) : (
+          <>
+            <p className="font-extrabold text-sky-950 flex items-center gap-2">
+              <CalendarDays className="w-4 h-4 text-sky-700" /> Calendário letivo
+            </p>
+            <p className="font-semibold text-slate-600">
+              {calendario?.periodo
+                ? `Período letivo: ${calendario.periodo.nome} (${calendario.periodo.inicio ? formatarBR(calendario.periodo.inicio) : '—'} a ${calendario.periodo.fim ? formatarBR(calendario.periodo.fim) : '—'}).`
+                : 'A turma não tem período letivo vinculado. Só o calendário escolar é usado.'}
+            </p>
+            {datasIgnoradas.length > 0 && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1">
+                <p className="font-extrabold text-amber-900">
+                  {datasIgnoradas.length} data(s) da distribuição não são letivas e foram retiradas da lista:
+                </p>
+                <ul className="list-disc pl-5 font-semibold text-amber-900 space-y-0.5">
+                  {datasIgnoradas.slice(0, 8).map((d) => (
+                    <li key={d.data}>
+                      {formatarBR(d.data)} — {d.motivo}
+                    </li>
+                  ))}
+                  {datasIgnoradas.length > 8 && (
+                    <li>e mais {datasIgnoradas.length - 8} data(s).</li>
+                  )}
+                </ul>
+              </div>
+            )}
+            {calendario?.avisos.map((aviso) => (
+              <p key={aviso} className="font-semibold text-slate-500">
+                {aviso}
+              </p>
+            ))}
+          </>
+        )}
       </div>
 
       {/* Calendário / lista de datas */}
