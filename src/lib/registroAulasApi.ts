@@ -19,6 +19,7 @@
 //   - Divisão fechada é recusada relendo `divisoes.situacao` antes de gravar.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchFechamentosAtivos, fetchFechamentoAtivo } from './fechamentoDivisaoApi';
 import {
   atribuirDivisaoPorData,
   divisaoEstaFechada,
@@ -342,7 +343,7 @@ export async function marcarAulasDadas(
 
   const { data: aulas, error: aulaError } = await client
     .from('aulas')
-    .select('id,divisao_id')
+    .select('id,divisao_id,turma_disciplina_id')
     .in('id', ids);
   if (aulaError) {
     return { success: false, error: `Erro ao consultar as aulas: ${aulaError.message}`, atualizadas: 0, chamadasCriadas: 0 };
@@ -355,7 +356,7 @@ export async function marcarAulasDadas(
   if (divisaoIds.length > 0) {
     const { data: divs, error: divError } = await client
       .from('divisoes')
-      .select('id,nome,situacao')
+      .select('id,nome,situacao,ordem')
       .in('id', divisaoIds);
     if (divError) {
       return { success: false, error: `Erro ao consultar a divisão: ${divError.message}`, atualizadas: 0, chamadasCriadas: 0 };
@@ -368,6 +369,44 @@ export async function marcarAulasDadas(
         atualizadas: 0,
         chamadasCriadas: 0,
       };
+    }
+
+    // Fechamento oficial do SIDED+ (`trimestres_fechados`).
+    const ordemPorDivisao = new Map<string, number>(
+      (divs ?? []).map((d: any) => [String(d.id), Number(d.ordem)])
+    );
+    const pares = aulas
+      .map((a: any) => ({
+        td: String(a.turma_disciplina_id ?? ''),
+        ordem: ordemPorDivisao.get(String(a.divisao_id)),
+      }))
+      .filter((p) => p.td && p.ordem != null && Number.isFinite(p.ordem));
+
+    if (pares.length > 0) {
+      const fechRes = await fetchFechamentosAtivos(
+        [...new Set(pares.map((p) => p.td))],
+        [...new Set(pares.map((p) => p.ordem as number))]
+      );
+      if (fechRes.error) {
+        return {
+          success: false,
+          error: `Erro ao consultar o fechamento da divisão: ${fechRes.error}`,
+          atualizadas: 0,
+          chamadasCriadas: 0,
+        };
+      }
+      const fechadasSet = new Set(
+        fechRes.data.map((r) => `${r.turma_disciplina_id}|${r.trimestre}`)
+      );
+      const bloqueada = pares.find((p) => fechadasSet.has(`${p.td}|${p.ordem}`));
+      if (bloqueada) {
+        return {
+          success: false,
+          error: 'Divisão fechada. Não é permitido marcar aulas nesta divisão.',
+          atualizadas: 0,
+          chamadasCriadas: 0,
+        };
+      }
     }
   }
 
@@ -461,7 +500,7 @@ export async function salvarFaltasSimplificadas(
   // Situação oficial da divisão, relida do banco antes de qualquer gravação.
   const { data: divRow, error: divError } = await client
     .from('divisoes')
-    .select('id,nome,situacao')
+    .select('id,nome,situacao,ordem')
     .eq('id', entrada.divisao.id)
     .maybeSingle();
   if (divError) return falhaFaltas(`Erro ao consultar a divisão: ${divError.message}`);
@@ -470,6 +509,17 @@ export async function salvarFaltasSimplificadas(
     return falhaFaltas(
       `A divisão "${divRow.nome ?? divRow.id}" está fechada (situação ${divRow.situacao}). ` +
         'Não é permitido alterar faltas nesta divisão.'
+    );
+  }
+
+  // Fechamento oficial do SIDED+ (`trimestres_fechados`).
+  const fechamento = await fetchFechamentoAtivo(entrada.turmaDisciplinaId, Number((divRow as any).ordem));
+  if (fechamento.error) return falhaFaltas(`Erro ao consultar o fechamento da divisão: ${fechamento.error}`);
+  if (fechamento.fechada) {
+    return falhaFaltas(
+      `A divisão "${divRow.nome ?? divRow.id}" foi fechada` +
+        (fechamento.fechadoEm ? ` em ${new Date(fechamento.fechadoEm).toLocaleString('pt-BR')}` : '') +
+        '. Não é permitido alterar faltas nesta divisão.'
     );
   }
 

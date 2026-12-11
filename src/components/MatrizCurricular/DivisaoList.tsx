@@ -1,17 +1,64 @@
-import React, { useState } from 'react';
-import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, XCircle, AlertCircle, Power, ArrowLeft, Save, X, Calendar } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, XCircle, AlertCircle, Lock, Unlock, Clock, ArrowLeft, Save, X, Calendar } from 'lucide-react';
 import { Divisao, TipoDivisao } from '../../types/matrizCurricular';
-import { School } from '../../types/student';
+import { School, SiproUser } from '../../types/student';
 import { saveDivisao, deleteDivisao } from '../../lib/matrizCurricularApi';
+import {
+  ResumoFechamentoDivisao,
+  fecharDivisaoAcademica,
+  reabrirDivisaoAcademica,
+  fetchResumosFechamento,
+} from '../../lib/fechamentoDivisaoApi';
+
+// Data real gravada em `trimestres_fechados.fechado_em`. Sem registro, mostra '—'.
+const formatarDataFechamento = (valor?: string | null) => {
+  if (!valor) return '—';
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return String(valor);
+  return data.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
 
 interface Props {
   divisoes: Divisao[];
   onRefresh: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   activeSchool?: School;
+  currentUser?: SiproUser | null;
 }
 
-export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool }) => {
+export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool, currentUser }) => {
+  // Reabrir é restrito ao Administrador (regra do fechamento.js).
+  const isAdmin = (currentUser?.role || '').toLowerCase().includes('admin');
+
+  // Resumo do fechamento oficial: `trimestres_fechados` (SIDED+).
+  const [resumos, setResumos] = useState<Record<string, ResumoFechamentoDivisao>>({});
+  const [resumoErro, setResumoErro] = useState<string | null>(null);
+
+  const carregarResumos = useCallback(async () => {
+    const res = await fetchResumosFechamento(
+      divisoes.map((d) => ({ id: d.id, ordem: d.ordem })),
+      activeSchool?.id
+    );
+    if (res.error) {
+      setResumoErro(res.error);
+      setResumos({});
+      return;
+    }
+    setResumoErro(null);
+    setResumos(res.data);
+  }, [divisoes, activeSchool?.id]);
+
+  useEffect(() => {
+    carregarResumos();
+  }, [carregarResumos]);
+
+  const estaFechada = (d: Divisao) => !!resumos[d.id]?.fechada;
   const [filterNome, setFilterNome] = useState('');
   const [filterTipo, setFilterTipo] = useState('TODOS');
   const [filterSituacao, setFilterSituacao] = useState('TODOS');
@@ -35,7 +82,12 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const filtered = divisoes.filter((d) => {
     const matchNome = d.nome.toLowerCase().includes(filterNome.toLowerCase());
     const matchTipo = filterTipo === 'TODOS' ? true : d.tipo === filterTipo;
-    const matchSit = filterSituacao === 'TODOS' ? true : d.situacao === filterSituacao;
+    const matchSit =
+      filterSituacao === 'TODOS'
+        ? true
+        : filterSituacao === 'FECHADA'
+        ? !!resumos[d.id]?.fechada
+        : !resumos[d.id]?.fechada;
     return matchNome && matchTipo && matchSit;
   });
 
@@ -76,17 +128,35 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
     }
   };
 
-  const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
+  const handleBatchStatus = async (novo: 'ABERTA' | 'FECHADA') => {
     if (selectedIds.length === 0) return;
+    if (novo === 'ABERTA' && !isAdmin) {
+      onShowToast('Somente o Administrador pode reabrir uma divisão.', 'warning');
+      return;
+    }
+    const total = selectedIds.length;
+    let ok = 0;
+    let falhas = 0;
+    let comPendencia = 0;
     for (const id of selectedIds) {
       const d = divisoes.find((item) => item.id === id);
-      if (d) {
-        await saveDivisao({ ...d, situacao: newStatus }, activeSchool?.id);
+      if (!d) continue;
+      const res =
+        novo === 'FECHADA'
+          ? await fecharDivisaoAcademica(d, activeSchool?.id)
+          : await reabrirDivisaoAcademica(d, activeSchool?.id);
+      if (res.success) ok += 1;
+      else {
+        falhas += 1;
+        const pendencias = (res as { pendencias?: unknown[] }).pendencias;
+        if (Array.isArray(pendencias) && pendencias.length > 0) comPendencia += 1;
       }
     }
     setSelectedIds([]);
     onRefresh();
-    onShowToast(`${selectedIds.length} divisão(ões) alterada(s) para ${newStatus}.`, 'success');
+    const acao = novo === 'FECHADA' ? 'fechada(s)' : 'reaberta(s)';
+    const detalhe = falhas > 0 ? ` ${falhas} não puderam ser ${novo === 'FECHADA' ? 'fechadas' : 'reabertas'}${comPendencia > 0 ? ` (${comPendencia} com pendências)` : ''}.` : '';
+    onShowToast(`${ok} de ${total} divisão(ões) ${acao}.${detalhe}`, falhas > 0 ? 'warning' : 'success');
   };
 
   const handleOpenModal = (mode: 'INCLUIR' | 'EDITAR' | 'VISUALIZAR', item?: Divisao) => {
@@ -179,13 +249,31 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
   const handleToggleStatus = async () => {
     if (!statusCandidate) return;
-    const nextSit = statusCandidate.situacao === 'Ativo' ? 'Inativo' : 'Ativo';
-    const updated: Divisao = {
-      ...statusCandidate,
-      situacao: nextSit,
-    };
-    await saveDivisao(updated, activeSchool?.id);
-    onShowToast(`Divisão "${statusCandidate.nome}" alterada para ${nextSit}.`, 'info');
+    const fechando = !estaFechada(statusCandidate);
+
+    // Regra do SIDED+: somente o Administrador reabre.
+    if (!fechando && !isAdmin) {
+      onShowToast('Somente o Administrador pode reabrir uma divisão.', 'warning');
+      setStatusCandidate(null);
+      return;
+    }
+
+    const res = fechando
+      ? await fecharDivisaoAcademica(statusCandidate, activeSchool?.id)
+      : await reabrirDivisaoAcademica(statusCandidate, activeSchool?.id);
+
+    if (!res.success) {
+      onShowToast(res.error || `Erro ao ${fechando ? 'fechar' : 'reabrir'} a divisão.`, 'warning');
+      setStatusCandidate(null);
+      return;
+    }
+
+    onShowToast(
+      fechando
+        ? `Divisão "${statusCandidate.nome}" FECHADA (${res.turmas} turma(s)). Data e hora gravadas no banco.`
+        : `Divisão "${statusCandidate.nome}" REABERTA (${res.turmas} turma(s)).`,
+      'success'
+    );
     setStatusCandidate(null);
     onRefresh();
   };
@@ -307,8 +395,8 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                   onChange={(e) => setFormSituacao(e.target.value as any)}
                   className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
                 >
-                  <option value="Ativo">Ativo</option>
-                  <option value="Inativo">Inativo</option>
+                  <option value="Ativo">ABERTA (Ativo)</option>
+                  <option value="Inativo">FECHADA (Inativo)</option>
                 </select>
               </div>
             </div>
@@ -407,7 +495,8 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
               <p className="font-extrabold uppercase text-[11px] tracking-wider text-sky-950">Histórico do Registro:</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 <div>Código Interno: <span className="font-mono font-bold">{selectedItem.id}</span></div>
-                <div>Status: <span className="font-bold">{selectedItem.situacao}</span></div>
+                <div>Situação: <span className="font-bold">{estaFechada(selectedItem) ? 'FECHADA' : 'ABERTA'}</span></div>
+                <div>Fechada em: <span className="font-mono">{formatarDataFechamento(resumos[selectedItem.id]?.fechadoEm)}</span></div>
                 <div>Criado em: <span className="font-mono">{selectedItem.criadoEm || 'N/A'}</span></div>
               </div>
             </div>
@@ -498,12 +587,18 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
               className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
             >
               <option value="TODOS">Todas as Situações</option>
-              <option value="Ativo">Ativo</option>
-              <option value="Inativo">Inativo</option>
+              <option value="ABERTA">ABERTA</option>
+              <option value="FECHADA">FECHADA</option>
             </select>
           </div>
         </div>
       </div>
+
+      {resumoErro && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold p-3 rounded-xl">
+          Não foi possível ler o fechamento das divisões: {resumoErro}
+        </div>
+      )}
 
       {/* Batch Actions Bar */}
       {selectedIds.length > 0 && (
@@ -517,18 +612,20 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => handleBatchStatus('Ativo')}
+              disabled={!isAdmin}
+              title={isAdmin ? 'Reabrir divisões selecionadas' : 'Somente o Administrador pode reabrir'}
+              onClick={() => handleBatchStatus('ABERTA')}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Ativar Selecionados</span>
+              <span>Reabrir Selecionadas</span>
             </button>
             <button
-              onClick={() => handleBatchStatus('Inativo')}
+              onClick={() => handleBatchStatus('FECHADA')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <XCircle className="w-3.5 h-3.5" />
-              <span>Inativar Selecionados</span>
+              <span>Fechar Selecionadas</span>
             </button>
             <button
               onClick={handleBatchDelete}
@@ -568,6 +665,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 <th className="py-2.5 px-3 text-center">Rec. Final</th>
                 <th className="py-2.5 px-3 text-center">Conceito Final</th>
                 <th className="py-2.5 px-3 text-center">Maior Nota</th>
+                <th className="py-2.5 px-3 text-center">Fechamento (Data/Hora)</th>
                 <th className="py-2.5 px-3 text-center">Situação</th>
                 <th className="py-2.5 px-3 text-center">Ações</th>
               </tr>
@@ -575,7 +673,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             <tbody className="divide-y divide-slate-200 font-medium">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400 font-bold">
+                  <td colSpan={10} className="py-8 text-center text-slate-400 font-bold">
                     Nenhuma divisão encontrada.
                   </td>
                 </tr>
@@ -629,16 +727,26 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                         {item.considerarMaiorNota ? 'Sim' : 'Não'}
                       </span>
                     </td>
+                    <td className="py-2.5 px-3 text-center text-[11px]">
+                      {estaFechada(item) ? (
+                        <span className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200 font-bold">
+                          <Clock className="w-3 h-3 text-rose-700 shrink-0" />
+                          <span>{formatarDataFechamento(resumos[item.id]?.fechadoEm)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 font-normal italic text-[11px]">—</span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 text-center">
                       <span
                         className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          item.situacao === 'Ativo'
+                          !estaFechada(item)
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'bg-slate-100 text-slate-600 border border-slate-300'
+                            : 'bg-rose-100 text-rose-800 border border-rose-300'
                         }`}
                       >
-                        {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <XCircle className="w-3 h-3 text-slate-400" />}
-                        <span>{item.situacao}</span>
+                        {!estaFechada(item) ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Lock className="w-3 h-3 text-rose-600" />}
+                        <span>{estaFechada(item) ? 'FECHADA' : 'ABERTA'}</span>
                       </span>
                     </td>
                     <td className="py-2.5 px-3">
@@ -661,10 +769,20 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
                         <button
                           onClick={() => setStatusCandidate(item)}
-                          title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
+                          title={
+                            estaFechada(item)
+                              ? isAdmin
+                                ? 'Reabrir divisão'
+                                : 'Somente o Administrador pode reabrir'
+                              : 'Fechar divisão'
+                          }
+                          className={`p-1 rounded transition-all ${
+                            estaFechada(item)
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              : 'bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900'
+                          }`}
                         >
-                          <Power className="w-3.5 h-3.5" />
+                          {estaFechada(item) ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                         </button>
 
                         <button
@@ -719,12 +837,21 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
         <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-sky-200 shadow-2xl space-y-4">
             <div className="flex items-center space-x-3 text-sky-900">
-              <Power className="w-6 h-6 shrink-0 text-sky-600" />
-              <h3 className="text-sm font-black uppercase">Alterar Status da Divisão</h3>
+              {estaFechada(statusCandidate) ? (
+                <Unlock className="w-6 h-6 shrink-0 text-emerald-600" />
+              ) : (
+                <Lock className="w-6 h-6 shrink-0 text-rose-600" />
+              )}
+              <h3 className="text-sm font-black uppercase">
+                {estaFechada(statusCandidate) ? 'Reabrir Divisão' : 'Fechar Divisão'}
+              </h3>
             </div>
             <p className="text-xs text-slate-700">
-              Deseja alterar a situação da divisão <strong>"{statusCandidate.nome}"</strong> para{' '}
-              <strong>{statusCandidate.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}</strong>?
+              {estaFechada(statusCandidate) ? (
+                <>Deseja reabrir a divisão <strong>"{statusCandidate.nome}"</strong>? As notas, chamadas e aulas voltam a ser aceitas. O fechamento fica no histórico (data de abertura registrada).</>
+              ) : (
+                <>Deseja fechar a divisão <strong>"{statusCandidate.nome}"</strong>? O sistema verifica as pendências do SIDED+ (metas de aulas, chamadas e notas). Notas, chamadas e geração de aulas passam a ser recusadas nesta divisão, e a data/hora do fechamento fica registrada.</>
+              )}
             </p>
             <div className="flex items-center justify-end space-x-2 pt-2">
               <button

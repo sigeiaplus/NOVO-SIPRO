@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Calendar, Layers, Settings, BookOpen, RefreshCw, Layers3, ArrowRight, Award, Building2 } from 'lucide-react';
 import { PeriodoLetivo, Divisao, Parametro, MatrizCurricular } from '../../types/matrizCurricular';
-import { School } from '../../types/student';
+import { School, SiproUser } from '../../types/student';
 import {
   fetchPeriodosLetivos,
   fetchDivisoes,
@@ -18,9 +18,10 @@ interface Props {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   currentSubView?: string;
   activeSchool?: School;
+  currentUser?: SiproUser | null;
 }
 
-export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool }) => {
+export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool, currentUser }) => {
   const [activeTab, setActiveTab] = useState<
     'periodo' | 'divisao' | 'parametro' | 'matriz' | 'componente'
   >('matriz');
@@ -223,7 +224,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
           )}
 
           {activeTab === 'divisao' && (
-            <DivisaoList activeSchool={activeSchool} divisoes={divisoes} onRefresh={loadAllData} onShowToast={onShowToast} />
+            <DivisaoList activeSchool={activeSchool} divisoes={divisoes} onRefresh={loadAllData} onShowToast={onShowToast} currentUser={currentUser} />
           )}
 
           {activeTab === 'parametro' && (

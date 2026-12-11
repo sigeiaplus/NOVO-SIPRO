@@ -28,6 +28,7 @@
 // o SIDED+. `divisao_id` é a chave oficial usada por este módulo.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchFechamentosAtivos } from './fechamentoDivisaoApi';
 
 export interface GridAluno {
   id: string;
@@ -806,6 +807,28 @@ export async function saveSiproTotaisSecretaria(items: SiproTotalSecretariaItem[
     return {
       success: false,
       error: `Divisão fechada (${fechadas.map((d) => d.nome || d.id).join(', ')}): não é permitido lançar ou alterar notas em divisão com situação diferente de Ativo.`,
+      atualizados: 0,
+      criados: 0,
+    };
+  }
+
+  // Fechamento oficial do SIDED+ (`trimestres_fechados`), por turma/disciplina.
+  const fechamentoRes = await fetchFechamentosAtivos(
+    tdIds,
+    [...new Set(pending.map((i) => i.divisaoOrdem))]
+  );
+  if (fechamentoRes.error) {
+    return {
+      success: false,
+      error: schemaError('verificar o fechamento das divisões antes de gravar', fechamentoRes.error),
+      atualizados: 0,
+      criados: 0,
+    };
+  }
+  if (fechamentoRes.data.length > 0) {
+    return {
+      success: false,
+      error: `Divisão fechada (${fechamentoRes.data.length} turma(s)/disciplina(s) com fechamento ativo): não é permitido lançar ou alterar notas em divisão fechada.`,
       atualizados: 0,
       criados: 0,
     };

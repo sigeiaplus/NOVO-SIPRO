@@ -11,6 +11,7 @@
 //   - Divisão fechada é recusada na API, relendo o banco antes de gravar.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchFechamentoAtivo } from './fechamentoDivisaoApi';
 import {
   atribuirDivisaoPorData,
   divisaoEstaFechada,
@@ -224,7 +225,7 @@ export async function salvarChamadaAula(params: {
   if (aula.divisao_id) {
     const { data: div, error: divError } = await client
       .from('divisoes')
-      .select('id,nome,situacao')
+      .select('id,nome,situacao,ordem')
       .eq('id', aula.divisao_id)
       .maybeSingle();
     if (divError) return falhaChamada(`Erro ao consultar a divisão: ${divError.message}`);
@@ -232,6 +233,22 @@ export async function salvarChamadaAula(params: {
       return falhaChamada(
         `A divisão "${div.nome ?? div.id}" está fechada (situação ${div.situacao}). ` +
           'Não é permitido alterar a chamada nesta divisão.'
+      );
+    }
+
+    // Fechamento oficial do SIDED+ (`trimestres_fechados`).
+    const ordemDivisao = Number(div?.ordem);
+    const fechamento = Number.isFinite(ordemDivisao)
+      ? await fetchFechamentoAtivo(params.turmaDisciplinaId, ordemDivisao)
+      : { fechada: false, fechadoEm: null, error: null };
+    if (fechamento.error) {
+      return falhaChamada(`Erro ao consultar o fechamento da divisão: ${fechamento.error}`);
+    }
+    if (fechamento.fechada) {
+      return falhaChamada(
+        `A divisão "${div?.nome ?? aula.divisao_id}" foi fechada` +
+          (fechamento.fechadoEm ? ` em ${new Date(fechamento.fechadoEm).toLocaleString('pt-BR')}` : '') +
+          '. Não é permitido alterar a chamada nesta divisão.'
       );
     }
   }

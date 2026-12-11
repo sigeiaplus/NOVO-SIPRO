@@ -568,7 +568,7 @@ export default function App() {
               currentUser={currentUser}
             />
           ) : currentView.startsWith('matriz') ? (
-            <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} />
+            <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} />
           ) : currentView === 'avaliacao-frequencia' ? (
             <AvaliacaoFrequenciaMain
               activeSchool={activeSchool}

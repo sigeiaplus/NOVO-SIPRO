@@ -14,6 +14,7 @@
 // Este módulo NÃO lê `horarios`. Nenhum horário fixo é exigido ou criado.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchFechamentoAtivo } from './fechamentoDivisaoApi';
 import {
   atribuirDivisaoPorData,
   divisaoEstaFechada,
@@ -416,6 +417,20 @@ export async function gerarAulasPelaDistribuicao(params: {
         reposicao: false,
         created_at: new Date().toISOString(),
       });
+    }
+  }
+
+  // Fechamento oficial do SIDED+ (`trimestres_fechados`).
+  const idsDivisoesUsadas = [...new Set(rows.map((r) => r.divisao_id).filter(Boolean))];
+  for (const idDivisao of idsDivisoesUsadas) {
+    const div = params.divisoes.find((d) => d.id === idDivisao);
+    if (!div) continue;
+    const fechamento = await fetchFechamentoAtivo(params.turmaDisciplinaId, Number(div.ordem));
+    if (fechamento.fechada) {
+      divisoesFechadas.add(
+        `${div.nome}` +
+          (fechamento.fechadoEm ? ` (fechada em ${new Date(fechamento.fechadoEm).toLocaleString('pt-BR')})` : '')
+      );
     }
   }
 
