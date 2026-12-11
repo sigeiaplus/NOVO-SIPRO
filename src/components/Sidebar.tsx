@@ -65,7 +65,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { title: 'Parâmetros', id: 'matriz-parametro' },
         { title: 'Divisões', id: 'matriz-divisao' },
         { title: 'Período Letivo', id: 'matriz-periodo' },
-        { title: 'Metas e Médias', id: 'matriz-metas' },
       ],
     },
     {

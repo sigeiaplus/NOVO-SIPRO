@@ -68,7 +68,6 @@ const parseHashRoute = (hash: string) => {
     if (sub === 'parametros') return { view: 'matriz-parametro', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'divisoes') return { view: 'matriz-divisao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'periodos') return { view: 'matriz-periodo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
-    if (sub === 'metas') return { view: 'matriz-metas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
 
@@ -113,8 +112,6 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/matriz-curricular/divisoes';
     case 'matriz-periodo':
       return '#/matriz-curricular/periodos';
-    case 'matriz-metas':
-      return '#/matriz-curricular/metas';
     default:
       return `#/${view}`;
   }
