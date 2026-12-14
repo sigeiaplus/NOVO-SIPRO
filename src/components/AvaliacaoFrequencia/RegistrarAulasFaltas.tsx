@@ -35,6 +35,7 @@ import {
   SituacaoAulasDivisao,
 } from '../../lib/registroAulasApi';
 import { isSupabaseReady } from '../../lib/supabase';
+import { enterParaBaixo } from '../../lib/enterParaBaixo';
 
 interface RegistrarAulasFaltasProps {
   activeSchool: School;
@@ -631,7 +632,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
                   <th className="py-2.5 px-3 border-b border-sky-300 text-center w-44">Faltas</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200">
                 {alunos.map((aluno) => (
                   <tr key={aluno.id} className="hover:bg-sky-50/50 transition-colors">
                     <td className="py-2.5 px-3 border-r border-slate-200">

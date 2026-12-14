@@ -21,6 +21,7 @@ import {
 import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
 import { lancarNotaFinal } from '../../lib/notaFinalApi';
 import { isSupabaseReady } from '../../lib/supabase';
+import { enterParaBaixo } from '../../lib/enterParaBaixo';
 
 interface LancarAvaliacaoProps {
   turma: Turma;
@@ -633,7 +634,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               </thead>
 
               {/* Corpo da Tabela com Inputs Editáveis */}
-              <tbody className="divide-y divide-slate-200 bg-white">
+              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200 bg-white">
                 {displayStudents.length === 0 ? (
                   <tr>
                     <td colSpan={2 + dbDisciplinas.length * 2} className="py-8 text-center text-slate-500 font-medium">

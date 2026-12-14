@@ -28,6 +28,7 @@ import {
   SiproTotalSecretariaItem,
 } from '../../lib/siproGridApi';
 import { isSupabaseReady } from '../../lib/supabase';
+import { enterParaBaixo } from '../../lib/enterParaBaixo';
 
 interface LancarNotaFinalProps {
   activeSchool: School;
@@ -495,7 +496,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
                   <th className="py-2.5 px-3 border-b border-sky-300 text-center w-28">Salvar</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200">
                 {alunos.map((aluno) => {
                   const raw = (notas[aluno.id] ?? '').trim();
                   const original = originais[aluno.id] ?? null;

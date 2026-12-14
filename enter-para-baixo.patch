@@ -1,0 +1,91 @@
+diff --git a/src/components/AvaliacaoFrequencia/LancarAvaliacao.tsx b/src/components/AvaliacaoFrequencia/LancarAvaliacao.tsx
+index f4b2076..388cd84 100644
+--- a/src/components/AvaliacaoFrequencia/LancarAvaliacao.tsx
++++ b/src/components/AvaliacaoFrequencia/LancarAvaliacao.tsx
+@@ -21,6 +21,7 @@ import {
+ import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
+ import { lancarNotaFinal } from '../../lib/notaFinalApi';
+ import { isSupabaseReady } from '../../lib/supabase';
++import { enterParaBaixo } from '../../lib/enterParaBaixo';
+ 
+ interface LancarAvaliacaoProps {
+   turma: Turma;
+@@ -633,7 +634,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
+               </thead>
+ 
+               {/* Corpo da Tabela com Inputs Editáveis */}
+-              <tbody className="divide-y divide-slate-200 bg-white">
++              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200 bg-white">
+                 {displayStudents.length === 0 ? (
+                   <tr>
+                     <td colSpan={2 + dbDisciplinas.length * 2} className="py-8 text-center text-slate-500 font-medium">
+diff --git a/src/components/AvaliacaoFrequencia/LancarNotaFinal.tsx b/src/components/AvaliacaoFrequencia/LancarNotaFinal.tsx
+index e4d2b5a..c1abff2 100644
+--- a/src/components/AvaliacaoFrequencia/LancarNotaFinal.tsx
++++ b/src/components/AvaliacaoFrequencia/LancarNotaFinal.tsx
+@@ -28,6 +28,7 @@ import {
+   SiproTotalSecretariaItem,
+ } from '../../lib/siproGridApi';
+ import { isSupabaseReady } from '../../lib/supabase';
++import { enterParaBaixo } from '../../lib/enterParaBaixo';
+ 
+ interface LancarNotaFinalProps {
+   activeSchool: School;
+@@ -495,7 +496,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
+                   <th className="py-2.5 px-3 border-b border-sky-300 text-center w-28">Salvar</th>
+                 </tr>
+               </thead>
+-              <tbody className="divide-y divide-slate-200">
++              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200">
+                 {alunos.map((aluno) => {
+                   const raw = (notas[aluno.id] ?? '').trim();
+                   const original = originais[aluno.id] ?? null;
+diff --git a/src/components/AvaliacaoFrequencia/RegistrarAulasFaltas.tsx b/src/components/AvaliacaoFrequencia/RegistrarAulasFaltas.tsx
+index d219cc7..b2830af 100644
+--- a/src/components/AvaliacaoFrequencia/RegistrarAulasFaltas.tsx
++++ b/src/components/AvaliacaoFrequencia/RegistrarAulasFaltas.tsx
+@@ -35,6 +35,7 @@ import {
+   SituacaoAulasDivisao,
+ } from '../../lib/registroAulasApi';
+ import { isSupabaseReady } from '../../lib/supabase';
++import { enterParaBaixo } from '../../lib/enterParaBaixo';
+ 
+ interface RegistrarAulasFaltasProps {
+   activeSchool: School;
+@@ -631,7 +632,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
+                   <th className="py-2.5 px-3 border-b border-sky-300 text-center w-44">Faltas</th>
+                 </tr>
+               </thead>
+-              <tbody className="divide-y divide-slate-200">
++              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200">
+                 {alunos.map((aluno) => (
+                   <tr key={aluno.id} className="hover:bg-sky-50/50 transition-colors">
+                     <td className="py-2.5 px-3 border-r border-slate-200">
+diff --git a/src/lib/enterParaBaixo.ts b/src/lib/enterParaBaixo.ts
+new file mode 100644
+index 0000000..327b6a9
+--- /dev/null
++++ b/src/lib/enterParaBaixo.ts
+@@ -0,0 +1,22 @@
++import type { KeyboardEvent } from 'react';
++
++// Enter vai para o campo de baixo, na mesma coluna. Usar no <tbody>.
++export function enterParaBaixo(e: KeyboardEvent<HTMLTableSectionElement>) {
++  const campo = e.target;
++  if (e.key !== 'Enter' || !(campo instanceof HTMLInputElement)) return;
++  e.preventDefault();
++
++  const celula = campo.closest('td');
++  let linha = celula?.parentElement?.nextElementSibling as HTMLTableRowElement | null | undefined;
++
++  // Pula as linhas com campo bloqueado
++  while (celula && linha) {
++    const proximo = linha.cells[celula.cellIndex]?.querySelector<HTMLInputElement>('input:not(:disabled)');
++    if (proximo) {
++      proximo.focus();
++      proximo.select();
++      return;
++    }
++    linha = linha.nextElementSibling as HTMLTableRowElement | null;
++  }
++}
