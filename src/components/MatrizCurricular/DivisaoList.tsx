@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, XCircle, AlertCircle, Lock, Unlock, Clock, ArrowLeft, Save, X, Calendar } from 'lucide-react';
+import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, AlertCircle, Lock, Clock, ArrowLeft, Save, X, Calendar } from 'lucide-react';
 import { Divisao, TipoDivisao } from '../../types/matrizCurricular';
 import { School, SiproUser } from '../../types/student';
 import { saveDivisao, deleteDivisao } from '../../lib/matrizCurricularApi';
 import {
   ResumoFechamentoDivisao,
-  fecharDivisaoAcademica,
-  reabrirDivisaoAcademica,
   fetchResumosFechamento,
 } from '../../lib/fechamentoDivisaoApi';
 
@@ -32,10 +30,7 @@ interface Props {
   currentUser?: SiproUser | null;
 }
 
-export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool, currentUser }) => {
-  // Reabrir é restrito ao Administrador (regra do fechamento.js).
-  const isAdmin = (currentUser?.role || '').toLowerCase().includes('admin');
-
+export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool }) => {
   // Resumo do fechamento oficial: `trimestres_fechados` (SIDED+).
   const [resumos, setResumos] = useState<Record<string, ResumoFechamentoDivisao>>({});
   const [resumoErro, setResumoErro] = useState<string | null>(null);
@@ -66,7 +61,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const [modalMode, setModalMode] = useState<'INCLUIR' | 'EDITAR' | 'VISUALIZAR' | null>(null);
   const [selectedItem, setSelectedItem] = useState<Divisao | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Divisao | null>(null);
-  const [statusCandidate, setStatusCandidate] = useState<Divisao | null>(null);
 
   // Form State
   const [formNome, setFormNome] = useState('');
@@ -126,37 +120,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
     } else {
       onShowToast(`${successCount} Divisão(ões) excluída(s) com sucesso.`, 'success');
     }
-  };
-
-  const handleBatchStatus = async (novo: 'ABERTA' | 'FECHADA') => {
-    if (selectedIds.length === 0) return;
-    if (novo === 'ABERTA' && !isAdmin) {
-      onShowToast('Somente o Administrador pode reabrir uma divisão.', 'warning');
-      return;
-    }
-    const total = selectedIds.length;
-    let ok = 0;
-    let falhas = 0;
-    let comPendencia = 0;
-    for (const id of selectedIds) {
-      const d = divisoes.find((item) => item.id === id);
-      if (!d) continue;
-      const res =
-        novo === 'FECHADA'
-          ? await fecharDivisaoAcademica(d, activeSchool?.id)
-          : await reabrirDivisaoAcademica(d, activeSchool?.id);
-      if (res.success) ok += 1;
-      else {
-        falhas += 1;
-        const pendencias = (res as { pendencias?: unknown[] }).pendencias;
-        if (Array.isArray(pendencias) && pendencias.length > 0) comPendencia += 1;
-      }
-    }
-    setSelectedIds([]);
-    onRefresh();
-    const acao = novo === 'FECHADA' ? 'fechada(s)' : 'reaberta(s)';
-    const detalhe = falhas > 0 ? ` ${falhas} não puderam ser ${novo === 'FECHADA' ? 'fechadas' : 'reabertas'}${comPendencia > 0 ? ` (${comPendencia} com pendências)` : ''}.` : '';
-    onShowToast(`${ok} de ${total} divisão(ões) ${acao}.${detalhe}`, falhas > 0 ? 'warning' : 'success');
   };
 
   const handleOpenModal = (mode: 'INCLUIR' | 'EDITAR' | 'VISUALIZAR', item?: Divisao) => {
@@ -245,37 +208,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       onRefresh();
     }
     setDeleteCandidate(null);
-  };
-
-  const handleToggleStatus = async () => {
-    if (!statusCandidate) return;
-    const fechando = !estaFechada(statusCandidate);
-
-    // Regra do SIDED+: somente o Administrador reabre.
-    if (!fechando && !isAdmin) {
-      onShowToast('Somente o Administrador pode reabrir uma divisão.', 'warning');
-      setStatusCandidate(null);
-      return;
-    }
-
-    const res = fechando
-      ? await fecharDivisaoAcademica(statusCandidate, activeSchool?.id)
-      : await reabrirDivisaoAcademica(statusCandidate, activeSchool?.id);
-
-    if (!res.success) {
-      onShowToast(res.error || `Erro ao ${fechando ? 'fechar' : 'reabrir'} a divisão.`, 'warning');
-      setStatusCandidate(null);
-      return;
-    }
-
-    onShowToast(
-      fechando
-        ? `Divisão "${statusCandidate.nome}" FECHADA (${res.turmas} turma(s)). Data e hora gravadas no banco.`
-        : `Divisão "${statusCandidate.nome}" REABERTA (${res.turmas} turma(s)).`,
-      'success'
-    );
-    setStatusCandidate(null);
-    onRefresh();
   };
 
   if (modalMode) {
@@ -600,6 +532,12 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
         </div>
       )}
 
+      <div className="bg-sky-50 border border-sky-200 text-sky-950 text-xs font-semibold p-3 rounded-xl">
+        O fechamento e a reabertura são feitos por turma, disciplina e divisão em{' '}
+        <strong>Secretaria → Fechamento de Trimestres</strong>. Esta tela mostra apenas o resumo
+        das divisões; nenhuma outra disciplina é fechada automaticamente.
+      </div>
+
       {/* Batch Actions Bar */}
       {selectedIds.length > 0 && (
         <div className="bg-sky-900 text-white p-3 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-md animate-in fade-in">
@@ -611,22 +549,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
           </div>
 
           <div className="flex items-center space-x-2">
-            <button
-              disabled={!isAdmin}
-              title={isAdmin ? 'Reabrir divisões selecionadas' : 'Somente o Administrador pode reabrir'}
-              onClick={() => handleBatchStatus('ABERTA')}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Reabrir Selecionadas</span>
-            </button>
-            <button
-              onClick={() => handleBatchStatus('FECHADA')}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
-            >
-              <XCircle className="w-3.5 h-3.5" />
-              <span>Fechar Selecionadas</span>
-            </button>
             <button
               onClick={handleBatchDelete}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
@@ -768,24 +690,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                         </button>
 
                         <button
-                          onClick={() => setStatusCandidate(item)}
-                          title={
-                            estaFechada(item)
-                              ? isAdmin
-                                ? 'Reabrir divisão'
-                                : 'Somente o Administrador pode reabrir'
-                              : 'Fechar divisão'
-                          }
-                          className={`p-1 rounded transition-all ${
-                            estaFechada(item)
-                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                              : 'bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900'
-                          }`}
-                        >
-                          {estaFechada(item) ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                        </button>
-
-                        <button
                           onClick={() => setDeleteCandidate(item)}
                           title="Excluir"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
@@ -832,44 +736,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
         </div>
       )}
 
-      {/* Status Toggle Modal */}
-      {statusCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-sky-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-sky-900">
-              {estaFechada(statusCandidate) ? (
-                <Unlock className="w-6 h-6 shrink-0 text-emerald-600" />
-              ) : (
-                <Lock className="w-6 h-6 shrink-0 text-rose-600" />
-              )}
-              <h3 className="text-sm font-black uppercase">
-                {estaFechada(statusCandidate) ? 'Reabrir Divisão' : 'Fechar Divisão'}
-              </h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              {estaFechada(statusCandidate) ? (
-                <>Deseja reabrir a divisão <strong>"{statusCandidate.nome}"</strong>? As notas, chamadas e aulas voltam a ser aceitas. O fechamento fica no histórico (data de abertura registrada).</>
-              ) : (
-                <>Deseja fechar a divisão <strong>"{statusCandidate.nome}"</strong>? O sistema verifica as pendências do SIDED+ (metas de aulas, chamadas e notas). Notas, chamadas e geração de aulas passam a ser recusadas nesta divisão, e a data/hora do fechamento fica registrada.</>
-              )}
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setStatusCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleToggleStatus}
-                className="px-3 py-1.5 rounded-lg bg-sky-800 text-white text-xs font-bold hover:bg-sky-900"
-              >
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

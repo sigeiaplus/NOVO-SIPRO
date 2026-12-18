@@ -94,6 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       subItems: [
         { title: 'Matrículas', id: 'matriculas' },
         { title: 'Enturmação', id: 'enturmar' },
+        { title: 'Fechamento de Trimestres', id: 'fechamento-trimestres' },
         { title: 'Relatórios', id: 'relatorios' },
       ],
     },

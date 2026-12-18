@@ -34,6 +34,7 @@ import {
   AulaRegistrada,
   SituacaoAulasDivisao,
 } from '../../lib/registroAulasApi';
+import { fetchFechamentoAtivo } from '../../lib/fechamentoDivisaoApi';
 import { isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
 
@@ -90,6 +91,10 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
   const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
   const [isLoadingDados, setIsLoadingDados] = useState<boolean>(false);
+  const [fechamentoOficial, setFechamentoOficial] = useState<{ fechada: boolean; fechadoEm: string | null }>({
+    fechada: false,
+    fechadoEm: null,
+  });
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [marcandoId, setMarcandoId] = useState<string>('');
   const [selecionadas, setSelecionadas] = useState<string[]>([]);
@@ -100,7 +105,9 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const turma = turmas.find((t) => t.id === turmaId) || null;
   const divisaoAtual = divisoes.find((d) => d.id === divisaoId) || null;
   const disciplinaAtual = disciplinas.find((d) => d.turmaDisciplinaId === turmaDisciplinaId) || null;
-  const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
+  const divisaoFechada = divisaoAtual
+    ? divisaoEstaFechada(divisaoAtual) || fechamentoOficial.fechada
+    : false;
   const podeEditar = !!turma && !!disciplinaAtual && !!divisaoAtual && !divisaoFechada;
 
   const aulas: AulaRegistrada[] = situacao?.aulas ?? [];
@@ -172,6 +179,24 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       active = false;
     };
   }, [turmaId, activeSchool.id]);
+
+  // Fechamento oficial em `trimestres_fechados` para a combinação exata.
+  useEffect(() => {
+    let active = true;
+    if (!turmaDisciplinaId || !divisaoAtual) {
+      setFechamentoOficial({ fechada: false, fechadoEm: null });
+      return;
+    }
+    (async () => {
+      const res = await fetchFechamentoAtivo(turmaDisciplinaId, Number(divisaoAtual.ordem));
+      if (!active) return;
+      if (res.error) setError(res.error);
+      setFechamentoOficial({ fechada: res.fechada, fechadoEm: res.fechadoEm });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [turmaDisciplinaId, divisaoAtual?.id, reloadToken]);
 
   useEffect(() => {
     let active = true;
@@ -286,9 +311,9 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       setError('Selecione turma, disciplina e divisão.');
       return;
     }
-    if (divisaoEstaFechada(divisaoAtual)) {
+    if (divisaoFechada) {
       onShowToast(
-        `A divisão "${divisaoAtual.nome}" está fechada (situação ${divisaoAtual.situacao || 'não ativa'}).`,
+        `A divisão "${divisaoAtual.nome}" está fechada${fechamentoOficial.fechadoEm ? ` desde ${new Date(fechamentoOficial.fechadoEm).toLocaleString('pt-BR')}` : ` (situação ${divisaoAtual.situacao || 'não ativa'})`}.`,
         'warning'
       );
       return;
@@ -336,7 +361,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       'success'
     );
     setReloadToken((n) => n + 1);
-  }, [turma, disciplinaAtual, divisaoAtual, aulasDadas, faltas, alunos, onShowToast]);
+  }, [turma, disciplinaAtual, divisaoAtual, divisaoFechada, fechamentoOficial.fechadoEm, aulasDadas, faltas, alunos, onShowToast]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -372,8 +397,11 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           <div>
             <p className="font-black uppercase tracking-wider">Divisão fechada</p>
             <p className="font-semibold mt-0.5">
-              A divisão "{divisaoAtual?.nome}" está com situação "{divisaoAtual?.situacao}". O painel está
-              bloqueado na tela e também na API.
+              A divisão "{divisaoAtual?.nome}" está fechada
+              {fechamentoOficial.fechada && fechamentoOficial.fechadoEm
+                ? ` desde ${new Date(fechamentoOficial.fechadoEm).toLocaleString('pt-BR')}`
+                : ` (situação ${divisaoAtual?.situacao || 'não ativa'})`}.
+              O painel está bloqueado na tela e também na API. As notas finais continuam sincronizadas pelo SIDED+.
             </p>
           </div>
         </div>

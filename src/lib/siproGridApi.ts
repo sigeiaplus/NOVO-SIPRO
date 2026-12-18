@@ -28,7 +28,7 @@
 // o SIDED+. `divisao_id` é a chave oficial usada por este módulo.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
-import { fetchFechamentosAtivos } from './fechamentoDivisaoApi';
+import { fetchFechamentosAtivos, fetchFechamentoAtivo } from './fechamentoDivisaoApi';
 
 export interface GridAluno {
   id: string;
@@ -440,29 +440,31 @@ export async function fetchTotaisDaDivisao(
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady() || turmaDisciplinaIds.length === 0) return { data: [], error: null };
 
+  // Fonte oficial da nota final: notas_confirmadas.nota_final (calculada pelo
+  // SIDED+). O SIPRO apenas consulta; não lê mais totais_disciplina_trimestre.
   const res = await fetchAllRows<any>(() =>
     client
-      .from('totais_disciplina_trimestre')
-      .select('id,aluno_id,turma_disciplina_id,disciplina_id,divisao_id,trimestre,total,origem,bloqueado_secretaria,atualizado_em')
+      .from('notas_confirmadas')
+      .select('id,aluno_id,turma_disciplina_id,divisao_id,trimestre,nota_final,soma_original,justificativa,updated_at')
       .in('turma_disciplina_id', turmaDisciplinaIds)
       .or(divisaoFilter(divisao.id, legacyTrimestre(divisao)))
       .order('id', { ascending: true })
   );
 
-  if (res.error) return { data: [], error: schemaError('consultar totais por divisão', res.error) };
+  if (res.error) return { data: [], error: schemaError('consultar notas finais confirmadas', res.error) };
 
   return {
     data: res.data.map((row: any) => ({
-      id: row.id,
+      id: String(row.id),
       alunoId: row.aluno_id,
       turmaDisciplinaId: row.turma_disciplina_id,
-      disciplinaId: row.disciplina_id ?? null,
+      disciplinaId: null,
       divisaoId: row.divisao_id ?? null,
       trimestre: row.trimestre === null || row.trimestre === undefined ? null : Number(row.trimestre),
-      total: row.total === null || row.total === undefined ? null : Number(row.total),
-      origem: row.origem ?? null,
-      bloqueado: !!row.bloqueado_secretaria,
-      atualizadoEm: row.atualizado_em ?? null,
+      total: row.nota_final === null || row.nota_final === undefined ? null : Number(row.nota_final),
+      origem: 'automatico',
+      bloqueado: false,
+      atualizadoEm: row.updated_at ?? null,
     })),
     error: null,
   };
@@ -769,209 +771,18 @@ export async function fetchSiproTotaisSecretaria(
 }
 
 /**
- * Grava os totais da secretaria SEM duplicar registros:
- * atualiza as linhas existentes (por id) da combinação aluno + turma_disciplina +
- * divisão e só insere quando não há registro. Nunca apaga dados.
+ * Bloqueio acadêmico legítimo: divisão fechada (situação) ou fechamento oficial
+ * em trimestres_fechados. O sinalizador bloqueado_secretaria do SIPRO não é
+ * mais usado para bloquear edição.
  */
-export async function saveSiproTotaisSecretaria(items: SiproTotalSecretariaItem[]): Promise<{
-  success: boolean;
-  error: string | null;
-  atualizados: number;
-  criados: number;
-}> {
-  const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) {
-    return { success: false, error: 'Supabase não conectado', atualizados: 0, criados: 0 };
-  }
-
-  const pending = items.filter(
-    (item) => item.notaTotal !== null && item.notaTotal !== undefined && item.turmaDisciplinaId && item.divisaoId
-  );
-  if (pending.length === 0) return { success: true, error: null, atualizados: 0, criados: 0 };
-
-  const tdIds = [...new Set(pending.map((i) => i.turmaDisciplinaId))];
-  const divisaoIds = [...new Set(pending.map((i) => i.divisaoId))];
-
-  // Proteção da API: relê a situação da divisão no banco antes de gravar.
-  const divCheck = await client.from('divisoes').select('id,nome,situacao').in('id', divisaoIds);
-  if (divCheck.error) {
-    return {
-      success: false,
-      error: schemaError('verificar a situação das divisões antes de gravar', divCheck.error.message),
-      atualizados: 0,
-      criados: 0,
-    };
-  }
-  const fechadas = ((divCheck.data ?? []) as any[]).filter((d) => divisaoEstaFechada({ situacao: d.situacao }));
-  if (fechadas.length > 0) {
-    return {
-      success: false,
-      error: `Divisão fechada (${fechadas.map((d) => d.nome || d.id).join(', ')}): não é permitido lançar ou alterar notas em divisão com situação diferente de Ativo.`,
-      atualizados: 0,
-      criados: 0,
-    };
-  }
-
-  // Fechamento oficial do SIDED+ (`trimestres_fechados`), por turma/disciplina.
-  const fechamentoRes = await fetchFechamentosAtivos(
-    tdIds,
-    [...new Set(pending.map((i) => i.divisaoOrdem))]
-  );
-  if (fechamentoRes.error) {
-    return {
-      success: false,
-      error: schemaError('verificar o fechamento das divisões antes de gravar', fechamentoRes.error),
-      atualizados: 0,
-      criados: 0,
-    };
-  }
-  if (fechamentoRes.data.length > 0) {
-    return {
-      success: false,
-      error: `Divisão fechada (${fechamentoRes.data.length} turma(s)/disciplina(s) com fechamento ativo): não é permitido lançar ou alterar notas em divisão fechada.`,
-      atualizados: 0,
-      criados: 0,
-    };
-  }
-
-  const existing = await fetchAllRows<any>(() =>
-    client
-      .from('totais_disciplina_trimestre')
-      .select('id,aluno_id,turma_disciplina_id,divisao_id,trimestre')
-      .in('turma_disciplina_id', tdIds)
-      .in('divisao_id', divisaoIds)
-      .order('id', { ascending: true })
-  );
-  if (existing.error) {
-    return {
-      success: false,
-      error: schemaError('consultar totais existentes antes de gravar', existing.error),
-      atualizados: 0,
-      criados: 0,
-    };
-  }
-
-  const legacyOrdens = [...new Set(pending.map((i) => i.divisaoOrdem))];
-  const legacyExisting = await fetchAllRows<any>(() =>
-    client
-      .from('totais_disciplina_trimestre')
-      .select('id,aluno_id,turma_disciplina_id,divisao_id,trimestre')
-      .in('turma_disciplina_id', tdIds)
-      .is('divisao_id', null)
-      .in('trimestre', legacyOrdens)
-      .order('id', { ascending: true })
-  );
-  if (legacyExisting.error) {
-    return {
-      success: false,
-      error: schemaError('consultar totais legados antes de gravar', legacyExisting.error),
-      atualizados: 0,
-      criados: 0,
-    };
-  }
-
-  const rowsByKey = new Map<string, any[]>();
-  [...existing.data, ...legacyExisting.data].forEach((row: any) => {
-    const divKey = row.divisao_id || `ordem:${row.trimestre}`;
-    const key = `${row.aluno_id}|${row.turma_disciplina_id}|${divKey}`;
-    const list = rowsByKey.get(key) ?? [];
-    list.push(row);
-    rowsByKey.set(key, list);
-  });
-
-  const atualizadoEm = new Date().toISOString();
-  let atualizados = 0;
-  let criados = 0;
-  let firstError: string | null = null;
-
-  for (const item of pending) {
-    const key = `${item.alunoId}|${item.turmaDisciplinaId}|${item.divisaoId}`;
-    const legacyKey = `${item.alunoId}|${item.turmaDisciplinaId}|ordem:${item.divisaoOrdem}`;
-    const matched = rowsByKey.get(key) ?? rowsByKey.get(legacyKey) ?? [];
-
-    const payload = {
-      total: item.notaTotal,
-      divisao_id: item.divisaoId,
-      trimestre: item.divisaoOrdem,
-      origem: 'manual_secretaria',
-      bloqueado_secretaria: item.bloqueado,
-      atualizado_em: atualizadoEm,
-    };
-
-    if (matched.length > 0) {
-      const ids = matched.map((row: any) => row.id);
-      const { error } = await client.from('totais_disciplina_trimestre').update(payload).in('id', ids);
-      if (error) {
-        firstError = firstError ?? schemaError('atualizar total da divisão', error.message);
-      } else {
-        atualizados += 1;
-      }
-      continue;
-    }
-
-    const { error } = await client.from('totais_disciplina_trimestre').insert({
-      id: crypto.randomUUID(),
-      aluno_id: item.alunoId,
-      turma_disciplina_id: item.turmaDisciplinaId,
-      disciplina_id: item.disciplinaId || null,
-      ...payload,
-    });
-
-    if (!error) {
-      criados += 1;
-      continue;
-    }
-
-    // Corrida com outro lançamento: relê a linha e atualiza em vez de duplicar.
-    if (error.code === '23505' || error.code === '409') {
-      const retry = await client
-        .from('totais_disciplina_trimestre')
-        .select('id')
-        .eq('aluno_id', item.alunoId)
-        .eq('turma_disciplina_id', item.turmaDisciplinaId)
-        .eq('divisao_id', item.divisaoId);
-      const ids = (retry.data ?? []).map((r: any) => r.id);
-      if (ids.length > 0) {
-        const { error: updErr } = await client.from('totais_disciplina_trimestre').update(payload).in('id', ids);
-        if (!updErr) {
-          atualizados += 1;
-          continue;
-        }
-        firstError = firstError ?? schemaError('atualizar total da divisão', updErr.message);
-        continue;
-      }
-    }
-
-    firstError = firstError ?? schemaError('inserir total da divisão', error.message);
-  }
-
-  return {
-    success: firstError === null,
-    error: firstError,
-    atualizados,
-    criados,
-  };
-}
-
-/** Verifica se a combinação aluno + disciplina da turma + divisão está bloqueada pela secretaria. */
 export async function checkIsSiproLockedForStudentAndDiscipline(
-  alunoId: string,
+  _alunoId: string,
   turmaDisciplinaId: string,
   divisao: DivisaoAcademica
 ): Promise<boolean> {
-  const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return false;
-
-  const { data } = await client
-    .from('totais_disciplina_trimestre')
-    .select('bloqueado_secretaria')
-    .eq('aluno_id', alunoId)
-    .eq('turma_disciplina_id', turmaDisciplinaId)
-    .or(divisaoFilter(divisao.id, legacyTrimestre(divisao)))
-    .eq('bloqueado_secretaria', true)
-    .limit(1);
-
-  return !!data?.[0]?.bloqueado_secretaria;
+  if (divisaoEstaFechada(divisao)) return true;
+  const fech = await fetchFechamentoAtivo(turmaDisciplinaId, legacyTrimestre(divisao));
+  return fech.fechada;
 }
 
 // ─────────────────────────────────────────────
@@ -1070,28 +881,28 @@ export async function fetchConsolidacaoAcademica(
     };
   }
 
-  // Totais: uma leitura única por disciplina da turma, atribuída à divisão.
-  const totaisRes = await fetchAllRows<any>(() =>
+  // Nota final oficial: notas_confirmadas.nota_final (calculada pelo SIDED+).
+  const confirmadasRes = await fetchAllRows<any>(() =>
     client
-      .from('totais_disciplina_trimestre')
-      .select('id,aluno_id,turma_disciplina_id,divisao_id,trimestre,total,origem,bloqueado_secretaria,atualizado_em')
+      .from('notas_confirmadas')
+      .select('id,aluno_id,turma_disciplina_id,divisao_id,trimestre,nota_final,soma_original,justificativa,updated_at')
       .in('turma_disciplina_id', tdIds)
       .order('id', { ascending: true })
   );
-  if (totaisRes.error) {
-    return { data: null, error: schemaError('consultar totais da turma', totaisRes.error) };
+  if (confirmadasRes.error) {
+    return { data: null, error: schemaError('consultar notas finais confirmadas da turma', confirmadasRes.error) };
   }
 
-  const totaisPorChave = new Map<string, any>();
-  for (const row of totaisRes.data) {
+  const confirmadasPorChave = new Map<string, any>();
+  for (const row of confirmadasRes.data) {
     const div = row.divisao_id
       ? parametro.divisoes.find((d) => d.id === row.divisao_id)
       : parametro.divisoes.find((d) => d.ordem === Number(row.trimestre));
     if (!div) continue;
     const key = `${row.aluno_id}|${row.turma_disciplina_id}|${div.id}`;
-    const current = totaisPorChave.get(key);
-    if (current && String(current.atualizado_em || '') > String(row.atualizado_em || '')) continue;
-    totaisPorChave.set(key, row);
+    const current = confirmadasPorChave.get(key);
+    if (current && String(current.updated_at || '') > String(row.updated_at || '')) continue;
+    confirmadasPorChave.set(key, row);
   }
 
   // Aulas por disciplina + divisão (divisao_id ou vigência configurada).
@@ -1131,14 +942,14 @@ export async function fetchConsolidacaoAcademica(
       const divisoesConsolidadas: ConsolidacaoDivisao[] = [];
 
       for (const div of parametro.divisoes) {
-        const totalRow = totaisPorChave.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`);
+        const totalRow = confirmadasPorChave.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`);
         const aulasDadas = (aulasPorTdDiv.get(`${disc.turmaDisciplinaId}|${div.id}`) ?? []).length;
         const faltas = faltasPorAlunoTdDiv.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`) ?? 0;
         const meta =
           metasRes.data.find((m) => m.divisaoId === div.id) ??
           metasRes.data.find((m) => m.divisaoId === null && m.trimestre === legacyTrimestre(div));
 
-        const notaTotal = totalRow && totalRow.total !== null && totalRow.total !== undefined ? Number(totalRow.total) : null;
+        const notaTotal = totalRow && totalRow.nota_final !== null && totalRow.nota_final !== undefined ? Number(totalRow.nota_final) : null;
 
         if (notaTotal === null && !div.recuperacaoFinal) {
           pendencias.add(`Sem total lançado em ${div.nome}`);
@@ -1150,9 +961,9 @@ export async function fetchConsolidacaoAcademica(
           divisaoOrdem: legacyTrimestre(div),
           valorDivisao: div.valorDivisao,
           notaTotal,
-          origem: (totalRow?.origem as OrigemConsolidacao) ?? null,
-          bloqueado: !!totalRow?.bloqueado_secretaria,
-          atualizadoEm: totalRow?.atualizado_em ?? null,
+          origem: totalRow ? 'automatico' : null,
+          bloqueado: false,
+          atualizadoEm: totalRow?.updated_at ?? null,
           aulasDadas,
           aulasPrevistas: meta ? meta.totalAulas : null,
           faltas: aulasDadas > 0 ? faltas : null,

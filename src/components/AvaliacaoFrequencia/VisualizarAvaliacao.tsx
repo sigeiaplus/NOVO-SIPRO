@@ -364,7 +364,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-12 text-center flex flex-col items-center justify-center space-y-3">
           <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
           <p className="text-sm font-bold text-sky-900">Carregando dados de alunos, notas e frequência...</p>
-          <p className="text-xs text-sky-600">Consultando: alunos, turma_disciplinas, disciplinas, totais_disciplina_trimestre, aulas, chamadas e metas_aulas.</p>
+          <p className="text-xs text-sky-600">Consultando: alunos, turma_disciplinas, disciplinas, notas_confirmadas, aulas, chamadas e metas_aulas.</p>
         </div>
       ) : viewMode === 'MATRIZ' ? (
         /* FORMATO 1: Matriz completa (Alunos nas LINHAS x Disciplinas nas COLUNAS) */
@@ -611,11 +611,9 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1">
             <p>
               <strong>Origem dos dados:</strong>{' '}
-              {origemAluno === 'manual_secretaria'
-                ? 'total definido manualmente pela Secretaria (SIPRO)'
-                : origemAluno === 'automatico'
-                ? 'total consolidado pelo SIDED+ (avaliações/notas)'
-                : 'sem total consolidado'}
+              {origemAluno === 'automatico'
+                ? 'nota final consolidada pelo SIDED+ (notas_confirmadas.nota_final)'
+                : 'sem nota final consolidada'}
             </p>
             <p>
               <strong>Última atualização:</strong>{' '}

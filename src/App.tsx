@@ -4,6 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { StudentSearch } from './components/StudentSearch';
 import { FormContainer } from './components/MultiStepForm/FormContainer';
 import { AvaliacaoFrequenciaMain } from './components/AvaliacaoFrequencia/AvaliacaoFrequenciaMain';
+import { FechamentoTrimestres } from './components/Fechamento/FechamentoTrimestres';
 import { MatrizCurricularMain } from './components/MatrizCurricular/MatrizCurricularMain';
 import { InicioDashboard } from './components/InicioDashboard';
 import { MatriculasMain } from './components/Matriculas/MatriculasMain';
@@ -62,6 +63,9 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'escola/horarios-aulas' || clean === 'horarios-aulas') {
     return { view: 'horarios-aulas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
+  if (clean === 'secretaria/fechamento-trimestres' || clean === 'fechamento-trimestres') {
+    return { view: 'fechamento-trimestres', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
   if (clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
     const sub = clean.split('/')[1] || clean;
     if (sub === 'componentes') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -101,6 +105,8 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/escola/transporte-escolar';
     case 'horarios-aulas':
       return '#/escola/horarios-aulas';
+    case 'fechamento-trimestres':
+      return '#/secretaria/fechamento-trimestres';
     case 'matriz-matriz':
     case 'matriz-curricular':
       return '#/matriz-curricular/matriz';
@@ -441,6 +447,7 @@ export default function App() {
     if (currentView === 'matriz-matriz' || currentView === 'matriz-curricular') return 'Estrutura Escolar - Matriz Curricular';
     if (currentView === 'transporte-escolar' || currentView === 'transporte') return 'Escola - Transporte Escolar';
     if (currentView === 'horarios-aulas') return 'Escola - Horários e Geração de Aulas';
+    if (currentView === 'fechamento-trimestres') return 'Secretaria - Fechamento e Reabertura de Trimestres';
     if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
     if (isFormOpen) {
       if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';
@@ -569,6 +576,12 @@ export default function App() {
             />
           ) : currentView.startsWith('matriz') ? (
             <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} />
+          ) : currentView === 'fechamento-trimestres' ? (
+            <FechamentoTrimestres
+              activeSchool={activeSchool}
+              currentUser={currentUser}
+              onShowToast={showToast}
+            />
           ) : currentView === 'avaliacao-frequencia' ? (
             <AvaliacaoFrequenciaMain
               activeSchool={activeSchool}

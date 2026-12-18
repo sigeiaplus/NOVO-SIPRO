@@ -8,7 +8,6 @@ import {
   fetchParametroAcademico,
   fetchTotaisDaDivisao,
   fetchFaltasEAulasGrid,
-  saveSiproTotaisSecretaria,
   DivisaoAcademica,
   ParametroAcademico,
   GridAluno,
@@ -16,10 +15,10 @@ import {
   GridFaltaMap,
   GridAulasInfo,
   TotalLinha,
-  SiproTotalSecretariaItem,
+  divisaoEstaFechada,
 } from '../../lib/siproGridApi';
+import { fetchFechamentosAtivos } from '../../lib/fechamentoDivisaoApi';
 import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
-import { lancarNotaFinal } from '../../lib/notaFinalApi';
 import { isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
 
@@ -57,6 +56,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {} });
   const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
   const [dbFaltas, setDbFaltas] = useState<GridFaltaMap>({});
+  const [disciplinasFechadas, setDisciplinasFechadas] = useState<Record<string, string | null>>({});
   const [gridError, setGridError] = useState<string | null>(null);
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -69,7 +69,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [cells, setCells] = useState<Record<string, CelulaEdicao>>({});
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
-  // Permissão: somente Secretaria/Direção/Admin podem sobrescrever totais.
+  // Permissão: somente Secretaria/Direção/Admin podem editar frequência.
+  // Notas finais são somente leitura no SIPRO (fonte oficial: SIDED+).
   const userRole = (currentUser?.role || '').toLowerCase();
   const podeEditarTotais =
     userRole.includes('secretaria') ||
@@ -77,6 +78,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     userRole.includes('admin');
 
   const divisaoAtual = divisoes.find((d) => d.id === selectedDivisaoId) || null;
+  const divisaoBloqueada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
+  const disciplinaBloqueada = (tdId: string) =>
+    divisaoBloqueada || Object.prototype.hasOwnProperty.call(disciplinasFechadas, tdId);
 
   // 1. Carrega o parâmetro pedagógico (divisões + valores) da turma.
   useEffect(() => {
@@ -141,15 +145,22 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
       const tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
 
-      const [resTotais, resFaltas] = await Promise.all([
+      const [resTotais, resFaltas, resFech] = await Promise.all([
         fetchTotaisDaDivisao(tdIds, divisaoAtual),
         fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual),
+        fetchFechamentosAtivos(tdIds, [divisaoAtual.ordem]),
       ]);
 
       if (!active) return;
 
       if (resTotais.error) setGridError(resTotais.error);
       if (resFaltas.error) setGridError((prev) => prev ?? resFaltas.error);
+      if (resFech.error) setGridError((prev) => prev ?? resFech.error);
+      const fechMap: Record<string, string | null> = {};
+      resFech.data.forEach((r) => {
+        fechMap[r.turma_disciplina_id] = r.fechado_em;
+      });
+      setDisciplinasFechadas(fechMap);
 
       const totaisMap: Record<string, TotalLinha> = {};
       resTotais.data.forEach((row) => {
@@ -204,6 +215,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
+    if (disciplinaBloqueada(turmaDisciplinaId)) return;
+    // Nota final não é editável no SIPRO: apenas o SIDED+ atualiza a fonte oficial.
+    if (field === 'nota') return;
     setHasUnsavedChanges(true);
 
     let parsedVal: number | null = null;
@@ -213,15 +227,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
 
     if (parsedVal !== null) {
-      if (field === 'nota') {
-        if (parsedVal < 0) parsedVal = 0;
-        // Limite da divisão vem de parametro_divisoes.valor_divisao.
-        if (parsedVal > divisaoAtual.valorDivisao) parsedVal = divisaoAtual.valorDivisao;
-      } else {
-        parsedVal = Math.floor(parsedVal);
-        if (parsedVal < 0) parsedVal = 0;
-        if (aulasDadas > 0 && parsedVal > aulasDadas) parsedVal = aulasDadas;
-      }
+      parsedVal = Math.floor(parsedVal);
+      if (parsedVal < 0) parsedVal = 0;
+      if (aulasDadas > 0 && parsedVal > aulasDadas) parsedVal = aulasDadas;
     }
 
     const key = cellKey(alunoId, turmaDisciplinaId);
@@ -233,7 +241,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
   const handleRequestSave = () => {
     if (!podeEditarTotais) {
-      onShowToast('Somente Secretaria, Direção ou Administração podem sobrescrever totais.', 'warning');
+      onShowToast('Somente Secretaria, Direção ou Administração podem editar a frequência.', 'warning');
       return;
     }
     setIsConfirmModalOpen(true);
@@ -243,35 +251,17 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (!divisaoAtual) return;
     setIsSaving(true);
 
-    const itensTotais: SiproTotalSecretariaItem[] = [];
-    // Faltas por disciplina: gravadas em `chamadas` das aulas já existentes.
+    // O SIPRO grava somente frequência (chamadas). Notas finais são calculadas
+    // e atualizadas exclusivamente pelo SIDED+ em notas_confirmadas.
     const faltasPorDisciplina = new Map<string, Record<string, number>>();
 
     for (const aluno of displayStudents) {
       for (const disc of dbDisciplinas) {
+        if (disciplinaBloqueada(disc.turmaDisciplinaId)) continue;
         const key = cellKey(aluno.id, disc.turmaDisciplinaId);
         const cell = cells[key];
         if (!cell) continue;
-
-        const totalAtual = dbTotais[key]?.total ?? null;
         const faltaAtual = dbFaltas[key] ?? 0;
-
-        if (cell.nota !== null && cell.nota !== totalAtual) {
-          itensTotais.push({
-            alunoId: aluno.id,
-            turmaId: turma.id,
-            turmaDisciplinaId: disc.turmaDisciplinaId,
-            disciplinaId: disc.id,
-            divisaoId: divisaoAtual.id,
-            divisaoNome: divisaoAtual.nome,
-            divisaoOrdem: divisaoAtual.ordem,
-            valorDivisao: divisaoAtual.valorDivisao,
-            notaTotal: cell.nota,
-            bloqueado: true,
-            observacao: 'Total manual definido e travado pela Secretaria (SIPRO)',
-          });
-        }
-
         const aulasDadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
         if (cell.falta !== null && aulasDadas > 0 && cell.falta !== faltaAtual) {
           const mapa = faltasPorDisciplina.get(disc.turmaDisciplinaId) ?? {};
@@ -283,18 +273,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
     const mensagens: string[] = [];
     let houveErro = false;
-
-    if (itensTotais.length > 0) {
-      const resTotais = await saveSiproTotaisSecretaria(itensTotais);
-      if (resTotais.success) {
-        mensagens.push(
-          `${itensTotais.length} total(is) da divisão "${divisaoAtual.nome}" gravado(s) no banco (${resTotais.atualizados} atualizado(s), ${resTotais.criados} criado(s)).`
-        );
-      } else {
-        houveErro = true;
-        mensagens.push(`Falha ao gravar totais: ${resTotais.error}`);
-      }
-    }
 
     for (const [tdId, faltasPorAluno] of faltasPorDisciplina) {
       const resFaltas = await salvarFaltasSimplificadas({
@@ -313,47 +291,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
     }
 
-    // NOTA FINAL (contrato do SIDED+): cria/reutiliza a avaliacao
-    // "__NOTA_FINAL__" (tipo normal) por disciplina/divisao e grava `notas` +
-    // `notas_confirmadas`. O botao SALVAR e o unico ponto de entrada.
-    const itensNotaFinal = displayStudents.flatMap((aluno) =>
-      dbDisciplinas.flatMap((disc) => {
-        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
-        const total = cells[key]?.nota ?? dbTotais[key]?.total ?? null;
-        if (total === null) return [];
-        return [
-          {
-            alunoId: aluno.id,
-            turmaDisciplinaId: disc.turmaDisciplinaId,
-            disciplinaNome: disc.nome,
-            professorId: disc.professorId ?? null,
-            total,
-          },
-        ];
-      })
-    );
-
-    if (itensNotaFinal.length > 0) {
-      const resNotaFinal = await lancarNotaFinal({
-        turmaId: turma.id,
-        divisao: { id: divisaoAtual.id, ordem: divisaoAtual.ordem },
-        itens: itensNotaFinal,
-      });
-      if (!resNotaFinal.success) {
-        houveErro = true;
-        mensagens.push(`NOTA FINAL: ${resNotaFinal.error}`);
-      } else {
-        mensagens.push(
-          `NOTA FINAL: ${resNotaFinal.avaliacoes} avaliação(ões) criada(s), ` +
-            `${resNotaFinal.notas} nota(s) e ${resNotaFinal.confirmadas} confirmação(ões) gravadas.`
-        );
-      }
-    } else {
-      mensagens.push('NOTA FINAL: nenhum total lançado nesta divisão, nada a confirmar.');
-    }
-
-    if (itensTotais.length === 0 && faltasPorDisciplina.size === 0 && itensNotaFinal.length === 0) {
-      mensagens.push('Nenhuma alteração a gravar.');
+    if (faltasPorDisciplina.size === 0) {
+      mensagens.push('Nenhuma alteração de frequência a gravar. As notas finais são calculadas e atualizadas somente pelo SIDED+.');
     }
 
     setIsSaving(false);
@@ -367,7 +306,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
 
     setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbTotais, dbFaltas, dbAulasInfo, cells, turma.id, onShowToast]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, disciplinasFechadas]);
 
 
   return (
@@ -386,7 +325,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <h1 className="text-xl font-black text-sky-950 tracking-tight flex items-center gap-2">
             <span>Lançar Avaliação/Frequência (SIPRO)</span>
             <span className="text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full uppercase">
-              Modo Secretaria
+              Frequência (SIPRO)
             </span>
           </h1>
         </div>
@@ -411,9 +350,34 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <div>
             <p className="font-black uppercase tracking-wider">Somente leitura para o seu perfil</p>
             <p className="font-semibold mt-0.5">
-              O perfil "{currentUser?.role || 'não autenticado'}" não pode sobrescrever totais consolidados.
-              A sobrescrita manual é restrita a Secretaria, Direção e Administração.
+              O perfil "{currentUser?.role || 'não autenticado'}" não pode editar a frequência.
+              A edição é restrita a Secretaria, Direção e Administração. Notas finais são somente leitura.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Bloqueio acadêmico legítimo: somente na combinação turma + disciplina + divisão fechada */}
+      {divisaoAtual && (divisaoBloqueada || Object.keys(disciplinasFechadas).length > 0) && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs text-amber-950 flex items-start gap-3">
+          <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p className="font-black uppercase tracking-wider">Divisão fechada para edição acadêmica</p>
+            <p className="font-semibold">
+              {divisaoBloqueada
+                ? `A divisão "${divisaoAtual.nome}" está com situação "${divisaoAtual.situacao || 'não ativa'}".`
+                : 'A edição de faltas está bloqueada somente para as disciplinas fechadas abaixo.'}
+              {' '}A consulta dos dados e a sincronização de notas pelo SIDED+ continuam liberadas.
+            </p>
+            {!divisaoBloqueada && (
+              <p className="font-bold text-amber-900">
+                Disciplinas fechadas:{' '}
+                {dbDisciplinas
+                  .filter((d) => disciplinaBloqueada(d.turmaDisciplinaId))
+                  .map((d) => d.nome)
+                  .join(', ')}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -485,14 +449,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
           <Layers className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Divisão da Turma para Lançamento de Totais (SIPRO)
+            Divisão da Turma — Frequência e Nota Final (SIPRO)
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
           <div>
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">
-              Selecione a Divisão para Definir o Total Manual:
+              Selecione a Divisão:
             </label>
             <select
               value={selectedDivisaoId}
@@ -564,7 +528,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               Grid de Totais — {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
             <p className="text-[11px] text-sky-200">
-              Edite os totais de nota (máx: {divisaoAtual ? divisaoAtual.valorDivisao.toFixed(2) : '—'}) e faltas por aluno e disciplina.
+              Notas finais são somente leitura (fonte: SIDED+ / notas_confirmadas). Edite apenas as faltas por aluno e disciplina.
             </p>
           </div>
           {hasUnsavedChanges && (
@@ -606,6 +570,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     return (
                       <th key={disc.turmaDisciplinaId} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
                         <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
+                        {disciplinaBloqueada(disc.turmaDisciplinaId) && (
+                          <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-300">
+                            <Lock className="w-2.5 h-2.5" /> FECHADA
+                          </span>
+                        )}
                         <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
                           <span title="Aulas previstas vêm de metas_aulas; sem configuração não há valor">
                             Prev: {previstas === null || previstas === undefined ? '—' : previstas}
@@ -675,10 +644,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                   min="0"
                                   max={divisaoAtual?.valorDivisao ?? undefined}
                                   value={cell.nota === null ? '' : String(cell.nota)}
-                                  disabled={!podeEditarTotais}
-                                  onChange={(e) =>
-                                    handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)
-                                  }
+                                  disabled={true}
+                                  title="Nota final calculada pelo SIDED+ (somente leitura)"
                                   placeholder="—"
                                   className={`w-18 px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
                                     isSecretaria
@@ -706,7 +673,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                 min="0"
                                 max={dadas > 0 ? dadas : undefined}
                                 value={cell.falta === null ? '' : String(cell.falta)}
-                                disabled={!podeEditarTotais || dadas === 0}
+                                disabled={!podeEditarTotais || dadas === 0 || disciplinaBloqueada(disc.turmaDisciplinaId)}
                                 onChange={(e) =>
                                   handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)
                                 }
@@ -761,7 +728,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
-          <span>SALVAR AVALIAÇÃO E FREQUÊNCIA</span>
+          <span>SALVAR FREQUÊNCIA</span>
         </button>
       </div>
 
@@ -774,7 +741,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               <div className="flex items-center space-x-2.5">
                 <ShieldAlert className="w-6 h-6 text-amber-200" />
                 <h3 className="font-extrabold text-sm uppercase tracking-wide">
-                  Confirmar Sobrescrita de Total
+                  Confirmar Gravação de Frequência
                 </h3>
               </div>
               <button
@@ -788,50 +755,46 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             <div className="p-6 space-y-4 text-xs text-slate-700">
               <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
                 <p className="font-black text-amber-950 text-xs">
-                  Atenção: sobrescrita do total consolidado
+                  Atenção: gravação de frequência
                 </p>
                 <p className="leading-relaxed">
-                  O valor exibido originalmente é o total da divisão gravado em{' '}
-                  <code className="font-mono">totais_disciplina_trimestre</code> (soma dos componentes
-                  lançados no SIDED+), não a média anual.
+                  As notas finais exibidas vêm de{' '}
+                  <code className="font-mono">notas_confirmadas.nota_final</code>, calculadas pelo SIDED+.
+                  O SIPRO não altera notas finais.
                 </p>
                 <p className="font-bold text-amber-900 leading-relaxed">
-                  Ao confirmar, o valor manual vai <strong>SUBSTITUIR</strong> o total do aluno nesta
-                  disciplina em <strong>{divisaoAtual?.nome}</strong>.
+                  Ao confirmar, somente as faltas serão gravadas nesta divisão
+                  (<strong>{divisaoAtual?.nome}</strong>). Nenhuma nota final será alterada.
                 </p>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
                 <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
                   <Lock className="w-4 h-4 text-amber-600" />
-                  Efeito de trava granular:
+                  Nota final (somente leitura):
                 </p>
                 <p className="text-slate-600 leading-relaxed">
-                  A combinação <strong>Aluno + Disciplina + Divisão</strong> será marcada como{' '}
-                  <strong>BLOQUEADA</strong> (<code className="font-mono">bloqueado_secretaria = true</code>).
+                  A nota final é calculada e atualizada exclusivamente pelo SIDED+. O SIPRO não grava
+                  <code className="font-mono">bloqueado_secretaria</code> nem impede edições no SIDED+.
                 </p>
                 <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <span>
-                    Registros existentes são atualizados (nunca apagados) e não há criação de linhas
-                    duplicadas para o mesmo aluno/disciplina/divisão.
+                    Registros de frequência existentes são atualizados sem apagar histórico acadêmico.
                   </span>
                 </p>
               </div>
 
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
-                <p className="font-extrabold text-emerald-900">NOTA FINAL incluida no SALVAR</p>
+                <p className="font-extrabold text-emerald-900">NOTA FINAL</p>
                 <p className="text-emerald-900 leading-relaxed">
-                  Ao confirmar, o sistema cria ou reutiliza a avaliacao{" "}
-                  <code className="font-mono">__NOTA_FINAL__</code> desta divisao e grava os totais
-                  em <code className="font-mono">notas</code> e{" "}
-                  <code className="font-mono">notas_confirmadas</code> do SIDED+. Nao existe botao
-                  separado de nota final.
+                  A nota final oficial fica em <code className="font-mono">notas_confirmadas.nota_final</code> e é
+                  atualizada pelo SIDED+ sempre que avaliações, notas ou recuperação mudarem. O SIPRO apenas consulta.
                 </p>
               </div>
 
               <p className="text-[11px] text-slate-500 italic text-center">
-                Tem certeza que deseja aplicar e travar esta alteração?
+                Tem certeza que deseja salvar as faltas?
               </p>
             </div>
 
