@@ -1,3 +1,5 @@
+*.sql
+*.zip
 node_modules/
 build/
 dist/
