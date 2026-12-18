@@ -447,7 +447,7 @@ export default function App() {
     if (currentView === 'matriz-matriz' || currentView === 'matriz-curricular') return 'Estrutura Escolar - Matriz Curricular';
     if (currentView === 'transporte-escolar' || currentView === 'transporte') return 'Escola - Transporte Escolar';
     if (currentView === 'horarios-aulas') return 'Escola - Horários e Geração de Aulas';
-    if (currentView === 'fechamento-trimestres') return 'Secretaria - Fechamento e Reabertura de Trimestres';
+    if (currentView === 'fechamento-trimestres') return 'Secretaria - Fechamento de Divisão';
     if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
     if (isFormOpen) {
       if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';

@@ -534,7 +534,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
       <div className="bg-sky-50 border border-sky-200 text-sky-950 text-xs font-semibold p-3 rounded-xl">
         O fechamento e a reabertura são feitos por turma, disciplina e divisão em{' '}
-        <strong>Secretaria → Fechamento de Trimestres</strong>. Esta tela mostra apenas o resumo
+        <strong>Secretaria → Fechamento de Divisão</strong>. Esta tela mostra apenas o resumo
         das divisões; nenhuma outra disciplina é fechada automaticamente.
       </div>
 

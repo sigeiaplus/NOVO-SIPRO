@@ -4,10 +4,11 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   History,
   Info,
-  Layers,
   Loader2,
   Lock,
   RefreshCw,
@@ -20,10 +21,12 @@ import { Divisao } from '../../types/matrizCurricular';
 import { fetchDivisoes } from '../../lib/matrizCurricularApi';
 import {
   FechamentoAtivoDetalhado,
+  IndicadorFechamento,
   PendenciaFechamento,
   TurmaDisciplinaEscola,
   fecharDivisaoTurmaDisciplina,
   fetchFechamentosAtivosDetalhados,
+  fetchIndicadoresDivisao,
   fetchTurmasDisciplinas,
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
@@ -33,6 +36,9 @@ interface Props {
   currentUser?: SiproUser | null;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
 }
+
+const MENSAGEM_PENDENCIA =
+  'Existem pendências nesta divisão. Consulte Fechamento de Divisão para verificar os detalhes em Aulas e Avaliações.';
 
 const formatarDataHora = (valor?: string | null) => {
   if (!valor) return '—';
@@ -46,6 +52,26 @@ const formatarDataHora = (valor?: string | null) => {
     minute: '2-digit',
   });
 };
+
+const formatarData = (valor?: string | null) => {
+  if (!valor) return '—';
+  const texto = String(valor);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(texto)
+    ? new Date(`${texto}T00:00:00`)
+    : new Date(texto);
+  if (Number.isNaN(d.getTime())) return texto;
+  return d.toLocaleDateString('pt-BR');
+};
+
+const hojeISO = () => {
+  const d = new Date();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mes}-${dia}`;
+};
+
+const chaveIndicador = (divisaoId: string, turmaDisciplinaId: string) =>
+  `${divisaoId}|${turmaDisciplinaId}`;
 
 const combinacaoFechada = (
   fechamentos: FechamentoAtivoDetalhado[],
@@ -79,11 +105,17 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   const [divisoes, setDivisoes] = useState<Divisao[]>([]);
   const [fechamentos, setFechamentos] = useState<FechamentoAtivoDetalhado[]>([]);
 
-  const [turmaId, setTurmaId] = useState('');
-  const [turmaDisciplinaId, setTurmaDisciplinaId] = useState('');
-  const [divisaoId, setDivisaoId] = useState('');
+  const [expandidaTurmaId, setExpandidaTurmaId] = useState<string | null>(null);
+  const [indicadores, setIndicadores] = useState<Record<string, IndicadorFechamento>>({});
+  const [carregandoIndicadores, setCarregandoIndicadores] = useState(false);
 
+  const [selecaoModal, setSelecaoModal] = useState<{
+    td: TurmaDisciplinaEscola;
+    divisao: Divisao;
+  } | null>(null);
   const [confirmacao, setConfirmacao] = useState<'FECHAR' | 'REABRIR' | null>(null);
+  const [dataOficial, setDataOficial] = useState('');
+  const [confirmarDataFutura, setConfirmarDataFutura] = useState(false);
   const [executando, setExecutando] = useState(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [pendencias, setPendencias] = useState<PendenciaFechamento[]>([]);
@@ -142,40 +174,40 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }, [tds]);
 
-  const disciplinasDaTurma = useMemo(
-    () => tds.filter((td) => td.turmaId === turmaId),
-    [tds, turmaId]
+  const carregarIndicadoresTurma = useCallback(
+    async (turmaId: string) => {
+      const tdsTurma = tds.filter((td) => td.turmaId === turmaId);
+      if (tdsTurma.length === 0 || divisoes.length === 0) {
+        setIndicadores({});
+        return;
+      }
+      setCarregandoIndicadores(true);
+      try {
+        const resultados = await Promise.all(
+          divisoes.map((divisao) => fetchIndicadoresDivisao(divisao, tdsTurma))
+        );
+        const mapa: Record<string, IndicadorFechamento> = {};
+        resultados.forEach((res, index) => {
+          const divisao = divisoes[index];
+          res.data.forEach((ind) => {
+            mapa[chaveIndicador(divisao.id, ind.turmaDisciplinaId)] = ind;
+          });
+        });
+        setIndicadores(mapa);
+      } finally {
+        setCarregandoIndicadores(false);
+      }
+    },
+    [tds, divisoes]
   );
 
   useEffect(() => {
-    if (turmas.length > 0 && !turmas.some((t) => t.id === turmaId)) {
-      setTurmaId(turmas[0].id);
+    if (!expandidaTurmaId) {
+      setIndicadores({});
+      return;
     }
-  }, [turmas, turmaId]);
-
-  useEffect(() => {
-    if (
-      disciplinasDaTurma.length > 0 &&
-      !disciplinasDaTurma.some((td) => td.id === turmaDisciplinaId)
-    ) {
-      setTurmaDisciplinaId(disciplinasDaTurma[0].id);
-    }
-  }, [disciplinasDaTurma, turmaDisciplinaId]);
-
-  useEffect(() => {
-    if (divisoes.length > 0 && !divisoes.some((d) => d.id === divisaoId)) {
-      setDivisaoId(divisoes[0].id);
-    }
-  }, [divisoes, divisaoId]);
-
-  const turmaSelecionada = turmas.find((t) => t.id === turmaId) || null;
-  const tdSelecionado = disciplinasDaTurma.find((td) => td.id === turmaDisciplinaId) || null;
-  const divisaoSelecionada = divisoes.find((d) => d.id === divisaoId) || null;
-
-  const fechamentoSelecionado =
-    tdSelecionado && divisaoSelecionada
-      ? combinacaoFechada(fechamentos, tdSelecionado.id, divisaoSelecionada)
-      : undefined;
+    carregarIndicadoresTurma(expandidaTurmaId);
+  }, [expandidaTurmaId, carregarIndicadoresTurma, fechamentos]);
 
   const fechamentosLista = useMemo(() => {
     return fechamentos
@@ -195,69 +227,99 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       );
   }, [fechamentos, tds, divisoes]);
 
-  const abrirConfirmacao = (tipo: 'FECHAR' | 'REABRIR') => {
+  const abrirFechar = (td: TurmaDisciplinaEscola, divisao: Divisao) => {
     setErroAcao(null);
     setPendencias([]);
-    setConfirmacao(tipo);
+    setConfirmarDataFutura(false);
+    setSelecaoModal({ td, divisao });
+    setDataOficial(divisao.dataFim || hojeISO());
+    setConfirmacao('FECHAR');
+  };
+
+  const abrirReabrir = (td: TurmaDisciplinaEscola, divisao: Divisao) => {
+    setErroAcao(null);
+    setPendencias([]);
+    setConfirmarDataFutura(false);
+    setSelecaoModal({ td, divisao });
+    setDataOficial('');
+    setConfirmacao('REABRIR');
+  };
+
+  const fecharModal = () => {
+    if (executando) return;
+    setConfirmacao(null);
+    setSelecaoModal(null);
+    setErroAcao(null);
+    setPendencias([]);
+    setConfirmarDataFutura(false);
   };
 
   const confirmarAcao = async () => {
-    if (!confirmacao || !tdSelecionado || !divisaoSelecionada) return;
-    if (confirmacao === 'FECHAR' && !podeFechar) {
-      onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
-      setConfirmacao(null);
-      return;
-    }
-    if (confirmacao === 'REABRIR' && !podeReabrir) {
-      onShowToast('Faça login com um usuário autorizado do SIPRO para reabrir uma divisão.', 'warning');
-      setConfirmacao(null);
-      return;
-    }
-
-    setExecutando(true);
-    setErroAcao(null);
-    setPendencias([]);
+    if (!confirmacao || !selecaoModal) return;
+    const { td, divisao } = selecaoModal;
 
     if (confirmacao === 'FECHAR') {
+      if (!podeFechar) {
+        onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
+        return;
+      }
+      if (pendencias.length > 0) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficial)) {
+        setErroAcao('Informe a data oficial do fechamento.');
+        return;
+      }
+      if (dataOficial > hojeISO() && !confirmarDataFutura) {
+        setConfirmarDataFutura(true);
+        return;
+      }
+
+      setExecutando(true);
+      setErroAcao(null);
+      setPendencias([]);
       const res = await fecharDivisaoTurmaDisciplina(
-        divisaoSelecionada,
-        tdSelecionado.id,
-        activeSchool.id
+        divisao,
+        td.id,
+        activeSchool.id,
+        dataOficial
       );
       setExecutando(false);
       if (!res.success) {
         setErroAcao(res.error || 'Não foi possível fechar a divisão.');
         setPendencias(res.pendencias || []);
-        setConfirmacao(null);
         return;
       }
       onShowToast(
         res.turmas > 0
-          ? `Divisão "${divisaoSelecionada.nome}" fechada para ${tdSelecionado.disciplinaNome || 'a disciplina'} (${tdSelecionado.turmaNome}).`
+          ? `Divisão "${divisao.nome}" fechada para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
           : 'Esta combinação já estava fechada.',
         res.turmas > 0 ? 'success' : 'info'
       );
     } else {
-      const res = await reabrirDivisaoTurmaDisciplina(
-        divisaoSelecionada,
-        tdSelecionado.id,
-        currentUser?.id
-      );
+      if (!podeReabrir) {
+        onShowToast('Faça login com um usuário autorizado do SIPRO para reabrir uma divisão.', 'warning');
+        return;
+      }
+      setExecutando(true);
+      setErroAcao(null);
+      setPendencias([]);
+      const res = await reabrirDivisaoTurmaDisciplina(divisao, td.id, currentUser?.id);
       setExecutando(false);
       if (!res.success) {
         setErroAcao(res.error || 'Não foi possível reabrir a divisão.');
-        setConfirmacao(null);
         return;
       }
       onShowToast(
         res.turmas > 0
-          ? `Divisão "${divisaoSelecionada.nome}" reaberta para ${tdSelecionado.disciplinaNome || 'a disciplina'} (${tdSelecionado.turmaNome}).`
+          ? `Divisão "${divisao.nome}" reaberta para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
           : 'Nenhum fechamento ativo foi encontrado para reabrir.',
         'success'
       );
     }
 
     setConfirmacao(null);
+    setSelecaoModal(null);
+    setDataOficial('');
+    setConfirmarDataFutura(false);
     await carregar();
   };
 
@@ -282,7 +344,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               Gestão Acadêmica SIPRO+
             </span>
           </div>
-          <h1 className="text-xl font-black tracking-tight">Fechamento e Reabertura de Trimestres</h1>
+          <h1 className="text-xl font-black tracking-tight">Fechamento de Divisão</h1>
           <p className="text-xs text-sky-200 max-w-3xl">
             O bloqueio vale somente para a combinação turma + disciplina + divisão. As notas finais
             continuam sendo calculadas e sincronizadas pelo SIDED+ em <code>notas_confirmadas</code>.
@@ -304,9 +366,9 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-xs text-sky-950 flex items-start gap-3">
         <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <p className="font-semibold leading-relaxed">
-          Fechar uma divisão bloqueia alterações acadêmicas (aulas, chamadas e faltas) apenas para a
-          turma, disciplina e divisão selecionadas. Outras disciplinas, turmas e divisões continuam
-          abertas. Reabrir restaura a edição e registra a data de reabertura no histórico.
+          Selecione uma turma ativa e clique no ícone de fechamento para ver suas disciplinas e
+          divisões. O fechamento só é liberado quando não há pendências de aulas ou notas. Reabrir
+          restaura a edição e preserva o histórico.
         </p>
       </div>
 
@@ -317,254 +379,227 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         </div>
       )}
 
-      {erroAcao && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs text-amber-950 space-y-2">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-            <p className="font-semibold leading-relaxed">{erroAcao}</p>
-          </div>
-          {pendencias.length > 0 && (
-            <div className="bg-white/70 border border-amber-200 rounded-xl p-3 space-y-1">
-              {pendencias.map((p) => (
-                <div key={p.turmaDisciplinaId} className="text-[11px]">
-                  <strong>{p.turma}:</strong> {p.motivos.join('; ')}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Seleção */}
-      <div className="bg-white rounded-2xl border border-sky-200 shadow-xs p-5 space-y-4">
-        <div className="flex items-center gap-2 border-b border-sky-100 pb-3">
-          <Layers className="w-4 h-4 text-sky-700" />
+      {/* Turmas ativas da escola */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <SchoolIcon className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Selecionar turma, disciplina e trimestre/divisão
+            Turmas ativas da escola ({turmas.length})
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Turma</label>
-            <select
-              value={turmaId}
-              onChange={(e) => setTurmaId(e.target.value)}
-              disabled={turmas.length === 0}
-              className="w-full px-3.5 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
-            >
-              {turmas.length === 0 && <option value="">Sem turmas nesta escola</option>}
-              {turmas.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nome}
-                  {t.codigo ? ` (${t.codigo})` : ''}
-                </option>
-              ))}
-            </select>
+        {turmas.length === 0 ? (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs font-semibold text-amber-950">
+            Nenhuma turma ativa encontrada nesta escola.
           </div>
+        ) : (
+          <div className="space-y-3">
+            {turmas.map((turma) => {
+              const expandida = expandidaTurmaId === turma.id;
+              const disciplinas = tds
+                .filter((td) => td.turmaId === turma.id)
+                .sort((a, b) =>
+                  String(a.disciplinaNome || '').localeCompare(String(b.disciplinaNome || ''), 'pt-BR')
+                );
 
-          <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Disciplina</label>
-            <select
-              value={turmaDisciplinaId}
-              onChange={(e) => setTurmaDisciplinaId(e.target.value)}
-              disabled={disciplinasDaTurma.length === 0}
-              className="w-full px-3.5 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
-            >
-              {disciplinasDaTurma.length === 0 && <option value="">Sem disciplinas vinculadas</option>}
-              {disciplinasDaTurma.map((td) => (
-                <option key={td.id} value={td.id}>
-                  {td.disciplinaNome || td.disciplinaId || 'Disciplina sem nome'}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">
-              Trimestre / Divisão
-            </label>
-            <select
-              value={divisaoId}
-              onChange={(e) => setDivisaoId(e.target.value)}
-              disabled={divisoes.length === 0}
-              className="w-full px-3.5 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
-            >
-              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
-              {divisoes.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
-      {/* Situação da combinação selecionada */}
-      {tdSelecionado && divisaoSelecionada ? (
-        <div className="bg-white rounded-2xl border border-sky-200 shadow-xs p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-sky-700" />
-                Situação da combinação selecionada
-              </h2>
-              <p className="text-xs font-bold text-slate-800">
-                {turmaSelecionada?.nome || tdSelecionado.turmaNome} •{' '}
-                {tdSelecionado.disciplinaNome || tdSelecionado.disciplinaId || 'Disciplina'} •{' '}
-                {divisaoSelecionada.nome}
-              </p>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold border ${
-                fechamentoSelecionado
-                  ? 'bg-rose-100 text-rose-800 border-rose-300'
-                  : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-              }`}
-            >
-              {fechamentoSelecionado ? (
-                <>
-                  <Lock className="w-3.5 h-3.5" /> FECHADA
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5" /> ABERTA
-                </>
-              )}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <span className="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">
-                Turma
-              </span>
-              <strong className="text-slate-800">{turmaSelecionada?.nome || tdSelecionado.turmaNome}</strong>
-            </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <span className="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">
-                Disciplina
-              </span>
-              <strong className="text-slate-800">
-                {tdSelecionado.disciplinaNome || tdSelecionado.disciplinaId || '—'}
-              </strong>
-            </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <span className="block text-[10px] font-extrabold uppercase text-slate-500 mb-0.5">
-                Divisão
-              </span>
-              <strong className="text-slate-800">{divisaoSelecionada.nome}</strong>
-            </div>
-          </div>
-
-          {fechamentoSelecionado ? (
-            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-extrabold">Divisão fechada nesta combinação</p>
-                  <p className="font-semibold mt-0.5">
-                    Fechada em {formatarDataHora(fechamentoSelecionado.fechadoEm)}. A consulta dos
-                    dados continua liberada; a edição acadêmica desta combinação está bloqueada.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => abrirConfirmacao('REABRIR')}
-                disabled={!podeReabrir}
-                title={podeReabrir ? 'Reabrir esta combinação' : 'Usuário autenticado necessário'}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
-              >
-                <Unlock className="w-4 h-4" /> Reabrir divisão
-              </button>
-            </div>
-          ) : (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-extrabold">Divisão aberta nesta combinação</p>
-                  <p className="font-semibold mt-0.5">
-                    O fechamento só será aplicado a esta turma, disciplina e divisão, após a
-                    confirmação e a verificação das pendências do SIDED+.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => abrirConfirmacao('FECHAR')}
-                disabled={!podeFechar}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-800 text-white text-xs font-extrabold hover:bg-sky-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
-              >
-                <Lock className="w-4 h-4" /> Fechar divisão
-              </button>
-            </div>
-          )}
-          <p className="text-[11px] font-semibold text-slate-500">
-            A reabertura está disponível para usuários autenticados do SIPRO e preserva o histórico.
-          </p>
-        </div>
-      ) : (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs font-semibold text-amber-950">
-          Selecione turma, disciplina e divisão para ver a situação desta combinação.
-        </div>
-      )}
-
-      {/* Situação das divisões da turma/disciplina */}
-      {tdSelecionado && divisoes.length > 0 && (
-        <div className="bg-white rounded-2xl border border-sky-200 shadow-xs p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-sky-700" />
-            <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-              Situação por divisão — {turmaSelecionada?.nome || tdSelecionado.turmaNome} /{' '}
-              {tdSelecionado.disciplinaNome || 'Disciplina'}
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {divisoes.map((d) => {
-              const fech = combinacaoFechada(fechamentos, tdSelecionado.id, d);
-              const ativa = d.id === divisaoId;
               return (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setDivisaoId(d.id)}
-                  className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-                    ativa
-                      ? 'border-sky-500 bg-sky-50 shadow-xs'
-                      : 'border-slate-200 bg-white hover:border-sky-300 hover:bg-sky-50/40'
-                  }`}
+                <div
+                  key={turma.id}
+                  className="bg-white rounded-2xl border border-sky-200 shadow-xs overflow-hidden"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-extrabold text-sky-950">{d.nome}</span>
-                    {fech ? (
-                      <Lock className="w-3.5 h-3.5 text-rose-700 shrink-0" />
-                    ) : (
-                      <Unlock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                    )}
+                  <div className="p-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 shrink-0">
+                        <SchoolIcon className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-extrabold text-sky-950 truncate">
+                          {turma.nome}
+                          {turma.codigo ? ` (${turma.codigo})` : ''}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          {disciplinas.length} disciplina(s)
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandidaTurmaId(expandida ? null : turma.id)}
+                      aria-expanded={expandida}
+                      title={expandida ? 'Recolher gerenciamento da turma' : 'Gerenciar fechamento desta turma'}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-800 text-white hover:bg-sky-900 transition-all cursor-pointer shrink-0"
+                    >
+                      <Lock className="w-4 h-4" />
+                      {expandida ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
                   </div>
-                  <span
-                    className={`inline-block mt-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                      fech
-                        ? 'bg-rose-100 text-rose-800 border-rose-300'
-                        : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                    }`}
-                  >
-                    {fech ? 'FECHADA' : 'ABERTA'}
-                  </span>
-                  {fech?.fechadoEm && (
-                    <p className="mt-1.5 text-[10px] font-semibold text-slate-600">
-                      {formatarDataHora(fech.fechadoEm)}
-                    </p>
+
+                  {expandida && (
+                    <div className="border-t border-sky-100 bg-sky-50/40 p-4 space-y-4">
+                      {carregandoIndicadores && (
+                        <div className="flex items-center gap-2 text-[11px] font-bold text-sky-800">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Carregando indicadores de aulas e notas...
+                        </div>
+                      )}
+
+                      {disciplinas.length === 0 ? (
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs font-semibold text-amber-950">
+                          Esta turma não possui disciplinas vinculadas.
+                        </div>
+                      ) : (
+                        disciplinas.map((td) => (
+                          <div
+                            key={td.id}
+                            className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3"
+                          >
+                            <div className="flex items-center gap-2">
+                              <BookOpen className="w-4 h-4 text-sky-700 shrink-0" />
+                              <h4 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
+                                {td.disciplinaNome || td.disciplinaId || 'Disciplina sem nome'}
+                              </h4>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                              {divisoes.map((divisao) => {
+                                const fechamento = combinacaoFechada(fechamentos, td.id, divisao);
+                                const ind = indicadores[chaveIndicador(divisao.id, td.id)];
+                                const pendente = !fechamento && !!ind && ind.motivos.length > 0;
+                                const semIndicador = !ind || carregandoIndicadores;
+
+                                return (
+                                  <div
+                                    key={divisao.id}
+                                    className={`rounded-xl border p-3.5 space-y-2.5 ${
+                                      fechamento
+                                        ? 'border-rose-200 bg-rose-50/60'
+                                        : pendente
+                                          ? 'border-amber-300 bg-amber-50/60'
+                                          : 'border-emerald-200 bg-emerald-50/40'
+                                    }`}
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div>
+                                        <p className="text-xs font-extrabold text-sky-950">
+                                          {divisao.nome}
+                                        </p>
+                                        <p className="text-[10px] font-semibold text-slate-500 flex items-center gap-1 mt-0.5">
+                                          <Calendar className="w-3 h-3" />
+                                          Último dia: {formatarData(divisao.dataFim)}
+                                        </p>
+                                      </div>
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                          fechamento
+                                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                            : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        }`}
+                                      >
+                                        {fechamento ? (
+                                          <>
+                                            <Lock className="w-3 h-3" /> FECHADA
+                                          </>
+                                        ) : (
+                                          <>
+                                            <CheckCircle2 className="w-3 h-3" /> ABERTA
+                                          </>
+                                        )}
+                                      </span>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                      <div className="bg-white/80 border border-slate-200 rounded-lg p-2">
+                                        <span className="block text-[9px] font-extrabold uppercase text-slate-500">
+                                          AULAS
+                                        </span>
+                                        <strong className="text-slate-800">
+                                          {ind
+                                            ? `${ind.aulasLecionadas} de ${ind.aulasPrevistas}`
+                                            : '...'}
+                                        </strong>
+                                      </div>
+                                      <div className="bg-white/80 border border-slate-200 rounded-lg p-2">
+                                        <span className="block text-[9px] font-extrabold uppercase text-slate-500">
+                                          NOTAS
+                                        </span>
+                                        <strong className="text-slate-800">
+                                          {ind
+                                            ? ind.exigeNota
+                                              ? `${ind.notasRegistradas} de ${ind.notasEsperadas}`
+                                              : 'Não exigida'
+                                            : '...'}
+                                        </strong>
+                                      </div>
+                                    </div>
+
+                                    {fechamento && (
+                                      <p className="text-[10px] font-semibold text-rose-900 leading-relaxed">
+                                        Data oficial:{' '}
+                                        {fechamento.dataFechamento
+                                          ? formatarData(fechamento.dataFechamento)
+                                          : formatarDataHora(fechamento.fechadoEm)}
+                                        <br />
+                                        Registro técnico: {formatarDataHora(fechamento.fechadoEm)}
+                                      </p>
+                                    )}
+
+                                    {pendente && ind && (
+                                      <div className="bg-white/80 border border-amber-200 rounded-lg p-2 text-[10px] text-amber-950 font-semibold leading-relaxed space-y-1">
+                                        <p>{MENSAGEM_PENDENCIA}</p>
+                                        <ul className="list-disc pl-4 space-y-0.5">
+                                          {ind.motivos.map((motivo) => (
+                                            <li key={motivo}>{motivo}</li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+
+                                    {fechamento ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirReabrir(td, divisao)}
+                                        disabled={!podeReabrir}
+                                        title={
+                                          podeReabrir
+                                            ? 'Reabrir esta combinação'
+                                            : 'Usuário autenticado necessário'
+                                        }
+                                        className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                      >
+                                        <Unlock className="w-4 h-4" /> Reabrir divisão
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => abrirFechar(td, divisao)}
+                                        disabled={!podeFechar || pendente || semIndicador}
+                                        title={
+                                          pendente
+                                            ? 'Existem pendências nesta divisão.'
+                                            : semIndicador
+                                              ? 'Aguarde o carregamento dos indicadores.'
+                                              : 'Fechar divisão'
+                                        }
+                                        className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-sky-800 text-white text-xs font-extrabold hover:bg-sky-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                      >
+                                        <Lock className="w-4 h-4" /> Fechar divisão
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Fechamentos existentes */}
       <div className="bg-white rounded-2xl border border-sky-200 shadow-xs overflow-hidden">
@@ -589,8 +624,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                   <th className="py-2.5 px-3 border-b border-sky-300">Turma</th>
                   <th className="py-2.5 px-3 border-b border-sky-300">Disciplina</th>
                   <th className="py-2.5 px-3 border-b border-sky-300">Divisão</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Fechada em</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300 text-center">Situação</th>
+                  <th className="py-2.5 px-3 border-b border-sky-300">Data oficial</th>
+                  <th className="py-2.5 px-3 border-b border-sky-300">Registrada em</th>
                   <th className="py-2.5 px-3 border-b border-sky-300 text-center">Ação</th>
                 </tr>
               </thead>
@@ -604,13 +639,11 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                     <td className="py-2.5 px-3 font-bold text-slate-800">
                       {f.div?.nome || `Divisão ${f.trimestre}`}
                     </td>
+                    <td className="py-2.5 px-3 font-bold text-slate-800">
+                      {f.dataFechamento ? formatarData(f.dataFechamento) : '—'}
+                    </td>
                     <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
                       {formatarDataHora(f.fechadoEm)}
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">
-                        <Lock className="w-3 h-3" /> FECHADA
-                      </span>
                     </td>
                     <td className="py-2.5 px-3 text-center">
                       <button
@@ -618,12 +651,15 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                         disabled={!podeReabrir}
                         title={podeReabrir ? 'Reabrir esta combinação' : 'Usuário autenticado necessário'}
                         onClick={() => {
-                          if (f.td) {
-                            setTurmaId(f.td.turmaId);
-                            setTurmaDisciplinaId(f.td.id);
+                          const td = tds.find((t) => t.id === f.turmaDisciplinaId);
+                          const div =
+                            divisoes.find((d) => f.divisaoId && d.id === f.divisaoId) ||
+                            divisoes.find((d) => Number(d.ordem) === Number(f.trimestre));
+                          if (!td || !div) {
+                            onShowToast('Não foi possível localizar a turma, a disciplina ou a divisão.', 'warning');
+                            return;
                           }
-                          if (f.div) setDivisaoId(f.div.id);
-                          abrirConfirmacao('REABRIR');
+                          abrirReabrir(td, div);
                         }}
                         className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
                       >
@@ -639,7 +675,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       </div>
 
       {/* Modal de confirmação */}
-      {confirmacao && tdSelecionado && divisaoSelecionada && (
+      {confirmacao && selecaoModal && (
         <div className="fixed inset-0 bg-sky-950/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-5 border border-sky-200 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
@@ -655,7 +691,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               </div>
               <button
                 type="button"
-                onClick={() => !executando && setConfirmacao(null)}
+                onClick={fecharModal}
                 className="text-slate-400 hover:text-slate-700 cursor-pointer"
                 aria-label="Fechar"
               >
@@ -665,47 +701,97 @@ export const FechamentoTrimestres: React.FC<Props> = ({
 
             <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-950 space-y-1">
               <p>
-                <strong>Turma:</strong> {turmaSelecionada?.nome || tdSelecionado.turmaNome}
+                <strong>Turma:</strong> {selecaoModal.td.turmaNome}
               </p>
               <p>
                 <strong>Disciplina:</strong>{' '}
-                {tdSelecionado.disciplinaNome || tdSelecionado.disciplinaId || '—'}
+                {selecaoModal.td.disciplinaNome || selecaoModal.td.disciplinaId || '—'}
               </p>
               <p>
-                <strong>Divisão:</strong> {divisaoSelecionada.nome}
+                <strong>Divisão:</strong> {selecaoModal.divisao.nome}
               </p>
             </div>
 
-            <p className="text-xs text-slate-700 leading-relaxed">
-              {confirmacao === 'FECHAR' ? (
-                <>
+            {erroAcao && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 space-y-1.5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <p className="font-semibold leading-relaxed">{erroAcao}</p>
+                </div>
+                {pendencias.length > 0 && (
+                  <ul className="list-disc pl-6 text-[11px] font-semibold space-y-0.5">
+                    {pendencias[0].motivos.map((motivo) => (
+                      <li key={motivo}>{motivo}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {confirmacao === 'FECHAR' ? (
+              <>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-extrabold text-sky-900">
+                    Data oficial do fechamento
+                  </label>
+                  <input
+                    type="date"
+                    value={dataOficial}
+                    disabled={executando || pendencias.length > 0}
+                    onChange={(e) => {
+                      setDataOficial(e.target.value);
+                      setConfirmarDataFutura(false);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
+                  />
+                  <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">
+                    Sugestão: último dia da divisão ({formatarData(selecaoModal.divisao.dataFim)}).
+                    Você pode informar outra data. O momento técnico da operação será registrado
+                    separadamente em <code>fechado_em</code>.
+                  </p>
+                </div>
+
+                {confirmarDataFutura && (
+                  <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-3 text-xs text-amber-950 font-semibold leading-relaxed flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      Você selecionou uma data futura para o fechamento desta divisão. Deseja
+                      continuar?
+                    </span>
+                  </div>
+                )}
+
+                <p className="text-xs text-slate-700 leading-relaxed">
                   Após fechar, <strong>somente esta combinação</strong> ficará bloqueada para
                   alterações acadêmicas (aulas, chamadas e faltas). Outras disciplinas, turmas e
-                  divisões continuam abertas. A data/hora do fechamento será registrada em{' '}
-                  <code className="font-mono">trimestres_fechados</code>. As notas finais continuam
-                  sincronizadas pelo SIDED+.
-                </>
-              ) : (
-                <>
+                  divisões continuam abertas. As notas finais continuam sincronizadas pelo SIDED+.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs text-slate-700 leading-relaxed">
                   Deseja reabrir esta combinação? As permissões de edição acadêmica voltam a valer.
                   O registro de fechamento é preservado no histórico e recebe a data/hora de
                   abertura. A reabertura fica registrada para o usuário autenticado do SIPRO.
-                </>
-              )}
-            </p>
+                </p>
+              </>
+            )}
 
             <div className="flex items-center justify-end space-x-2 pt-2">
               <button
                 type="button"
                 disabled={executando}
-                onClick={() => setConfirmacao(null)}
+                onClick={fecharModal}
                 className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                disabled={executando}
+                disabled={
+                  executando ||
+                  (confirmacao === 'FECHAR' && (!dataOficial || pendencias.length > 0))
+                }
                 onClick={confirmarAcao}
                 className={`px-4 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 ${
                   confirmacao === 'FECHAR'
@@ -714,7 +800,13 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 }`}
               >
                 {executando && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{confirmacao === 'FECHAR' ? 'Confirmar fechamento' : 'Confirmar reabertura'}</span>
+                <span>
+                  {confirmacao === 'FECHAR'
+                    ? confirmarDataFutura
+                      ? 'Confirmar data futura'
+                      : 'Confirmar fechamento'
+                    : 'Confirmar reabertura'}
+                </span>
               </button>
             </div>
           </div>
