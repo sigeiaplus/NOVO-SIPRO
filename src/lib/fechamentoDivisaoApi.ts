@@ -15,7 +15,8 @@
 //       * todas as aulas criadas da divisão com chamada registrada;
 //       * notas lançadas até `parametro_divisoes.valor_divisao` (quando o tipo
 //         de lançamento exige nota).
-//   - Reabrir é restrito ao Administrador (regra aplicada na tela).
+//   - Reabrir é permitido a qualquer usuário autenticado do SIPRO; o
+//     responsável é gravado em `aberto_por_usuario_id` (public.users.id).
 //
 // Nenhuma tabela de fechamento paralela é criada.
 
@@ -718,7 +719,8 @@ export async function fecharDivisaoTurmaDisciplina(
  */
 export async function reabrirDivisaoTurmaDisciplina(
   divisao: Divisao,
-  turmaDisciplinaId: string
+  turmaDisciplinaId: string,
+  usuarioId?: string | null
 ): Promise<{ success: boolean; error: string | null; turmas: number }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
@@ -727,15 +729,58 @@ export async function reabrirDivisaoTurmaDisciplina(
   if (!divisao?.id || !turmaDisciplinaId) {
     return { success: false, error: 'Selecione a turma, a disciplina e a divisão.', turmas: 0 };
   }
+  if (!usuarioId) {
+    return {
+      success: false,
+      error: 'Usuário não autenticado. Faça login para reabrir a divisão.',
+      turmas: 0,
+    };
+  }
+
+  // Confirma que o responsável tem acesso legítimo ao SIPRO. Não exige perfil
+  // de administrador; aceita usuários de `users` e o login legado de `admins`.
+  const usuarioRes = await client.from('users').select('id').eq('id', usuarioId).maybeSingle();
+  if (usuarioRes.error) {
+    return { success: false, error: `Erro ao validar o usuário: ${usuarioRes.error.message}`, turmas: 0 };
+  }
+  const usuarioValido = !!usuarioRes.data?.id;
+  let adminValido = false;
+  if (!usuarioValido) {
+    const adminRes = await client.from('admins').select('id').eq('id', usuarioId).maybeSingle();
+    if (adminRes.error) {
+      return { success: false, error: `Erro ao validar o usuário: ${adminRes.error.message}`, turmas: 0 };
+    }
+    adminValido = !!adminRes.data?.id;
+  }
+  if (!usuarioValido && !adminValido) {
+    return { success: false, error: 'Usuário sem acesso autorizado ao SIPRO.', turmas: 0 };
+  }
 
   const agora = new Date().toISOString();
-  const { data, error } = await client
+  const registro: Record<string, any> = { aberto_em: agora };
+  if (usuarioValido) registro.aberto_por_usuario_id = usuarioId;
+  else registro.aberto_por_admin = usuarioId;
+
+  let { data, error } = await client
     .from('trimestres_fechados')
-    .update({ aberto_em: agora })
+    .update(registro)
     .eq('turma_disciplina_id', turmaDisciplinaId)
     .eq('trimestre', Number(divisao.ordem))
     .is('aberto_em', null)
     .select('id');
+
+  // Compatibilidade com bancos que ainda não receberam a migração da coluna.
+  if (error && usuarioValido && /aberto_por_usuario_id/i.test(error.message)) {
+    const fallback = await client
+      .from('trimestres_fechados')
+      .update({ aberto_em: agora })
+      .eq('turma_disciplina_id', turmaDisciplinaId)
+      .eq('trimestre', Number(divisao.ordem))
+      .is('aberto_em', null)
+      .select('id');
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     const dica = tabelaFechamentoAusente(error.message)

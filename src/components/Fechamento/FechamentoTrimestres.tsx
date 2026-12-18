@@ -66,7 +66,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   onShowToast,
 }) => {
   const userRole = (currentUser?.role || '').toLowerCase();
-  const isAdmin = userRole.includes('admin');
+  const podeReabrir = !!currentUser?.id;
   const podeFechar =
     userRole.includes('admin') ||
     userRole.includes('secretaria') ||
@@ -208,8 +208,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       setConfirmacao(null);
       return;
     }
-    if (confirmacao === 'REABRIR' && !isAdmin) {
-      onShowToast('Somente o Administrador pode reabrir uma divisão.', 'warning');
+    if (confirmacao === 'REABRIR' && !podeReabrir) {
+      onShowToast('Faça login com um usuário autorizado do SIPRO para reabrir uma divisão.', 'warning');
       setConfirmacao(null);
       return;
     }
@@ -238,7 +238,11 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         res.turmas > 0 ? 'success' : 'info'
       );
     } else {
-      const res = await reabrirDivisaoTurmaDisciplina(divisaoSelecionada, tdSelecionado.id);
+      const res = await reabrirDivisaoTurmaDisciplina(
+        divisaoSelecionada,
+        tdSelecionado.id,
+        currentUser?.id
+      );
       setExecutando(false);
       if (!res.success) {
         setErroAcao(res.error || 'Não foi possível reabrir a divisão.');
@@ -469,8 +473,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => abrirConfirmacao('REABRIR')}
-                disabled={!isAdmin}
-                title={isAdmin ? 'Reabrir esta combinação' : 'Somente o Administrador pode reabrir'}
+                disabled={!podeReabrir}
+                title={podeReabrir ? 'Reabrir esta combinação' : 'Usuário autenticado necessário'}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
               >
                 <Unlock className="w-4 h-4" /> Reabrir divisão
@@ -498,11 +502,9 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               </button>
             </div>
           )}
-          {!isAdmin && (
-            <p className="text-[11px] font-semibold text-slate-500">
-              Reabertura restrita ao Administrador, conforme a regra do SIDED+.
-            </p>
-          )}
+          <p className="text-[11px] font-semibold text-slate-500">
+            A reabertura está disponível para usuários autenticados do SIPRO e preserva o histórico.
+          </p>
         </div>
       ) : (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs font-semibold text-amber-950">
@@ -613,8 +615,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                     <td className="py-2.5 px-3 text-center">
                       <button
                         type="button"
-                        disabled={!isAdmin}
-                        title={isAdmin ? 'Reabrir esta combinação' : 'Somente o Administrador pode reabrir'}
+                        disabled={!podeReabrir}
+                        title={podeReabrir ? 'Reabrir esta combinação' : 'Usuário autenticado necessário'}
                         onClick={() => {
                           if (f.td) {
                             setTurmaId(f.td.turmaId);
@@ -687,7 +689,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 <>
                   Deseja reabrir esta combinação? As permissões de edição acadêmica voltam a valer.
                   O registro de fechamento é preservado no histórico e recebe a data/hora de
-                  abertura. Somente o Administrador pode reabrir.
+                  abertura. A reabertura fica registrada para o usuário autenticado do SIPRO.
                 </>
               )}
             </p>
