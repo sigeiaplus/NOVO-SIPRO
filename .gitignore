@@ -1,3 +1,4 @@
+*.patch
 *.sql
 *.zip
 node_modules/
