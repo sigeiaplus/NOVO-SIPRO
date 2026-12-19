@@ -1195,3 +1195,68 @@ export function calcularDivisaoPorData(
   }
   return null;
 }
+
+// --- METAS ADMINISTRATIVAS DE AULAS (Matriz Curricular) ---
+// Configuração administrativa apenas: estes valores NÃO alimentam os
+// cálculos acadêmicos de aulas previstas/dadas/pendentes, que usam a
+// fonte única `contarAulasNaDivisao` (aulas cadastradas/lecionadas).
+
+export interface MetaAulaMatriz {
+  componenteCurricularId: string;
+  divisaoId: string;
+  totalAulas: number | null;
+}
+
+export async function fetchMetasAulasMatriz(
+  componenteIds: string[]
+): Promise<{ data: MetaAulaMatriz[]; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
+  if (componenteIds.length === 0) return { data: [], error: null };
+
+  const { data, error } = await client
+    .from('metas_aulas')
+    .select('componente_curricular_id,divisao_id,total_aulas')
+    .in('componente_curricular_id', componenteIds);
+  if (error) return { data: [], error: limparMensagemTecnica(error.message) };
+
+  return {
+    data: (data ?? [])
+      .filter((m: any) => m.componente_curricular_id && m.divisao_id)
+      .map((m: any) => ({
+        componenteCurricularId: String(m.componente_curricular_id),
+        divisaoId: String(m.divisao_id),
+        totalAulas:
+          m.total_aulas === null || m.total_aulas === undefined ? null : Number(m.total_aulas),
+      })),
+    error: null,
+  };
+}
+
+export async function saveMetasAulasMatriz(
+  metas: {
+    componenteCurricularId: string;
+    divisaoId: string;
+    ordemDivisao: number;
+    totalAulas: number | null;
+  }[],
+  escolaId?: string
+): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
+  if (metas.length === 0) return { success: true, error: null };
+
+  const rows = metas.map((meta) => ({
+    id: `meta-${meta.componenteCurricularId}-${meta.divisaoId}`,
+    trimestre: String(meta.ordemDivisao || 1),
+    divisao_id: meta.divisaoId,
+    componente_curricular_id: meta.componenteCurricularId,
+    escola_id: escolaId || null,
+    total_aulas: meta.totalAulas,
+    atualizado_em: new Date().toISOString(),
+  }));
+
+  const { error } = await client.from('metas_aulas').upsert(rows);
+  if (error) return { success: false, error: limparMensagemTecnica(error.message) };
+  return { success: true, error: null };
+}
