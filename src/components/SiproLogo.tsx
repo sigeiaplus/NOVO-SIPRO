@@ -36,17 +36,17 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
 
   // Color mappings
   const textColor = {
-    light: 'text-blue-600',
+    light: 'text-slate-800',
     dark: 'text-white',
-    colored: 'text-blue-600',
+    colored: 'text-slate-800',
     white: 'text-white',
   }[theme];
 
   const plusColor = {
-    light: 'text-blue-600',
-    dark: 'text-sky-400',
-    colored: 'text-blue-600',
-    white: 'text-sky-300',
+    light: 'text-[#F07824]',
+    dark: 'text-[#F07824]',
+    colored: 'text-[#F07824]',
+    white: 'text-[#FDBA8A]',
   }[theme];
 
   return (
@@ -55,7 +55,7 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
         <div className="relative shrink-0 flex items-center justify-center">
           <img
             src="/sipro_logo.svg"
-            alt="SIPRO+ Logo"
+            alt="SIREDE+ Logo"
             className={`${iconSizes[size]} object-contain drop-shadow-xs transition-transform hover:scale-105`}
             onError={(e) => {
               // Fallback if SVG fails to load
@@ -68,7 +68,7 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
       {variant !== 'icon' && (
         <div className="flex flex-col">
           <div className={`font-black tracking-tight leading-none ${textSizes[size]} ${textColor} flex items-center`}>
-            <span>SIPRO</span>
+            <span>SIREDE</span>
             <span className={plusColor}>+</span>
           </div>
           {showTextSubtitle && (

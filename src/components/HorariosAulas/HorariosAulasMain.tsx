@@ -712,7 +712,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
               <Clock className="w-5 h-5" />
             </span>
             <span className="text-[11px] font-black uppercase tracking-widest text-sky-300">
-              Módulo de Gestão Acadêmica SIPRO+
+              Módulo de Gestão Acadêmica SIREDE+
             </span>
           </div>
           <h1 className="text-xl font-black tracking-tight text-white">Horários da Turma & Geração de Aulas</h1>

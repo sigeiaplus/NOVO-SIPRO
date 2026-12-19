@@ -188,7 +188,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     return formatDateToDisplay(dateStr);
   };
 
-  // Quick Auto-Generator for SIMADE and INEP using SIPRO strict rules
+  // Quick Auto-Generator for SIMADE and INEP using SIREDE+ strict rules
   const handleAutoGenerateCodes = (student: Student) => {
     const newSimade = student.codigoSimade || generateSimadeCode(student.dataNascimento);
     const newInep = student.codigoInep || generateInepCode();

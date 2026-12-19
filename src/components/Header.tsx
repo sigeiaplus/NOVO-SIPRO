@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="bg-sky-100 text-sky-950 shadow-xs border-b border-sky-200 sticky top-0 z-40">
+    <header className="bg-white/95 backdrop-blur text-slate-800 shadow-xs border-b-2 border-[#F07824] sticky top-0 z-40">
       <div className="mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           
@@ -151,7 +151,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <Bell className="h-4 w-4" />
                 <span className="absolute top-1 right-1 w-2 h-2 bg-sky-600 rounded-full"></span>
               </button>
-              <button className="p-1.5 text-sky-700 hover:text-sky-950 rounded-lg hover:bg-sky-200/80" title="Ajuda SIPRO">
+              <button className="p-1.5 text-sky-700 hover:text-sky-950 rounded-lg hover:bg-sky-200/80" title="Ajuda SIREDE+">
                 <HelpCircle className="h-4 w-4" />
               </button>
             </div>

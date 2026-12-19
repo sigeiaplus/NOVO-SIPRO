@@ -1,5 +1,159 @@
 @import "tailwindcss";
 
+/*
+ * SIREDE+ — identidade visual institucional.
+ * Somente camada visual: a paleta azul (sky/blue) usada em todo o sistema
+ * passa a ser a escala laranja institucional, sem alterar componentes,
+ * regras, consultas ou qualquer comportamento.
+ */
+@theme {
+  --color-sirede-50: #fef6ef;
+  --color-sirede-100: #fdeadd;
+  --color-sirede-200: #fad0b5;
+  --color-sirede-300: #f6ae7e;
+  --color-sirede-400: #f28c4c;
+  --color-sirede-500: #f07824;
+  --color-sirede-600: #d9620f;
+  --color-sirede-700: #b34d0d;
+  --color-sirede-800: #8f3f11;
+  --color-sirede-900: #743512;
+  --color-sirede-950: #3f1c07;
+
+  /* Azul institucional antigo -> laranja SIREDE+ */
+  --color-sky-50: #fef6ef;
+  --color-sky-100: #fdeadd;
+  --color-sky-200: #fad0b5;
+  --color-sky-300: #f6ae7e;
+  --color-sky-400: #f28c4c;
+  --color-sky-500: #f07824;
+  --color-sky-600: #d9620f;
+  --color-sky-700: #b34d0d;
+  --color-sky-800: #8f3f11;
+  --color-sky-900: #743512;
+  --color-sky-950: #3f1c07;
+
+  --color-blue-50: #fef6ef;
+  --color-blue-100: #fdeadd;
+  --color-blue-200: #fad0b5;
+  --color-blue-300: #f6ae7e;
+  --color-blue-400: #f28c4c;
+  --color-blue-500: #f07824;
+  --color-blue-600: #d9620f;
+  --color-blue-700: #b34d0d;
+  --color-blue-800: #8f3f11;
+  --color-blue-900: #743512;
+  --color-blue-950: #3f1c07;
+
+  --font-sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
 body, input, button, select, textarea {
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-family: var(--font-sans);
+}
+
+body {
+  background-color: #f7f4f0;
+  color: #1e293b;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: #f07824;
+  color: #fff;
+}
+
+/* ---------- Componentes padronizados ---------- */
+
+/* Campos e seleções: altura, borda, foco e legibilidade únicos */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
+select,
+textarea {
+  border-radius: 0.75rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):focus,
+select:focus,
+textarea:focus {
+  border-color: #f07824;
+  box-shadow: 0 0 0 3px rgb(240 120 36 / 0.22);
+  outline: none;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background-color: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+/* Digitação em maiúsculas na apresentação (valor tratado em maiusculas.ts) */
+input[type="text"]:not([data-preserve-case]),
+input[type="search"]:not([data-preserve-case]),
+input:not([type]):not([data-preserve-case]),
+textarea:not([data-preserve-case]) {
+  text-transform: uppercase;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #f07824;
+}
+
+/* Botões: foco visível, transição e estado desabilitado padronizados */
+button {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #f07824;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Tabelas: cabeçalho institucional e leitura mais confortável */
+table thead th {
+  letter-spacing: 0.02em;
+}
+
+table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+table tbody tr:hover {
+  background-color: rgb(240 120 36 / 0.05);
+}
+
+/* Rolagem suave nas áreas de tabela em telas pequenas */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #f6ae7e transparent;
+}
+
+/* ---------- Responsividade ---------- */
+
+img, svg, video {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  /* Evita zoom automático do iOS ao focar campos e melhora o toque */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 2.75rem;
+  }
+
+  button {
+    min-height: 2.5rem;
+  }
 }

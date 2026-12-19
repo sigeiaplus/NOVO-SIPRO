@@ -252,7 +252,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
           <div className="bg-amber-100 border-l-4 border-amber-500 p-3.5 rounded-r-lg text-amber-900 text-xs flex items-start space-x-3">
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <strong className="font-bold block">Aviso Importante (SIPRO):</strong>
+              <strong className="font-bold block">Aviso Importante (SIREDE+):</strong>
               Alunos assinalados como <strong>Exclusivo de Sala de Recursos</strong> ou <strong>Exclusivo de Certificação</strong> serão associados/cadastrados na escola para acompanhamento e emissão de laudos, <strong>SEM necessidade de matrícula e enturmação em turmas do ensino regular</strong>.
             </div>
           </div>

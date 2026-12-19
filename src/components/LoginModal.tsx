@@ -252,7 +252,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="Ex: usuario.sipro ou seu e-mail"
+                placeholder="Ex: usuario.sirede ou seu e-mail"
                 value={loginInput}
                 onChange={(e) => setLoginInput(e.target.value)}
                 className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none transition-all font-medium text-slate-800"
@@ -340,7 +340,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         {/* Footer */}
         <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
           <span className="flex items-center gap-1 font-semibold">
-            <Globe className="w-3.5 h-3.5 text-sky-600" /> SIPRO+ v2.6
+            <Globe className="w-3.5 h-3.5 text-sky-600" /> SIREDE+ v2.6
           </span>
           <button
             onClick={onClose}

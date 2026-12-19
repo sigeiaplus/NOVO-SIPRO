@@ -266,13 +266,13 @@ export const Step1Identification: React.FC<Step1Props> = ({
         </div>
       </div>
 
-      {/* Section 3: Identificadores no Sistema com Regras SIPRO */}
+      {/* Section 3: Identificadores no Sistema com Regras SIREDE+ */}
       <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
         <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-2 flex items-center justify-between">
-          <span>Identificadores de Rede (Regras Automáticas SIPRO)</span>
+          <span>Identificadores de Rede (Regras Automáticas SIREDE+)</span>
           <span className="text-[10px] text-blue-700 font-semibold flex items-center gap-1">
             <Info className="w-3.5 h-3.5" />
-            Padrão Interno SIPRO
+            Padrão Interno SIREDE+
           </span>
         </h3>
 
@@ -304,7 +304,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800 font-mono font-bold tracking-wide"
             />
             <p className="text-[10px] text-slate-500 mt-1">
-              • Regra SIPRO: Prefixo conforme ano de nascimento (Ex: 2014 → 10, total 8 dígitos).
+              • Regra SIREDE+: Prefixo conforme ano de nascimento (Ex: 2014 → 10, total 8 dígitos).
             </p>
           </div>
 
@@ -334,7 +334,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 text-slate-800 font-mono font-bold tracking-wide"
             />
             <p className="text-[10px] text-slate-500 mt-1">
-              • Regra SIPRO: 12 dígitos iniciando com 1. 5 primeiros dígitos = Grupo Familiar.
+              • Regra SIREDE+: 12 dígitos iniciando com 1. 5 primeiros dígitos = Grupo Familiar.
             </p>
           </div>
 

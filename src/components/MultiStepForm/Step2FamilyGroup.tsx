@@ -128,7 +128,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
       setSiblingSearchResult({
         searched: true,
         candidate: null,
-        errorMsg: 'Atenção: Nenhum estudante foi localizado na rede escolar com os dados informados. Para vincular um irmão, ele precisa estar previamente cadastrado no sistema SIPRO.',
+        errorMsg: 'Atenção: Nenhum estudante foi localizado na rede escolar com os dados informados. Para vincular um irmão, ele precisa estar previamente cadastrado no sistema SIREDE+.',
       });
     }
   };
@@ -149,7 +149,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
       codigoSimade: candidate.codigoSimade,
       codigoInep: candidate.codigoInep,
       cpf: candidate.documentos?.cpf || '',
-      escolaNome: candidate.escolaAtualId || 'Escola da Rede SIPRO',
+      escolaNome: candidate.escolaAtualId || 'Escola da Rede SIREDE+',
     };
 
     const updatedIrmaos = [...existingIrmaos, newLink];
@@ -374,7 +374,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
         </div>
       </div>
 
-      {/* BLOCO ESPECÍFICO: Irmãos do Aluno (Multi-Escolas SIPRO) */}
+      {/* BLOCO ESPECÍFICO: Irmãos do Aluno (Multi-Escolas SIREDE+) */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
         
         {/* Yellow Warning Alert Banner */}
@@ -418,7 +418,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <span className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
                 <Search className="w-3.5 h-3.5 text-blue-600" />
-                Pesquisar Irmão no Banco da Rede SIPRO
+                Pesquisar Irmão no Banco da Rede SIREDE+
               </span>
               <button
                 type="button"
@@ -601,7 +601,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
         ) : (
           !isSiblingFormOpen && (
             <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-              Nenhum irmão registrado para este aluno na rede SIPRO. O preenchimento deste bloco é opcional.
+              Nenhum irmão registrado para este aluno na rede SIREDE+. O preenchimento deste bloco é opcional.
             </div>
           )
         )}

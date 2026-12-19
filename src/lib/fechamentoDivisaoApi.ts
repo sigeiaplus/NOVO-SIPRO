@@ -13,16 +13,22 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 //   - `divisao_id` só é gravado quando a coluna existe (mesmo comportamento de
 //     `divisoesComDivisaoId` no SIDED+).
 //   - Os indicadores de aulas e notas continuam sendo calculados e exibidos
-//     (aulas com chamada registrada e notas lançadas até
+//     (aulas nos mesmos critérios de Avaliações/Frequência e notas lançadas até
 //     `parametro_divisoes.valor_divisao`, quando o tipo de lançamento exige
 //     nota), mas pendências de aulas ou notas NÃO impedem o fechamento.
-//   - Reabrir é permitido a qualquer usuário autenticado do SIPRO; o
+//   - Reabrir é permitido a qualquer usuário autenticado do SIREDE+; o
 //     responsável é gravado em `aberto_por_usuario_id` (public.users.id).
 //
 // Nenhuma tabela de fechamento paralela é criada.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { Divisao } from '../types/matrizCurricular';
+import {
+  atribuirDivisaoPorData,
+  contarAulas,
+  AulaLinha,
+  DivisaoAcademica,
+} from './siproGridApi';
 
 const LOTE_IDS = 60;
 const PAGINA = 1000;
@@ -51,6 +57,7 @@ export interface IndicadorFechamento {
   turmaDisciplinaId: string;
   aulasLecionadas: number;
   aulasPrevistas: number;
+  aulasPendentes: number;
   notasRegistradas: number;
   notasEsperadas: number;
   exigeNota: boolean;
@@ -377,9 +384,15 @@ async function validarFormulaDivisao(divisao: Divisao): Promise<string | null> {
 }
 
 /**
- * Calcula os indicadores de AULAS e NOTAS com a mesma lógica do `fechamento.js`
- * do SIDED+:
- *   - Aulas: aulas da divisão (janela de datas) e aulas com chamada registrada.
+ * Calcula os indicadores de AULAS e NOTAS do Encerramento/Fechamento:
+ *   - Aulas: mesmos dados e critérios de Avaliações/Frequência
+ *     (`siproGridApi`): previstas são as aulas criadas/cadastradas da
+ *     turma, disciplina e divisão (sem canceladas, sem duplicar), dadas
+ *     são as aulas com status `lecionada` e pendentes são a diferença.
+ *     A atribuição à divisão segue a mesma regra do grid: `divisao_id`
+ *     explícito tem precedência e registros legados sem `divisao_id`
+ *     entram pela data dentro da vigência da divisão. `metas_aulas` não
+ *     é consultada aqui.
  *   - Notas: soma dos pontos das avaliações normais com notas de todos os alunos,
  *     comparada a `parametro_divisoes.valor_divisao`.
  */
@@ -404,35 +417,46 @@ async function calcularIndicadores(
   const config = await fetchConfigFechamento(divisao.id);
   const dataInicio = config.dataInicio || divisao.dataInicio || null;
   const dataFim = config.dataFim || divisao.dataFim || null;
-  const temJanela = !!(dataInicio && dataFim);
 
-  // ── aulas da divisão (mesma consulta do SIDED+) ───────────────────────────
-  const aulas: any[] = [];
+  // ── aulas da divisão (mesmos critérios de Avaliações/Frequência) ─────────
+  // Busca as aulas das disciplinas e atribui cada uma à divisão pela mesma
+  // regra do grid, em vez de filtrar só pela janela de datas: aula vinculada
+  // à divisão fora da janela conta, aula de outra divisão dentro da janela
+  // não conta, cancelada não entra e nenhuma aula conta duas vezes.
+  const divisaoGrid = {
+    id: divisao.id,
+    ordem: ordens,
+    dataInicio: dataInicio ?? undefined,
+    dataFim: dataFim ?? undefined,
+  } as DivisaoAcademica;
+
+  const aulasPorTd = new Map<string, AulaLinha[]>();
   for (const lote of chunks(tdIds, LOTE_IDS)) {
-    const res = await buscarTodasAsPaginas<any>(() => {
-      let q = client
-        .from('aulas')
-        .select('id,turma_disciplina_id,divisao_id,data')
-        .in('turma_disciplina_id', lote)
-        .order('id', { ascending: true });
-      q = temJanela
-        ? q.gte('data', dataInicio).lte('data', dataFim)
-        : q.eq('divisao_id', divisao.id);
-      return q;
-    });
-    if (res.error) return { data: [], error: `Erro ao consultar aulas: ${res.error}` };
-    aulas.push(...res.data);
-  }
-
-  // ── chamadas existentes ───────────────────────────────────────────────────
-  const aulaIds = aulas.map((a: any) => String(a.id));
-  const aulasComChamada = new Set<string>();
-  for (const lote of chunks(aulaIds, 80)) {
     const res = await buscarTodasAsPaginas<any>(() =>
-      client.from('chamadas').select('aula_id').in('aula_id', lote).order('id', { ascending: true })
+      client
+        .from('aulas')
+        .select('id,turma_disciplina_id,divisao_id,data,status')
+        .in('turma_disciplina_id', lote)
+        .order('id', { ascending: true })
     );
-    if (res.error) return { data: [], error: `Erro ao consultar chamadas: ${res.error}` };
-    res.data.forEach((c: any) => aulasComChamada.add(String(c.aula_id)));
+    if (res.error) return { data: [], error: `Erro ao consultar aulas: ${res.error}` };
+    for (const aula of res.data) {
+      const div = atribuirDivisaoPorData(
+        { divisao_id: aula.divisao_id, data: aula.data },
+        [divisaoGrid]
+      );
+      if (!div || div.id !== divisao.id) continue;
+      const tdId = String(aula.turma_disciplina_id);
+      const lista = aulasPorTd.get(tdId) ?? [];
+      lista.push({
+        id: String(aula.id),
+        turmaDisciplinaId: tdId,
+        divisaoId: aula.divisao_id ? String(aula.divisao_id) : null,
+        data: aula.data ?? null,
+        status: aula.status ?? null,
+      });
+      aulasPorTd.set(tdId, lista);
+    }
   }
 
   // ── alunos e avaliações/notas ─────────────────────────────────────────────
@@ -487,10 +511,11 @@ async function calcularIndicadores(
   for (const td of tds) {
     const motivos: string[] = [];
 
-    const aulasTd = aulas.filter((a: any) => String(a.turma_disciplina_id) === td.id);
-    const aulasLecionadas = aulasTd.filter((a: any) => aulasComChamada.has(String(a.id))).length;
-    const aulasPrevistas = aulasTd.length;
-    if (aulasLecionadas < aulasPrevistas) {
+    const contagem = contarAulas(aulasPorTd.get(td.id) ?? []);
+    const aulasLecionadas = contagem.dadas;
+    const aulasPrevistas = contagem.previstas;
+    const aulasPendentes = contagem.pendentes;
+    if (aulasPendentes > 0) {
       motivos.push(`Aulas lecionadas: ${aulasLecionadas} de ${aulasPrevistas}`);
     }
 
@@ -519,6 +544,7 @@ async function calcularIndicadores(
       turmaDisciplinaId: td.id,
       aulasLecionadas,
       aulasPrevistas,
+      aulasPendentes,
       notasRegistradas,
       notasEsperadas,
       exigeNota: config.exigeNota,
@@ -818,7 +844,7 @@ export async function reabrirDivisaoTurmaDisciplina(
     };
   }
 
-  // Confirma que o responsável tem acesso legítimo ao SIPRO. Não exige perfil
+  // Confirma que o responsável tem acesso legítimo ao SIREDE+. Não exige perfil
   // de administrador; aceita usuários de `users` e o login legado de `admins`.
   const usuarioRes = await client.from('users').select('id').eq('id', usuarioId).maybeSingle();
   if (usuarioRes.error) {
@@ -834,7 +860,7 @@ export async function reabrirDivisaoTurmaDisciplina(
     adminValido = !!adminRes.data?.id;
   }
   if (!usuarioValido && !adminValido) {
-    return { success: false, error: 'Usuário sem acesso autorizado ao SIPRO.', turmas: 0 };
+    return { success: false, error: 'Usuário sem acesso autorizado ao SIREDE+.', turmas: 0 };
   }
 
   const agora = new Date().toISOString();

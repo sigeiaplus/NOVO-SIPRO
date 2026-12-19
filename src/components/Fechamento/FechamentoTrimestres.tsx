@@ -295,7 +295,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       );
     } else {
       if (!podeReabrir) {
-        onShowToast('Faça login com um usuário autorizado do SIPRO para reabrir uma divisão.', 'warning');
+        onShowToast('Faça login com um usuário autorizado do SIREDE+ para reabrir uma divisão.', 'warning');
         return;
       }
       setExecutando(true);
@@ -340,7 +340,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               <Lock className="w-5 h-5" />
             </span>
             <span className="text-[11px] font-black uppercase tracking-widest text-sky-300">
-              Gestão Acadêmica SIPRO+
+              Gestão Acadêmica SIREDE+
             </span>
           </div>
           <h1 className="text-xl font-black tracking-tight">Fechamento de Divisão</h1>
@@ -516,6 +516,11 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                             ? `${ind.aulasLecionadas} de ${ind.aulasPrevistas}`
                                             : '...'}
                                         </strong>
+                                        {ind && ind.aulasPendentes > 0 && (
+                                          <span className="block text-[9px] font-bold text-amber-700">
+                                            {ind.aulasPendentes} pendente(s)
+                                          </span>
+                                        )}
                                       </div>
                                       <div className="bg-white/80 border border-slate-200 rounded-lg p-2">
                                         <span className="block text-[9px] font-extrabold uppercase text-slate-500">
@@ -769,7 +774,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 <p className="text-xs text-slate-700 leading-relaxed">
                   Deseja reabrir esta combinação? A edição já está liberada mesmo com a divisão
                   fechada. O registro de fechamento é preservado no histórico e recebe a data/hora de
-                  abertura. A reabertura fica registrada para o usuário autenticado do SIPRO.
+                  abertura. A reabertura fica registrada para o usuário autenticado do SIREDE+.
                 </p>
               </>
             )}

@@ -74,7 +74,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section className="py-16 px-6 sm:px-12 max-w-6xl mx-auto w-full relative z-10">
         <div className="text-center mb-12">
           <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Recursos Integrados do SIPRO+
+            Recursos Integrados do SIREDE+
           </h2>
           <p className="text-slate-400 text-xs sm:text-sm mt-2 font-medium">
             Tudo o que sua equipe administrativa e pedagógica precisa no dia a dia.
@@ -130,7 +130,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
 
       {/* Footer */}
       <footer className="mt-auto py-8 border-t border-slate-800 text-center text-xs text-slate-500">
-        <p>© {new Date().getFullYear()} SIPRO+ — Sistema de Gestão e Secretaria Escolar.</p>
+        <p>© {new Date().getFullYear()} SIREDE+ — Sistema de Gestão e Secretaria Escolar.</p>
       </footer>
     </div>
   );

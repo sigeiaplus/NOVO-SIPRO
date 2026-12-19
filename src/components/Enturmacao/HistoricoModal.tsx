@@ -190,7 +190,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
         {/* Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
           <p className="text-xs text-slate-500">
-            * Registros mantidos permanentemente em conformidade com a LDB e diretrizes acadêmicas SIPRO.
+            * Registros mantidos permanentemente em conformidade com a LDB e diretrizes acadêmicas SIREDE+.
           </p>
           <button
             onClick={onClose}

@@ -129,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onClick={onClose}
       />
 
-      <aside className="fixed top-16 left-0 bottom-0 w-64 bg-sky-50 text-sky-950 border-r border-sky-200 z-50 flex flex-col shadow-xl transition-all duration-300">
+      <aside className="fixed top-16 left-0 bottom-0 w-64 max-w-[85vw] bg-white text-slate-800 border-r border-orange-100 z-50 flex flex-col shadow-xl transition-all duration-300">
         <div className="p-3.5 border-b border-sky-200 bg-sky-100/80 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <SiproLogo size="xs" theme="light" />
@@ -204,7 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         <div className="p-3.5 border-t border-sky-200 bg-sky-100/70 text-[11px] text-sky-800">
-          <p className="font-extrabold text-sky-950">SIPRO v2.5 - SIGEA+</p>
+          <p className="font-extrabold text-sky-950">SIREDE+ v2.5</p>
           <p className="text-[10px] text-sky-700 mt-0.5">Rede Municipal de Ensino</p>
         </div>
       </aside>
