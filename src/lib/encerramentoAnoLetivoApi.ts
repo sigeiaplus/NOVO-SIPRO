@@ -3,9 +3,9 @@
 // Módulo Encerramento do Ano Letivo (resultado acadêmico final: Aprovado/Reprovado).
 //
 // Regras acadêmicas usadas (todas derivadas do que já existe no SIDED+ e no banco):
-//   - Aulas: mesmos indicadores do fechamento do SIDED+ (aulas da divisão x aulas
-//     com chamada) + conferência das aulas previstas em `metas_aulas` (matriz da
-//     turma: turma_disciplina ou componente curricular).
+//   - Aulas: mesmos indicadores de Avaliações/Frequência (aulas cadastradas na
+//     divisão x aulas lecionadas, via `contarAulasNaDivisao`). Metas
+//     administrativas não são referência acadêmica e não são consultadas.
 //   - Notas: fonte oficial exclusiva `notas_confirmadas.nota_final` (calculada pelo
 //     SIDED+). Os pontos obrigatórios das avaliações normais seguem a mesma lógica
 //     de fechamento do SIDED+ (`fetchIndicadoresDivisao`). Nota ausente/em branco
@@ -351,34 +351,6 @@ function divisaoParaFechamento(d: DivisaoAcademica): Divisao {
   };
 }
 
-function acharMetaAulas(
-  metas: any[],
-  td: DisciplinaTurmaEncerramento,
-  divisao: DivisaoEncerramento
-): number | null {
-  const pertenceDivisao = (m: any) =>
-    m.divisaoId
-      ? String(m.divisaoId) === divisao.id
-      : m.trimestre !== null && m.trimestre !== undefined && Number(m.trimestre) === Number(divisao.ordem);
-
-  const porTd = metas.find(
-    (m) => m.turmaDisciplinaId && String(m.turmaDisciplinaId) === td.turmaDisciplinaId && pertenceDivisao(m)
-  );
-  if (porTd) return Number(porTd.totalAulas) || 0;
-
-  if (td.componenteId) {
-    const porComponente = metas.find(
-      (m) =>
-        m.componenteCurricularId &&
-        String(m.componenteCurricularId) === td.componenteId &&
-        pertenceDivisao(m)
-    );
-    if (porComponente) return Number(porComponente.totalAulas) || 0;
-  }
-
-  return null;
-}
-
 function fechamentoDaDivisao(
   fechamentos: FechamentoAtivoDetalhado[],
   tdId: string,
@@ -570,25 +542,7 @@ export async function analisarTurmaEncerramento(
   if (alunosError) return { data: null, error: `Erro ao consultar alunos da turma: ${alunosError.message}` };
   const alunosLista = (alunosRows ?? []) as any[];
 
-  // Metas de aulas (matriz da turma) e fechamentos oficiais
-  const metasRes = await buscarTodasAsPaginas<any>(() =>
-    client
-      .from('metas_aulas')
-      .select('id,divisao_id,turma_id,turma_disciplina_id,componente_curricular_id,trimestre,total_aulas')
-      .or(`escola_id.eq.${escolaId},turma_id.eq.${turmaId}`)
-      .order('id', { ascending: true })
-  );
-  if (metasRes.error) return { data: null, error: `Erro ao consultar metas de aulas: ${metasRes.error}` };
-  const metas = metasRes.data.map((m: any) => ({
-    id: String(m.id),
-    divisaoId: m.divisao_id ? String(m.divisao_id) : null,
-    turmaId: m.turma_id ? String(m.turma_id) : null,
-    turmaDisciplinaId: m.turma_disciplina_id ? String(m.turma_disciplina_id) : null,
-    componenteCurricularId: m.componente_curricular_id ? String(m.componente_curricular_id) : null,
-    trimestre: m.trimestre === null || m.trimestre === undefined ? null : Number(m.trimestre),
-    totalAulas: Number(m.total_aulas) || 0,
-  }));
-
+  // Fechamentos oficiais
   const tdIds = disciplinas.map((d) => d.turmaDisciplinaId);
   const fechRes = await fetchFechamentosAtivosDetalhados(tdIds);
   if (fechRes.error) {
@@ -642,18 +596,7 @@ export async function analisarTurmaEncerramento(
   // Pendências da turma (aulas, valor da divisão, fechamento e professores)
   for (const disc of disciplinas) {
     for (const div of divisoesNormais) {
-      const meta = acharMetaAulas(metas, disc, div);
       const ind = indicadoresPorDivTd.get(`${div.id}|${disc.turmaDisciplinaId}`);
-
-      if (meta === null) {
-        pendenciasTurmaSet.add(
-          `Aulas previstas não configuradas em metas_aulas para ${div.nome} (${disc.disciplinaNome}).`
-        );
-      } else if (ind && ind.aulasPrevistas < meta) {
-        pendenciasTurmaSet.add(
-          `Aulas cadastradas em ${div.nome} (${disc.disciplinaNome}): ${ind.aulasPrevistas} de ${meta} previstas na matriz.`
-        );
-      }
 
       if (ind && ind.aulasLecionadas < ind.aulasPrevistas) {
         pendenciasTurmaSet.add(
