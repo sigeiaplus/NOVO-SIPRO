@@ -68,7 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ],
     },
     {
-      title: 'Aluno',
+      title: 'Alunos',
       icon: Users,
       id: 'aluno',
       subItems: [
@@ -76,6 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { title: 'Matrículas', id: 'matriculas' },
         { title: 'Enturmar', id: 'enturmar' },
         { title: 'Avaliação/Frequência', id: 'avaliacao-frequencia' },
+        { title: 'Encerramento', id: 'encerramento-ano-letivo' },
       ],
     },
     {

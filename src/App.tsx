@@ -5,6 +5,7 @@ import { StudentSearch } from './components/StudentSearch';
 import { FormContainer } from './components/MultiStepForm/FormContainer';
 import { AvaliacaoFrequenciaMain } from './components/AvaliacaoFrequencia/AvaliacaoFrequenciaMain';
 import { FechamentoTrimestres } from './components/Fechamento/FechamentoTrimestres';
+import { EncerramentoAnoLetivo } from './components/Encerramento/EncerramentoAnoLetivo';
 import { MatrizCurricularMain } from './components/MatrizCurricular/MatrizCurricularMain';
 import { InicioDashboard } from './components/InicioDashboard';
 import { MatriculasMain } from './components/Matriculas/MatriculasMain';
@@ -57,6 +58,9 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'aluno/avaliacao-frequencia' || clean === 'avaliacao-frequencia') {
     return { view: 'avaliacao-frequencia', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
+  if (clean === 'aluno/encerramento' || clean === 'encerramento' || clean === 'encerramento-ano-letivo') {
+    return { view: 'encerramento-ano-letivo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
   if (clean === 'escola/transporte-escolar' || clean === 'transporte-escolar') {
     return { view: 'transporte-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
@@ -100,6 +104,8 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/aluno/enturmar';
     case 'avaliacao-frequencia':
       return '#/aluno/avaliacao-frequencia';
+    case 'encerramento-ano-letivo':
+      return '#/aluno/encerramento';
     case 'transporte-escolar':
     case 'transporte':
       return '#/escola/transporte-escolar';
@@ -448,6 +454,7 @@ export default function App() {
     if (currentView === 'transporte-escolar' || currentView === 'transporte') return 'Escola - Transporte Escolar';
     if (currentView === 'horarios-aulas') return 'Escola - Horários e Geração de Aulas';
     if (currentView === 'fechamento-trimestres') return 'Secretaria - Fechamento de Divisão';
+    if (currentView === 'encerramento-ano-letivo') return 'Alunos - Encerramento do Ano Letivo';
     if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
     if (isFormOpen) {
       if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';
@@ -578,6 +585,12 @@ export default function App() {
             <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} />
           ) : currentView === 'fechamento-trimestres' ? (
             <FechamentoTrimestres
+              activeSchool={activeSchool}
+              currentUser={currentUser}
+              onShowToast={showToast}
+            />
+          ) : currentView === 'encerramento-ano-letivo' ? (
+            <EncerramentoAnoLetivo
               activeSchool={activeSchool}
               currentUser={currentUser}
               onShowToast={showToast}

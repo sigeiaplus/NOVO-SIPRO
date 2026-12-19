@@ -55,6 +55,8 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
         return { crumbs: ['Início', 'Aluno', 'Módulo Enturmar'] };
       case 'avaliacao-frequencia':
         return { crumbs: ['Início', 'Aluno', 'Avaliação e Frequência'] };
+      case 'encerramento-ano-letivo':
+        return { crumbs: ['Início', 'Alunos', 'Encerramento'] };
       case 'fechamento-trimestres':
         return { crumbs: ['Início', 'Secretaria', 'Fechamento de Divisão'] };
       case 'transporte-escolar':
@@ -93,6 +95,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
                 if (idx === 0) onNavigate('inicio');
                 else if (idx === 1 && currentView.includes('matriz')) onNavigate('matriz-matriz');
                 else if (idx === 1 && currentView.includes('aluno')) onNavigate('pesquisar-aluno');
+                else if (idx === 1 && currentView === 'encerramento-ano-letivo') onNavigate('pesquisar-aluno');
               }}
               className={`truncate ${
                 idx === routeInfo.crumbs.length - 1
