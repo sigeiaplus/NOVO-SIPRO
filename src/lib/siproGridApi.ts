@@ -10,7 +10,6 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 //     divisao_id, trimestre numeric, total, origem, bloqueado_secretaria, atualizado_em)
 //   aulas(id, turma_id, turma_disciplina_id, data, status, divisao_id, ...)
 //   chamadas(id, aula_id, aluno_id, presente, falta_justificada, falta_abonada, ...)
-//   metas_aulas(id, turma_id, trimestre, divisao_id, total_aulas)
 //   divisoes(id, nome, tipo, ordem, recuperacao_final, conceito_final,
 //     considerar_maior_nota, situacao, escola_id, data_inicio, data_fim)
 //   parametro_divisoes(id, parametro_id, divisao_id, ordem_divisao, tipo_lancamento,
@@ -60,8 +59,10 @@ export interface GridFaltaMap {
 
 export interface GridAulasInfo {
   aulasDadasMap: { [turmaDisciplinaId: string]: number };
-  /** null quando `metas_aulas` não tem configuração para a divisão (sem fallback fixo). */
-  aulasPrevistasMap: { [turmaDisciplinaId: string]: number | null };
+  /** Aulas criadas/cadastradas para a turma, disciplina e divisão (sem canceladas). */
+  aulasPrevistasMap: { [turmaDisciplinaId: string]: number };
+  /** Aulas previstas menos aulas dadas. */
+  aulasPendentesMap: { [turmaDisciplinaId: string]: number };
 }
 
 /** Divisão acadêmica vinda de `divisoes` + `parametro_divisoes` (nunca hardcoded). */
@@ -501,8 +502,41 @@ export interface AulaLinha {
   status: string | null;
 }
 
-// Aula planejada/cancelada/futura não é aula dada.
-const STATUS_NAO_REALIZADO = ['CANCELADA', 'FUTURA', 'PENDENTE'];
+/** Aula cancelada não entra em previstas, dadas nem pendentes. */
+function statusCancelado(status?: string | null): boolean {
+  return normalize(status).includes('CANCELAD');
+}
+
+/** Aula dada é somente a que está com status `lecionada`. */
+function statusLecionado(status?: string | null): boolean {
+  return normalize(status) === 'LECIONADA';
+}
+
+export interface ContagemAulas {
+  previstas: number;
+  dadas: number;
+  pendentes: number;
+}
+
+/**
+ * Contagem de aulas da turma/disciplina/divisão sem depender de metas:
+ * previstas = aulas criadas/cadastradas; dadas = status `lecionada`;
+ * pendentes = previstas - dadas. Canceladas ficam fora e cada aula
+ * conta uma única vez, mesmo se vier repetida na consulta.
+ */
+export function contarAulas(aulas: AulaLinha[]): ContagemAulas {
+  const vistas = new Set<string>();
+  let previstas = 0;
+  let dadas = 0;
+  for (const aula of aulas) {
+    if (!aula.id || vistas.has(aula.id)) continue;
+    vistas.add(aula.id);
+    if (statusCancelado(aula.status)) continue;
+    previstas += 1;
+    if (statusLecionado(aula.status)) dadas += 1;
+  }
+  return { previstas, dadas, pendentes: previstas - dadas };
+}
 
 /**
  * Atribui a aula à divisão pelo `divisao_id` quando existe e, para registros
@@ -584,46 +618,13 @@ export async function fetchFaltasPorAula(
   };
 }
 
-/** Metas de aulas configuradas para a turma (sem valor padrão). */
-export interface MetaAulaTurma {
-  divisaoId: string | null;
-  trimestre: number | null;
-  turmaDisciplinaId: string | null;
-  componenteCurricularId: string | null;
-  totalAulas: number;
-}
-
-export async function fetchMetasAulas(
-  turmaId: string
-): Promise<{ data: MetaAulaTurma[]; error: string | null }> {
-  const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
-
-  const res = await fetchAllRows<any>(() =>
-    client
-      .from('metas_aulas')
-      .select('id,turma_id,trimestre,divisao_id,turma_disciplina_id,componente_curricular_id,total_aulas')
-      .eq('turma_id', turmaId)
-      .order('id', { ascending: true })
-  );
-  if (res.error) return { data: [], error: schemaError('consultar metas de aulas', res.error) };
-
-  return {
-    data: res.data.map((m: any) => ({
-      divisaoId: m.divisao_id ?? null,
-      trimestre: m.trimestre === null || m.trimestre === undefined ? null : Number(m.trimestre),
-      turmaDisciplinaId: m.turma_disciplina_id ? String(m.turma_disciplina_id) : null,
-      componenteCurricularId: m.componente_curricular_id ? String(m.componente_curricular_id) : null,
-      totalAulas: m.total_aulas === null || m.total_aulas === undefined ? 0 : Number(m.total_aulas),
-    })),
-    error: null,
-  };
-}
-
 /**
- * Faltas e aulas dadas da turma na divisão informada.
- * - Aulas dadas: aulas da turma na divisão com status diferente de Cancelada/Futura.
- * - Aulas previstas: `metas_aulas` (divisao_id ou trimestre legado); null se não configurado.
+ * Faltas e contagem de aulas da turma na divisão informada.
+ * - Aulas previstas: aulas criadas/cadastradas para a turma, disciplina e divisão.
+ * - Aulas dadas: aulas com status `lecionada`.
+ * - Aulas pendentes: previstas menos dadas.
+ * Canceladas ficam fora, cada aula conta uma vez e as faltas são lidas
+ * somente das aulas dadas.
  */
 export async function fetchFaltasEAulasGrid(
   turmaDisciplinaIds: string[],
@@ -632,7 +633,7 @@ export async function fetchFaltasEAulasGrid(
 ): Promise<{ faltasMap: GridFaltaMap; aulasInfo: GridAulasInfo; error: string | null }> {
   const empty: { faltasMap: GridFaltaMap; aulasInfo: GridAulasInfo; error: string | null } = {
     faltasMap: {},
-    aulasInfo: { aulasDadasMap: {}, aulasPrevistasMap: {} },
+    aulasInfo: { aulasDadasMap: {}, aulasPrevistasMap: {}, aulasPendentesMap: {} },
     error: null,
   };
   if (turmaDisciplinaIds.length === 0) return empty;
@@ -641,24 +642,41 @@ export async function fetchFaltasEAulasGrid(
   if (aulasRes.error) return { ...empty, error: aulasRes.error };
 
   const tdSet = new Set(turmaDisciplinaIds);
-  const aulasDadasMap: { [tdId: string]: number } = {};
-  const aulasDaDivisao: AulaLinha[] = [];
+  const aulasPorTd = new Map<string, AulaLinha[]>();
+  turmaDisciplinaIds.forEach((tdId) => aulasPorTd.set(tdId, []));
 
   for (const aula of aulasRes.data) {
     if (!aula.turmaDisciplinaId || !tdSet.has(aula.turmaDisciplinaId)) continue;
     const div = atribuirDivisaoPorData({ divisao_id: aula.divisaoId, data: aula.data }, [divisao]);
     if (!div || div.id !== divisao.id) continue;
-    if (STATUS_NAO_REALIZADO.includes(normalize(aula.status))) continue;
-
-    aulasDaDivisao.push(aula);
-    aulasDadasMap[aula.turmaDisciplinaId] = (aulasDadasMap[aula.turmaDisciplinaId] ?? 0) + 1;
+    aulasPorTd.get(aula.turmaDisciplinaId)?.push(aula);
   }
 
-  const faltasRes = await fetchFaltasPorAula(aulasDaDivisao.map((a) => a.id));
+  const aulasDadasMap: { [tdId: string]: number } = {};
+  const aulasPrevistasMap: { [tdId: string]: number } = {};
+  const aulasPendentesMap: { [tdId: string]: number } = {};
+  const aulasDadas: AulaLinha[] = [];
+
+  for (const tdId of turmaDisciplinaIds) {
+    const aulas = aulasPorTd.get(tdId) ?? [];
+    const contagem = contarAulas(aulas);
+    aulasPrevistasMap[tdId] = contagem.previstas;
+    aulasDadasMap[tdId] = contagem.dadas;
+    aulasPendentesMap[tdId] = contagem.pendentes;
+
+    const vistas = new Set<string>();
+    for (const aula of aulas) {
+      if (!aula.id || vistas.has(aula.id)) continue;
+      vistas.add(aula.id);
+      if (statusLecionado(aula.status)) aulasDadas.push(aula);
+    }
+  }
+
+  const faltasRes = await fetchFaltasPorAula(aulasDadas.map((a) => a.id));
   if (faltasRes.error) return { ...empty, error: faltasRes.error };
 
   const aulaToTd = new Map<string, string>();
-  aulasDaDivisao.forEach((a) => aulaToTd.set(a.id, a.turmaDisciplinaId));
+  aulasDadas.forEach((a) => aulaToTd.set(a.id, a.turmaDisciplinaId));
 
   const faltasMap: GridFaltaMap = {};
   faltasRes.data.forEach((c) => {
@@ -668,43 +686,11 @@ export async function fetchFaltasEAulasGrid(
     faltasMap[key] = (faltasMap[key] ?? 0) + 1;
   });
 
-  const metasRes = await fetchMetasAulas(turmaId);
-  if (metasRes.error) return { ...empty, error: metasRes.error };
-
-  // Aulas previstas por disciplina: meta real da disciplina da turma
-  // (`turma_disciplina_id`) ou meta do componente curricular na divisão.
-  // Sem configuração o valor fica nulo: não há estimativa nem rateio.
-  const aulasPrevistasMap: { [tdId: string]: number | null } = {};
-  turmaDisciplinaIds.forEach((tdId) => {
-    const meta = metasRes.data.find(
-      (m) => m.divisaoId === divisao.id && m.turmaDisciplinaId === tdId
-    );
-    aulasPrevistasMap[tdId] = meta ? meta.totalAulas : null;
-  });
-
-  const semMeta = turmaDisciplinaIds.filter((tdId) => aulasPrevistasMap[tdId] === null);
-  if (semMeta.length > 0) {
-    const client = getSupabaseClient();
-    if (client) {
-      const { data: tdRows, error: tdError } = await client
-        .from('turma_disciplinas')
-        .select('id,componente_id')
-        .in('id', semMeta);
-      if (tdError) {
-        return { ...empty, error: schemaError('consultar componentes da turma', tdError.message) };
-      }
-      (tdRows ?? []).forEach((td: any) => {
-        const compId = td.componente_id ? String(td.componente_id) : '';
-        if (!compId) return;
-        const meta = metasRes.data.find(
-          (m) => m.divisaoId === divisao.id && m.componenteCurricularId === compId
-        );
-        if (meta) aulasPrevistasMap[String(td.id)] = meta.totalAulas;
-      });
-    }
-  }
-
-  return { faltasMap, aulasInfo: { aulasDadasMap, aulasPrevistasMap }, error: null };
+  return {
+    faltasMap,
+    aulasInfo: { aulasDadasMap, aulasPrevistasMap, aulasPendentesMap },
+    error: null,
+  };
 }
 
 // ─────────────────────────────────────────────
@@ -802,7 +788,8 @@ export interface ConsolidacaoDivisao {
   bloqueado: boolean;
   atualizadoEm: string | null;
   aulasDadas: number;
-  aulasPrevistas: number | null;
+  aulasPrevistas: number;
+  aulasPendentes: number;
   faltas: number | null;
   frequenciaPercentual: number | null;
 }
@@ -861,18 +848,16 @@ export async function fetchConsolidacaoAcademica(
   }
   const parametro = parametroRes.parametro;
 
-  const [alunosRes, discRes, turmaRes, aulasRes, metasRes] = await Promise.all([
+  const [alunosRes, discRes, turmaRes, aulasRes] = await Promise.all([
     fetchAlunosDaTurmaGrid(turmaId, escolaId),
     fetchDisciplinasDaTurmaGrid(turmaId),
     client.from('turmas').select('id,codigo,nome').eq('id', turmaId).maybeSingle(),
     fetchAulasDaTurma(turmaId),
-    fetchMetasAulas(turmaId),
   ]);
 
   if (alunosRes.error) return { data: null, error: alunosRes.error };
   if (discRes.error) return { data: null, error: discRes.error };
   if (aulasRes.error) return { data: null, error: aulasRes.error };
-  if (metasRes.error) return { data: null, error: metasRes.error };
 
   const tdIds = discRes.data.map((d) => d.turmaDisciplinaId);
   if (tdIds.length === 0) {
@@ -907,16 +892,22 @@ export async function fetchConsolidacaoAcademica(
   }
 
   // Aulas por disciplina + divisão (divisao_id ou vigência configurada).
-  const aulasPorTdDiv = new Map<string, string[]>();
+  // Previstas = aulas criadas/cadastradas (sem canceladas, sem duplicar);
+  // dadas = status `lecionada`; pendentes = previstas - dadas. As faltas
+  // são lidas somente das aulas dadas.
+  const aulasPorTdDiv = new Map<string, AulaLinha[]>();
   const aulaDivisao = new Map<string, { tdId: string; divId: string }>();
+  const aulasVistas = new Set<string>();
   for (const aula of aulasRes.data) {
-    if (!aula.turmaDisciplinaId) continue;
-    if (STATUS_NAO_REALIZADO.includes(normalize(aula.status))) continue;
+    if (!aula.turmaDisciplinaId || !aula.id || aulasVistas.has(aula.id)) continue;
+    aulasVistas.add(aula.id);
     const div = atribuirDivisaoPorData({ divisao_id: aula.divisaoId, data: aula.data }, parametro.divisoes);
     if (!div) continue;
     const key = `${aula.turmaDisciplinaId}|${div.id}`;
-    aulasPorTdDiv.set(key, [...(aulasPorTdDiv.get(key) ?? []), aula.id]);
-    aulaDivisao.set(aula.id, { tdId: aula.turmaDisciplinaId, divId: div.id });
+    aulasPorTdDiv.set(key, [...(aulasPorTdDiv.get(key) ?? []), aula]);
+    if (statusLecionado(aula.status)) {
+      aulaDivisao.set(aula.id, { tdId: aula.turmaDisciplinaId, divId: div.id });
+    }
   }
 
   const todasAulas = [...aulaDivisao.keys()];
@@ -944,11 +935,9 @@ export async function fetchConsolidacaoAcademica(
 
       for (const div of parametro.divisoes) {
         const totalRow = confirmadasPorChave.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`);
-        const aulasDadas = (aulasPorTdDiv.get(`${disc.turmaDisciplinaId}|${div.id}`) ?? []).length;
+        const contagem = contarAulas(aulasPorTdDiv.get(`${disc.turmaDisciplinaId}|${div.id}`) ?? []);
+        const aulasDadas = contagem.dadas;
         const faltas = faltasPorAlunoTdDiv.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`) ?? 0;
-        const meta =
-          metasRes.data.find((m) => m.divisaoId === div.id) ??
-          metasRes.data.find((m) => m.divisaoId === null && m.trimestre === legacyTrimestre(div));
 
         const notaTotal = totalRow && totalRow.nota_final !== null && totalRow.nota_final !== undefined ? Number(totalRow.nota_final) : null;
 
@@ -966,15 +955,12 @@ export async function fetchConsolidacaoAcademica(
           bloqueado: false,
           atualizadoEm: totalRow?.updated_at ?? null,
           aulasDadas,
-          aulasPrevistas: meta ? meta.totalAulas : null,
+          aulasPrevistas: contagem.previstas,
+          aulasPendentes: contagem.pendentes,
           faltas: aulasDadas > 0 ? faltas : null,
           frequenciaPercentual:
             aulasDadas > 0 ? roundTo(((aulasDadas - faltas) / aulasDadas) * 100, casas) : null,
         });
-
-        if (aulasDadas > 0 && !meta) {
-          pendencias.add(`Aulas previstas de ${div.nome} não configuradas`);
-        }
       }
 
       const regulares = divisoesConsolidadas.filter(

@@ -53,7 +53,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   // --- DADOS REAIS (PostgREST) ---
   const [dbStudents, setDbStudents] = useState<GridAluno[]>([]);
   const [dbDisciplinas, setDbDisciplinas] = useState<GridDisciplina[]>([]);
-  const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {} });
+  const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {}, aulasPendentesMap: {} });
   const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
   const [dbFaltas, setDbFaltas] = useState<GridFaltaMap>({});
   const [disciplinasFechadas, setDisciplinasFechadas] = useState<Record<string, string | null>>({});
@@ -513,8 +513,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             professor para aquele aluno, disciplina e divisão.
           </p>
           <p className="font-semibold text-amber-900">
-            • Aulas dadas, aulas previstas, faltas e frequência são calculadas a partir dos
-            registros da turma. Não há valor padrão de aulas previstas.
+            • Aulas previstas são as aulas cadastradas da turma na divisão; aulas dadas são as
+            lecionadas, e as pendentes são a diferença entre as duas.
           </p>
         </div>
       </div>
@@ -565,8 +565,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   </th>
 
                   {dbDisciplinas.map((disc) => {
-                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId];
+                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0;
                     const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                    const pendentes = dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0;
                     return (
                       <th key={disc.turmaDisciplinaId} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
                         <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
@@ -576,11 +577,13 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                           </span>
                         )}
                         <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
-                          <span title="Aulas previstas configuradas para a disciplina; sem configuração não há valor">
-                            Prev: {previstas === null || previstas === undefined ? '—' : previstas}
+                          <span title="Aulas cadastradas da disciplina na divisão">
+                            Prev: {previstas}
                           </span>
                           <span>|</span>
                           <span>Dadas: <strong className="font-bold">{dadas}</strong></span>
+                          <span>|</span>
+                          <span>Pend: {pendentes}</span>
                           <Lock className="w-2.5 h-2.5 text-slate-500" />
                         </div>
                       </th>

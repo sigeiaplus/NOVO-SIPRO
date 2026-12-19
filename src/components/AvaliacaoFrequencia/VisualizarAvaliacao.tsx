@@ -46,7 +46,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   const [dbDisciplinas, setDbDisciplinas] = useState<GridDisciplina[]>([]);
   const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
   const [dbFaltasMap, setDbFaltasMap] = useState<GridFaltaMap>({});
-  const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {} });
+  const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {}, aulasPendentesMap: {} });
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -402,13 +402,14 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                   </th>
 
                   {dbDisciplinas.map((disc) => {
-                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId];
+                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0;
                     const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                    const pendentes = dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0;
                     return (
                       <th key={disc.turmaDisciplinaId} colSpan={3} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
                         <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
                         <div className="text-[10px] font-normal text-sky-800 mt-0.5">
-                          Prev: {previstas === null || previstas === undefined ? '—' : previstas} | Dadas: {dadas}
+                          Prev: {previstas} | Dadas: {dadas} | Pend: {pendentes}
                         </div>
                       </th>
                     );
@@ -539,7 +540,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     <th className="py-3 px-3 border-r border-sky-200 min-w-[180px]">Componente Curricular</th>
 
                     {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => (
-                      <th key={div.id} colSpan={4} className="py-2 px-2 border-r border-sky-200 text-center bg-sky-200/60">
+                      <th key={div.id} colSpan={5} className="py-2 px-2 border-r border-sky-200 text-center bg-sky-200/60">
                         {div.nome}
                       </th>
                     ))}
@@ -556,6 +557,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                         <th className="py-1.5 px-2 border-r border-sky-200 text-center">Nota</th>
                         <th className="py-1.5 px-1 border-r border-sky-200 text-center">Prev.</th>
                         <th className="py-1.5 px-1 border-r border-sky-200 text-center">Dadas</th>
+                        <th className="py-1.5 px-1 border-r border-sky-200 text-center">Pend.</th>
                         <th className="py-1.5 px-2 border-r border-sky-200 text-center">Falta</th>
                       </React.Fragment>
                     ))}
@@ -581,10 +583,13 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                                 {formatNum(d?.notaTotal ?? null)}
                               </td>
                               <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
-                                {d?.aulasPrevistas === null || d?.aulasPrevistas === undefined ? '—' : d.aulasPrevistas}
+                                {d ? d.aulasPrevistas : '—'}
                               </td>
                               <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
                                 {d ? d.aulasDadas : '—'}
+                              </td>
+                              <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
+                                {d ? d.aulasPendentes : '—'}
                               </td>
                               <td className="py-2 px-2 border-r border-slate-200 text-center font-mono text-slate-800">
                                 {d?.faltas === null || d?.faltas === undefined ? '—' : d.faltas}
