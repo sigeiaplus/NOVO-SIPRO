@@ -346,7 +346,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
           <h1 className="text-xl font-black tracking-tight">Fechamento de Divisão</h1>
           <p className="text-xs text-sky-200 max-w-3xl">
             O bloqueio vale somente para a combinação turma + disciplina + divisão. As notas finais
-            continuam sendo calculadas e sincronizadas pelo SIDED+ em <code>notas_confirmadas</code>.
+            continuam sendo calculadas e atualizadas automaticamente.
           </p>
           <div className="pt-1.5 flex items-center gap-2 text-xs font-bold text-sky-100">
             <SchoolIcon className="w-3.5 h-3.5 text-sky-300" />
@@ -537,7 +537,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                           ? formatarData(fechamento.dataFechamento)
                                           : formatarDataHora(fechamento.fechadoEm)}
                                         <br />
-                                        Registro técnico: {formatarDataHora(fechamento.fechadoEm)}
+                                        Fechado em: {formatarDataHora(fechamento.fechadoEm)}
                                       </p>
                                     )}
 
@@ -621,7 +621,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                   <th className="py-2.5 px-3 border-b border-sky-300">Disciplina</th>
                   <th className="py-2.5 px-3 border-b border-sky-300">Divisão</th>
                   <th className="py-2.5 px-3 border-b border-sky-300">Data oficial</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Registrada em</th>
+                  <th className="py-2.5 px-3 border-b border-sky-300">Fechado em</th>
                   <th className="py-2.5 px-3 border-b border-sky-300 text-center">Ação</th>
                 </tr>
               </thead>
@@ -742,8 +742,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                   />
                   <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">
                     Sugestão: último dia da divisão ({formatarData(selecaoModal.divisao.dataFim)}).
-                    Você pode informar outra data. O momento técnico da operação será registrado
-                    separadamente em <code>fechado_em</code>.
+                    Você pode informar outra data. Essa data oficial fica registrada como a data do
+                    fechamento.
                   </p>
                 </div>
 
@@ -760,7 +760,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 <p className="text-xs text-slate-700 leading-relaxed">
                   Após fechar, <strong>somente esta combinação</strong> ficará bloqueada para
                   alterações acadêmicas (aulas, chamadas e faltas). Outras disciplinas, turmas e
-                  divisões continuam abertas. As notas finais continuam sincronizadas pelo SIDED+.
+                  divisões continuam abertas. As notas finais continuam sendo atualizadas automaticamente.
                 </p>
               </>
             ) : (

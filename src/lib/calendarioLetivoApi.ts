@@ -93,7 +93,7 @@ export async function fetchCalendarioLetivo(params: {
 }): Promise<{ data: CalendarioLetivo; error: string | null }> {
   const vazio: CalendarioLetivo = { bloqueios: [], periodo: null, avisos: [] };
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: vazio, error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: vazio, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const avisos: string[] = [];
 
@@ -115,7 +115,7 @@ export async function fetchCalendarioLetivo(params: {
       .eq('id', params.turmaId)
       .maybeSingle();
     if (turmaError) {
-      return { data: vazio, error: `Erro ao consultar a turma: ${turmaError.message}` };
+      return { data: vazio, error: 'Erro ao consultar a turma. Tente novamente.' };
     }
     periodoLetivoId = turma?.periodo_letivo_id ? String(turma.periodo_letivo_id) : null;
   }
@@ -134,13 +134,13 @@ export async function fetchCalendarioLetivo(params: {
   if (calRes.error) {
     return {
       data: vazio,
-      error: `Erro ao consultar o calendário escolar: ${calRes.error.message}`,
+      error: 'Erro ao consultar o calendário escolar. Tente novamente.',
     };
   }
   if (periodoRes.error) {
     return {
       data: vazio,
-      error: `Erro ao consultar o período letivo: ${periodoRes.error.message}`,
+      error: 'Erro ao consultar o período letivo. Tente novamente.',
     };
   }
 

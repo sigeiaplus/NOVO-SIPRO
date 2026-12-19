@@ -31,7 +31,7 @@ export async function fetchNotasFinaisConfirmadas(params: {
   divisaoOrdem: number;
 }): Promise<{ data: NotaFinalConfirmada[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   if (params.turmaDisciplinaIds.length === 0) return { data: [], error: null };
 
   const { data, error } = await client
@@ -41,7 +41,7 @@ export async function fetchNotasFinaisConfirmadas(params: {
     .or(`divisao_id.eq.${params.divisaoId},and(divisao_id.is.null,trimestre.eq.${params.divisaoOrdem})`)
     .order('id', { ascending: true });
 
-  if (error) return { data: [], error: `Erro ao consultar notas_confirmadas: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar as notas finais. Tente novamente.' };
 
   return {
     data: (data ?? []).map((row: any) => ({

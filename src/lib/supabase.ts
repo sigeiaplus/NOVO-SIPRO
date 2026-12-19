@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from './mensagemLimpa';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { School, Student, SiproUser } from '../types/student';
 import { Turma, Disciplina } from '../types/avaliacao';
@@ -666,7 +667,7 @@ CREATE POLICY "Acesso público rotas_transporte" ON public.rotas_transporte FOR 
 export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { data: [], error: 'Supabase não está configurado. Insira a URL e a Anon Key.' };
+    return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -683,7 +684,7 @@ export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; erro
     }
 
     if (error) {
-      return { data: [], error: `Erro no Supabase (tabela escolas): ${error.message}` };
+      return { data: [], error: 'Erro ao carregar as escolas. Tente novamente.' };
     }
 
     if (!data || data.length === 0) {
@@ -701,7 +702,7 @@ export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; erro
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Falha na conexão com Supabase' };
+    return { data: [], error: 'Falha de conexão. Tente novamente.' };
   }
 }
 
@@ -709,7 +710,7 @@ export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; erro
 export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { data: [], error: 'Supabase não está configurado.' };
+    return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -726,7 +727,7 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
     }
 
     if (error) {
-      return { data: [], error: `Erro no Supabase: ${error.message}` };
+      return { data: [], error: 'Erro ao carregar os alunos. Tente novamente.' };
     }
 
     if (!data) return { data: [], error: null };
@@ -856,7 +857,7 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Falha ao buscar alunos no Supabase' };
+    return { data: [], error: 'Falha ao buscar os alunos. Tente novamente.' };
   }
 }
 
@@ -870,7 +871,7 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
 export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data: Turma[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { data: [], error: 'Supabase não está configurado.' };
+    return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -884,7 +885,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     const { data, error } = await query.order('nome', { ascending: true });
 
     if (error) {
-      return { data: [], error: `Erro na tabela 'turmas' do Supabase: ${error.message}` };
+      return { data: [], error: 'Erro ao carregar as turmas. Tente novamente.' };
     }
     if (!data || data.length === 0) {
       return { data: [], error: null };
@@ -906,10 +907,10 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     ]);
 
     if (tdRes.error) {
-      return { data: [], error: `Erro ao consultar 'turma_disciplinas': ${tdRes.error.message}` };
+      return { data: [], error: 'Erro ao consultar as disciplinas das turmas. Tente novamente.' };
     }
     if (alunosRes.error) {
-      return { data: [], error: `Erro ao consultar 'alunos' para as turmas: ${alunosRes.error.message}` };
+      return { data: [], error: 'Erro ao consultar os alunos das turmas. Tente novamente.' };
     }
 
     const tdRows = (tdRes.data ?? []) as any[];
@@ -922,7 +923,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
         .select('id,nome')
         .in('id', discIds);
       if (discError) {
-        return { data: [], error: `Erro ao consultar 'disciplinas': ${discError.message}` };
+        return { data: [], error: 'Erro ao consultar as disciplinas. Tente novamente.' };
       }
       discNomeMap = new Map((discData ?? []).map((d: any) => [d.id, d.nome]));
     }
@@ -978,7 +979,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Falha ao buscar turmas no Supabase' };
+    return { data: [], error: 'Falha ao buscar as turmas. Tente novamente.' };
   }
 }
 
@@ -986,7 +987,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
 export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1013,9 +1014,9 @@ export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: bool
     if (!res.error) {
       return { success: true, error: null };
     }
-    return { success: false, error: res.error.message };
+    return { success: false, error: limparMensagemTecnica(res.error.message) };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao salvar turma no Supabase.' };
+    return { success: false, error: 'Erro ao salvar a turma. Tente novamente.' };
   }
 }
 
@@ -1176,7 +1177,7 @@ export async function upsertWithColumnFallback(
     return { data: null, error };
   }
 
-  return { data: null, error: { message: `Excedido o número de tentativas para salvar em ${table}.` } };
+  return { data: null, error: { message: 'Não foi possível salvar. Tente novamente.' } };
 }
 
 // Verifica se uma tabela existe no schema exposto pelo PostgREST.
@@ -1189,7 +1190,7 @@ export async function tableExists(client: any, table: string): Promise<boolean> 
 export async function saveStudentToSupabase(student: Student): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1209,9 +1210,9 @@ export async function saveStudentToSupabase(student: Student): Promise<{ success
       return { success: true, error: null };
     }
 
-    return { success: false, error: `Erro no Supabase: ${alunosRes.error?.message || studentsRes.error?.message}` };
+    return { success: false, error: 'Erro ao salvar o aluno. Tente novamente.' };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro de conexão com o banco de dados Supabase.' };
+    return { success: false, error: 'Erro de conexão. Tente novamente.' };
   }
 }
 
@@ -1219,7 +1220,7 @@ export async function saveStudentToSupabase(student: Student): Promise<{ success
 export async function deleteStudentFromSupabase(studentId: string): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1229,9 +1230,9 @@ export async function deleteStudentFromSupabase(studentId: string): Promise<{ su
     const { error: err2 } = await client.from('students').delete().eq('id', studentId);
     if (!err2) return { success: true, error: null };
 
-    return { success: false, error: err1.message || err2.message };
+    return { success: false, error: limparMensagemTecnica(err1.message) || err2.message };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao deletar do Supabase.' };
+    return { success: false, error: 'Erro ao excluir o aluno. Tente novamente.' };
   }
 }
 
@@ -1239,7 +1240,7 @@ export async function deleteStudentFromSupabase(studentId: string): Promise<{ su
 export async function seedSupabaseInitialData(): Promise<{ success: boolean; message: string }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { success: false, message: 'Supabase não está configurado.' };
+    return { success: false, message: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1266,7 +1267,7 @@ export async function seedSupabaseInitialData(): Promise<{ success: boolean; mes
       }));
       const { error: err2 } = await client.from('schools').upsert(fallbackSchool);
       if (err2) {
-        return { success: false, message: `Erro ao semear escolas: ${schoolError.message}` };
+        return { success: false, message: 'Erro ao enviar as escolas iniciais. Tente novamente.' };
       }
     }
 
@@ -1278,7 +1279,7 @@ export async function seedSupabaseInitialData(): Promise<{ success: boolean; mes
       const fallbackStudent = INITIAL_STUDENTS.map(studentToStudentsRow);
       const { error: err2 } = await client.from('students').upsert(fallbackStudent);
       if (err2) {
-        return { success: false, message: `Erro ao semear alunos: ${studentError.message}` };
+        return { success: false, message: 'Erro ao enviar os alunos iniciais. Tente novamente.' };
       }
     }
 
@@ -1303,9 +1304,9 @@ export async function seedSupabaseInitialData(): Promise<{ success: boolean; mes
     }));
     await client.from('turmas').upsert(turmasRows);
 
-    return { success: true, message: 'Dados iniciais do SIPRO enviados com sucesso para o banco de dados do Supabase!' };
+    return { success: true, message: 'Dados iniciais enviados com sucesso!' };
   } catch (e: any) {
-    return { success: false, message: `Falha ao semear: ${e?.message || 'Erro desconhecido'}` };
+    return { success: false, message: 'Falha ao enviar os dados iniciais. Tente novamente.' };
   }
 }
 
@@ -1364,7 +1365,7 @@ export async function loginUserWithSupabase(
   if (!client) {
     return {
       user: null,
-      error: 'Supabase não está configurado. Informe a URL e a chave para autenticar.',
+      error: 'Sistema indisponível no momento. Tente novamente.',
     };
   }
 
@@ -1381,14 +1382,14 @@ export async function loginUserWithSupabase(
 
     const byLogin = await client.from('users').select('*').eq('login', login).limit(1);
     if (byLogin.error) {
-      return { user: null, error: `Falha ao consultar 'users': ${byLogin.error.message}` };
+      return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
     }
     row = byLogin.data?.[0] ?? null;
 
     if (!row) {
       const byEmail = await client.from('users').select('*').eq('email', login).limit(1);
       if (byEmail.error) {
-        return { user: null, error: `Falha ao consultar 'users': ${byEmail.error.message}` };
+        return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
       }
       row = byEmail.data?.[0] ?? null;
     }
@@ -1397,7 +1398,7 @@ export async function loginUserWithSupabase(
       // Tabela administrativa (senha_hash) — comparação exata, sem bypass.
       const adminRes = await client.from('admins').select('*').eq('login', login).limit(1);
       if (adminRes.error) {
-        return { user: null, error: `Falha ao consultar 'admins': ${adminRes.error.message}` };
+        return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
       }
       const admRow = adminRes.data?.[0];
       if (!admRow) {
@@ -1447,7 +1448,7 @@ export async function loginUserWithSupabase(
   } catch (e: any) {
     return {
       user: null,
-      error: `Erro ao autenticar com o banco de dados: ${e?.message || 'Erro de conexão'}`,
+      error: 'Não foi possível autenticar. Tente novamente.',
     };
   }
 }
@@ -1473,20 +1474,20 @@ export async function findUserByGoogleEmail(
     // Consultas exatas e separadas (evita injeção no filtro PostgREST).
     const byEmail = await client.from('users').select('*').eq('email', cleanEmail).limit(1);
     if (byEmail.error) {
-      return { user: null, error: `Falha ao consultar 'users': ${byEmail.error.message}` };
+      return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
     }
     let row = byEmail.data?.[0] ?? null;
 
     if (!row) {
       const byLogin = await client.from('users').select('*').eq('login', cleanEmail).limit(1);
       if (byLogin.error) {
-        return { user: null, error: `Falha ao consultar 'users': ${byLogin.error.message}` };
+        return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
       }
       row = byLogin.data?.[0] ?? null;
     }
 
     if (!row) {
-      return { user: null, error: 'E-mail não encontrado na tabela de usuários do sistema.' };
+      return { user: null, error: 'E-mail não cadastrado no sistema.' };
     }
     let parsedEscolasIds: string[] | undefined = undefined;
     if (Array.isArray(row.escolas_ids)) {
@@ -1512,7 +1513,7 @@ export async function findUserByGoogleEmail(
 
     return { user: siproUser, error: null };
   } catch (e: any) {
-    return { user: null, error: e?.message || 'Erro ao consultar banco de dados.' };
+    return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
   }
 }
 
@@ -1535,11 +1536,11 @@ export async function updateUserEmailInSupabase(
       .or(`id.eq.${userId},login.eq.${userId}`);
 
     if (error) {
-      return { success: false, error: error.message };
+      return { success: false, error: limparMensagemTecnica(error.message) };
     }
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao atualizar e-mail.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao atualizar e-mail.') };
   }
 }
 
@@ -1707,7 +1708,7 @@ export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteE
   const client = getSupabaseClient();
 
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado ou sem credenciais.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1745,7 +1746,7 @@ export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteE
 
     if (error) {
       console.error('❌ Erro Supabase sipro_transporte_declaracao:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: limparMensagemTecnica(error.message) };
     } else {
       localStorage.removeItem(LOCAL_KEY_DECLARACAO + declaracao.escolaId);
       console.log('✅ Declaração salva com sucesso no Supabase!');
@@ -1753,7 +1754,7 @@ export async function saveDeclaracaoTransporte(declaracao: DeclaracaoTransporteE
     }
   } catch (e: any) {
     console.error('Erro ao salvar declaracao:', e);
-    return { success: false, error: e?.message || 'Erro de conexão' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro de conexão') };
   }
 }
 
@@ -1761,7 +1762,7 @@ export async function saveBairrosTransporteList(escolaId: string, list: BairroTr
   const client = getSupabaseClient();
 
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1781,7 +1782,7 @@ export async function saveBairrosTransporteList(escolaId: string, list: BairroTr
 
     if (error) {
       console.error('❌ Erro Supabase bairros_transporte:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: limparMensagemTecnica(error.message) };
     } else {
       localStorage.removeItem(LOCAL_KEY_BAIRROS + escolaId);
       console.log('✅ Bairros salvos com sucesso no Supabase!');
@@ -1789,7 +1790,7 @@ export async function saveBairrosTransporteList(escolaId: string, list: BairroTr
     }
   } catch (e: any) {
     console.error('Erro ao salvar bairros:', e);
-    return { success: false, error: e?.message || 'Erro de conexão' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro de conexão') };
   }
 }
 
@@ -1797,7 +1798,7 @@ export async function saveVeiculosTransporteList(escolaId: string, list: Veiculo
   const client = getSupabaseClient();
 
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1825,7 +1826,7 @@ export async function saveVeiculosTransporteList(escolaId: string, list: Veiculo
 
     if (error) {
       console.error('❌ Erro Supabase veiculos_transporte:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: limparMensagemTecnica(error.message) };
     } else {
       localStorage.removeItem(LOCAL_KEY_VEICULOS + escolaId);
       console.log('✅ Veículos salvos com sucesso no Supabase!');
@@ -1833,7 +1834,7 @@ export async function saveVeiculosTransporteList(escolaId: string, list: Veiculo
     }
   } catch (e: any) {
     console.error('Erro ao salvar veículos:', e);
-    return { success: false, error: e?.message || 'Erro de conexão' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro de conexão') };
   }
 }
 
@@ -1841,7 +1842,7 @@ export async function saveRotasTransporteList(escolaId: string, list: RotaTransp
   const client = getSupabaseClient();
 
   if (!client) {
-    return { success: false, error: 'Cliente Supabase não inicializado.' };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
@@ -1873,7 +1874,7 @@ export async function saveRotasTransporteList(escolaId: string, list: RotaTransp
 
     if (error) {
       console.error('❌ Erro Supabase rotas_transporte:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: limparMensagemTecnica(error.message) };
     } else {
       localStorage.removeItem(LOCAL_KEY_ROTAS + escolaId);
       console.log('✅ Rotas salvas com sucesso no Supabase!');
@@ -1881,7 +1882,7 @@ export async function saveRotasTransporteList(escolaId: string, list: RotaTransp
     }
   } catch (e: any) {
     console.error('Erro ao salvar rotas:', e);
-    return { success: false, error: e?.message || 'Erro de conexão' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro de conexão') };
   }
 }
 

@@ -167,7 +167,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       if (pRes.error) setError(pRes.error);
       if (dRes.error) setError(dRes.error);
       if (dRes.data.length === 0) {
-        setError('A turma não possui disciplinas vinculadas em "turma_disciplinas".');
+        setError('A turma ainda não possui disciplinas vinculadas.');
       }
       setIsLoadingBase(false);
     }
@@ -640,8 +640,9 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
               })}
             </div>
             <p className="text-[11px] font-semibold text-sky-800">
-              Chave usada no banco: <code className="font-mono">{distribuicao.chave}</code>
-              {distribuicao.fonte === 'componente' ? ' (componente curricular da turma)' : ' (nome da disciplina)'}
+              {distribuicao.fonte === 'componente'
+                ? 'Distribuição pelo componente curricular da turma'
+                : 'Distribuição pelo nome da disciplina'}
               {distribuicao.cargaHorariaSemanal !== null
                 ? ` — carga horária semanal cadastrada: ${distribuicao.cargaHorariaSemanal}`
                 : ''}

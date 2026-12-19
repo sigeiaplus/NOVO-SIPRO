@@ -106,7 +106,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
       else if (dRes.error) setError(dRes.error);
       else if (dRes.data.length === 0) {
         setError(
-          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não há nota final a consultar.'
+          'A turma ainda não possui disciplinas vinculadas. Sem esse vínculo não há nota final a consultar.'
         );
       }
 
@@ -171,10 +171,10 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
             Voltar para Pesquisa
           </button>
           <h1 className="text-xl font-black text-sky-950 tracking-tight">
-            Nota Final Consolidada (SIDED+)
+            Nota Final Consolidada
           </h1>
           <p className="text-[11px] font-semibold text-slate-500">
-            Fonte oficial: <code className="font-mono">notas_confirmadas.nota_final</code>. O SIPRO apenas consulta.
+            Nota final oficial. O SIPRO apenas consulta.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-sky-100 text-sky-900 border border-sky-300 px-3 py-1 rounded-full uppercase">
@@ -185,10 +185,10 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
       <div className="bg-sky-50 border-2 border-sky-200 rounded-2xl p-4 text-xs text-sky-950 flex items-start gap-3">
         <Info className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
         <div>
-          <p className="font-black uppercase tracking-wider">Nota final calculada pelo SIDED+</p>
+          <p className="font-black uppercase tracking-wider">Nota final oficial</p>
           <p className="font-semibold mt-0.5">
-            O SIPRO não grava nem sobrescreve notas finais. Quando o professor altera avaliações ou notas no
-            SIDED+, o valor atualizado aparece automaticamente aqui. Perfil atual:{' '}
+            O SIPRO não grava nem sobrescreve notas finais. Quando o professor altera avaliações ou notas,
+            o valor atualizado aparece automaticamente aqui. Perfil atual:{' '}
             <strong>{currentUser?.role || 'não informado'}</strong>.
           </p>
         </div>

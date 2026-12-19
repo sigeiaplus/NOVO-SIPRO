@@ -87,7 +87,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     let active = true;
     async function loadParametro() {
       if (!isSupabaseReady()) {
-        setParametroError('Supabase não está configurado.');
+        setParametroError('Sistema indisponível no momento. Tente novamente.');
         return;
       }
       const res = await fetchParametroAcademico(turma.escolaId, turma.id);
@@ -137,7 +137,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
       if (resDisc.data.length === 0) {
         setGridError(
-          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não existe total por disciplina.'
+          'A turma ainda não possui disciplinas vinculadas. Sem esse vínculo não existe total por disciplina.'
         );
         setIsLoadingGrid(false);
         return;
@@ -292,7 +292,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
 
     if (faltasPorDisciplina.size === 0) {
-      mensagens.push('Nenhuma alteração de frequência a gravar. As notas finais são calculadas e atualizadas somente pelo SIDED+.');
+      mensagens.push('Nenhuma alteração de frequência a gravar. As notas finais são oficiais e somente leitura nesta tela.');
     }
 
     setIsSaving(false);
@@ -367,7 +367,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               {divisaoBloqueada
                 ? `A divisão "${divisaoAtual.nome}" está com situação "${divisaoAtual.situacao || 'não ativa'}".`
                 : 'A edição de faltas está bloqueada somente para as disciplinas fechadas abaixo.'}
-              {' '}A consulta dos dados e a sincronização de notas pelo SIDED+ continuam liberadas.
+              {' '}A consulta dos dados e das notas finais continua liberada.
             </p>
             {!divisaoBloqueada && (
               <p className="font-bold text-amber-900">
@@ -505,16 +505,16 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           </p>
           <p className="font-semibold text-amber-900">
             • O SIPRO lança apenas o <strong>TOTAL da disciplina na divisão</strong> por aluno. Esse total é a
-            soma dos componentes lançados no SIDED+ e <strong>não é a média anual nem a nota final</strong>.
+            soma dos componentes lançados pelo professor e <strong>não é a média anual nem a nota final</strong>.
           </p>
           <p className="font-semibold text-amber-900">
-            • O valor exibido é o total consolidado do banco. Se você alterar e salvar, o total manual{' '}
+            • O valor exibido é o total consolidado. Se você alterar e salvar, o total manual{' '}
             <strong>SUBSTITUIRÁ</strong> o total calculado e <strong>BLOQUEARÁ</strong> novos lançamentos do
             professor para aquele aluno, disciplina e divisão.
           </p>
           <p className="font-semibold text-amber-900">
-            • Aulas dadas, aulas previstas, faltas e frequência são lidas de <code>aulas</code>,{' '}
-            <code>chamadas</code> e <code>metas_aulas</code>. Não há valor padrão de aulas previstas.
+            • Aulas dadas, aulas previstas, faltas e frequência são calculadas a partir dos
+            registros da turma. Não há valor padrão de aulas previstas.
           </p>
         </div>
       </div>
@@ -576,7 +576,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                           </span>
                         )}
                         <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
-                          <span title="Aulas previstas vêm de metas_aulas; sem configuração não há valor">
+                          <span title="Aulas previstas configuradas para a disciplina; sem configuração não há valor">
                             Prev: {previstas === null || previstas === undefined ? '—' : previstas}
                           </span>
                           <span>|</span>
@@ -645,7 +645,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                   max={divisaoAtual?.valorDivisao ?? undefined}
                                   value={cell.nota === null ? '' : String(cell.nota)}
                                   disabled={true}
-                                  title="Nota final calculada pelo SIDED+ (somente leitura)"
+                                  title="Nota final oficial (somente leitura)"
                                   placeholder="—"
                                   className={`w-18 px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
                                     isSecretaria
@@ -758,8 +758,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   Atenção: gravação de frequência
                 </p>
                 <p className="leading-relaxed">
-                  As notas finais exibidas vêm de{' '}
-                  <code className="font-mono">notas_confirmadas.nota_final</code>, calculadas pelo SIDED+.
+                  As notas finais exibidas são as notas finais oficiais.
                   O SIPRO não altera notas finais.
                 </p>
                 <p className="font-bold text-amber-900 leading-relaxed">
@@ -774,8 +773,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   Nota final (somente leitura):
                 </p>
                 <p className="text-slate-600 leading-relaxed">
-                  A nota final é calculada e atualizada exclusivamente pelo SIDED+. O SIPRO não grava
-                  <code className="font-mono">bloqueado_secretaria</code> nem impede edições no SIDED+.
+                  A nota final é calculada e atualizada automaticamente a partir dos lançamentos
+                  do professor. Nesta tela ela é somente leitura.
                 </p>
                 <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -788,8 +787,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
                 <p className="font-extrabold text-emerald-900">NOTA FINAL</p>
                 <p className="text-emerald-900 leading-relaxed">
-                  A nota final oficial fica em <code className="font-mono">notas_confirmadas.nota_final</code> e é
-                  atualizada pelo SIDED+ sempre que avaliações, notas ou recuperação mudarem. O SIPRO apenas consulta.
+                  A nota final oficial é atualizada automaticamente sempre que avaliações, notas
+                  ou recuperação mudarem. O SIPRO apenas consulta.
                 </p>
               </div>
 

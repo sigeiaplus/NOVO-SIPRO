@@ -168,7 +168,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
         const summary = generateImportPreview(parsedRows, allStudents, existingMatriculas);
         setPreviewSummary(summary);
       } catch (err: any) {
-        setParsingError(`Erro ao ler o arquivo XLSX: ${err.message || err}`);
+        setParsingError('Erro ao ler o arquivo. Verifique se é uma planilha válida e tente novamente.');
       }
     };
 
@@ -282,7 +282,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
                 <span>{previewSummary.novosAlunosCount}</span>
                 <UserPlus className="w-5 h-5 text-emerald-600 inline" />
               </p>
-              <span className="text-[10px] text-emerald-700 font-medium">Cadastrados com escola_id da escola logada</span>
+              <span className="text-[10px] text-emerald-700 font-medium">Cadastrados na escola selecionada</span>
             </div>
 
             {/* Blocked or Error rows */}

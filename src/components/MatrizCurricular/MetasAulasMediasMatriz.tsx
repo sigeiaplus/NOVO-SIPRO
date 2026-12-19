@@ -184,7 +184,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
     }
     if (schemaError) {
       onShowToast(
-        'A estrutura de banco para metas por disciplina/divisão ainda não foi aplicada. Execute o patch SQL pendente.',
+        'As metas por disciplina/divisão ainda não estão disponíveis. Procure a administração do sistema.',
         'warning'
       );
       return;
@@ -380,10 +380,9 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
         <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex items-start space-x-2 text-xs text-amber-900">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
           <div>
-            <p className="font-black uppercase tracking-wide">Estrutura de banco pendente</p>
+            <p className="font-black uppercase tracking-wide">Metas indisponíveis</p>
             <p className="font-semibold break-words">
-              {schemaError}. Execute o arquivo <code className="font-mono">sql/patch_metas_aulas_medias.sql</code>{' '}
-              no banco central SIGEIA e recarregue esta tela.
+              {schemaError} Procure a administração do sistema e recarregue esta tela.
             </p>
           </div>
         </div>

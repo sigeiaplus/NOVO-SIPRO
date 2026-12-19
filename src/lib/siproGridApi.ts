@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from './mensagemLimpa';
 // siproGridApi.ts
 //
 // Fonte única dos dados acadêmicos do SIPRO+ (notas consolidadas por divisão,
@@ -98,8 +99,8 @@ export interface ParametroAcademico {
 
 const PAGE_SIZE = 1000;
 
-function schemaError(contexto: string, message: string): string {
-  return `Incompatibilidade de schema ao ${contexto}: ${message}`;
+function schemaError(contexto: string, _message: string): string {
+  return `Não foi possível ${contexto}. Tente novamente.`;
 }
 
 async function fetchAllRows<T>(
@@ -108,7 +109,7 @@ async function fetchAllRows<T>(
   const all: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await build().range(from, from + PAGE_SIZE - 1);
-    if (error) return { data: all, error: error.message };
+    if (error) return { data: all, error: limparMensagemTecnica(error.message) };
     const rows = (data ?? []) as T[];
     all.push(...rows);
     if (rows.length < PAGE_SIZE) break;
@@ -282,7 +283,7 @@ export async function fetchParametroAcademico(
 ): Promise<{ parametro: ParametroAcademico | null; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
-    return { parametro: null, error: 'Supabase não conectado: não é possível ler as divisões acadêmicas.' };
+    return { parametro: null, error: 'Não foi possível carregar as divisões. Tente novamente.' };
   }
 
   let query = client.from('parametros').select(PARAMETRO_SELECT).eq('situacao', 'Ativo').order('id');
@@ -353,7 +354,7 @@ export async function fetchAlunosDaTurmaGrid(
   escolaId: string
 ): Promise<{ data: GridAluno[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não conectado' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const { data, error } = await client
     .from('alunos')
@@ -378,14 +379,14 @@ export async function fetchDisciplinasDaTurmaGrid(
   turmaId: string
 ): Promise<{ data: GridDisciplina[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não conectado' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const { data: tdData, error: tdError } = await client
     .from('turma_disciplinas')
     .select('id,disciplina_id,professor_id')
     .eq('turma_id', turmaId);
 
-  if (tdError) return { data: [], error: schemaError('consultar turma_disciplinas', tdError.message) };
+  if (tdError) return { data: [], error: schemaError('consultar as disciplinas da turma', tdError.message) };
   if (!tdData || tdData.length === 0) return { data: [], error: null };
 
   const discIds = [...new Set(tdData.map((r: any) => r.disciplina_id).filter(Boolean))];
@@ -404,7 +405,7 @@ export async function fetchDisciplinasDaTurmaGrid(
   const result: GridDisciplina[] = tdData.map((td: any) => ({
     id: td.disciplina_id,
     turmaDisciplinaId: td.id,
-    nome: discMap.get(td.disciplina_id) ?? `Disciplina ${td.disciplina_id}`,
+    nome: discMap.get(td.disciplina_id) ?? 'Disciplina sem nome',
     professorId: td.professor_id ?? undefined,
   }));
 
@@ -527,7 +528,7 @@ export function atribuirDivisaoPorData(
 
 export async function fetchAulasDaTurma(turmaId: string): Promise<{ data: AulaLinha[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não conectado' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const res = await fetchAllRows<any>(() =>
     client
@@ -596,7 +597,7 @@ export async function fetchMetasAulas(
   turmaId: string
 ): Promise<{ data: MetaAulaTurma[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não conectado' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const res = await fetchAllRows<any>(() =>
     client
@@ -852,7 +853,7 @@ export async function fetchConsolidacaoAcademica(
   escolaId: string
 ): Promise<{ data: ConsolidacaoAcademica | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: null, error: 'Supabase não conectado' };
+  if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const parametroRes = await fetchParametroAcademico(escolaId, turmaId);
   if (parametroRes.error || !parametroRes.parametro) {
@@ -972,7 +973,7 @@ export async function fetchConsolidacaoAcademica(
         });
 
         if (aulasDadas > 0 && !meta) {
-          pendencias.add(`Aulas previstas de ${div.nome} não configuradas em metas_aulas`);
+          pendencias.add(`Aulas previstas de ${div.nome} não configuradas`);
         }
       }
 
@@ -1013,7 +1014,7 @@ export async function fetchConsolidacaoAcademica(
         } else {
           notaFinal = null;
           pendencias.add(
-            `A divisão '${divRec.nome}' possui nota de recuperação, mas a regra de composição da nota final não está configurada (divisoes.considerar_maior_nota)`,
+            `A divisão '${divRec.nome}' possui nota de recuperação, mas a regra de composição da nota final não está configurada`,
           );
         }
       }

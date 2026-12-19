@@ -167,7 +167,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       else if (dRes.error) setError(dRes.error);
       else if (dRes.data.length === 0) {
         setError(
-          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não existe aula.'
+          'A turma ainda não possui disciplinas vinculadas. Sem esse vínculo não existe aula.'
         );
       }
 
@@ -720,8 +720,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         <span>
           Ao marcar a aula como dada, a chamada é lançada com presença para todos os alunos. Depois, a
           quantidade de faltas de cada aluno é aplicada em ordem cronológica das aulas da divisão. Tudo
-          fica em <code className="font-mono">chamadas</code> (1 linha por aluno e aula). O SIDED+ lê as
-          faltas como <code className="font-mono">presente = false</code> sem abono. Nenhuma aula é criada
+          fica registrada por aluno e aula, e as faltas contam sem abono. Nenhuma aula é criada
           aqui.
         </span>
       </div>

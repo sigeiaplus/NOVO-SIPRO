@@ -78,7 +78,7 @@ export async function fetchDistribuicaoDaDisciplina(
   turmaDisciplinaId: string
 ): Promise<{ data: DistribuicaoDaDisciplina | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaId || !turmaDisciplinaId) return { data: null, error: 'Selecione turma e disciplina.' };
 
   const { data: td, error: tdError } = await client
@@ -86,7 +86,7 @@ export async function fetchDistribuicaoDaDisciplina(
     .select('id,turma_id,disciplina_id,componente_id')
     .eq('id', turmaDisciplinaId)
     .maybeSingle();
-  if (tdError) return { data: null, error: `Erro ao consultar a disciplina da turma: ${tdError.message}` };
+  if (tdError) return { data: null, error: 'Erro ao consultar a disciplina da turma. Tente novamente.' };
   if (!td) return { data: null, error: 'Disciplina da turma não encontrada.' };
 
   let componenteNome = '';
@@ -99,7 +99,7 @@ export async function fetchDistribuicaoDaDisciplina(
       .eq('id', td.componente_id)
       .maybeSingle();
     if (compError) {
-      return { data: null, error: `Erro ao consultar o componente curricular: ${compError.message}` };
+      return { data: null, error: 'Erro ao consultar o componente curricular. Tente novamente.' };
     }
     componenteNome = String(comp?.disciplina_nome ?? '');
     const carga = Number(comp?.carga_horaria_semanal);
@@ -193,7 +193,7 @@ export async function fetchAulasExistentesPorData(
   fim: string
 ): Promise<{ data: AulaExistentePorData; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: {}, error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: {}, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaDisciplinaId) return { data: {}, error: null };
 
   let query = client.from('aulas').select('id,data').eq('turma_disciplina_id', turmaDisciplinaId);
@@ -201,7 +201,7 @@ export async function fetchAulasExistentesPorData(
   if (/^\d{4}-\d{2}-\d{2}$/.test(fim)) query = query.lte('data', fim);
 
   const { data, error } = await query.limit(5000);
-  if (error) return { data: {}, error: `Erro ao consultar aulas existentes: ${error.message}` };
+  if (error) return { data: {}, error: 'Erro ao consultar aulas existentes. Tente novamente.' };
 
   const mapa: AulaExistentePorData = {};
   (data ?? []).forEach((a: any) => {
@@ -276,7 +276,7 @@ export async function gerarAulasPelaDistribuicao(params: {
   calendario?: CalendarioLetivo | null;
 }): Promise<ResultadoGeracao> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return falhaGeracao('Supabase não está configurado.');
+  if (!client || !isSupabaseReady()) return falhaGeracao('Sistema indisponível no momento. Tente novamente.');
   if (!params.turmaId) return falhaGeracao('Selecione a turma.');
   if (!params.turmaDisciplinaId) return falhaGeracao('Selecione a disciplina.');
   if (params.itens.length === 0) return falhaGeracao('Selecione pelo menos uma data.');
@@ -340,13 +340,13 @@ export async function gerarAulasPelaDistribuicao(params: {
       .select('id,professor_id')
       .eq('id', params.turmaDisciplinaId)
       .maybeSingle();
-    if (tdError) return falhaGeracao(`Erro ao consultar a disciplina da turma: ${tdError.message}`);
+    if (tdError) return falhaGeracao('Erro ao consultar a disciplina da turma. Tente novamente.');
     professorId = td?.professor_id ? String(td.professor_id) : '';
   }
   if (!professorId) {
     return falhaGeracao(
-      'A disciplina da turma não tem professor vinculado e a tabela "aulas" exige professor. ' +
-        'Vincule o professor em turma_disciplinas.'
+      'A disciplina da turma não tem professor vinculado. ' +
+        'Vincule o professor à disciplina da turma para gerar as aulas.'
     );
   }
 
@@ -467,14 +467,14 @@ export async function gerarAulasPelaDistribuicao(params: {
   if (semDivisao.length > 0) {
     avisos.push(
       `${semDivisao.length} data(s) sem divisão na vigência: ${semDivisao.slice(0, 5).join(', ')}` +
-        `${semDivisao.length > 5 ? '...' : ''}. As aulas foram criadas sem divisão e o SIDED+ usa os totais por divisão.`
+        `${semDivisao.length > 5 ? '...' : ''}. As aulas foram criadas sem divisão e não entram nos totais por divisão.`
     );
   }
 
   for (let i = 0; i < rows.length; i += 200) {
     const lote = rows.slice(i, i + 200);
     const { error } = await client.from('aulas').insert(lote);
-    if (error) return falhaGeracao(`Erro ao gravar as aulas: ${error.message}`);
+    if (error) return falhaGeracao('Erro ao gravar as aulas. Tente novamente.');
   }
 
   return {

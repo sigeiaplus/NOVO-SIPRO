@@ -233,9 +233,9 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     setDeclaracao(updatedDecl);
     const res = await saveDeclaracaoTransporte(updatedDecl);
     if (res.success) {
-      onShowToast('✅ Declaração de Transporte Escolar salva no Supabase com sucesso!', 'success');
+      onShowToast('✅ Declaração de Transporte Escolar salva com sucesso!', 'success');
     } else {
-      onShowToast(`❌ Erro ao salvar no Supabase: ${res.error}`, 'warning');
+      onShowToast(`❌ Erro ao salvar a declaração: ${res.error}`, 'warning');
     }
   };
 
@@ -415,9 +415,9 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     const res = await saveRotasTransporteList(activeSchool.id, updatedList);
     setIsRotaModalOpen(false);
     if (res.success) {
-      onShowToast(`✅ Rota "${newRota.nome}" salva no Supabase com sucesso!`, 'success');
+      onShowToast(`✅ Rota "${newRota.nome}" salva com sucesso!`, 'success');
     } else {
-      onShowToast(`❌ Erro Supabase Rota: ${res.error}`, 'warning');
+      onShowToast(`❌ Erro ao salvar a rota: ${res.error}`, 'warning');
     }
   };
 
@@ -452,9 +452,9 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     const res = await saveBairrosTransporteList(activeSchool.id, updatedList);
     setIsBairroModalOpen(false);
     if (res.success) {
-      onShowToast(`✅ Bairro "${newBairro.nome}" salvo no Supabase com sucesso!`, 'success');
+      onShowToast(`✅ Bairro "${newBairro.nome}" salvo com sucesso!`, 'success');
     } else {
-      onShowToast(`❌ Erro Supabase Bairro: ${res.error}`, 'warning');
+      onShowToast(`❌ Erro ao salvar o bairro: ${res.error}`, 'warning');
     }
   };
 
@@ -497,9 +497,9 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     const res = await saveVeiculosTransporteList(activeSchool.id, updatedList);
     setIsVeiculoModalOpen(false);
     if (res.success) {
-      onShowToast(`✅ Veículo Placa "${newVeiculo.placa}" salvo no Supabase com sucesso!`, 'success');
+      onShowToast(`✅ Veículo Placa "${newVeiculo.placa}" salvo com sucesso!`, 'success');
     } else {
-      onShowToast(`❌ Erro Supabase Veículo: ${res.error}`, 'warning');
+      onShowToast(`❌ Erro ao salvar o veículo: ${res.error}`, 'warning');
     }
   };
 
@@ -553,12 +553,12 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       }
 
       if (errors.length === 0) {
-        onShowToast('✅ Todos os registros foram gravados diretamente no banco Supabase!', 'success');
+        onShowToast('✅ Todos os registros foram gravados com sucesso!', 'success');
       } else {
-        onShowToast(`❌ Erro no Supabase: ${errors.join(' | ')}`, 'warning');
+        onShowToast(`❌ Erro ao gravar os registros: ${errors.join(' | ')}`, 'warning');
       }
     } catch (e: any) {
-      onShowToast(`❌ Erro de conexão: ${e?.message || 'Erro no Supabase'}`, 'warning');
+      onShowToast('❌ Erro de conexão. Tente novamente.', 'warning');
     } finally {
       setIsLoading(false);
     }
@@ -667,11 +667,11 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
           {/* Sync Button */}
           <button
             onClick={handleForceSync}
-            title="Enviar/Sincronizar dados salvos localmente diretamente para o Supabase"
+            title="Enviar os dados salvos neste aparelho"
             className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-extrabold border border-slate-300 transition-all flex items-center space-x-2 shadow-2xs"
           >
             <Database className="w-4 h-4 text-sky-600" />
-            <span>Sincronizar no Banco</span>
+            <span>Enviar dados</span>
           </button>
 
           {/* Create Button based on tab */}

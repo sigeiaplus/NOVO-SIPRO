@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from '../../lib/mensagemLimpa';
 import React, { useState, useMemo } from 'react';
 import { X, ArrowRightLeft, AlertTriangle, CheckCircle2, ShieldCheck, Calendar, Check } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
@@ -96,7 +97,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
       );
       onClose();
     } catch (err: any) {
-      setValidationError(err?.message || 'Erro ao realizar remanejamento.');
+      setValidationError(limparMensagemTecnica(err?.message || 'Erro ao realizar remanejamento.'));
     } finally {
       setLoading(false);
     }

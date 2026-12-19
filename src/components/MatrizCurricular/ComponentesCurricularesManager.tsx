@@ -704,7 +704,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
               {diagnosticoVinculos.aulas.pendentes > 0 && ` · ${diagnosticoVinculos.aulas.pendentes} para conferência`}
             </p>
             <p>
-              <strong className="text-sky-950">Turma_disciplinas:</strong> {diagnosticoVinculos.turmaDisciplinas.total}
+              <strong className="text-sky-950">Disciplinas das turmas:</strong> {diagnosticoVinculos.turmaDisciplinas.total}
               {diagnosticoVinculos.turmaDisciplinas.semComponente > 0 &&
                 ` · ${diagnosticoVinculos.turmaDisciplinas.semComponente} sem componente`}
               {diagnosticoVinculos.turmaDisciplinas.nomesDivergentes > 0 &&
@@ -715,12 +715,8 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
           {(!diagnosticoVinculos.colunas.componenteDisciplinaId ||
             !diagnosticoVinculos.colunas.horarioTurmaDisciplinaId) && (
             <p className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-              Falta aplicar o SQL das colunas de vínculo:
-              {!diagnosticoVinculos.colunas.componenteDisciplinaId && ' componentes_curriculares.disciplina_id'}
-              {!diagnosticoVinculos.colunas.componenteDisciplinaId &&
-                !diagnosticoVinculos.colunas.horarioTurmaDisciplinaId &&
-                ' e'}
-              {!diagnosticoVinculos.colunas.horarioTurmaDisciplinaId && ' horarios.turma_disciplina_id'}.
+              Parte dos vínculos de disciplina ainda não está disponível. Procure a administração
+              do sistema.
             </p>
           )}
         </div>

@@ -426,7 +426,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             <div className="p-4 bg-sky-50 rounded-xl border border-sky-200 text-xs text-sky-900 space-y-2">
               <p className="font-extrabold uppercase text-[11px] tracking-wider text-sky-950">Histórico do Registro:</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                <div>Código Interno: <span className="font-mono font-bold">{selectedItem.id}</span></div>
                 <div>Situação: <span className="font-bold">{estaFechada(selectedItem) ? 'FECHADA' : 'ABERTA'}</span></div>
                 <div>Fechada em: <span className="font-mono">{formatarDataFechamento(resumos[selectedItem.id]?.fechadoEm)}</span></div>
                 <div>Criado em: <span className="font-mono">{selectedItem.criadoEm || 'N/A'}</span></div>

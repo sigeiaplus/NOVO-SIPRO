@@ -89,7 +89,7 @@ export async function fetchChamadasDasAulas(
   aulaIds: string[]
 ): Promise<{ data: ChamadaAula[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   if (aulaIds.length === 0) return { data: [], error: null };
 
   const out: ChamadaAula[] = [];
@@ -103,7 +103,7 @@ export async function fetchChamadasDasAulas(
         .in('aula_id', lote)
         .order('id', { ascending: true })
         .range(from, from + 999);
-      if (error) return { data: [], error: `Erro ao consultar chamadas: ${error.message}` };
+      if (error) return { data: [], error: 'Erro ao consultar chamadas. Tente novamente.' };
 
       const rows = data ?? [];
       rows.forEach((c: any) => {
@@ -132,7 +132,7 @@ export async function fetchSituacaoAulasDivisao(
   divisao: DivisaoAcademica
 ): Promise<{ data: SituacaoAulasDivisao | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaDisciplinaId || !divisao?.id) {
     return {
       data: { aulas: [], chamadas: [], faltasPorAluno: {}, aulasDadas: 0 },
@@ -148,7 +148,7 @@ export async function fetchSituacaoAulasDivisao(
     .order('id', { ascending: true })
     .limit(5000);
 
-  if (error) return { data: null, error: `Erro ao consultar aulas: ${error.message}` };
+  if (error) return { data: null, error: 'Erro ao consultar aulas. Tente novamente.' };
 
   const aulas: AulaRegistrada[] = [];
   (data ?? []).forEach((a: any) => {
@@ -239,7 +239,7 @@ async function gravarStatusAulas(
   dada: boolean
 ): Promise<{ error: string | null; status: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { error: 'Supabase não está configurado.', status: null };
+  if (!client) return { error: 'Sistema indisponível no momento. Tente novamente.', status: null };
 
   const memorizado = dada ? statusDadaAceito : statusNaoDadaAceito;
   const candidatos = [
@@ -279,7 +279,7 @@ async function garantirPresencas(
   alunos: string[]
 ): Promise<{ inseridas: number; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { inseridas: 0, error: 'Supabase não está configurado.' };
+  if (!client) return { inseridas: 0, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (aulaIds.length === 0 || alunos.length === 0) return { inseridas: 0, error: null };
 
   const existentes = new Set<string>();
@@ -291,7 +291,7 @@ async function garantirPresencas(
         .in('aula_id', lote)
         .order('id', { ascending: true })
         .range(from, from + 999);
-      if (error) return { inseridas: 0, error: `Erro ao consultar chamadas: ${error.message}` };
+      if (error) return { inseridas: 0, error: 'Erro ao consultar chamadas. Tente novamente.' };
       const rows = data ?? [];
       rows.forEach((c: any) => existentes.add(`${c.aula_id}|${c.aluno_id}`));
       if (rows.length < 1000) break;
@@ -317,7 +317,7 @@ async function garantirPresencas(
 
   for (const lote of chunks(inserir, 400)) {
     const { error } = await client.from('chamadas').insert(lote);
-    if (error) return { inseridas: 0, error: `Erro ao gravar a chamada: ${error.message}` };
+    if (error) return { inseridas: 0, error: 'Erro ao gravar a chamada. Tente novamente.' };
   }
 
   return { inseridas: inserir.length, error: null };
@@ -334,7 +334,7 @@ export async function marcarAulasDadas(
 ): Promise<{ success: boolean; error: string | null; atualizadas: number; chamadasCriadas: number }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
-    return { success: false, error: 'Supabase não está configurado.', atualizadas: 0, chamadasCriadas: 0 };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.', atualizadas: 0, chamadasCriadas: 0 };
   }
   const ids = aulaIds.filter(Boolean);
   if (ids.length === 0) {
@@ -346,7 +346,7 @@ export async function marcarAulasDadas(
     .select('id,divisao_id,turma_disciplina_id')
     .in('id', ids);
   if (aulaError) {
-    return { success: false, error: `Erro ao consultar as aulas: ${aulaError.message}`, atualizadas: 0, chamadasCriadas: 0 };
+    return { success: false, error: 'Erro ao consultar as aulas. Tente novamente.', atualizadas: 0, chamadasCriadas: 0 };
   }
   if (!aulas || aulas.length === 0) {
     return { success: false, error: 'Aula não encontrada. Nenhuma aula é criada aqui.', atualizadas: 0, chamadasCriadas: 0 };
@@ -359,7 +359,7 @@ export async function marcarAulasDadas(
       .select('id,nome,situacao,ordem')
       .in('id', divisaoIds);
     if (divError) {
-      return { success: false, error: `Erro ao consultar a divisão: ${divError.message}`, atualizadas: 0, chamadasCriadas: 0 };
+      return { success: false, error: 'Erro ao consultar a divisão. Tente novamente.', atualizadas: 0, chamadasCriadas: 0 };
     }
     const fechada = (divs ?? []).find((d: any) => divisaoEstaFechada({ situacao: d.situacao }));
     if (fechada) {
@@ -484,7 +484,7 @@ export async function salvarFaltasSimplificadas(
   entrada: EntradaFaltasSimplificadas
 ): Promise<ResultadoFaltas> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return falhaFaltas('Supabase não está configurado.');
+  if (!client || !isSupabaseReady()) return falhaFaltas('Sistema indisponível no momento. Tente novamente.');
   if (!entrada.turmaDisciplinaId) return falhaFaltas('Selecione a disciplina da turma.');
   if (!entrada.divisao?.id) return falhaFaltas('Selecione a divisão.');
   if (entrada.alunos.length === 0) return falhaFaltas('A turma não possui alunos vinculados.');
@@ -503,8 +503,8 @@ export async function salvarFaltasSimplificadas(
     .select('id,nome,situacao,ordem')
     .eq('id', entrada.divisao.id)
     .maybeSingle();
-  if (divError) return falhaFaltas(`Erro ao consultar a divisão: ${divError.message}`);
-  if (!divRow) return falhaFaltas('Divisão não encontrada no banco.');
+  if (divError) return falhaFaltas('Erro ao consultar a divisão. Tente novamente.');
+  if (!divRow) return falhaFaltas('Divisão não encontrada.');
   if (divisaoEstaFechada({ situacao: divRow.situacao })) {
     return falhaFaltas(
       `A divisão "${divRow.nome ?? divRow.id}" está fechada (situação ${divRow.situacao}). ` +
@@ -563,7 +563,7 @@ export async function salvarFaltasSimplificadas(
   if (inserir.length > 0) {
     for (const lote of chunks(inserir, 400)) {
       const { error } = await client.from('chamadas').insert(lote);
-      if (error) return falhaFaltas(`Erro ao gravar a chamada: ${error.message}`);
+      if (error) return falhaFaltas('Erro ao gravar a chamada. Tente novamente.');
     }
   }
 
@@ -625,7 +625,7 @@ export async function salvarFaltasSimplificadas(
       .from('chamadas')
       .update({ presente: false, salvo_em: agora })
       .in('id', lote);
-    if (error) return falhaFaltas(`Erro ao registrar faltas: ${error.message}`);
+    if (error) return falhaFaltas('Erro ao registrar faltas. Tente novamente.');
   }
 
   for (const lote of chunks(paraPresenca, 100)) {
@@ -633,7 +633,7 @@ export async function salvarFaltasSimplificadas(
       .from('chamadas')
       .update({ presente: true, salvo_em: agora })
       .in('id', lote);
-    if (error) return falhaFaltas(`Erro ao ajustar faltas: ${error.message}`);
+    if (error) return falhaFaltas('Erro ao ajustar faltas. Tente novamente.');
   }
 
   return {

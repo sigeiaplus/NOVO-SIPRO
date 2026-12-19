@@ -61,7 +61,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
     let active = true;
     async function loadParametro() {
       if (!isSupabaseReady()) {
-        setParametroError('Supabase não está configurado.');
+        setParametroError('Sistema indisponível no momento. Tente novamente.');
         return;
       }
       const res = await fetchParametroAcademico(turma.escolaId, turma.id);
@@ -110,7 +110,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
       }
       if (resDisc.data.length === 0) {
         setApiError(
-          'A turma não possui disciplinas vinculadas em "turma_disciplinas". Sem esse vínculo não há notas por disciplina.'
+          'A turma ainda não possui disciplinas vinculadas. Sem esse vínculo não há notas por disciplina.'
         );
         setIsLoadingGrid(false);
         return;
@@ -364,7 +364,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-12 text-center flex flex-col items-center justify-center space-y-3">
           <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
           <p className="text-sm font-bold text-sky-900">Carregando dados de alunos, notas e frequência...</p>
-          <p className="text-xs text-sky-600">Consultando: alunos, turma_disciplinas, disciplinas, notas_confirmadas, aulas, chamadas e metas_aulas.</p>
+          <p className="text-xs text-sky-600">Consultando alunos, disciplinas, notas e frequência.</p>
         </div>
       ) : viewMode === 'MATRIZ' ? (
         /* FORMATO 1: Matriz completa (Alunos nas LINHAS x Disciplinas nas COLUNAS) */
@@ -434,7 +434,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                 {displayStudents.length === 0 ? (
                   <tr>
                     <td colSpan={3 + dbDisciplinas.length * 3} className="py-8 text-center text-slate-500 font-medium">
-                      Não há alunos enturmados nesta turma. (Consulta: <code className="font-mono text-xs text-sky-800">alunos?turma_id={turma.id}&escola_id={turma.escolaId}</code>)
+                      Não há alunos enturmados nesta turma.
                     </td>
                   </tr>
                 ) : (
@@ -612,7 +612,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
             <p>
               <strong>Origem dos dados:</strong>{' '}
               {origemAluno === 'automatico'
-                ? 'nota final consolidada pelo SIDED+ (notas_confirmadas.nota_final)'
+                ? 'nota final oficial consolidada'
                 : 'sem nota final consolidada'}
             </p>
             <p>

@@ -39,7 +39,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
     async function loadTurmas() {
       if (!isSupabaseReady()) {
         setDbTurmas([]);
-        setLoadError('Supabase não está configurado: não há como carregar as turmas reais.');
+        setLoadError('Não foi possível carregar as turmas desta escola. Tente novamente.');
         return;
       }
       setIsLoadingDb(true);
@@ -116,9 +116,8 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
           Nenhuma turma cadastrada para esta escola
         </h2>
         <p className="text-xs font-semibold text-slate-600 max-w-lg mx-auto leading-relaxed">
-          A tabela <code className="font-mono">turmas</code> não possui registros com
-          <code className="font-mono"> escola_id = {activeSchool.id}</code>. Cadastre a turma e suas
-          disciplinas (<code className="font-mono">turma_disciplinas</code>) para lançar avaliação e frequência.
+          Ainda não há turmas cadastradas para esta escola. Cadastre a turma e suas
+          disciplinas para lançar avaliação e frequência.
         </p>
       </div>
     );

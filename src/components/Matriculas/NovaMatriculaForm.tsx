@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from '../../lib/mensagemLimpa';
 import React, { useState } from 'react';
 import {
   GraduationCap,
@@ -225,7 +226,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
       await onSaveMatriculaAndStudent(matriculaPayload, newStudentPayload);
       clearDraft();
     } catch (err: any) {
-      setFormError(err.message || 'Erro ao processar matrícula.');
+      setFormError(limparMensagemTecnica(err.message || 'Erro ao processar matrícula.'));
     } finally {
       setSaving(false);
     }

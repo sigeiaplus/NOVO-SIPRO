@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from '../../lib/mensagemLimpa';
 import React, { useState } from 'react';
 import { X, UserX, AlertOctagon, ShieldAlert, Calendar, User } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
@@ -52,7 +53,7 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
       await onConfirm(motivo, observacoes);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Erro ao cancelar enturmação.');
+      setErrorMsg(limparMensagemTecnica(err?.message || 'Erro ao cancelar enturmação.'));
     } finally {
       setLoading(false);
     }

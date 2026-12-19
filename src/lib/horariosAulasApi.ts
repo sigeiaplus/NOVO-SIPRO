@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from './mensagemLimpa';
 // horariosAulasApi.ts
 //
 // Horários das turmas e geração de aulas reais no SIPRO+.
@@ -157,7 +158,7 @@ export async function fetchTurmasDaEscolaHorarios(
   escolaId: string
 ): Promise<{ data: TurmaHorario[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const { data, error } = await client
     .from('turmas')
@@ -165,7 +166,7 @@ export async function fetchTurmasDaEscolaHorarios(
     .eq('escola_id', escolaId)
     .order('nome', { ascending: true });
 
-  if (error) return { data: [], error: `Erro ao consultar turmas: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar turmas. Tente novamente.' };
 
   return {
     data: (data ?? []).map((t: any) => ({
@@ -190,7 +191,7 @@ export async function fetchHorariosDaTurma(
   turmaId: string
 ): Promise<{ data: HorarioAula[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaId) return { data: [], error: null };
 
   const semVinculo = 'id,turma_id,dia_semana,slot,hora_inicio,hora_fim,disciplina,professor_id';
@@ -213,7 +214,7 @@ export async function fetchHorariosDaTurma(
   }
 
   const { data, error } = resposta;
-  if (error) return { data: [], error: `Erro ao consultar horários: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar horários. Tente novamente.' };
 
   return {
     data: (data ?? []).map((h: any) => ({
@@ -245,7 +246,7 @@ export async function salvarHorario(input: {
   professorId?: string | null;
 }): Promise<{ success: boolean; error: string | null; aviso?: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const inicio = input.horaInicio.slice(0, 5);
   const fim = input.horaFim.slice(0, 5);
@@ -270,7 +271,7 @@ export async function salvarHorario(input: {
     .eq('turma_id', input.turmaId)
     .eq('dia_semana', input.diaSemana);
 
-  if (errExistentes) return { success: false, error: `Erro ao consultar horários: ${errExistentes.message}` };
+  if (errExistentes) return { success: false, error: 'Erro ao consultar horários. Tente novamente.' };
 
   const rows = (existentes ?? []) as any[];
   const duplicado = rows.some(
@@ -288,7 +289,7 @@ export async function salvarHorario(input: {
   }
 
   const avisoSemColuna =
-    'O vínculo real da disciplina não foi gravado: aplique o SQL da coluna horarios.turma_disciplina_id.';
+    'Não foi possível gravar o vínculo da disciplina. Procure a administração do sistema.';
 
   if (input.id) {
     const atualizar = (comVinculo: boolean) =>
@@ -312,7 +313,7 @@ export async function salvarHorario(input: {
       error = retry.error;
       if (!error) return { success: true, error: null, aviso: avisoSemColuna };
     }
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   }
 
@@ -340,15 +341,15 @@ export async function salvarHorario(input: {
     if (!error) return { success: true, error: null, aviso: avisoSemColuna };
   }
 
-  if (error) return { success: false, error: error.message };
+  if (error) return { success: false, error: limparMensagemTecnica(error.message) };
   return { success: true, error: null };
 }
 
 export async function excluirHorario(id: string): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   const { error } = await client.from('horarios').delete().eq('id', id);
-  if (error) return { success: false, error: error.message };
+  if (error) return { success: false, error: limparMensagemTecnica(error.message) };
   return { success: true, error: null };
 }
 
@@ -356,7 +357,7 @@ export async function fetchAulasDaTurmaDisciplina(
   turmaDisciplinaId: string
 ): Promise<{ data: AulaRegistro[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaDisciplinaId) return { data: [], error: null };
 
   const { data, error } = await client
@@ -366,7 +367,7 @@ export async function fetchAulasDaTurmaDisciplina(
     .order('data', { ascending: true })
     .limit(2000);
 
-  if (error) return { data: [], error: `Erro ao consultar aulas: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar aulas. Tente novamente.' };
 
   return {
     data: (data ?? []).map((a: any) => ({
@@ -392,7 +393,7 @@ export async function atualizarAula(
   descricao: string
 ): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!nome.trim()) return { success: false, error: 'O tema da aula não pode ficar vazio.' };
 
   const { error } = await client
@@ -400,7 +401,7 @@ export async function atualizarAula(
     .update({ nome: nome.trim(), descricao: descricao.trim() })
     .eq('id', aulaId);
 
-  if (error) return { success: false, error: error.message };
+  if (error) return { success: false, error: limparMensagemTecnica(error.message) };
   return { success: true, error: null };
 }
 
@@ -463,7 +464,7 @@ export async function fetchDivisoesParaCorrecao(
   escolaId: string
 ): Promise<{ data: Divisao[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const { data, error } = await client
     .from('divisoes')
@@ -471,7 +472,7 @@ export async function fetchDivisoesParaCorrecao(
     .or(`escola_id.eq.${escolaId},escola_id.is.null`)
     .order('ordem', { ascending: true });
 
-  if (error) return { data: [], error: `Erro ao consultar divisões: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar divisões. Tente novamente.' };
 
   return {
     data: (data ?? []).map((d: any) => ({
@@ -543,7 +544,7 @@ export async function diagnosticarDivisoesDaEscola(
   escolaId: string
 ): Promise<{ data: DiagnosticoDivisoes | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const [divRes, totalRes] = await Promise.all([
     fetchDivisoesParaCorrecao(escolaId),
@@ -555,7 +556,7 @@ export async function diagnosticarDivisoesDaEscola(
   ]);
 
   if (divRes.error) return { data: null, error: divRes.error };
-  if (totalRes.error) return { data: null, error: `Erro ao contar aulas: ${totalRes.error.message}` };
+  if (totalRes.error) return { data: null, error: 'Erro ao contar aulas. Tente novamente.' };
 
   const aulas: any[] = [];
   for (let from = 0; ; from += 1000) {
@@ -568,7 +569,7 @@ export async function diagnosticarDivisoesDaEscola(
       .order('id', { ascending: true })
       .range(from, from + 999);
 
-    if (error) return { data: null, error: `Erro ao consultar aulas sem divisão: ${error.message}` };
+    if (error) return { data: null, error: 'Erro ao consultar aulas sem divisão. Tente novamente.' };
     aulas.push(...(data ?? []));
     if ((data ?? []).length < 1000) break;
   }
@@ -580,7 +581,7 @@ export async function diagnosticarDivisoesDaEscola(
   const origens = new Map<string, { data: string | null; divisaoId: string | null }>();
   for (const lote of emLotes(origemIds, 100)) {
     const { data, error } = await client.from('aulas').select('id,data,divisao_id').in('id', lote);
-    if (error) return { data: null, error: `Erro ao consultar aulas de origem: ${error.message}` };
+    if (error) return { data: null, error: 'Erro ao consultar aulas de origem. Tente novamente.' };
     (data ?? []).forEach((o: any) => {
       origens.set(String(o.id), {
         data: o.data ? String(o.data).slice(0, 10) : null,
@@ -734,7 +735,7 @@ export async function corrigirDivisoesDeAulas(
   divisoes: Divisao[]
 ): Promise<{ corrigidas: number; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { corrigidas: 0, error: 'Supabase não está configurado.' };
+  if (!client) return { corrigidas: 0, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (itens.length === 0) return { corrigidas: 0, error: null };
 
   // Grupos separados por divisão e por origem da divisão (original x data).
@@ -775,7 +776,7 @@ export async function corrigirDivisoesDeAulas(
             .lte('data', String(divisao.dataFim))
             .select('id');
 
-      if (error) return { corrigidas, error: error.message };
+      if (error) return { corrigidas, error: limparMensagemTecnica(error.message) };
       corrigidas += (data ?? []).length;
     }
   }
@@ -804,7 +805,7 @@ export async function criarAulaReposicao(
   data: string
 ): Promise<{ data: NovaReposicao | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const iso = String(data || '').slice(0, 10);
   if (!dataValida(iso)) return { data: null, error: 'Informe uma data válida para a reposição.' };
@@ -815,7 +816,7 @@ export async function criarAulaReposicao(
     .eq('id', aulaOrigemId)
     .maybeSingle();
 
-  if (origemError) return { data: null, error: `Erro ao consultar a aula original: ${origemError.message}` };
+  if (origemError) return { data: null, error: 'Erro ao consultar a aula original. Tente novamente.' };
   if (!origem) return { data: null, error: 'Aula original não encontrada.' };
   if (origem.reposicao === true) {
     return { data: null, error: 'Uma reposição não pode ser origem de outra reposição. Use a aula original.' };
@@ -863,7 +864,7 @@ export async function criarAulaReposicao(
     .eq('aula_origem_id', aulaOrigemId)
     .eq('data', iso)
     .limit(1);
-  if (existentesError) return { data: null, error: `Erro ao consultar reposições existentes: ${existentesError.message}` };
+  if (existentesError) return { data: null, error: 'Erro ao consultar reposições existentes. Tente novamente.' };
   if ((existentes ?? []).length > 0) return { data: null, error: 'Esta aula já tem uma reposição nesta data.' };
 
   const id = novoIdUuid();
@@ -882,7 +883,7 @@ export async function criarAulaReposicao(
     created_at: new Date().toISOString(),
   });
 
-  if (error) return { data: null, error: error.message };
+  if (error) return { data: null, error: limparMensagemTecnica(error.message) };
   return { data: { id, data: iso, divisaoId: divisaoId ?? '', avisos }, error: null };
 }
 
@@ -908,15 +909,15 @@ export async function fetchAulaVinculos(
   aulaId: string
 ): Promise<{ data: AulaVinculos | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const [chamadasRes, reposicoesRes] = await Promise.all([
     client.from('chamadas').select('id', { count: 'exact', head: true }).eq('aula_id', aulaId),
     client.from('aulas').select('id', { count: 'exact', head: true }).eq('aula_origem_id', aulaId),
   ]);
 
-  if (chamadasRes.error) return { data: null, error: `Erro ao consultar chamadas: ${chamadasRes.error.message}` };
-  if (reposicoesRes.error) return { data: null, error: `Erro ao consultar reposições: ${reposicoesRes.error.message}` };
+  if (chamadasRes.error) return { data: null, error: 'Erro ao consultar chamadas. Tente novamente.' };
+  if (reposicoesRes.error) return { data: null, error: 'Erro ao consultar reposições. Tente novamente.' };
 
   return {
     data: { chamadas: Number(chamadasRes.count ?? 0), reposicoes: Number(reposicoesRes.count ?? 0) },
@@ -934,7 +935,7 @@ export async function excluirAula(
   opcoes?: { excluirChamadas?: boolean }
 ): Promise<ResultadoExclusaoAula> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const vinculosRes = await fetchAulaVinculos(aulaId);
   if (vinculosRes.error || !vinculosRes.data) {
@@ -956,11 +957,11 @@ export async function excluirAula(
 
   if (vinculos.chamadas > 0) {
     const { error } = await client.from('chamadas').delete().eq('aula_id', aulaId);
-    if (error) return { success: false, error: `Erro ao excluir chamadas: ${error.message}`, vinculos };
+    if (error) return { success: false, error: 'Erro ao excluir chamadas. Tente novamente.', vinculos };
   }
 
   const { error } = await client.from('aulas').delete().eq('id', aulaId);
-  if (error) return { success: false, error: `Erro ao excluir a aula: ${error.message}`, vinculos };
+  if (error) return { success: false, error: 'Erro ao excluir a aula. Tente novamente.', vinculos };
 
   return { success: true, error: null, vinculos, chamadasExcluidas: vinculos.chamadas };
 }
@@ -969,7 +970,7 @@ export async function fetchCalendarioEscolar(
   escolaId: string
 ): Promise<{ data: CalendarioBloqueio[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   let query = client
     .from('calendario_escolar')
@@ -979,7 +980,7 @@ export async function fetchCalendarioEscolar(
   if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
 
   const { data, error } = await query;
-  if (error) return { data: [], error: `Erro ao consultar calendário escolar: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar calendário escolar. Tente novamente.' };
 
   return {
     data: (data ?? [])
@@ -999,7 +1000,7 @@ export async function fetchPeriodoLetivoDaTurma(
   escolaId?: string
 ): Promise<{ data: PeriodoLetivoJanela | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   if (turma.periodoLetivoId) {
     const { data, error } = await client
@@ -1007,7 +1008,7 @@ export async function fetchPeriodoLetivoDaTurma(
       .select('id,nome,data_inicial,data_final')
       .eq('id', turma.periodoLetivoId)
       .maybeSingle();
-    if (error) return { data: null, error: error.message };
+    if (error) return { data: null, error: limparMensagemTecnica(error.message) };
     if (data) {
       return {
         data: {
@@ -1029,7 +1030,7 @@ export async function fetchPeriodoLetivoDaTurma(
   if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
 
   const { data, error } = await query;
-  if (error) return { data: null, error: error.message };
+  if (error) return { data: null, error: limparMensagemTecnica(error.message) };
 
   const rows = (data ?? []) as any[];
   const ativo = rows.find((p) => String(p.situacao || '').toLowerCase() === 'ativo') ?? rows[0];
@@ -1189,7 +1190,7 @@ export async function gerarAulasReais(params: {
   quantidade: number;
 }): Promise<{ criadas: number; error: string | null; avisos: string[] }> {
   const client = getSupabaseClient();
-  if (!client) return { criadas: 0, error: 'Supabase não está configurado.', avisos: params.planejamento.avisos };
+  if (!client) return { criadas: 0, error: 'Sistema indisponível no momento. Tente novamente.', avisos: params.planejamento.avisos };
 
   const datas = params.planejamento.datas.slice(0, params.quantidade);
   if (datas.length === 0) {
@@ -1211,7 +1212,7 @@ export async function gerarAulasReais(params: {
   }));
 
   const { error } = await client.from('aulas').insert(rows);
-  if (error) return { criadas: 0, error: error.message, avisos: params.planejamento.avisos };
+  if (error) return { criadas: 0, error: limparMensagemTecnica(error.message), avisos: params.planejamento.avisos };
 
   return { criadas: rows.length, error: null, avisos: params.planejamento.avisos };
 }
@@ -1272,7 +1273,7 @@ export async function fetchDistribuicaoSemanal(
   turmaId: string
 ): Promise<{ data: DistribuicaoSemanal; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: {}, error: 'Supabase não está configurado.' };
+  if (!client) return { data: {}, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaId) return { data: {}, error: null };
 
   const { data, error } = await client
@@ -1281,7 +1282,7 @@ export async function fetchDistribuicaoSemanal(
     .eq('id', turmaId)
     .maybeSingle();
 
-  if (error) return { data: {}, error: `Erro ao consultar a distribuição semanal: ${error.message}` };
+  if (error) return { data: {}, error: 'Erro ao consultar a distribuição semanal. Tente novamente.' };
   return { data: parseDistribuicao(data?.horarios_por_dia), error: null };
 }
 
@@ -1290,7 +1291,7 @@ export async function salvarDistribuicaoSemanal(
   distribuicao: DistribuicaoSemanal
 ): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Supabase não está configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaId) return { success: false, error: 'Selecione a turma.' };
 
   const { data, error: errLeitura } = await client
@@ -1298,7 +1299,7 @@ export async function salvarDistribuicaoSemanal(
     .select('horarios_por_dia')
     .eq('id', turmaId)
     .maybeSingle();
-  if (errLeitura) return { success: false, error: errLeitura.message };
+  if (errLeitura) return { success: false, error: limparMensagemTecnica(errLeitura.message) };
 
   const atual = lerHorariosPorDia(data?.horarios_por_dia);
   const base = atual && typeof atual === 'object' && !Array.isArray(atual) ? atual : {};
@@ -1323,7 +1324,7 @@ export async function salvarDistribuicaoSemanal(
     })
     .eq('id', turmaId);
 
-  if (error) return { success: false, error: error.message };
+  if (error) return { success: false, error: limparMensagemTecnica(error.message) };
   return { success: true, error: null };
 }
 
@@ -1336,13 +1337,13 @@ export async function fetchCargaHorariaSemanal(
   escolaId: string
 ): Promise<{ data: Record<string, number>; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: {}, error: 'Supabase não está configurado.' };
+  if (!client) return { data: {}, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const { data, error } = await client
     .from('componentes_curriculares')
     .select('disciplina_nome,carga_horaria_semanal,escola_id');
 
-  if (error) return { data: {}, error: `Erro ao consultar a carga horária semanal: ${error.message}` };
+  if (error) return { data: {}, error: 'Erro ao consultar a carga horária semanal. Tente novamente.' };
 
   const mapa: Record<string, number> = {};
   const daEscola = new Set<string>();
@@ -1373,13 +1374,13 @@ export async function fetchProfessoresDaEscola(
   escolaId: string
 ): Promise<{ data: ProfessorRef[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   let query = client.from('professores').select('id,nome,disciplina,escola_id').order('nome', { ascending: true });
   if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
 
   const { data, error } = await query;
-  if (error) return { data: [], error: `Erro ao consultar professores: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar professores. Tente novamente.' };
 
   return {
     data: (data ?? []).map((p: any) => ({

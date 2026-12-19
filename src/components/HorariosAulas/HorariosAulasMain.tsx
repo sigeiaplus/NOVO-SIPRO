@@ -587,7 +587,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       onShowToast(res.avisos[0] || 'Nenhuma aula foi gerada.', 'warning');
       return;
     }
-    onShowToast(`${res.criadas} aula(s) geradas e gravadas no banco.`, 'success');
+    onShowToast(`${res.criadas} aula(s) geradas com sucesso.`, 'success');
     setPlanejamento(null);
     carregarAulas(disciplinaSelecionada.turmaDisciplinaId);
   };
@@ -696,8 +696,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
         <CalendarDays className="w-10 h-10 text-sky-400 mx-auto" />
         <h2 className="text-sm font-black text-sky-950 uppercase tracking-wider">Nenhuma turma cadastrada para esta escola</h2>
         <p className="text-xs font-semibold text-slate-600 max-w-lg mx-auto leading-relaxed">
-          Cadastre a turma e suas disciplinas (<code className="font-mono">turma_disciplinas</code>) para configurar
-          horários e gerar aulas.
+          Cadastre a turma e suas disciplinas para configurar horários e gerar aulas.
         </p>
       </div>
     );
@@ -989,7 +988,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
               <span className="text-slate-300">•</span>
               <span>Horários sobrepostos no mesmo dia são bloqueados.</span>
               <span className="text-slate-300">•</span>
-              <span>O plano é salvo em <code className="font-mono">turmas.horarios_por_dia</code>.</span>
+              <span>O plano fica salvo para a turma.</span>
             </div>
           </div>
         </div>
@@ -1049,8 +1048,8 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] font-semibold text-slate-600">
-                    {diagnostico.comDivisao} aula(s) já têm divisão. A correção altera só o campo{' '}
-                    <code className="font-mono">divisao_id</code> — nenhuma aula é apagada ou recriada.
+                    {diagnostico.comDivisao} aula(s) já têm divisão. A correção altera só a divisão
+                    das aulas — nenhuma aula é apagada ou recriada.
                   </p>
                   <button
                     onClick={() => setConfirmarCorrecao(true)}
@@ -1318,8 +1317,8 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
             <div className="p-4 space-y-3">
               <p className="text-xs font-semibold text-slate-700 leading-relaxed">
                 {diagnostico.corrigiveis.length} aula(s) receberão a divisão da aula original (reposições) ou a única
-                divisão válida para a data. Somente aulas com <code className="font-mono">divisao_id</code> vazio
-                serão alteradas. As demais continuam sem divisão.
+                divisão válida para a data. Somente aulas sem divisão serão alteradas. As demais
+                continuam sem divisão.
               </p>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 space-y-1">

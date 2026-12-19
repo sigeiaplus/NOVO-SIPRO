@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from './mensagemLimpa';
 import { getSupabaseClient } from './supabase';
 import {
   PeriodoLetivo,
@@ -137,7 +138,7 @@ export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean>
 
 export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: PeriodoLetivo[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     let query = client.from('periodos_letivos').select('*').order('ano_administrativo', { ascending: false });
@@ -146,7 +147,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
     }
 
     const { data, error } = await query;
-    if (error) return { data: [], error: error.message };
+    if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
     if (!data || data.length === 0) {
       for (const p of INITIAL_PERIODOS_LETIVOS) {
@@ -193,7 +194,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Erro ao carregar períodos letivos.' };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar períodos letivos.') };
   }
 }
 
@@ -202,7 +203,7 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
   const periodoWithEscola = { ...periodo, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     const row = {
@@ -216,10 +217,10 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
       atualizado_em: new Date().toISOString(),
     };
     const { error } = await client.from('periodos_letivos').upsert(row);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Falha ao salvar período letivo.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar período letivo.') };
   }
 }
 
@@ -234,14 +235,14 @@ export async function deletePeriodoLetivo(id: string): Promise<{ success: boolea
   }
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     const { error } = await client.from('periodos_letivos').delete().eq('id', id);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao excluir período letivo.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir período letivo.') };
   }
 }
 
@@ -249,7 +250,7 @@ export async function deletePeriodoLetivo(id: string): Promise<{ success: boolea
 
 export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     let query = client.from('divisoes').select('*').order('ordem', { ascending: true });
@@ -258,7 +259,7 @@ export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[
     }
 
     const { data, error } = await query;
-    if (error) return { data: [], error: error.message };
+    if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
     if (!data || data.length === 0) {
       for (const d of INITIAL_DIVISOES) {
@@ -317,7 +318,7 @@ export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Erro ao carregar divisões.' };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar divisões.') };
   }
 }
 
@@ -326,7 +327,7 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
   const divisaoWithEscola = { ...divisao, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     const row = {
@@ -344,10 +345,10 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
       atualizado_em: new Date().toISOString(),
     };
     const { error } = await client.from('divisoes').upsert(row);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Falha ao salvar divisão.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar divisão.') };
   }
 }
 
@@ -362,14 +363,14 @@ export async function deleteDivisao(id: string): Promise<{ success: boolean; err
   }
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     const { error } = await client.from('divisoes').delete().eq('id', id);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao excluir divisão.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir divisão.') };
   }
 }
 
@@ -377,7 +378,7 @@ export async function deleteDivisao(id: string): Promise<{ success: boolean; err
 
 export async function fetchParametros(escolaId?: string): Promise<{ data: Parametro[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     let query = client
@@ -390,7 +391,7 @@ export async function fetchParametros(escolaId?: string): Promise<{ data: Parame
     }
 
     const { data: pData, error: pErr } = await query;
-    if (pErr) return { data: [], error: pErr.message };
+    if (pErr) return { data: [], error: limparMensagemTecnica(pErr.message) };
 
     if (!pData || pData.length === 0) {
       for (const p of INITIAL_PARAMETROS) {
@@ -411,7 +412,7 @@ export async function fetchParametros(escolaId?: string): Promise<{ data: Parame
     const mapped: Parametro[] = (pData || []).map((p: any) => mapParametroRow(p));
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Erro ao carregar parâmetros.' };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar parâmetros.') };
   }
 }
 
@@ -461,7 +462,7 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
   const parametroWithEscola = { ...parametro, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     for (const d of parametroWithEscola.divisoes) {
@@ -483,7 +484,7 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
       atualizado_em: new Date().toISOString(),
     };
     const { error: pErr } = await client.from('parametros').upsert(pRow);
-    if (pErr) return { success: false, error: pErr.message };
+    if (pErr) return { success: false, error: limparMensagemTecnica(pErr.message) };
 
     await client.from('parametro_divisoes').delete().eq('parametro_id', parametroWithEscola.id);
 
@@ -511,12 +512,12 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
     if (pdErr) {
       const pdRowsClean = pdRows.map(({ data_inicio, data_fim, ...rest }) => rest);
       const { error: pdErr2 } = await client.from('parametro_divisoes').insert(pdRowsClean);
-      if (pdErr2) return { success: false, error: pdErr2.message };
+      if (pdErr2) return { success: false, error: limparMensagemTecnica(pdErr2.message) };
     }
 
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Falha ao salvar parâmetro.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar parâmetro.') };
   }
 }
 
@@ -531,15 +532,15 @@ export async function deleteParametro(id: string): Promise<{ success: boolean; e
   }
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     await client.from('parametro_divisoes').delete().eq('parametro_id', id);
     const { error } = await client.from('parametros').delete().eq('id', id);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao excluir parâmetro.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir parâmetro.') };
   }
 }
 
@@ -547,7 +548,7 @@ export async function deleteParametro(id: string): Promise<{ success: boolean; e
 
 export async function fetchMatrizesCurriculares(escolaId?: string): Promise<{ data: MatrizCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     let query = client
@@ -560,7 +561,7 @@ export async function fetchMatrizesCurriculares(escolaId?: string): Promise<{ da
     }
 
     const { data, error } = await query;
-    if (error) return { data: [], error: error.message };
+    if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
     if (!data || data.length === 0) {
       for (const m of INITIAL_MATRIZES) {
@@ -581,7 +582,7 @@ export async function fetchMatrizesCurriculares(escolaId?: string): Promise<{ da
     const mapped: MatrizCurricular[] = (data || []).map((m: any) => mapMatrizRow(m));
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Erro ao carregar matrizes.' };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar matrizes.') };
   }
 }
 
@@ -613,7 +614,7 @@ export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: 
   const matrizWithEscola = { ...matriz, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     if (matrizWithEscola.periodoLetivoId) {
@@ -644,25 +645,25 @@ export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: 
     if (error) {
       const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
       const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
-      if (err2) return { success: false, error: err2.message };
+      if (err2) return { success: false, error: limparMensagemTecnica(err2.message) };
     }
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Falha ao salvar matriz curricular.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar matriz curricular.') };
   }
 }
 
 export async function deleteMatrizCurricular(id: string): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     await client.from('componentes_curriculares').delete().eq('matriz_id', id);
     const { error } = await client.from('matrizes_curriculares').delete().eq('id', id);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao excluir matriz.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir matriz.') };
   }
 }
 
@@ -787,7 +788,7 @@ export async function fetchComponentesCurriculares(
   autoGerarPadrao: boolean = true
 ): Promise<{ data: ComponenteCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     let query = client.from('componentes_curriculares').select('*').order('ordem_exibicao', { ascending: true });
@@ -799,7 +800,7 @@ export async function fetchComponentesCurriculares(
     }
 
     const { data, error } = await query;
-    if (error) return { data: [], error: error.message };
+    if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
     if (matrizId && autoGerarPadrao && (!data || data.length === 0)) {
       await generateDefaultBNCCForMatriz(matrizId, escolaId);
@@ -815,7 +816,7 @@ export async function fetchComponentesCurriculares(
     const mapped: ComponenteCurricular[] = (data || []).map((c: any) => mapComponenteRow(c));
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: e?.message || 'Erro ao buscar componentes curriculares.' };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao buscar componentes curriculares.') };
   }
 }
 
@@ -847,7 +848,7 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
   const compWithEscola = { ...componente, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     await ensureMatrizInSupabase(compWithEscola.matrizId);
@@ -909,12 +910,12 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
 
     if (error) {
       console.error('Erro Supabase ao salvar componente_curricular:', error.message);
-      return { success: false, error: error.message };
+      return { success: false, error: limparMensagemTecnica(error.message) };
     }
 
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Falha ao salvar componente curricular.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar componente curricular.') };
   }
 }
 
@@ -953,10 +954,10 @@ function nivelDaEtapa(etapa?: string | null): string | null {
 
 export async function fetchDisciplinasCatalogo(): Promise<{ data: DisciplinaCatalogo[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   const { data, error } = await client.from('disciplinas').select('id,nome,nivel').order('nome', { ascending: true });
-  if (error) return { data: [], error: error.message };
+  if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
   return {
     data: (data ?? []).map((d: any) => ({ id: String(d.id), nome: d.nome ?? '', nivel: d.nivel ?? null })),
@@ -1010,7 +1011,7 @@ export async function diagnosticarVinculosDisciplinas(
   escolaId: string
 ): Promise<{ data: DiagnosticoVinculosDisciplinas | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { data: null, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!escolaId) return { data: null, error: 'Escola não informada.' };
 
   try {
@@ -1019,9 +1020,9 @@ export async function diagnosticarVinculosDisciplinas(
       client.from('disciplinas').select('id,nome,nivel'),
       client.from('turmas').select('id').eq('escola_id', escolaId),
     ]);
-    if (compRes.error) return { data: null, error: `Erro ao consultar componentes: ${compRes.error.message}` };
-    if (discRes.error) return { data: null, error: `Erro ao consultar disciplinas: ${discRes.error.message}` };
-    if (turmasRes.error) return { data: null, error: `Erro ao consultar turmas: ${turmasRes.error.message}` };
+    if (compRes.error) return { data: null, error: 'Erro ao consultar componentes. Tente novamente.' };
+    if (discRes.error) return { data: null, error: 'Erro ao consultar disciplinas. Tente novamente.' };
+    if (turmasRes.error) return { data: null, error: 'Erro ao consultar turmas. Tente novamente.' };
 
     const turmaIds = (turmasRes.data ?? []).map((t: any) => String(t.id));
     const disciplinas = (discRes.data ?? []) as any[];
@@ -1031,7 +1032,7 @@ export async function diagnosticarVinculosDisciplinas(
     const tdRes = turmaIds.length
       ? await client.from('turma_disciplinas').select('id,turma_id,disciplina_id,professor_id,componente_id').in('turma_id', turmaIds)
       : { data: [], error: null as any };
-    if (tdRes.error) return { data: null, error: `Erro ao consultar turma_disciplinas: ${tdRes.error.message}` };
+    if (tdRes.error) return { data: null, error: 'Erro ao consultar as disciplinas das turmas. Tente novamente.' };
 
     const horariosSemVinculo = 'id,turma_id,turma_disciplina_id';
     let horRes: any = turmaIds.length
@@ -1044,7 +1045,7 @@ export async function diagnosticarVinculosDisciplinas(
         ? await client.from('horarios').select('id,turma_id').in('turma_id', turmaIds)
         : { data: [], error: null };
     }
-    if (horRes.error) return { data: null, error: `Erro ao consultar horários: ${horRes.error.message}` };
+    if (horRes.error) return { data: null, error: 'Erro ao consultar horários. Tente novamente.' };
 
     // Lê todas as aulas da escola em páginas de 1000 (limite padrão do PostgREST).
     const aulas: any[] = [];
@@ -1056,7 +1057,7 @@ export async function diagnosticarVinculosDisciplinas(
           .in('turma_id', turmaIds)
           .order('id', { ascending: true })
           .range(offset, offset + 999);
-        if (pagina.error) return { data: null, error: `Erro ao consultar aulas: ${pagina.error.message}` };
+        if (pagina.error) return { data: null, error: 'Erro ao consultar aulas. Tente novamente.' };
         aulas.push(...((pagina.data ?? []) as any[]));
         if ((pagina.data ?? []).length < 1000) break;
       }
@@ -1135,20 +1136,20 @@ export async function diagnosticarVinculosDisciplinas(
       error: null,
     };
   } catch (e: any) {
-    return { data: null, error: e?.message || 'Falha no diagnóstico de vínculos de disciplina.' };
+    return { data: null, error: limparMensagemTecnica(e?.message || 'Falha no diagnóstico de vínculos de disciplina.') };
   }
 }
 
 export async function deleteComponenteCurricular(id: string): Promise<{ success: boolean; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Cliente Supabase não configurado.' };
+  if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
     const { error } = await client.from('componentes_curriculares').delete().eq('id', id);
-    if (error) return { success: false, error: error.message };
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: e?.message || 'Erro ao excluir componente curricular.' };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir componente curricular.') };
   }
 }
 

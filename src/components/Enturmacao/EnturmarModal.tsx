@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from '../../lib/mensagemLimpa';
 import React, { useState, useMemo } from 'react';
 import { X, School, CheckCircle2, AlertTriangle, User } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
@@ -77,7 +78,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
       await onConfirm(selectedTurma, observacoes);
       onClose();
     } catch (err: any) {
-      setValidationError(err?.message || 'Erro ao efetuar enturmação.');
+      setValidationError(limparMensagemTecnica(err?.message || 'Erro ao efetuar enturmação.'));
     } finally {
       setLoading(false);
     }

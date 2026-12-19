@@ -30,6 +30,7 @@ import {
   isSupabaseReady,
 } from './lib/supabase';
 import { RefreshCw } from 'lucide-react';
+import { limparMensagemTecnica } from './lib/mensagemLimpa';
 
 // Route Helper utilities
 const parseHashRoute = (hash: string) => {
@@ -278,7 +279,7 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'info' | 'warning' = 'success') => {
-    setToast({ message, type });
+    setToast({ message: limparMensagemTecnica(message), type });
     setTimeout(() => {
       setToast(null);
     }, 4500);
@@ -383,7 +384,7 @@ export default function App() {
       if (res.error) {
         showToast(`Erro ao gravar dados: ${res.error}`, 'warning');
       } else {
-        showToast('Aluno salvo com sucesso no banco de dados!', 'success');
+        showToast('Aluno salvo com sucesso!', 'success');
       }
     } else {
       showToast('Aluno salvo no cadastro escolar com sucesso!', 'success');

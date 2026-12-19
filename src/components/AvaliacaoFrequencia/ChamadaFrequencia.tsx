@@ -389,7 +389,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
 
                 <div className="p-3 border-t border-slate-200 flex items-center justify-between gap-2">
                   <p className="text-[10px] font-semibold text-slate-500">
-                    Grava em <code className="font-mono">chamadas</code>. Falta = presente falso sem abono.
+                    A chamada fica registrada por aluno. Falta conta sem abono.
                   </p>
                   <button
                     type="button"

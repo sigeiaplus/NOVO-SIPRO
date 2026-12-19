@@ -1,3 +1,4 @@
+import { limparMensagemTecnica } from './mensagemLimpa';
 // fechamentoDivisaoApi.ts
 //
 // Fechamento e reabertura de divisão com as MESMAS regras do SIDED+
@@ -5,7 +6,8 @@
 //
 //   - O fechamento oficial fica em `trimestres_fechados`, por
 //     turma_disciplina + divisão (trimestre = divisoes.ordem).
-//   - Fechar: INSERT com `fechado_em` e `aberto_em = NULL`.
+//   - Fechar: INSERT com `fechado_em` na data oficial do fechamento (por
+//     padrão, o último dia da divisão) e `aberto_em = NULL`.
 //   - Reabrir: UPDATE `aberto_em` (o histórico de fechamento é preservado;
 //     nada é apagado). Um novo fechamento cria uma nova linha.
 //   - `divisao_id` só é gravado quando a coluna existe (mesmo comportamento de
@@ -88,6 +90,15 @@ function statusCancelado(status?: string | null): boolean {
   return normalizar(status).includes('CANCELAD');
 }
 
+/**
+ * `fechado_em` guarda a data oficial do fechamento (por padrão, o último dia
+ * da divisão), não o momento da operação. Meio-dia em Brasília evita que a
+ * conversão de fuso jogue a exibição para o dia anterior ou seguinte.
+ */
+function fechadoEmDaDataOficial(dataOficial: string): string {
+  return `${dataOficial}T12:00:00-03:00`;
+}
+
 /** Coluna `trimestres_fechados.divisao_id` ainda não existe no banco. */
 function colunaDivisaoIdAusente(mensagem?: string | null): boolean {
   const msg = String(mensagem || '');
@@ -109,7 +120,7 @@ async function buscarTodasAsPaginas<T>(montar: () => any): Promise<{ data: T[]; 
   const todos: T[] = [];
   for (let inicio = 0; ; inicio += PAGINA) {
     const { data, error } = await montar().range(inicio, inicio + PAGINA - 1);
-    if (error) return { data: todos, error: error.message };
+    if (error) return { data: todos, error: limparMensagemTecnica(error.message) };
     const linhas = (data ?? []) as T[];
     todos.push(...linhas);
     if (linhas.length < PAGINA) break;
@@ -127,14 +138,14 @@ export async function fetchTurmasDisciplinas(
 ): Promise<{ data: TurmaDisciplinaEscola[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
-    return { data: [], error: 'Supabase não conectado: não é possível ler as turmas.' };
+    return { data: [], error: 'Não foi possível carregar as turmas. Tente novamente.' };
   }
 
   let consulta = client.from('turmas').select('id,nome,codigo,status,escola_id').order('nome');
   if (escolaId) consulta = consulta.eq('escola_id', escolaId);
 
   const { data: turmas, error } = await consulta;
-  if (error) return { data: [], error: `Erro ao consultar turmas: ${error.message}` };
+  if (error) return { data: [], error: 'Erro ao consultar turmas. Tente novamente.' };
 
   // Somente turmas ativas da escola.
   const listaTurmas = ((turmas ?? []) as any[]).filter((t: any) => {
@@ -152,7 +163,7 @@ export async function fetchTurmasDisciplinas(
       .from('turma_disciplinas')
       .select('id,turma_id,disciplina_id')
       .in('turma_id', lote);
-    if (tdError) return { data: [], error: `Erro ao consultar turma_disciplinas: ${tdError.message}` };
+    if (tdError) return { data: [], error: 'Erro ao consultar as disciplinas da turma. Tente novamente.' };
     tds.push(...((data ?? []) as any[]));
   }
 
@@ -290,7 +301,7 @@ export async function fetchResumosFechamento(
     if (tabelaFechamentoAusente(res.error)) {
       return {
         data: vazio,
-        error: 'Tabela "trimestres_fechados" não encontrada. Aplique sql/patch_trimestres_fechados.sql no banco.',
+        error: 'O fechamento de divisão ainda não está disponível. Procure a administração do sistema.',
       };
     }
     return { data: vazio, error: res.error };
@@ -357,10 +368,10 @@ async function validarFormulaDivisao(divisao: Divisao): Promise<string | null> {
   const config = await fetchConfigFechamento(divisao.id);
   const formula = String(config.formula ?? '').trim().toLowerCase();
   if (!formula) {
-    return `Divisão "${divisao.nome}": formula_calculo ausente em parametro_divisoes; o fechamento é bloqueado até a configuração.`;
+    return `Divisão "${divisao.nome}": a fórmula de cálculo não está configurada; o fechamento é bloqueado até a configuração.`;
   }
   if (!['soma', 'somatorio', 'somatório'].includes(formula)) {
-    return `Divisão "${divisao.nome}": formula_calculo "${config.formula}" não é suportada pelo SIDED+; o fechamento é bloqueado.`;
+    return `Divisão "${divisao.nome}": a fórmula de cálculo configurada não é suportada; o fechamento é bloqueado.`;
   }
   return null;
 }
@@ -377,7 +388,7 @@ async function calcularIndicadores(
   tds: TurmaDisciplinaEscola[]
 ): Promise<{ data: IndicadorFechamento[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não conectado.' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   if (tds.length === 0) return { data: [], error: null };
 
   const ordens = Number(divisao.ordem);
@@ -428,7 +439,7 @@ async function calcularIndicadores(
   const alunos: any[] = [];
   for (const lote of chunks(turmaIds, LOTE_IDS)) {
     const { data, error } = await client.from('alunos').select('id,turma_id').in('turma_id', lote);
-    if (error) return { data: [], error: `Erro ao consultar alunos: ${error.message}` };
+    if (error) return { data: [], error: 'Erro ao consultar alunos. Tente novamente.' };
     alunos.push(...((data ?? []) as any[]));
   }
   const alunosPorTurma = new Map<string, number>();
@@ -446,7 +457,7 @@ async function calcularIndicadores(
         .in('turma_disciplina_id', lote)
         .eq('trimestre', ordens)
         .eq('tipo', 'normal');
-      if (error) return { data: [], error: `Erro ao consultar avaliações: ${error.message}` };
+      if (error) return { data: [], error: 'Erro ao consultar avaliações. Tente novamente.' };
       avaliacoes.push(...((data ?? []) as any[]).filter((a) => !String(a.nome ?? '').startsWith('__NOTA_FINAL__')));
     }
   }
@@ -488,7 +499,7 @@ async function calcularIndicadores(
     if (config.exigeNota) {
       notasEsperadas = config.valorDivisao ?? 0;
       if (config.valorDivisao == null || config.valorDivisao <= 0) {
-        motivos.push('Valor da divisão não configurado em parametro_divisoes.valor_divisao');
+        motivos.push('Valor da divisão não configurado');
       } else {
         const totalAlunos = alunosPorTurma.get(td.turmaId) ?? 0;
         const avaisTd = avaliacoes.filter((a: any) => String(a.turma_disciplina_id) === td.id);
@@ -588,15 +599,15 @@ const falhaFechamento = (
 /**
  * Fecha a divisão (todas as turmas/disciplinas da escola). Pendências de
  * aulas ou notas não impedem o fechamento. Grava uma linha em
- * `trimestres_fechados` por turma_disciplina, com data/hora real do
- * fechamento.
+ * `trimestres_fechados` por turma_disciplina, com `fechado_em` na data
+ * oficial (último dia da divisão).
  */
 export async function fecharDivisaoAcademica(
   divisao: Divisao,
   escolaId?: string
 ): Promise<ResultadoFechamentoDivisao> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return falhaFechamento('Supabase não conectado.');
+  if (!client || !isSupabaseReady()) return falhaFechamento('Sistema indisponível no momento. Tente novamente.');
 
   const erroFormula = await validarFormulaDivisao(divisao);
   if (erroFormula) return falhaFechamento(erroFormula);
@@ -626,12 +637,16 @@ export async function fecharDivisaoAcademica(
     };
   }
 
-  const agora = new Date().toISOString();
+  const dataOficialFinal = String(divisao.dataFim || '').trim() ||
+    new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficialFinal)) {
+    return falhaFechamento('Data oficial inválida. Informe a data no formato AAAA-MM-DD.');
+  }
   const base = paraFechar.map((td) => ({
     turma_disciplina_id: td.id,
     turma_id: td.turmaId,
     trimestre: Number(divisao.ordem),
-    fechado_em: agora,
+    fechado_em: fechadoEmDaDataOficial(dataOficialFinal),
     aberto_em: null,
   }));
 
@@ -645,14 +660,14 @@ export async function fecharDivisaoAcademica(
   // Banco sem a coluna `divisao_id`: grava o fechamento pela ordem (legado).
   if (colunaDivisaoIdAusente(error.message)) {
     const { error: erroLegado } = await client.from('trimestres_fechados').insert(base);
-    if (erroLegado) return falhaFechamento(`Erro ao fechar a divisão: ${erroLegado.message}`);
+    if (erroLegado) return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
     return { success: true, error: null, turmas: paraFechar.length, pendencias: [], divisaoIdRegistrada: false };
   }
 
   const dica = tabelaFechamentoAusente(error.message)
-    ? ' A tabela "trimestres_fechados" não existe: aplique sql/patch_trimestres_fechados.sql.'
+    ? ''
     : '';
-  return falhaFechamento(`Erro ao fechar a divisão: ${error.message}.${dica}`);
+  return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
 }
 
 /**
@@ -665,7 +680,7 @@ export async function reabrirDivisaoAcademica(
 ): Promise<{ success: boolean; error: string | null; turmas: number }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
-    return { success: false, error: 'Supabase não conectado.', turmas: 0 };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.', turmas: 0 };
   }
 
   const tds = await fetchTurmasDisciplinas(escolaId);
@@ -688,9 +703,9 @@ export async function reabrirDivisaoAcademica(
       .select('id');
     if (error) {
       const dica = tabelaFechamentoAusente(error.message)
-        ? ' A tabela "trimestres_fechados" não existe: aplique sql/patch_trimestres_fechados.sql.'
+        ? ''
         : '';
-      return { success: false, error: `Erro ao reabrir a divisão: ${error.message}.${dica}`, turmas: 0 };
+      return { success: false, error: 'Erro ao reabrir a divisão. Tente novamente.', turmas: 0 };
     }
     reabertas += (data ?? []).length;
   }
@@ -700,8 +715,9 @@ export async function reabrirDivisaoAcademica(
 
 /**
  * Fecha UMA turma/disciplina em UMA divisão. Pendências de aulas ou notas
- * não impedem o fechamento. Não fecha outras turmas, disciplinas ou
- * divisões.
+ * não impedem o fechamento. `fechado_em` recebe a data oficial informada
+ * (por padrão, o último dia da divisão). Não fecha outras turmas,
+ * disciplinas ou divisões.
  */
 export async function fecharDivisaoTurmaDisciplina(
   divisao: Divisao,
@@ -710,7 +726,7 @@ export async function fecharDivisaoTurmaDisciplina(
   dataOficial?: string | null
 ): Promise<ResultadoFechamentoDivisao> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return falhaFechamento('Supabase não conectado.');
+  if (!client || !isSupabaseReady()) return falhaFechamento('Sistema indisponível no momento. Tente novamente.');
   if (!divisao?.id || !turmaDisciplinaId) {
     return falhaFechamento('Selecione a turma, a disciplina e a divisão.');
   }
@@ -740,12 +756,11 @@ export async function fecharDivisaoTurmaDisciplina(
     return { success: true, error: null, turmas: 0, pendencias: [], divisaoIdRegistrada: true };
   }
 
-  const agora = new Date().toISOString();
   const base = {
     turma_disciplina_id: td.id,
     turma_id: td.turmaId,
     trimestre: Number(divisao.ordem),
-    fechado_em: agora,
+    fechado_em: fechadoEmDaDataOficial(dataOficialFinal),
     aberto_em: null,
   };
 
@@ -756,7 +771,7 @@ export async function fecharDivisaoTurmaDisciplina(
     return { success: true, error: null, turmas: 1, pendencias: [], divisaoIdRegistrada: true };
   }
 
-  // Banco sem a coluna da data oficial: mantém o registro técnico.
+  // Banco sem a coluna da data oficial: `fechado_em` já leva a data oficial.
   if (/data_fechamento/i.test(error.message)) {
     const semData = await client
       .from('trimestres_fechados')
@@ -769,14 +784,14 @@ export async function fecharDivisaoTurmaDisciplina(
 
   if (error && colunaDivisaoIdAusente(error.message)) {
     const { error: erroLegado } = await client.from('trimestres_fechados').insert(base);
-    if (erroLegado) return falhaFechamento(`Erro ao fechar a divisão: ${erroLegado.message}`);
+    if (erroLegado) return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
     return { success: true, error: null, turmas: 1, pendencias: [], divisaoIdRegistrada: false };
   }
 
   const dica = tabelaFechamentoAusente(error!.message)
-    ? ' A tabela "trimestres_fechados" não existe: aplique sql/patch_trimestres_fechados.sql.'
+    ? ''
     : '';
-  return falhaFechamento(`Erro ao fechar a divisão: ${error!.message}.${dica}`);
+  return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
 }
 
 /**
@@ -790,7 +805,7 @@ export async function reabrirDivisaoTurmaDisciplina(
 ): Promise<{ success: boolean; error: string | null; turmas: number }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
-    return { success: false, error: 'Supabase não conectado.', turmas: 0 };
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.', turmas: 0 };
   }
   if (!divisao?.id || !turmaDisciplinaId) {
     return { success: false, error: 'Selecione a turma, a disciplina e a divisão.', turmas: 0 };
@@ -807,14 +822,14 @@ export async function reabrirDivisaoTurmaDisciplina(
   // de administrador; aceita usuários de `users` e o login legado de `admins`.
   const usuarioRes = await client.from('users').select('id').eq('id', usuarioId).maybeSingle();
   if (usuarioRes.error) {
-    return { success: false, error: `Erro ao validar o usuário: ${usuarioRes.error.message}`, turmas: 0 };
+    return { success: false, error: 'Erro ao validar o usuário. Tente novamente.', turmas: 0 };
   }
   const usuarioValido = !!usuarioRes.data?.id;
   let adminValido = false;
   if (!usuarioValido) {
     const adminRes = await client.from('admins').select('id').eq('id', usuarioId).maybeSingle();
     if (adminRes.error) {
-      return { success: false, error: `Erro ao validar o usuário: ${adminRes.error.message}`, turmas: 0 };
+      return { success: false, error: 'Erro ao validar o usuário. Tente novamente.', turmas: 0 };
     }
     adminValido = !!adminRes.data?.id;
   }
@@ -850,9 +865,9 @@ export async function reabrirDivisaoTurmaDisciplina(
 
   if (error) {
     const dica = tabelaFechamentoAusente(error.message)
-      ? ' A tabela "trimestres_fechados" não existe: aplique sql/patch_trimestres_fechados.sql.'
+      ? ''
       : '';
-    return { success: false, error: `Erro ao reabrir a divisão: ${error.message}.${dica}`, turmas: 0 };
+    return { success: false, error: 'Erro ao reabrir a divisão. Tente novamente.', turmas: 0 };
   }
 
   return { success: true, error: null, turmas: (data ?? []).length };

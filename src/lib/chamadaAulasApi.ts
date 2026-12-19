@@ -68,7 +68,7 @@ async function fetchChamadasDasAulas(
   aulaIds: string[]
 ): Promise<{ data: { aulaId: string; alunoId: string; presente: boolean; abonada: boolean; justificada: boolean }[]; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: [], error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   if (aulaIds.length === 0) return { data: [], error: null };
 
   const out: { aulaId: string; alunoId: string; presente: boolean; abonada: boolean; justificada: boolean }[] = [];
@@ -80,7 +80,7 @@ async function fetchChamadasDasAulas(
         .in('aula_id', lote)
         .order('id', { ascending: true })
         .range(from, from + 999);
-      if (error) return { data: [], error: `Erro ao consultar chamadas: ${error.message}` };
+      if (error) return { data: [], error: 'Erro ao consultar chamadas. Tente novamente.' };
       const rows = data ?? [];
       rows.forEach((c: any) => {
         out.push({
@@ -106,7 +106,7 @@ export async function fetchFrequenciaDaDisciplina(
   divisao: DivisaoAcademica | null
 ): Promise<{ data: FrequenciaDaDivisao | null; error: string | null }> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return { data: null, error: 'Supabase não está configurado.' };
+  if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaDisciplinaId) {
     return { data: { aulas: [], aulasDadas: 0, chamadasPorAula: {}, faltasPorAluno: {} }, error: null };
   }
@@ -120,7 +120,7 @@ export async function fetchFrequenciaDaDisciplina(
     .limit(5000);
 
   const { data, error } = await query;
-  if (error) return { data: null, error: `Erro ao consultar aulas: ${error.message}` };
+  if (error) return { data: null, error: 'Erro ao consultar aulas. Tente novamente.' };
 
   const aulas: AulaDaDivisao[] = [];
   (data ?? []).forEach((a: any) => {
@@ -205,7 +205,7 @@ export async function salvarChamadaAula(params: {
   registros: RegistroPresenca[];
 }): Promise<ResultadoChamada> {
   const client = getSupabaseClient();
-  if (!client || !isSupabaseReady()) return falhaChamada('Supabase não está configurado.');
+  if (!client || !isSupabaseReady()) return falhaChamada('Sistema indisponível no momento. Tente novamente.');
   if (!params.aulaId) return falhaChamada('Selecione a aula.');
   if (params.registros.length === 0) return falhaChamada('Nenhum aluno para registrar.');
 
@@ -215,7 +215,7 @@ export async function salvarChamadaAula(params: {
     .select('id,turma_disciplina_id,divisao_id,data,status')
     .eq('id', params.aulaId)
     .maybeSingle();
-  if (aulaError) return falhaChamada(`Erro ao consultar a aula: ${aulaError.message}`);
+  if (aulaError) return falhaChamada('Erro ao consultar a aula. Tente novamente.');
   if (!aula) return falhaChamada('Aula não encontrada. Nenhuma aula é criada por esta tela.');
   if (aula.turma_disciplina_id && String(aula.turma_disciplina_id) !== params.turmaDisciplinaId) {
     return falhaChamada('A aula selecionada não pertence à disciplina escolhida.');
@@ -228,7 +228,7 @@ export async function salvarChamadaAula(params: {
       .select('id,nome,situacao,ordem')
       .eq('id', aula.divisao_id)
       .maybeSingle();
-    if (divError) return falhaChamada(`Erro ao consultar a divisão: ${divError.message}`);
+    if (divError) return falhaChamada('Erro ao consultar a divisão. Tente novamente.');
     if (div && divisaoEstaFechada({ situacao: div.situacao })) {
       return falhaChamada(
         `A divisão "${div.nome ?? div.id}" está fechada (situação ${div.situacao}). ` +
@@ -257,7 +257,7 @@ export async function salvarChamadaAula(params: {
     .from('chamadas')
     .select('id,aluno_id,falta_justificada')
     .eq('aula_id', params.aulaId);
-  if (existentesError) return falhaChamada(`Erro ao consultar chamadas da aula: ${existentesError.message}`);
+  if (existentesError) return falhaChamada('Erro ao consultar chamadas da aula. Tente novamente.');
 
   const porAluno = new Map<string, { id: string; justificada: boolean }>();
   (existentes ?? []).forEach((c: any) =>
@@ -300,7 +300,7 @@ export async function salvarChamadaAula(params: {
         .from('chamadas')
         .update({ presente: true, salvo_em: agora })
         .in('id', lote);
-      if (error) return falhaChamada(`Erro ao atualizar a chamada: ${error.message}`);
+      if (error) return falhaChamada('Erro ao atualizar a chamada. Tente novamente.');
     }
     atualizadas += atualizarPresente.length;
   }
@@ -311,7 +311,7 @@ export async function salvarChamadaAula(params: {
         .from('chamadas')
         .update({ presente: false, salvo_em: agora })
         .in('id', lote);
-      if (error) return falhaChamada(`Erro ao registrar faltas: ${error.message}`);
+      if (error) return falhaChamada('Erro ao registrar faltas. Tente novamente.');
     }
     atualizadas += atualizarFalta.length;
   }
@@ -319,7 +319,7 @@ export async function salvarChamadaAula(params: {
   if (inserir.length > 0) {
     for (const lote of chunks(inserir, 400)) {
       const { error } = await client.from('chamadas').insert(lote);
-      if (error) return falhaChamada(`Erro ao gravar a chamada: ${error.message}`);
+      if (error) return falhaChamada('Erro ao gravar a chamada. Tente novamente.');
     }
     inseridas = inserir.length;
   }
