@@ -1,9 +1,9 @@
 export interface Disciplina {
   id: string;
   nome: string;
-  /** Aulas previstas vêm de `metas_aulas`; ausente quando não configurado. */
+  /** Aulas previstas: aulas criadas/cadastradas da disciplina na divisão. */
   aulasPrevistas?: number;
-  /** Aulas dadas vêm de `aulas`; ausente quando não configurado. */
+  /** Aulas dadas: aulas com status `lecionada`. */
   aulasDadas?: number;
 }
 

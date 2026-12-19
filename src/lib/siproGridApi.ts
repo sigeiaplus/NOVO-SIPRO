@@ -559,6 +559,27 @@ export function atribuirDivisaoPorData(
   return null;
 }
 
+/**
+ * Fonte única da contagem de aulas por divisão, usada por
+ * Avaliações/Frequência (grid e consolidação) e pelo Encerramento/
+ * Fechamento de Divisão: previstas são as aulas criadas/cadastradas da
+ * disciplina na divisão, dadas são as `lecionada` e pendentes são a
+ * diferença. Nenhuma tela deve recalcular isso por outra fonte.
+ */
+export function contarAulasNaDivisao(
+  aulas: AulaLinha[],
+  divisao: DivisaoAcademica
+): ContagemAulas {
+  const daDivisao = aulas.filter((aula) => {
+    const div = atribuirDivisaoPorData(
+      { divisao_id: aula.divisaoId, data: aula.data },
+      [divisao]
+    );
+    return !!div && div.id === divisao.id;
+  });
+  return contarAulas(daDivisao);
+}
+
 export async function fetchAulasDaTurma(turmaId: string): Promise<{ data: AulaLinha[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
@@ -640,25 +661,14 @@ export async function fetchFaltasEAulasGrid(
   const aulasRes = await fetchAulasDaTurma(turmaId);
   if (aulasRes.error) return { ...empty, error: aulasRes.error };
 
-  const tdSet = new Set(turmaDisciplinaIds);
-  const aulasPorTd = new Map<string, AulaLinha[]>();
-  turmaDisciplinaIds.forEach((tdId) => aulasPorTd.set(tdId, []));
-
-  for (const aula of aulasRes.data) {
-    if (!aula.turmaDisciplinaId || !tdSet.has(aula.turmaDisciplinaId)) continue;
-    const div = atribuirDivisaoPorData({ divisao_id: aula.divisaoId, data: aula.data }, [divisao]);
-    if (!div || div.id !== divisao.id) continue;
-    aulasPorTd.get(aula.turmaDisciplinaId)?.push(aula);
-  }
-
   const aulasDadasMap: { [tdId: string]: number } = {};
   const aulasPrevistasMap: { [tdId: string]: number } = {};
   const aulasPendentesMap: { [tdId: string]: number } = {};
   const aulasDadas: AulaLinha[] = [];
 
   for (const tdId of turmaDisciplinaIds) {
-    const aulas = aulasPorTd.get(tdId) ?? [];
-    const contagem = contarAulas(aulas);
+    const aulas = aulasRes.data.filter((aula) => aula.turmaDisciplinaId === tdId);
+    const contagem = contarAulasNaDivisao(aulas, divisao);
     aulasPrevistasMap[tdId] = contagem.previstas;
     aulasDadasMap[tdId] = contagem.dadas;
     aulasPendentesMap[tdId] = contagem.pendentes;
@@ -667,7 +677,8 @@ export async function fetchFaltasEAulasGrid(
     for (const aula of aulas) {
       if (!aula.id || vistas.has(aula.id)) continue;
       vistas.add(aula.id);
-      if (statusLecionado(aula.status)) aulasDadas.push(aula);
+      const div = atribuirDivisaoPorData({ divisao_id: aula.divisaoId, data: aula.data }, [divisao]);
+      if (div && div.id === divisao.id && statusLecionado(aula.status)) aulasDadas.push(aula);
     }
   }
 
@@ -932,7 +943,7 @@ export async function fetchConsolidacaoAcademica(
 
       for (const div of parametro.divisoes) {
         const totalRow = confirmadasPorChave.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`);
-        const contagem = contarAulas(aulasPorTdDiv.get(`${disc.turmaDisciplinaId}|${div.id}`) ?? []);
+        const contagem = contarAulasNaDivisao(aulasPorTdDiv.get(`${disc.turmaDisciplinaId}|${div.id}`) ?? [], div);
         const aulasDadas = contagem.dadas;
         const faltas = faltasPorAlunoTdDiv.get(`${aluno.id}|${disc.turmaDisciplinaId}|${div.id}`) ?? 0;
 

@@ -24,8 +24,7 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { Divisao } from '../types/matrizCurricular';
 import {
-  atribuirDivisaoPorData,
-  contarAulas,
+  contarAulasNaDivisao,
   AulaLinha,
   DivisaoAcademica,
 } from './siproGridApi';
@@ -441,11 +440,6 @@ async function calcularIndicadores(
     );
     if (res.error) return { data: [], error: `Erro ao consultar aulas: ${res.error}` };
     for (const aula of res.data) {
-      const div = atribuirDivisaoPorData(
-        { divisao_id: aula.divisao_id, data: aula.data },
-        [divisaoGrid]
-      );
-      if (!div || div.id !== divisao.id) continue;
       const tdId = String(aula.turma_disciplina_id);
       const lista = aulasPorTd.get(tdId) ?? [];
       lista.push({
@@ -511,7 +505,7 @@ async function calcularIndicadores(
   for (const td of tds) {
     const motivos: string[] = [];
 
-    const contagem = contarAulas(aulasPorTd.get(td.id) ?? []);
+    const contagem = contarAulasNaDivisao(aulasPorTd.get(td.id) ?? [], divisaoGrid);
     const aulasLecionadas = contagem.dadas;
     const aulasPrevistas = contagem.previstas;
     const aulasPendentes = contagem.pendentes;

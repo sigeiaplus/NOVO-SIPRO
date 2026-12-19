@@ -7,52 +7,82 @@
  * regras, consultas ou qualquer comportamento.
  */
 @theme {
-  --color-sirede-50: #fef6ef;
-  --color-sirede-100: #fdeadd;
-  --color-sirede-200: #fad0b5;
-  --color-sirede-300: #f6ae7e;
-  --color-sirede-400: #f28c4c;
-  --color-sirede-500: #f07824;
-  --color-sirede-600: #d9620f;
-  --color-sirede-700: #b34d0d;
-  --color-sirede-800: #8f3f11;
-  --color-sirede-900: #743512;
-  --color-sirede-950: #3f1c07;
+  /* Laranja institucional SIREDE+: claro, vivo e marcante */
+  --color-sirede-50: #fff7f0;
+  --color-sirede-100: #ffeddd;
+  --color-sirede-200: #ffd9be;
+  --color-sirede-300: #ffbe8f;
+  --color-sirede-400: #ff9a45;
+  --color-sirede-500: #ff7a1a;
+  --color-sirede-600: #f07824;
+  --color-sirede-700: #e86a12;
+  --color-sirede-800: #c75a10;
+  --color-sirede-850: #b45309;
+  --color-sirede-900: #9a4a12;
+  --color-sirede-950: #6b3410;
 
   /* Azul institucional antigo -> laranja SIREDE+ */
-  --color-sky-50: #fef6ef;
-  --color-sky-100: #fdeadd;
-  --color-sky-200: #fad0b5;
-  --color-sky-300: #f6ae7e;
-  --color-sky-400: #f28c4c;
-  --color-sky-500: #f07824;
-  --color-sky-600: #d9620f;
-  --color-sky-700: #b34d0d;
-  --color-sky-800: #8f3f11;
-  --color-sky-900: #743512;
-  --color-sky-950: #3f1c07;
+  --color-sky-50: #fff7f0;
+  --color-sky-100: #ffeddd;
+  --color-sky-200: #ffd9be;
+  --color-sky-300: #ffbe8f;
+  --color-sky-400: #ff9a45;
+  --color-sky-500: #ff7a1a;
+  --color-sky-600: #f07824;
+  --color-sky-700: #e86a12;
+  --color-sky-800: #c75a10;
+  --color-sky-850: #b45309;
+  --color-sky-900: #9a4a12;
+  --color-sky-950: #6b3410;
 
-  --color-blue-50: #fef6ef;
-  --color-blue-100: #fdeadd;
-  --color-blue-200: #fad0b5;
-  --color-blue-300: #f6ae7e;
-  --color-blue-400: #f28c4c;
-  --color-blue-500: #f07824;
-  --color-blue-600: #d9620f;
-  --color-blue-700: #b34d0d;
-  --color-blue-800: #8f3f11;
-  --color-blue-900: #743512;
-  --color-blue-950: #3f1c07;
+  --color-blue-50: #fff7f0;
+  --color-blue-100: #ffeddd;
+  --color-blue-200: #ffd9be;
+  --color-blue-300: #ffbe8f;
+  --color-blue-400: #ff9a45;
+  --color-blue-500: #ff7a1a;
+  --color-blue-600: #f07824;
+  --color-blue-700: #e86a12;
+  --color-blue-800: #c75a10;
+  --color-blue-850: #b45309;
+  --color-blue-900: #9a4a12;
+  --color-blue-950: #6b3410;
+
+  /* Gradientes e destaques azulados -> laranja SIREDE+ */
+  --color-indigo-50: #fff7f0;
+  --color-indigo-100: #ffeddd;
+  --color-indigo-200: #ffd9be;
+  --color-indigo-300: #ffbe8f;
+  --color-indigo-400: #ff9a45;
+  --color-indigo-500: #ff7a1a;
+  --color-indigo-600: #f07824;
+  --color-indigo-700: #e86a12;
+  --color-indigo-800: #c75a10;
+  --color-indigo-850: #b45309;
+  --color-indigo-900: #9a4a12;
+  --color-indigo-950: #6b3410;
+
+  --color-cyan-50: #fff7f0;
+  --color-cyan-100: #ffeddd;
+  --color-cyan-200: #ffd9be;
+  --color-cyan-300: #ffbe8f;
+  --color-cyan-400: #ff9a45;
+  --color-cyan-500: #ff7a1a;
+  --color-cyan-600: #f07824;
+  --color-cyan-700: #e86a12;
+  --color-cyan-800: #c75a10;
+  --color-cyan-850: #b45309;
+  --color-cyan-900: #9a4a12;
+  --color-cyan-950: #6b3410;
 
   --font-sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
-
 body, input, button, select, textarea {
   font-family: var(--font-sans);
 }
 
 body {
-  background-color: #f7f4f0;
+  background-color: #fff7f0;
   color: #1e293b;
   -webkit-font-smoothing: antialiased;
 }
@@ -135,7 +165,7 @@ table tbody tr:hover {
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: #f6ae7e transparent;
+  scrollbar-color: #ffbe8f transparent;
 }
 
 /* ---------- Responsividade ---------- */
