@@ -71,7 +71,8 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
 
   const disciplinaAtual = disciplinas.find((d) => d.turmaDisciplinaId === disciplinaId) || null;
   const divisaoFechada = divisao ? divisaoEstaFechada(divisao) : false;
-  const podeMarcar = podeEditar && !divisaoFechada;
+  // Fechamento é registro administrativo: não bloqueia a chamada.
+  const podeMarcar = podeEditar;
 
   useEffect(() => {
     let active = true;
@@ -224,11 +225,11 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
         </div>
 
         {divisaoFechada && (
-          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="bg-sky-50 border border-sky-300 rounded-xl p-3 text-xs text-sky-950 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
             <span className="font-semibold">
-              A divisão "{divisao?.nome}" está fechada (situação {divisao?.situacao}). A chamada fica somente
-              para leitura.
+              A divisão "{divisao?.nome}" está fechada (situação {divisao?.situacao}), como registro
+              administrativo. A chamada pode ser registrada normalmente.
             </span>
           </div>
         )}

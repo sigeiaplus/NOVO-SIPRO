@@ -345,7 +345,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
           </div>
           <h1 className="text-xl font-black tracking-tight">Fechamento de Divisão</h1>
           <p className="text-xs text-sky-200 max-w-3xl">
-            O bloqueio vale somente para a combinação turma + disciplina + divisão. As notas finais
+            O fechamento vale somente para a combinação turma + disciplina + divisão e é um
+            registro administrativo: não bloqueia a edição de notas e faltas. As notas finais
             continuam sendo calculadas e atualizadas automaticamente.
           </p>
           <div className="pt-1.5 flex items-center gap-2 text-xs font-bold text-sky-100">
@@ -367,7 +368,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         <p className="font-semibold leading-relaxed">
           Selecione uma turma ativa e clique no ícone de fechamento para ver suas disciplinas e
           divisões. Pendências de aulas ou notas são apenas informativas e não impedem o
-          fechamento. Reabrir restaura a edição e preserva o histórico.
+          fechamento. Reabrir preserva o histórico e o registro do fechamento.
         </p>
       </div>
 
@@ -758,16 +759,16 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 )}
 
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  Após fechar, <strong>somente esta combinação</strong> ficará bloqueada para
-                  alterações acadêmicas (aulas, chamadas e faltas). Outras disciplinas, turmas e
-                  divisões continuam abertas. As notas finais continuam sendo atualizadas automaticamente.
+                  Após fechar, <strong>somente esta combinação</strong> ficará registrada como
+                  fechada. O fechamento é administrativo e não bloqueia a edição de notas, aulas,
+                  chamadas e faltas. As notas finais continuam sendo atualizadas automaticamente.
                 </p>
               </>
             ) : (
               <>
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  Deseja reabrir esta combinação? As permissões de edição acadêmica voltam a valer.
-                  O registro de fechamento é preservado no histórico e recebe a data/hora de
+                  Deseja reabrir esta combinação? A edição já está liberada mesmo com a divisão
+                  fechada. O registro de fechamento é preservado no histórico e recebe a data/hora de
                   abertura. A reabertura fica registrada para o usuário autenticado do SIPRO.
                 </p>
               </>

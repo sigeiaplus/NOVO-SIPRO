@@ -28,7 +28,6 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 // o SIDED+. `divisao_id` é a chave oficial usada por este módulo.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
-import { fetchFechamentosAtivos, fetchFechamentoAtivo } from './fechamentoDivisaoApi';
 
 export interface GridAluno {
   id: string;
@@ -758,18 +757,16 @@ export async function fetchSiproTotaisSecretaria(
 }
 
 /**
- * Bloqueio acadêmico legítimo: divisão fechada (situação) ou fechamento oficial
- * em trimestres_fechados. O sinalizador bloqueado_secretaria do SIPRO não é
- * mais usado para bloquear edição.
+ * O fechamento de divisão é um registro administrativo e não bloqueia a
+ * edição de notas e faltas no SIPRO, com a divisão aberta ou fechada.
+ * Mantido para compatibilidade com quem já chama esta função.
  */
 export async function checkIsSiproLockedForStudentAndDiscipline(
   _alunoId: string,
-  turmaDisciplinaId: string,
-  divisao: DivisaoAcademica
+  _turmaDisciplinaId: string,
+  _divisao: DivisaoAcademica
 ): Promise<boolean> {
-  if (divisaoEstaFechada(divisao)) return true;
-  const fech = await fetchFechamentoAtivo(turmaDisciplinaId, legacyTrimestre(divisao));
-  return fech.fechada;
+  return false;
 }
 
 // ─────────────────────────────────────────────

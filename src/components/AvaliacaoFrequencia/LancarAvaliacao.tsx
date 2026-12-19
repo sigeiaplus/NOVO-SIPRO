@@ -78,9 +78,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     userRole.includes('admin');
 
   const divisaoAtual = divisoes.find((d) => d.id === selectedDivisaoId) || null;
-  const divisaoBloqueada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
-  const disciplinaBloqueada = (tdId: string) =>
-    divisaoBloqueada || Object.prototype.hasOwnProperty.call(disciplinasFechadas, tdId);
+  // Fechamento é registro administrativo: não bloqueia a edição de notas/faltas.
+  const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
+  const disciplinaFechada = (tdId: string) =>
+    divisaoFechada || Object.prototype.hasOwnProperty.call(disciplinasFechadas, tdId);
 
   // 1. Carrega o parâmetro pedagógico (divisões + valores) da turma.
   useEffect(() => {
@@ -215,7 +216,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
-    if (disciplinaBloqueada(turmaDisciplinaId)) return;
     // Nota final não é editável no SIPRO: apenas o SIDED+ atualiza a fonte oficial.
     if (field === 'nota') return;
     setHasUnsavedChanges(true);
@@ -257,7 +257,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
     for (const aluno of displayStudents) {
       for (const disc of dbDisciplinas) {
-        if (disciplinaBloqueada(disc.turmaDisciplinaId)) continue;
         const key = cellKey(aluno.id, disc.turmaDisciplinaId);
         const cell = cells[key];
         if (!cell) continue;
@@ -306,7 +305,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
 
     setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, disciplinasFechadas]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast]);
 
 
   return (
@@ -357,23 +356,23 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         </div>
       )}
 
-      {/* Bloqueio acadêmico legítimo: somente na combinação turma + disciplina + divisão fechada */}
-      {divisaoAtual && (divisaoBloqueada || Object.keys(disciplinasFechadas).length > 0) && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs text-amber-950 flex items-start gap-3">
-          <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+      {/* Fechamento é registro administrativo: a edição continua liberada */}
+      {divisaoAtual && (divisaoFechada || Object.keys(disciplinasFechadas).length > 0) && (
+        <div className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 text-xs text-sky-950 flex items-start gap-3">
+          <Lock className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <p className="font-black uppercase tracking-wider">Divisão fechada para edição acadêmica</p>
+            <p className="font-black uppercase tracking-wider">Divisão fechada (registro administrativo)</p>
             <p className="font-semibold">
-              {divisaoBloqueada
+              {divisaoFechada
                 ? `A divisão "${divisaoAtual.nome}" está com situação "${divisaoAtual.situacao || 'não ativa'}".`
-                : 'A edição de faltas está bloqueada somente para as disciplinas fechadas abaixo.'}
-              {' '}A consulta dos dados e das notas finais continua liberada.
+                : 'Há disciplinas com fechamento registrado nesta divisão.'}
+              {' '}O fechamento não bloqueia a edição: notas e faltas podem ser registradas normalmente.
             </p>
-            {!divisaoBloqueada && (
-              <p className="font-bold text-amber-900">
+            {!divisaoFechada && (
+              <p className="font-bold text-sky-900">
                 Disciplinas fechadas:{' '}
                 {dbDisciplinas
-                  .filter((d) => disciplinaBloqueada(d.turmaDisciplinaId))
+                  .filter((d) => disciplinaFechada(d.turmaDisciplinaId))
                   .map((d) => d.nome)
                   .join(', ')}
               </p>
@@ -571,7 +570,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     return (
                       <th key={disc.turmaDisciplinaId} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
                         <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
-                        {disciplinaBloqueada(disc.turmaDisciplinaId) && (
+                        {disciplinaFechada(disc.turmaDisciplinaId) && (
                           <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-300">
                             <Lock className="w-2.5 h-2.5" /> FECHADA
                           </span>
@@ -676,7 +675,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                 min="0"
                                 max={dadas > 0 ? dadas : undefined}
                                 value={cell.falta === null ? '' : String(cell.falta)}
-                                disabled={!podeEditarTotais || dadas === 0 || disciplinaBloqueada(disc.turmaDisciplinaId)}
+                                disabled={!podeEditarTotais || dadas === 0}
                                 onChange={(e) =>
                                   handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)
                                 }

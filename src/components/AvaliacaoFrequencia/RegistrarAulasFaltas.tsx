@@ -108,7 +108,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const divisaoFechada = divisaoAtual
     ? divisaoEstaFechada(divisaoAtual) || fechamentoOficial.fechada
     : false;
-  const podeEditar = !!turma && !!disciplinaAtual && !!divisaoAtual && !divisaoFechada;
+  // Fechamento é registro administrativo: não bloqueia a edição.
+  const podeEditar = !!turma && !!disciplinaAtual && !!divisaoAtual;
 
   const aulas: AulaRegistrada[] = situacao?.aulas ?? [];
   const aulasDadas = situacao?.aulasDadas ?? 0;
@@ -311,13 +312,6 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       setError('Selecione turma, disciplina e divisão.');
       return;
     }
-    if (divisaoFechada) {
-      onShowToast(
-        `A divisão "${divisaoAtual.nome}" está fechada${fechamentoOficial.fechadoEm ? ` desde ${new Date(fechamentoOficial.fechadoEm).toLocaleString('pt-BR')}` : ` (situação ${divisaoAtual.situacao || 'não ativa'})`}.`,
-        'warning'
-      );
-      return;
-    }
     if (aulasDadas === 0) {
       setError('Não há aula marcada como dada nesta divisão. Marque as aulas antes de lançar faltas.');
       return;
@@ -361,7 +355,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       'success'
     );
     setReloadToken((n) => n + 1);
-  }, [turma, disciplinaAtual, divisaoAtual, divisaoFechada, fechamentoOficial.fechadoEm, aulasDadas, faltas, alunos, onShowToast]);
+  }, [turma, disciplinaAtual, divisaoAtual, aulasDadas, faltas, alunos, onShowToast]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -392,16 +386,16 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       </div>
 
       {divisaoFechada && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs text-amber-950 flex items-start gap-3">
-          <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+        <div className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 text-xs text-sky-950 flex items-start gap-3">
+          <Lock className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
           <div>
-            <p className="font-black uppercase tracking-wider">Divisão fechada</p>
+            <p className="font-black uppercase tracking-wider">Divisão fechada (registro administrativo)</p>
             <p className="font-semibold mt-0.5">
               A divisão "{divisaoAtual?.nome}" está fechada
               {fechamentoOficial.fechada && fechamentoOficial.fechadoEm
                 ? ` desde ${new Date(fechamentoOficial.fechadoEm).toLocaleString('pt-BR')}`
                 : ` (situação ${divisaoAtual?.situacao || 'não ativa'})`}.
-              O painel está bloqueado na tela e também na API. As notas finais continuam sincronizadas pelo SIDED+.
+              O fechamento não bloqueia a edição: aulas e faltas podem ser registradas normalmente.
             </p>
           </div>
         </div>
