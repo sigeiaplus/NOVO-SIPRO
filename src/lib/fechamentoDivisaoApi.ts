@@ -10,11 +10,10 @@
 //     nada é apagado). Um novo fechamento cria uma nova linha.
 //   - `divisao_id` só é gravado quando a coluna existe (mesmo comportamento de
 //     `divisoesComDivisaoId` no SIDED+).
-//   - Uma divisão só fecha sem pendências:
-//       * meta de aulas cadastrada em `metas_aulas`;
-//       * todas as aulas criadas da divisão com chamada registrada;
-//       * notas lançadas até `parametro_divisoes.valor_divisao` (quando o tipo
-//         de lançamento exige nota).
+//   - Os indicadores de aulas e notas continuam sendo calculados e exibidos
+//     (aulas com chamada registrada e notas lançadas até
+//     `parametro_divisoes.valor_divisao`, quando o tipo de lançamento exige
+//     nota), mas pendências de aulas ou notas NÃO impedem o fechamento.
 //   - Reabrir é permitido a qualquer usuário autenticado do SIPRO; o
 //     responsável é gravado em `aberto_por_usuario_id` (public.users.id).
 //
@@ -530,8 +529,8 @@ export async function fetchIndicadoresDivisao(
 }
 
 /**
- * Valida o fechamento com as regras do `fechamento.js`, por turma_disciplina.
- * Devolve a lista de pendências; lista vazia = pode fechar.
+ * Calcula as pendências de aulas e notas por turma_disciplina, apenas para
+ * acompanhamento. A lista é informativa e NÃO impede o fechamento.
  */
 async function calcularPendencias(
   divisao: Divisao,
@@ -552,7 +551,7 @@ async function calcularPendencias(
   return { data: pendencias, error: null };
 }
 
-/** Pendências que impedem o fechamento da divisão (todas as turmas da escola). */
+/** Pendências informativas da divisão (todas as turmas); não impedem o fechamento. */
 export async function verificarPendenciasFechamento(
   divisao: Divisao,
   escolaId?: string
@@ -587,9 +586,10 @@ const falhaFechamento = (
 });
 
 /**
- * Fecha a divisão (todas as turmas/disciplinas da escola) depois das mesmas
- * validações do SIDED+. Grava uma linha em `trimestres_fechados` por
- * turma_disciplina, com data/hora real do fechamento.
+ * Fecha a divisão (todas as turmas/disciplinas da escola). Pendências de
+ * aulas ou notas não impedem o fechamento. Grava uma linha em
+ * `trimestres_fechados` por turma_disciplina, com data/hora real do
+ * fechamento.
  */
 export async function fecharDivisaoAcademica(
   divisao: Divisao,
@@ -605,21 +605,6 @@ export async function fecharDivisaoAcademica(
   if (tds.error) return falhaFechamento(tds.error);
   if (tds.data.length === 0) {
     return falhaFechamento('Nenhuma turma/disciplina encontrada nesta escola para fechar a divisão.');
-  }
-
-  const pendencias = await calcularPendencias(divisao, tds.data);
-  if (pendencias.error) return falhaFechamento(pendencias.error);
-
-  if (pendencias.data.length > 0) {
-    const resumo = pendencias.data
-      .slice(0, 5)
-      .map((p) => `${p.turma}: ${p.motivos.join('; ')}`)
-      .join(' | ');
-    const resto = pendencias.data.length > 5 ? ` (+${pendencias.data.length - 5} turma(s))` : '';
-    return falhaFechamento(
-      `Fechamento bloqueado por pendências em ${pendencias.data.length} turma(s): ${resumo}${resto}`,
-      pendencias.data
-    );
   }
 
   const ativos = await fetchFechamentosAtivosPorTurmas(
@@ -714,9 +699,9 @@ export async function reabrirDivisaoAcademica(
 }
 
 /**
- * Fecha UMA turma/disciplina em UMA divisão. As validações são as mesmas do
- * SIDED+ (aulas com chamada e notas lançadas). Não fecha outras turmas,
- * disciplinas ou divisões.
+ * Fecha UMA turma/disciplina em UMA divisão. Pendências de aulas ou notas
+ * não impedem o fechamento. Não fecha outras turmas, disciplinas ou
+ * divisões.
  */
 export async function fecharDivisaoTurmaDisciplina(
   divisao: Divisao,
@@ -753,13 +738,6 @@ export async function fecharDivisaoTurmaDisciplina(
   if (ativos.data.length > 0) {
     // Já fechada para esta turma/disciplina: não cria outra linha.
     return { success: true, error: null, turmas: 0, pendencias: [], divisaoIdRegistrada: true };
-  }
-
-  const pendencias = await calcularPendencias(divisao, [td]);
-  if (pendencias.error) return falhaFechamento(pendencias.error);
-  if (pendencias.data.length > 0) {
-    const resumo = pendencias.data[0].motivos.join('; ');
-    return falhaFechamento(`Fechamento bloqueado por pendências: ${resumo}`, pendencias.data);
   }
 
   const agora = new Date().toISOString();

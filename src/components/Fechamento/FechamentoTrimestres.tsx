@@ -38,7 +38,7 @@ interface Props {
 }
 
 const MENSAGEM_PENDENCIA =
-  'Existem pendências nesta divisão. Consulte Fechamento de Divisão para verificar os detalhes em Aulas e Avaliações.';
+  'Existem pendências nesta divisão, mas elas não impedem o fechamento. Confira os indicadores de Aulas e Notas.';
 
 const formatarDataHora = (valor?: string | null) => {
   if (!valor) return '—';
@@ -263,7 +263,6 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
         return;
       }
-      if (pendencias.length > 0) return;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficial)) {
         setErroAcao('Informe a data oficial do fechamento.');
         return;
@@ -367,8 +366,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <p className="font-semibold leading-relaxed">
           Selecione uma turma ativa e clique no ícone de fechamento para ver suas disciplinas e
-          divisões. O fechamento só é liberado quando não há pendências de aulas ou notas. Reabrir
-          restaura a edição e preserva o histórico.
+          divisões. Pendências de aulas ou notas são apenas informativas e não impedem o
+          fechamento. Reabrir restaura a edição e preserva o histórico.
         </p>
       </div>
 
@@ -464,8 +463,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                               {divisoes.map((divisao) => {
                                 const fechamento = combinacaoFechada(fechamentos, td.id, divisao);
                                 const ind = indicadores[chaveIndicador(divisao.id, td.id)];
-                                const pendente = !fechamento && !!ind && ind.motivos.length > 0;
-                                const semIndicador = !ind || carregandoIndicadores;
+                                const pendente = !!ind && ind.motivos.length > 0;
 
                                 return (
                                   <div
@@ -572,13 +570,11 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                       <button
                                         type="button"
                                         onClick={() => abrirFechar(td, divisao)}
-                                        disabled={!podeFechar || pendente || semIndicador}
+                                        disabled={!podeFechar}
                                         title={
                                           pendente
-                                            ? 'Existem pendências nesta divisão.'
-                                            : semIndicador
-                                              ? 'Aguarde o carregamento dos indicadores.'
-                                              : 'Fechar divisão'
+                                            ? 'Fechar divisão mesmo com pendências de aulas ou notas'
+                                            : 'Fechar divisão'
                                         }
                                         className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-sky-800 text-white text-xs font-extrabold hover:bg-sky-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                       >
@@ -737,7 +733,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                   <input
                     type="date"
                     value={dataOficial}
-                    disabled={executando || pendencias.length > 0}
+                    disabled={executando}
                     onChange={(e) => {
                       setDataOficial(e.target.value);
                       setConfirmarDataFutura(false);
@@ -788,10 +784,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                disabled={
-                  executando ||
-                  (confirmacao === 'FECHAR' && (!dataOficial || pendencias.length > 0))
-                }
+                disabled={executando || (confirmacao === 'FECHAR' && !dataOficial)}
                 onClick={confirmarAcao}
                 className={`px-4 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 ${
                   confirmacao === 'FECHAR'
