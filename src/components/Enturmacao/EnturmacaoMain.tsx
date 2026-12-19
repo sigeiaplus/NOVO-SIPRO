@@ -431,7 +431,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   value={filterCodigoTurma}
                   onChange={(e) => setFilterCodigoTurma(e.target.value)}
                   placeholder="Ex: 2076542"
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 />
               </div>
 
@@ -444,7 +444,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   value={filterNomeTurma}
                   onChange={(e) => setFilterNomeTurma(e.target.value)}
                   placeholder="Ex: 1º EM REG 9"
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 />
               </div>
 
@@ -455,7 +455,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <select
                   value={filterAnoAdmin}
                   onChange={(e) => setFilterAnoAdmin(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 >
                   <option value="">Todos</option>
                   <option value="2026">2026</option>
@@ -473,7 +473,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <select
                   value={filterPeriodoLetivo}
                   onChange={(e) => setFilterPeriodoLetivo(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 >
                   <option value="">Todos</option>
                   <option value="2026">2026</option>
@@ -488,7 +488,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <select
                   value={filterTipoEnsino}
                   onChange={(e) => setFilterTipoEnsino(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 >
                   <option value="">Todos</option>
                   <option value="ENSINO REGULAR">ENSINO REGULAR</option>
@@ -504,7 +504,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <select
                   value={filterNivelEnsino}
                   onChange={(e) => setFilterNivelEnsino(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 >
                   <option value="">Todos</option>
                   <option value="ENSINO MÉDIO">ENSINO MÉDIO</option>
@@ -520,7 +520,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <select
                   value={filterEtapa}
                   onChange={(e) => setFilterEtapa(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 >
                   <option value="">Todas</option>
                   <option value="1º">1º</option>
@@ -543,7 +543,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <select
                   value={filterTurno}
                   onChange={(e) => setFilterTurno(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 >
                   <option value="">Todos</option>
                   <option value="TARDE">TARDE</option>
@@ -562,7 +562,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   value={filterEndereco}
                   onChange={(e) => setFilterEndereco(e.target.value)}
                   placeholder="AVENIDA PORTUGAL..."
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#004588]"
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
                 />
               </div>
 
@@ -570,7 +570,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 <button
                   type="button"
                   onClick={loadData}
-                  className="flex-1 py-2.5 bg-[#0066FF] hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
+                  className="flex-1 py-2.5 bg-[#F07824] hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <Search className="w-4 h-4" />
                   <span>PESQUISAR</span>
@@ -593,7 +593,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#004588] text-white uppercase text-[11px] font-bold tracking-wider">
+                <thead className="bg-[#C75A10] text-white uppercase text-[11px] font-bold tracking-wider">
                   <tr>
                     <th className="p-3 border-r border-sky-800">CÓDIGO SIMADE</th>
                     <th className="p-3 border-r border-sky-800">NOME DA TURMA</th>
@@ -621,7 +621,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                         onClick={() => setSelectedTurma(turma)}
                       >
                         <td className="p-3 border-r border-slate-200 font-bold text-slate-900">{turma.codigo}</td>
-                        <td className="p-3 border-r border-slate-200 font-bold text-[#004588]">{turma.nome}</td>
+                        <td className="p-3 border-r border-slate-200 font-bold text-[#C75A10]">{turma.nome}</td>
                         <td className="p-3 border-r border-slate-200 text-center">2026</td>
                         <td className="p-3 border-r border-slate-200 uppercase">{turma.tipoEnsino || 'ENSINO REGULAR'}</td>
                         <td className="p-3 border-r border-slate-200 uppercase">{turma.nivel || 'ENSINO MÉDIO'}</td>
@@ -636,7 +636,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                               e.stopPropagation();
                               setSelectedTurma(turma);
                             }}
-                            className="p-1.5 text-[#004588] hover:text-blue-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer"
+                            className="p-1.5 text-[#C75A10] hover:text-blue-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer"
                             title="Gerenciar Alunos da Turma"
                           >
                             <FileText className="w-4 h-4" />
@@ -674,7 +674,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           <div>
             <button
               onClick={() => setSelectedTurma(null)}
-              className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#004588] hover:text-blue-900 bg-white hover:bg-sky-50 px-3.5 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer"
+              className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#C75A10] hover:text-blue-900 bg-white hover:bg-sky-50 px-3.5 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Voltar para Pesquisa de Turmas</span>
@@ -682,10 +682,10 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           </div>
 
           {/* Selected Turma Summary Bar */}
-          <div className="bg-[#004588] text-white rounded-xl shadow-md overflow-hidden">
+          <div className="bg-[#C75A10] text-white rounded-xl shadow-md overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse text-center">
-                <thead className="bg-[#003366] uppercase text-[10px] font-bold text-sky-200 border-b border-sky-800">
+                <thead className="bg-[#9A4A12] uppercase text-[10px] font-bold text-sky-200 border-b border-sky-800">
                   <tr>
                     <th className="p-2.5 text-left border-r border-sky-800 min-w-[280px]">Turma</th>
                     <th className="p-2.5 border-r border-sky-800">Turno</th>
@@ -722,21 +722,21 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           {/* SECTION 1: ALUNOS SEM ENTURMAÇÃO */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-100 border-b border-slate-200">
-              <h3 className="font-bold text-[#004588] text-sm tracking-tight">
+              <h3 className="font-bold text-[#C75A10] text-sm tracking-tight">
                 Alunos sem enturmação
               </h3>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#004588] text-white uppercase text-[10px] font-bold tracking-wider">
+                <thead className="bg-[#C75A10] text-white uppercase text-[10px] font-bold tracking-wider">
                   <tr>
                     <th className="p-2.5 w-10 text-center border-r border-sky-800">
                       <input
                         type="checkbox"
                         checked={selectedSemEnturmacaoIds.length > 0 && selectedSemEnturmacaoIds.length === alunosSemEnturmacao.length}
                         onChange={handleToggleSelectAllSemEnturmacao}
-                        className="rounded border-slate-300 text-[#004588] focus:ring-sky-500 cursor-pointer"
+                        className="rounded border-slate-300 text-[#C75A10] focus:ring-sky-500 cursor-pointer"
                       />
                     </th>
                     <th className="p-2.5 border-r border-sky-800">CÓDIGO</th>
@@ -763,7 +763,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleToggleSelectSemEnturmacao(student.id)}
-                              className="rounded border-slate-300 text-[#004588] focus:ring-sky-500 cursor-pointer"
+                              className="rounded border-slate-300 text-[#C75A10] focus:ring-sky-500 cursor-pointer"
                             />
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-bold text-slate-800">
@@ -793,7 +793,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                           <td className="p-2.5 text-center">
                             <button
                               onClick={() => handleEnturmarAlunosSemEnturmacao([student])}
-                              className="px-2.5 py-1 bg-[#004588] hover:bg-[#003366] text-white text-[10px] font-bold rounded transition-all cursor-pointer"
+                              className="px-2.5 py-1 bg-[#C75A10] hover:bg-[#9A4A12] text-white text-[10px] font-bold rounded transition-all cursor-pointer"
                             >
                               Enturmar
                             </button>
@@ -810,13 +810,13 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="space-x-4 font-semibold text-slate-700">
                 <span>Quantidade de alunos: <strong className="text-slate-900">{alunosSemEnturmacao.length}</strong></span>
-                <span>Alunos Selecionados: <strong className="text-[#004588]">{selectedSemEnturmacaoIds.length}</strong></span>
+                <span>Alunos Selecionados: <strong className="text-[#C75A10]">{selectedSemEnturmacaoIds.length}</strong></span>
               </div>
 
               <button
                 disabled={selectedSemEnturmacaoIds.length === 0}
                 onClick={() => handleEnturmarAlunosSemEnturmacao()}
-                className="px-4 py-2 bg-[#0066FF] hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-xs uppercase rounded-lg shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
+                className="px-4 py-2 bg-[#F07824] hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-xs uppercase rounded-lg shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
               >
                 <span>ENTURMAR ALUNOS</span>
                 <span>+</span>
@@ -827,21 +827,21 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           {/* SECTION 2: ALUNOS ENTURMADOS */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-100 border-b border-slate-200">
-              <h3 className="font-bold text-[#004588] text-sm tracking-tight">
+              <h3 className="font-bold text-[#C75A10] text-sm tracking-tight">
                 Alunos enturmados
               </h3>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#004588] text-white uppercase text-[10px] font-bold tracking-wider">
+                <thead className="bg-[#C75A10] text-white uppercase text-[10px] font-bold tracking-wider">
                   <tr>
                     <th className="p-2.5 w-10 text-center border-r border-sky-800">
                       <input
                         type="checkbox"
                         checked={selectedEnturmadosIds.length > 0 && selectedEnturmadosIds.length === alunosEnturmados.length}
                         onChange={handleToggleSelectAllEnturmados}
-                        className="rounded border-slate-300 text-[#004588] focus:ring-sky-500 cursor-pointer"
+                        className="rounded border-slate-300 text-[#C75A10] focus:ring-sky-500 cursor-pointer"
                       />
                     </th>
                     <th className="p-2.5 border-r border-sky-800 text-center">SITUAÇÃO</th>
@@ -872,7 +872,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleToggleSelectEnturmado(student.id)}
-                              className="rounded border-slate-300 text-[#004588] focus:ring-sky-500 cursor-pointer"
+                              className="rounded border-slate-300 text-[#C75A10] focus:ring-sky-500 cursor-pointer"
                             />
                           </td>
                           <td className="p-2.5 border-r border-slate-200 text-center">
@@ -948,7 +948,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <div className="space-x-4 font-semibold text-slate-700">
                   <span>Quantidade de alunos: <strong className="text-slate-900">{alunosEnturmados.length}</strong></span>
-                  <span>Alunos Selecionados: <strong className="text-[#004588]">{selectedEnturmadosIds.length}</strong></span>
+                  <span>Alunos Selecionados: <strong className="text-[#C75A10]">{selectedEnturmadosIds.length}</strong></span>
                 </div>
               </div>
 

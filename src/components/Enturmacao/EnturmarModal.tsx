@@ -89,7 +89,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden transform transition-all my-6">
         
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-[#004588] to-sky-800 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-gradient-to-r from-[#C75A10] to-sky-800 text-white flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="p-2 bg-white/10 rounded-xl backdrop-blur-xs">
               <School className="w-6 h-6 text-sky-200" />
@@ -147,7 +147,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
           {/* Turma Destino Selector */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-extrabold uppercase tracking-wider text-[#004588]">
+              <label className="text-xs font-extrabold uppercase tracking-wider text-[#C75A10]">
                 Selecione a Turma de Destino *
               </label>
               <span className="text-[11px] font-semibold text-slate-500">
