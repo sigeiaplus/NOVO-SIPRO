@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /*
- * SIREDE+ — identidade visual institucional.
+ * SIREDE+ — identidade visual recuperada do final-sipro
+ * (laranja #F97316, hover #EA580C, fundo #F8FAFC, texto #0F172A, Inter).
  * Somente camada visual: a paleta azul (sky/blue) usada em todo o sistema
  * passa a ser a escala laranja institucional, sem alterar componentes,
  * regras, consultas ou qualquer comportamento.
@@ -13,8 +14,8 @@
   --color-sirede-200: #ffd9be;
   --color-sirede-300: #ffbe8f;
   --color-sirede-400: #ff9a45;
-  --color-sirede-500: #ff7a1a;
-  --color-sirede-600: #f07824;
+  --color-sirede-500: #f97316;
+  --color-sirede-600: #ea580c;
   --color-sirede-700: #e86a12;
   --color-sirede-800: #c75a10;
   --color-sirede-850: #b45309;
@@ -27,8 +28,8 @@
   --color-sky-200: #ffd9be;
   --color-sky-300: #ffbe8f;
   --color-sky-400: #ff9a45;
-  --color-sky-500: #ff7a1a;
-  --color-sky-600: #f07824;
+  --color-sky-500: #f97316;
+  --color-sky-600: #ea580c;
   --color-sky-700: #e86a12;
   --color-sky-800: #c75a10;
   --color-sky-850: #b45309;
@@ -40,8 +41,8 @@
   --color-blue-200: #ffd9be;
   --color-blue-300: #ffbe8f;
   --color-blue-400: #ff9a45;
-  --color-blue-500: #ff7a1a;
-  --color-blue-600: #f07824;
+  --color-blue-500: #f97316;
+  --color-blue-600: #ea580c;
   --color-blue-700: #e86a12;
   --color-blue-800: #c75a10;
   --color-blue-850: #b45309;
@@ -54,8 +55,8 @@
   --color-indigo-200: #ffd9be;
   --color-indigo-300: #ffbe8f;
   --color-indigo-400: #ff9a45;
-  --color-indigo-500: #ff7a1a;
-  --color-indigo-600: #f07824;
+  --color-indigo-500: #f97316;
+  --color-indigo-600: #ea580c;
   --color-indigo-700: #e86a12;
   --color-indigo-800: #c75a10;
   --color-indigo-850: #b45309;
@@ -67,28 +68,28 @@
   --color-cyan-200: #ffd9be;
   --color-cyan-300: #ffbe8f;
   --color-cyan-400: #ff9a45;
-  --color-cyan-500: #ff7a1a;
-  --color-cyan-600: #f07824;
+  --color-cyan-500: #f97316;
+  --color-cyan-600: #ea580c;
   --color-cyan-700: #e86a12;
   --color-cyan-800: #c75a10;
   --color-cyan-850: #b45309;
   --color-cyan-900: #9a4a12;
   --color-cyan-950: #6b3410;
 
-  --font-sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  --font-sans: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
 body, input, button, select, textarea {
   font-family: var(--font-sans);
 }
 
 body {
-  background-color: #fff7f0;
-  color: #1e293b;
+  background-color: #f8fafc;
+  color: #0f172a;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background-color: #f07824;
+  background-color: #f97316;
   color: #fff;
 }
 
@@ -105,8 +106,8 @@ textarea {
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):focus,
 select:focus,
 textarea:focus {
-  border-color: #f07824;
-  box-shadow: 0 0 0 3px rgb(240 120 36 / 0.22);
+  border-color: #f97316;
+  box-shadow: 0 0 0 3px rgb(249 115 22 / 0.22);
   outline: none;
 }
 
@@ -128,7 +129,7 @@ textarea:not([data-preserve-case]) {
 
 input[type="checkbox"],
 input[type="radio"] {
-  accent-color: #f07824;
+  accent-color: #f97316;
 }
 
 /* Botões: foco visível, transição e estado desabilitado padronizados */
@@ -139,7 +140,7 @@ button {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid #f07824;
+  outline: 2px solid #f97316;
   outline-offset: 2px;
 }
 
@@ -158,7 +159,7 @@ table tbody tr {
 }
 
 table tbody tr:hover {
-  background-color: rgb(240 120 36 / 0.05);
+  background-color: rgb(249 115 22 / 0.05);
 }
 
 /* Rolagem suave nas áreas de tabela em telas pequenas */
@@ -172,6 +173,20 @@ table tbody tr:hover {
 
 img, svg, video {
   max-width: 100%;
+}
+
+html, body { overflow-x: hidden; max-width: 100vw; }
+table { max-width: 100%; }
+[role="dialog"], .modal { max-width: calc(100vw - 1.5rem); }
+
+@media (max-width: 768px) {
+  /* Cards e grades em uma coluna, sem rolagem horizontal indevida */
+  .grid { grid-template-columns: minmax(0, 1fr) !important; }
+  main, section { padding-left: 0.75rem; padding-right: 0.75rem; }
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  button, a, select { min-height: 2.75rem; }
+  h1 { font-size: 1.375rem; line-height: 1.25; }
+  h2 { font-size: 1.125rem; line-height: 1.3; }
 }
 
 @media (max-width: 640px) {

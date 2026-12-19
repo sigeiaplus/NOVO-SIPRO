@@ -129,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onClick={onClose}
       />
 
-      <aside className="fixed top-16 left-0 bottom-0 w-64 max-w-[85vw] bg-white text-slate-800 border-r border-orange-100 z-50 flex flex-col shadow-xl transition-all duration-300">
+      <aside className="fixed top-16 left-0 bottom-0 w-64 max-w-[85vw] bg-white text-black border-r border-orange-100 z-50 flex flex-col shadow-xl transition-all duration-300">
         <div className="p-3.5 border-b border-sky-200 bg-sky-100/80 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <SiproLogo size="xs" theme="light" />
@@ -157,8 +157,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => handleItemClick(item)}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-sky-200/90 text-sky-950 border border-sky-300/80 shadow-2xs font-extrabold'
-                      : 'text-sky-900 hover:bg-sky-100 hover:text-sky-950'
+                      ? 'bg-orange-100 text-black border border-orange-300/80 shadow-2xs font-extrabold'
+                      : 'text-black hover:bg-orange-50 hover:text-black'
                   }`}
                 >
                   <div className="flex items-center space-x-2.5">
@@ -187,8 +187,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           onClick={() => handleSubItemClick(sub.id)}
                           className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all flex items-center space-x-2 cursor-pointer ${
                             isSubActive
-                              ? 'bg-sky-600 text-white font-extrabold shadow-xs'
-                              : 'text-sky-800 hover:text-sky-950 hover:bg-sky-200/60 font-medium'
+                              ? 'bg-[#F97316] text-white font-extrabold shadow-xs'
+                              : 'text-black hover:text-black hover:bg-orange-100/70 font-medium'
                           }`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSubActive ? 'bg-white' : 'bg-sky-500'}`}></span>
