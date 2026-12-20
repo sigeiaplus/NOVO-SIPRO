@@ -1,0 +1,36 @@
+// resultadosApi.ts — Etapa 5 (SIREDE+): D (APV/REC/REP) e SL (ATIVA/ENCERRADA).
+// Mesma regra do SIDED; média configurável (referência 65). Sem nota oficial
+// não há resultado; abaixo da média sem recuperação prevista = pendente de
+// decisão pedagógica, nunca REP automático. SL é do vínculo anual
+// (matriculas.ano_letivo/situacao), nunca derivado de APV/REP.
+export type ResultadoD = 'APV' | 'REC' | 'REP';
+export type SituacaoSL = 'ATIVA' | 'ENCERRADA';
+
+export function classificarD(params: {
+  notaOficial: number | null; mediaMinima?: number;
+  recuperacao?: { situacao: string; notaRecuperacao?: number | null } | null;
+}): { d: ResultadoD | null; notaConsiderada: number | null; motivo?: string } {
+  const media = params.mediaMinima ?? 65;
+  if (params.notaOficial === null || !Number.isFinite(params.notaOficial)) {
+    return { d: null, notaConsiderada: null, motivo: 'sem nota oficial consolidada' };
+  }
+  const nota = params.notaOficial;
+  if (nota >= media) return { d: 'APV', notaConsiderada: nota };
+  const rec = params.recuperacao;
+  if (!rec) return { d: null, notaConsiderada: nota, motivo: 'abaixo da média sem recuperação prevista: decisão pedagógica pendente' };
+  if (rec.situacao === 'pendente' || rec.situacao === 'em_andamento') return { d: 'REC', notaConsiderada: nota };
+  if (rec.situacao === 'cancelada') return { d: null, notaConsiderada: nota, motivo: 'recuperação cancelada' };
+  if (rec.situacao === 'concluida') {
+    if (rec.notaRecuperacao === null || rec.notaRecuperacao === undefined) {
+      return { d: null, notaConsiderada: nota, motivo: 'recuperação concluída sem nota válida' };
+    }
+    const considerada = Math.max(nota, rec.notaRecuperacao);
+    return { d: considerada >= media ? 'APV' : 'REP', notaConsiderada: considerada };
+  }
+  return { d: null, notaConsiderada: nota, motivo: 'situação de recuperação desconhecida' };
+}
+
+export function situacaoSL(matricula: { situacao?: string | null }): SituacaoSL {
+  const s = String(matricula.situacao || '').toLowerCase();
+  return (s.includes('encerr') || s.includes('conclu') || s.includes('transfer')) ? 'ENCERRADA' : 'ATIVA';
+}
