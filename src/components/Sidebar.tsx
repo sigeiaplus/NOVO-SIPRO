@@ -96,6 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { title: 'Matrículas', id: 'matriculas' },
         { title: 'Enturmação', id: 'enturmar' },
         { title: 'Fechamento de Divisão', id: 'fechamento-trimestres' },
+        { title: 'Redes e Configurações', id: 'redes-configuracoes' },
         { title: 'Relatórios', id: 'relatorios' },
       ],
     },

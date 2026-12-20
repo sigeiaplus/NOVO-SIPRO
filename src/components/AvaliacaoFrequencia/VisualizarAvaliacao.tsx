@@ -19,6 +19,7 @@ import {
   ConsolidacaoAcademica,
 } from '../../lib/siproGridApi';
 import { isSupabaseReady } from '../../lib/supabase';
+import { ResultadosDSlFrequencia } from './ResultadosDSlFrequencia';
 
 interface VisualizarAvaliacaoProps {
   turma: Turma;
@@ -300,6 +301,8 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           </div>
         </div>
       )}
+
+      <ResultadosDSlFrequencia turma={turma} alunos={displayStudents} disciplinas={dbDisciplinas} divisao={divisaoAtual} alunoSelecionadoId={student?.id} />
 
       {/* BLOCO 2: Divisão da Turma */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">

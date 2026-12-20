@@ -19,6 +19,7 @@ let convertendo = false;
 function deveConverter(el: HTMLInputElement | HTMLTextAreaElement): boolean {
   if (el.disabled || el.readOnly) return false;
   if (el.hasAttribute('data-preserve-case')) return false;
+  if (el.closest('[data-preserve-case]')) return false;
 
   if (el instanceof HTMLInputElement && !TIPOS_TEXTO.has(el.type)) return false;
 

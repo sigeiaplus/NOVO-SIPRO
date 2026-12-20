@@ -28,6 +28,8 @@ import {
   fetchEncerramentosEscola,
   fetchTurmasAtivasEncerramento,
 } from '../../lib/encerramentoAnoLetivoApi';
+import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
+import { fetchRecuperacoes, recuperacoesPendentes } from '../../lib/recuperacoesApi';
 
 interface EncerramentoAnoLetivoProps {
   activeSchool: School;
@@ -91,6 +93,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [mostrarConfirmacao, setMostrarConfirmacao] = useState<boolean>(false);
   const [salvando, setSalvando] = useState<boolean>(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
+  const [pendenciasValidacao, setPendenciasValidacao] = useState<PendenciaEncerramento[]>([]);
 
   const carregarEncerramentos = useCallback(async () => {
     if (!escolaId) return;
@@ -223,6 +226,30 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     if (!turmaSelecionada || !podeConfirmar) return;
     setSalvando(true);
     setErroAcao(null);
+    setPendenciasValidacao([]);
+    // Etapa 7 no fluxo real: validarEncerramento bloqueia antes de gravar.
+    const selecionadosAnalise = alunos.filter((a) => selecionados.has(a.alunoId));
+    const tdIds = analise?.disciplinas.map((d) => d.turmaDisciplinaId) ?? [];
+    const resRecs = await fetchRecuperacoes({ turmaDisciplinaIds: tdIds });
+    const recPendentesSelecionados = recuperacoesPendentes(resRecs.data)
+      .filter((r) => selecionados.has(r.alunoId)).length;
+    const validacao = validarEncerramento({
+      notasPendentes: selecionadosAnalise.filter((a) => !a.apto).length,
+      recuperacoesPendentes: recPendentesSelecionados,
+      resultadosIndefinidos: selecionadosAnalise.filter((a) => !a.resultado).length,
+      jaEncerrado: selecionadosAnalise.some((a) => encerradosPorAluno.has(a.alunoId)),
+      confirmado: justificativaTrim.length > 0,
+    });
+    if (resRecs.error || !validacao.podeEncerrar) {
+      setSalvando(false);
+      setPendenciasValidacao(validacao.pendencias);
+      const msg = resRecs.error
+        ? 'Não foi possível validar recuperações pendentes; encerramento bloqueado até a consulta funcionar.'
+        : `Encerramento bloqueado: ${validacao.pendencias.map((p) => p.detalhe).join('; ')}`;
+      setErroAcao(msg);
+      onShowToast(msg, 'warning');
+      return;
+    }
     const res = await encerrarAlunos({
       escolaId,
       turmaId: turmaSelecionada.id,
@@ -239,12 +266,12 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       escolaNome: activeSchool?.name ?? null,
     });
     setSalvando(false);
-    setMostrarConfirmacao(false);
     if (!res.success) {
       setErroAcao(res.error || 'Não foi possível registrar o encerramento.');
       onShowToast(res.error || 'Não foi possível registrar o encerramento.', 'warning');
       return;
     }
+    setMostrarConfirmacao(false);
     onShowToast(
       `${res.data.length} aluno(s) encerrado(s) com resultado registrado.`,
       'success'
@@ -991,6 +1018,14 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               </p>
               <p className="text-[11px] text-slate-700 font-semibold whitespace-pre-wrap">{justificativaTrim}</p>
             </div>
+            {pendenciasValidacao.length > 0 && (
+              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">Validação de encerramento — pendências</p>
+                {pendenciasValidacao.map((p) => (
+                  <p key={p.tipo} className="text-[11px] font-bold text-rose-800">{p.detalhe}</p>
+                ))}
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2">
               <button
                 onClick={() => setMostrarConfirmacao(false)}

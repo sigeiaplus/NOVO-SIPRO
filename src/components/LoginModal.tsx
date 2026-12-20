@@ -190,7 +190,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
+    <div data-preserve-case className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
       <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200 relative">
         
         {/* Header decoration banner */}
@@ -252,6 +252,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </label>
               <input
                 type="text"
+                name="login"
+                id="login"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                data-preserve-case
                 placeholder="Ex: usuario.sirede ou seu e-mail"
                 value={loginInput}
                 onChange={(e) => setLoginInput(e.target.value)}
@@ -267,6 +274,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  id="password"
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  data-preserve-case
                   placeholder="••••••••"
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
@@ -379,6 +393,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </label>
               <input
                 type="email"
+                name="email"
+                id="google-email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                data-preserve-case
                 placeholder="seu.email@gmail.com"
                 value={googleEmailInput}
                 onChange={(e) => setGoogleEmailInput(e.target.value)}
