@@ -1380,14 +1380,14 @@ export async function loginUserWithSupabase(
     // Consultas separadas evitam injeção no filtro PostgREST (.or).
     let row: any = null;
 
-    const byLogin = await client.from('users').select('*').eq('login', login).limit(1);
+    const byLogin = await client.from('users').select('id,login,nome,role,escola_id,escolas_ids,tipo_secretaria,email,senha').eq('login', login).limit(1);
     if (byLogin.error) {
       return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
     }
     row = byLogin.data?.[0] ?? null;
 
     if (!row) {
-      const byEmail = await client.from('users').select('*').eq('email', login).limit(1);
+      const byEmail = await client.from('users').select('id,login,nome,role,escola_id,escolas_ids,tipo_secretaria,email,senha').eq('email', login).limit(1);
       if (byEmail.error) {
         return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
       }
@@ -1472,14 +1472,14 @@ export async function findUserByGoogleEmail(
 
   try {
     // Consultas exatas e separadas (evita injeção no filtro PostgREST).
-    const byEmail = await client.from('users').select('*').eq('email', cleanEmail).limit(1);
+    const byEmail = await client.from('users').select('id,login,nome,role,escola_id,escolas_ids,tipo_secretaria,email,senha').eq('email', cleanEmail).limit(1);
     if (byEmail.error) {
       return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
     }
     let row = byEmail.data?.[0] ?? null;
 
     if (!row) {
-      const byLogin = await client.from('users').select('*').eq('login', cleanEmail).limit(1);
+      const byLogin = await client.from('users').select('id,login,nome,role,escola_id,escolas_ids,tipo_secretaria,email,senha').eq('login', cleanEmail).limit(1);
       if (byLogin.error) {
         return { user: null, error: 'Não foi possível validar o acesso. Tente novamente.' };
       }
