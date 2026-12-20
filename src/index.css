@@ -127,6 +127,14 @@ textarea:not([data-preserve-case]) {
   text-transform: uppercase;
 }
 
+/* Login/e-mail/senha: nunca maiúsculas forçadas, nem na apresentação */
+[data-preserve-case] input,
+[data-preserve-case] textarea,
+input[data-preserve-case],
+textarea[data-preserve-case] {
+  text-transform: none;
+}
+
 input[type="checkbox"],
 input[type="radio"] {
   accent-color: #f97316;
