@@ -10,7 +10,7 @@ export async function fetchRedes():Promise<{data:RedeEnsino[];error:string|null}
   const {data,error}=await client.from('redes_ensino').select('*').order('nome');
   if(error)return{data:[],error:'Erro ao consultar redes. Tente novamente.'};
   return{data:(data??[]).map((r:any)=>({id:String(r.id),nome:r.nome,
-    descricao:r.descricao??null,sigla:r.sigla??null,ativa:r.ativa!==false,criadoEm:r.criado_em??null})),error:null};
+    descricao:null, // coluna descricao não existe em redes_ensinosigla:r.sigla??null,ativa:r.ativa!==false,criadoEm:r.criado_em??null})),error:null};
 }
 export function escolasSemRede<T extends {redeId?:string|null}>(escolas:T[]):T[]{
   return escolas.filter(e=>!e.redeId);

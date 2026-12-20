@@ -6,9 +6,9 @@ import { fetchNotasFinaisConfirmadas, type NotaFinalConfirmada } from './notaFin
 
 export type { NotaFinalConfirmada };
 
-/** Configuração acadêmica por rede e ano letivo (estrutura preparada;
- *  tabelas redes_ensino/configuracoes_rede ainda não existem no banco —
- *  migration separada e documentada, sem associação automática de escolas). */
+/** Configuração acadêmica por rede e ano letivo. Tabelas
+ *  redes_ensino/configuracoes_rede existem (conferido 2026-12-20), vazias e
+ *  sem associação automática de escolas; leitura/gravação depende de RLS. */
 export interface ConfiguracaoRedeAno {
   redeId: string | null;
   anoLetivo: number;

@@ -12,12 +12,13 @@ export function RedesConfiguracoesMain({ onShowToast }: { onShowToast?: (m: stri
   const [redeId, setRedeId] = useState(''); const [ano, setAno] = useState(new Date().getFullYear());
   const [media, setMedia] = useState(''); const [freq, setFreq] = useState('');
   const [recAnual, setRecAnual] = useState(false); const [reclass, setReclass] = useState(false);
+  const [carregando, setCarregando] = useState(true);
   const [msg, setMsg] = useState(''); const [erro, setErro] = useState('');
-  const carregar = async () => {
+  const carregar = async () => { setCarregando(true);
     const [r, e, rec] = await Promise.all([fetchRedes(), fetchEscolasVinculo(), fetchRecuperacoesRecentes()]);
     setRedes(r.data); setEscolas(e.data); setRecs(rec.data);
     setErro(r.error || e.error || rec.error || '');
-    if (!redeId && r.data[0]) setRedeId(r.data[0].id);
+    if (!redeId && r.data[0]) setRedeId(r.data[0].id); setCarregando(false);
   };
   useEffect(() => { carregar(); }, []);
   useEffect(() => {
@@ -38,6 +39,7 @@ export function RedesConfiguracoesMain({ onShowToast }: { onShowToast?: (m: stri
   return <div className="space-y-6">
     <h2 className="text-xl font-black">Redes e Configurações Acadêmicas</h2>
     <p className="text-sm text-slate-600">Nenhuma rede ou vínculo é criado automaticamente. Média e frequência só valem após preenchimento autorizado; sem configuração, resultados e frequência ficam pendentes.</p>
+    {carregando && <p className="text-sm font-bold text-slate-600">Carregando redes, escolas e recuperações…</p>}
     {erro && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-sm">{erro}</div>}
     {msg && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-sm">{msg}</div>}
     <section className="bg-white rounded-2xl border p-4 space-y-3">
@@ -66,7 +68,7 @@ export function RedesConfiguracoesMain({ onShowToast }: { onShowToast?: (m: stri
         <input type="number" className="border rounded-lg px-3 py-2 w-44" placeholder="Frequência mínima %" value={freq} onChange={e => setFreq(e.target.value)} />
         <label className="text-sm"><input type="checkbox" checked={recAnual} onChange={e => setRecAnual(e.target.checked)} /> Recuperação anual</label>
         <label className="text-sm"><input type="checkbox" checked={reclass} onChange={e => setReclass(e.target.checked)} /> Reclassificação</label>
-        <button className="bg-orange-600 text-white rounded-lg px-4 py-2 font-bold" onClick={() => acao(() => salvarConfiguracao({ redeId, anoLetivo: ano, mediaMinima: Number(media), frequenciaMinima: Number(freq), recuperacaoAnual: recAnual, reclassificacaoFrequencia: reclass, progressaoDependencia: false, maxDisciplinasDependencia: null }), 'Configuração salva.')}>Salvar configuração</button>
+        <button className="bg-orange-600 text-white rounded-lg px-4 py-2 font-bold" onClick={() => { if (!redeId || media.trim() === '' || freq.trim() === '') { setErro('Selecione a rede e informe média e frequência oficiais (sem valor padrão).'); return; } acao(() => salvarConfiguracao({ redeId, anoLetivo: ano, mediaMinima: Number(media), frequenciaMinima: Number(freq), recuperacaoAnual: recAnual, reclassificacaoFrequencia: reclass, progressaoDependencia: false, maxDisciplinasDependencia: null }), 'Configuração salva.'); }}>Salvar configuração</button>
         <button className="border rounded-lg px-4 py-2 font-bold" onClick={() => acao(() => duplicarConfiguracao(redeId, ano - 1, ano), 'Configuração duplicada do ano anterior.')}>Duplicar do ano anterior</button>
       </div>
     </section>
