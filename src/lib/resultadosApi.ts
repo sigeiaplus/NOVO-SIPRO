@@ -1,5 +1,5 @@
 // resultadosApi.ts — Etapa 5 (SIREDE+): D (APV/REC/REP) e SL (ATIVA/ENCERRADA).
-// Mesma regra do SIDED; média configurável (referência 65). Sem nota oficial
+// Mesma regra do SIDED; média vem obrigatoriamente da configuração da rede. Sem nota oficial
 // não há resultado; abaixo da média sem recuperação prevista = pendente de
 // decisão pedagógica, nunca REP automático. SL é do vínculo anual
 // (matriculas.ano_letivo/situacao), nunca derivado de APV/REP.
@@ -7,10 +7,13 @@ export type ResultadoD = 'APV' | 'REC' | 'REP';
 export type SituacaoSL = 'ATIVA' | 'ENCERRADA';
 
 export function classificarD(params: {
-  notaOficial: number | null; mediaMinima?: number;
+  notaOficial: number | null; mediaMinima: number | null;
   recuperacao?: { situacao: string; notaRecuperacao?: number | null } | null;
 }): { d: ResultadoD | null; notaConsiderada: number | null; motivo?: string } {
-  const media = params.mediaMinima ?? 65;
+  if (params.mediaMinima === null || !Number.isFinite(params.mediaMinima)) {
+    return { d: null, notaConsiderada: params.notaOficial, motivo: 'configuração da rede ausente: média mínima não definida' };
+  }
+  const media = params.mediaMinima;
   if (params.notaOficial === null || !Number.isFinite(params.notaOficial)) {
     return { d: null, notaConsiderada: null, motivo: 'sem nota oficial consolidada' };
   }

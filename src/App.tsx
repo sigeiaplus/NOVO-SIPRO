@@ -12,6 +12,7 @@ import { MatriculasMain } from './components/Matriculas/MatriculasMain';
 import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
 import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
 import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
+import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMain';
 import { LocationBreadcrumbBar } from './components/LocationBreadcrumbBar';
 import {
   DeleteConfirmModal,
@@ -112,6 +113,8 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/escola/transporte-escolar';
     case 'horarios-aulas':
       return '#/escola/horarios-aulas';
+    case 'redes-configuracoes':
+      return '#/redes-configuracoes';
     case 'fechamento-trimestres':
       return '#/secretaria/fechamento-trimestres';
     case 'matriz-matriz':
@@ -457,6 +460,7 @@ export default function App() {
     if (currentView === 'fechamento-trimestres') return 'Secretaria - Fechamento de Divisão';
     if (currentView === 'encerramento-ano-letivo') return 'Alunos - Encerramento do Ano Letivo';
     if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
+    if (currentView === 'redes-configuracoes') return 'Secretaria - Redes e Configurações Acadêmicas';
     if (isFormOpen) {
       if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';
       if (formMode === 'ASSOCIAR') return 'Associar Aluno à Escola';
@@ -596,6 +600,8 @@ export default function App() {
               currentUser={currentUser}
               onShowToast={showToast}
             />
+          ) : currentView === 'redes-configuracoes' ? (
+            <RedesConfiguracoesMain onShowToast={showToast} />
           ) : currentView === 'avaliacao-frequencia' ? (
             <AvaliacaoFrequenciaMain
               activeSchool={activeSchool}

@@ -13,7 +13,7 @@ export interface ConfiguracaoRedeAno {
   redeId: string | null;
   anoLetivo: number;
   mediaMinima: number | null;
-  frequenciaMinima: number; // padrão 75, configurável por rede/ano
+  frequenciaMinima: number | null; // obrigatório vir da configuração da rede/ano
 }
 
 export interface PendenciaResultado {

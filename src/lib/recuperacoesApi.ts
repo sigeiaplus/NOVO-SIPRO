@@ -38,3 +38,11 @@ export async function fetchRecuperacoes(params: {
 export function recuperacoesPendentes(lista: Recuperacao[]): Recuperacao[] {
   return lista.filter((r) => r.situacao !== 'concluida' && r.situacao !== 'cancelada');
 }
+
+export async function fetchRecuperacoesRecentes(limite=200):Promise<{data:Recuperacao[];error:string|null}>{
+  const client=getSupabaseClient();
+  if(!client||!isSupabaseReady())return{data:[],error:'Sistema indisponível no momento.'};
+  const {data,error}=await client.from('recuperacoes').select('*').order('criado_em',{ascending:false}).limit(limite);
+  if(error)return{data:[],error:'Erro ao consultar recuperações.'};
+  return{data:(data??[]).map((r:any)=>({id:String(r.id),alunoId:String(r.aluno_id),turmaDisciplinaId:String(r.turma_disciplina_id??''),divisaoId:r.divisao_id??null,tipo:r.tipo,notaOriginal:r.nota_original??null,notaRecuperacao:r.nota_recuperacao??null,notaConsiderada:r.nota_considerada??null,origem:r.origem,justificativa:r.justificativa??null,situacao:r.situacao,criadoEm:r.criado_em??null})),error:null};
+}
