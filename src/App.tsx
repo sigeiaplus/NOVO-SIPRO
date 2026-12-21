@@ -346,7 +346,7 @@ export default function App() {
     setCurrentUser(null);
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');
-    showToast('Sessão encerrada com sucesso.', 'info');
+    window.location.replace(window.location.pathname);
   };
 
   // Load Data directly from Backend Database
