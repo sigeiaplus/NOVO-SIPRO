@@ -408,7 +408,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
             </span>
           </div>
           <span className="text-[11px] font-semibold text-slate-600">
-            Em branco = meta não configurada (o SIDED+ não assume valor padrão).
+            Em branco = meta não configurada (o SIDEGE não assume valor padrão).
           </span>
         </div>
 
@@ -585,7 +585,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-700" />
                 <p className="text-[11px] font-semibold text-slate-600">
                   As médias são gravadas no parâmetro pedagógico da matriz e ficam disponíveis no
-                  banco central SIGEIA para consulta do SIDED+.
+                  banco central SIGEIA para consulta do SIDEGE.
                 </p>
               </div>
             </div>

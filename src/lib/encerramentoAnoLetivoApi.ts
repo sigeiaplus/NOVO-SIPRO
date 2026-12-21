@@ -2,19 +2,19 @@
 //
 // Módulo Encerramento do Ano Letivo (resultado acadêmico final: Aprovado/Reprovado).
 //
-// Regras acadêmicas usadas (todas derivadas do que já existe no SIDED+ e no banco):
+// Regras acadêmicas usadas (todas derivadas do que já existe no SIDEGE e no banco):
 //   - Aulas: mesmos indicadores de Avaliações/Frequência (aulas cadastradas na
 //     divisão x aulas lecionadas, via `contarAulasNaDivisao`). Metas
 //     administrativas não são referência acadêmica e não são consultadas.
 //   - Notas: fonte oficial exclusiva `notas_confirmadas.nota_final` (calculada pelo
-//     SIDED+). Os pontos obrigatórios das avaliações normais seguem a mesma lógica
-//     de fechamento do SIDED+ (`fetchIndicadoresDivisao`). Nota ausente/em branco
+//     SIDEGE). Os pontos obrigatórios das avaliações normais seguem a mesma lógica
+//     de fechamento do SIDEGE (`fetchIndicadoresDivisao`). Nota ausente/em branco
 //     NUNCA vira zero: bloqueia o encerramento.
 //   - Professores: componente da turma sem `professor_id` bloqueia o encerramento.
 //   - Fechamento: usa `trimestres_fechados` ativo (`aberto_em IS NULL`) por
 //     turma_disciplina + divisão. Nunca usa `divisoes.situacao` como substituto.
 //   - Recuperação final (EII): não é somada às divisões normais. Quando há nota
-//     oficial na recuperação, aplica-se a regra do SIDED+ (`divisaoConsideraMaiorNota`):
+//     oficial na recuperação, aplica-se a regra do SIDEGE (`divisaoConsideraMaiorNota`):
 //     maior valor entre a soma das divisões normais e a nota da recuperação.
 //     A EII pode permanecer aberta.
 //   - Classificação: `parametros.media_minima_anual` (média/nota mínima anual
@@ -473,7 +473,7 @@ export async function analisarTurmaEncerramento(
   }
   if (divisoesRecuperacao.length > 0) {
     avisos.push(
-      'A recuperação final (EII) pode permanecer aberta. Quando houver nota oficial registrada, aplica-se a regra de maior nota do SIDED+ (maior valor entre a soma das divisões normais e a nota da recuperação), sem somar a EII às divisões normais.'
+      'A recuperação final (EII) pode permanecer aberta. Quando houver nota oficial registrada, aplica-se a regra de maior nota do SIDEGE (maior valor entre a soma das divisões normais e a nota da recuperação), sem somar a EII às divisões normais.'
     );
   }
 
@@ -550,7 +550,7 @@ export async function analisarTurmaEncerramento(
   }
   const fechamentos = fechRes.data;
 
-  // Notas oficiais: notas_confirmadas.nota_final (calculada pelo SIDED+)
+  // Notas oficiais: notas_confirmadas.nota_final (calculada pelo SIDEGE)
   const confirmadasRes = await buscarTodasAsPaginas<any>(() =>
     client
       .from('notas_confirmadas')
@@ -574,7 +574,7 @@ export async function analisarTurmaEncerramento(
     confirmadasPorChave.set(key, row);
   }
 
-  // Indicadores do SIDED+ (aulas/notas) por divisão normal
+  // Indicadores do SIDEGE (aulas/notas) por divisão normal
   const tdsEscola: TurmaDisciplinaEscola[] = disciplinas.map((d) => ({
     id: d.turmaDisciplinaId,
     turmaId,
@@ -712,7 +712,7 @@ export async function analisarTurmaEncerramento(
             continue;
           }
 
-          // Regra do SIDED+ (divisaoConsideraMaiorNota): maior nota, sem somar.
+          // Regra do SIDEGE (divisaoConsideraMaiorNota): maior nota, sem somar.
           const aplicada = notaRec > final;
           final = Math.max(final, notaRec);
           recuperacoesResultado.push({
@@ -957,9 +957,9 @@ export async function encerrarAlunos(params: {
         regraClassificacao: 'nota final por disciplina >= parametros.media_minima_anual',
         regraRecuperacao:
           recuperacoes.length > 0
-            ? 'maior nota entre a soma das divisões normais e a nota da EII (regra do SIDED+); EII não é somada'
+            ? 'maior nota entre a soma das divisões normais e a nota da EII (regra do SIDEGE); EII não é somada'
             : null,
-        fonteNotas: 'notas_confirmadas.nota_final (SIDED+)',
+        fonteNotas: 'notas_confirmadas.nota_final (SIDEGE)',
         parametroId: analise.parametro.id,
         parametroDescricao: analise.parametro.descricao,
         mediaMinimaAnual: analise.parametro.mediaMinimaAnual,

@@ -70,7 +70,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
   // Permissão: somente Secretaria/Direção/Admin podem editar frequência.
-  // Notas finais são somente leitura no SIREDE+ (fonte oficial: SIDED+).
+  // Notas finais são somente leitura no SIREDE+ (fonte oficial: SIDEGE).
   const userRole = (currentUser?.role || '').toLowerCase();
   const podeEditarTotais =
     userRole.includes('secretaria') ||
@@ -216,7 +216,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
-    // Nota final não é editável no SIREDE+: apenas o SIDED+ atualiza a fonte oficial.
+    // Nota final não é editável no SIREDE+: apenas o SIDEGE atualiza a fonte oficial.
     if (field === 'nota') return;
     setHasUnsavedChanges(true);
 
@@ -252,7 +252,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     setIsSaving(true);
 
     // O SIREDE+ grava somente frequência (chamadas). Notas finais são calculadas
-    // e atualizadas exclusivamente pelo SIDED+ em notas_confirmadas.
+    // e atualizadas exclusivamente pelo SIDEGE em notas_confirmadas.
     const faltasPorDisciplina = new Map<string, Record<string, number>>();
 
     for (const aluno of displayStudents) {
@@ -527,7 +527,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               Grid de Totais — {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
             <p className="text-[11px] text-sky-200">
-              Notas finais são somente leitura (fonte: SIDED+ / notas_confirmadas). Edite apenas as faltas por aluno e disciplina.
+              Notas finais são somente leitura (fonte: SIDEGE / notas_confirmadas). Edite apenas as faltas por aluno e disciplina.
             </p>
           </div>
           {hasUnsavedChanges && (
