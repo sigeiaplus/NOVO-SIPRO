@@ -94,7 +94,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const [selectedStudentForHistorico, setSelectedStudentForHistorico] = useState<Student | null>(null);
   const [studentHistoryLogs, setStudentHistoryLogs] = useState<EnturmacaoAuditLog[]>([]);
 
-  const userName = currentUser?.nome || 'Secretaria (SIGEA+)';
+  const userName = currentUser?.nome || 'Secretaria (SIGEIA+)';
 
   // Load Turmas & Hydrate Students
   const loadData = useCallback(async () => {

@@ -37,7 +37,7 @@ interface LancarNotaFinalProps {
  * Consulta da nota final oficial por aluno, disciplina e divisão.
  *
  * A nota final é calculada e atualizada exclusivamente pelo SIDED+ em
- * `notas_confirmadas.nota_final`. Esta tela do SIREDE+ é somente leitura:
+ * `notas_confirmadas.nota_final`. Esta tela do SIREDE é somente leitura:
  * não cria avaliações, não grava notas e não bloqueia o SIDED+.
  */
 export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
@@ -174,7 +174,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
             Nota Final Consolidada
           </h1>
           <p className="text-[11px] font-semibold text-slate-500">
-            Nota final oficial. O SIREDE+ apenas consulta.
+            Nota final oficial. O SIREDE apenas consulta.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-sky-100 text-sky-900 border border-sky-300 px-3 py-1 rounded-full uppercase">
@@ -187,7 +187,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
         <div>
           <p className="font-black uppercase tracking-wider">Nota final oficial</p>
           <p className="font-semibold mt-0.5">
-            O SIREDE+ não grava nem sobrescreve notas finais. Quando o professor altera avaliações ou notas,
+            O SIREDE não grava nem sobrescreve notas finais. Quando o professor altera avaliações ou notas,
             o valor atualizado aparece automaticamente aqui. Perfil atual:{' '}
             <strong>{currentUser?.role || 'não informado'}</strong>.
           </p>

@@ -76,7 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
               <SiproLogo size="sm" theme="light" />
               <div className="hidden md:block h-5 w-px bg-sky-300" />
               <div className="hidden md:block">
-                <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">SIGEA+ Rede Escolar</span>
+                <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">SIGEIA+ Rede Escolar</span>
                 <span className="text-sm font-extrabold text-sky-950">{pageTitle}</span>
               </div>
             </div>
@@ -151,7 +151,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <Bell className="h-4 w-4" />
                 <span className="absolute top-1 right-1 w-2 h-2 bg-sky-600 rounded-full"></span>
               </button>
-              <button className="p-1.5 text-sky-700 hover:text-sky-950 rounded-lg hover:bg-sky-200/80" title="Ajuda SIREDE+">
+              <button className="p-1.5 text-sky-700 hover:text-sky-950 rounded-lg hover:bg-sky-200/80" title="Ajuda SIREDE">
                 <HelpCircle className="h-4 w-4" />
               </button>
             </div>

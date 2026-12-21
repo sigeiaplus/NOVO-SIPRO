@@ -492,7 +492,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
               onClick={handleSave}
               id="btn-salvar-aluno"
               className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg shadow-emerald-900/40 transition-all transform hover:scale-105 cursor-pointer ring-2 ring-emerald-400/30"
-              title="Salvar alterações do aluno no SIREDE+"
+              title="Salvar alterações do aluno no SIREDE"
             >
               <Save className="h-4 w-4" />
               <span>Salvar Aluno</span>
@@ -519,7 +519,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
               </div>
               <div>
                 <h3 className="font-bold text-base">Averbar Nome do Aluno / Vincular Vida Escolar</h3>
-                <p className="text-xs text-slate-500">Módulo de Registros Acadêmicos SIREDE+</p>
+                <p className="text-xs text-slate-500">Módulo de Registros Acadêmicos SIREDE</p>
               </div>
             </div>
 

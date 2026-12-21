@@ -123,7 +123,7 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
               </div>
               <p className="text-xs leading-relaxed opacity-90">
                 {isConnected
-                  ? 'Os dados do sistema SIREDE+ estão sendo lidos e gravados diretamente no seu banco de dados Supabase em tempo real.'
+                  ? 'Os dados do sistema SIREDE estão sendo lidos e gravados diretamente no seu banco de dados Supabase em tempo real.'
                   : dbError || 'Forneça abaixo a URL e a chave pública (Anon Key) do seu projeto no Supabase.'}
               </p>
             </div>
@@ -175,7 +175,7 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-semibold text-sm text-slate-800">Estrutura de Tabelas & Carga Inicial</h3>
-                <p className="text-xs text-slate-5-00">Gere as tabelas no Supabase ou envie a base de dados do SIREDE+ para o Supabase.</p>
+                <p className="text-xs text-slate-5-00">Gere as tabelas no Supabase ou envie a base de dados do SIREDE para o Supabase.</p>
               </div>
               <button
                 onClick={() => setShowSql(!showSql)}

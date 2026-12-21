@@ -16,7 +16,7 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 //     (aulas nos mesmos critérios de Avaliações/Frequência e notas lançadas até
 //     `parametro_divisoes.valor_divisao`, quando o tipo de lançamento exige
 //     nota), mas pendências de aulas ou notas NÃO impedem o fechamento.
-//   - Reabrir é permitido a qualquer usuário autenticado do SIREDE+; o
+//   - Reabrir é permitido a qualquer usuário autenticado do SIREDE; o
 //     responsável é gravado em `aberto_por_usuario_id` (public.users.id).
 //
 // Nenhuma tabela de fechamento paralela é criada.
@@ -838,7 +838,7 @@ export async function reabrirDivisaoTurmaDisciplina(
     };
   }
 
-  // Confirma que o responsável tem acesso legítimo ao SIREDE+. Não exige perfil
+  // Confirma que o responsável tem acesso legítimo ao SIREDE. Não exige perfil
   // de administrador; aceita usuários de `users` e o login legado de `admins`.
   const usuarioRes = await client.from('users').select('id').eq('id', usuarioId).maybeSingle();
   if (usuarioRes.error) {
@@ -854,7 +854,7 @@ export async function reabrirDivisaoTurmaDisciplina(
     adminValido = !!adminRes.data?.id;
   }
   if (!usuarioValido && !adminValido) {
-    return { success: false, error: 'Usuário sem acesso autorizado ao SIREDE+.', turmas: 0 };
+    return { success: false, error: 'Usuário sem acesso autorizado ao SIREDE.', turmas: 0 };
   }
 
   const agora = new Date().toISOString();

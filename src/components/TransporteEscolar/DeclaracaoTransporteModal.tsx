@@ -118,7 +118,7 @@ export const DeclaracaoTransporteModal: React.FC<DeclaracaoTransporteModalProps>
           <div className="p-4 bg-sky-50 rounded-xl border border-sky-200 flex items-start space-x-3 text-sky-900">
             <HelpCircle className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
             <div className="text-xs leading-relaxed">
-              <span className="font-bold block text-sky-950 mb-0.5">Orientações do Sistema SIGEA+:</span>
+              <span className="font-bold block text-sky-950 mb-0.5">Orientações do Sistema SIGEIA+:</span>
               Este formulário compõe a declaração cadastral da unidade escolar referente à operação e regras
               de transporte. Ele precisa ser preenchido para liberação integral dos registros de rotas,
               veículos e bairros.

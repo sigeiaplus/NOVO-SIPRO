@@ -56,7 +56,7 @@ export const TurmasDoAlunoModal: React.FC<TurmasDoAlunoModalProps> = ({
             <div className="flex items-center space-x-2">
               <Building2 className="h-4 w-4 text-sky-700 shrink-0" />
               <span>
-                Exibindo turmas vinculadas ao cadastro do aluno na rede SIREDE+. Selecione a ação desejada:
+                Exibindo turmas vinculadas ao cadastro do aluno na rede SIREDE. Selecione a ação desejada:
               </span>
             </div>
             <span className="font-extrabold bg-sky-200/80 px-2.5 py-0.5 rounded-full text-sky-900 text-[11px]">

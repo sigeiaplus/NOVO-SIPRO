@@ -120,7 +120,7 @@ export const LandingPage: React.FC = () => (
         <a href="#inicio" className="flex min-w-0 items-center gap-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-xl">
           <img
             src="/sipro_logo.svg"
-            alt="SIREDE+"
+            alt="SIREDE"
             className="h-12 w-12 shrink-0 rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] object-contain p-1.5"
           />
           <span className="min-w-0 leading-tight">
@@ -161,11 +161,11 @@ export const LandingPage: React.FC = () => (
             </span>
 
             <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#7C2D12] sm:text-5xl lg:text-6xl">
-              SIREDE+ — Sistema de Gestão e Secretaria Escolar
+              SIREDE — Sistema de Gestão e Secretaria Escolar
             </h1>
 
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-700">
-              O <strong className="text-[#9A3412]">SIREDE+</strong> organiza matrículas, turmas, matriz
+              O <strong className="text-[#9A3412]">SIREDE</strong> organiza matrículas, turmas, matriz
               curricular, avaliações, frequência, horários, transporte e relatórios da secretaria em um
               só lugar, com os dados da rede centralizados e o acesso controlado por perfil.
             </p>
@@ -332,7 +332,7 @@ export const LandingPage: React.FC = () => (
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-8 px-4 py-14 text-center sm:px-6 lg:flex-row lg:justify-between lg:px-8 lg:text-left">
           <div className="max-w-2xl">
             <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
-              Pronto para entrar no SIREDE+?
+              Pronto para entrar no SIREDE?
             </h2>
             <p className="mt-3 text-lg leading-relaxed text-[#FFEDD5]">
               Acesse pelo portal SIGEIA com as suas credenciais de servidor autorizado.
@@ -385,7 +385,7 @@ export const LandingPage: React.FC = () => (
             SIGEIA — Sistema Integrado de Gestão Escolar. Ambiente de uso interno, com acesso restrito
             a servidores autorizados.
           </p>
-          <p className="mt-1">© {new Date().getFullYear()} SIREDE+. Todos os direitos reservados.</p>
+          <p className="mt-1">© {new Date().getFullYear()} SIREDE. Todos os direitos reservados.</p>
         </div>
       </div>
     </footer>

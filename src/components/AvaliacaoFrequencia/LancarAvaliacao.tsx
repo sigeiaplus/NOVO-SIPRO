@@ -70,7 +70,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
   // Permissão: somente Secretaria/Direção/Admin podem editar frequência.
-  // Notas finais são somente leitura no SIREDE+ (fonte oficial: SIDEGE).
+  // Notas finais são somente leitura no SIREDE (fonte oficial: SIDEGE).
   const userRole = (currentUser?.role || '').toLowerCase();
   const podeEditarTotais =
     userRole.includes('secretaria') ||
@@ -216,7 +216,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
-    // Nota final não é editável no SIREDE+: apenas o SIDEGE atualiza a fonte oficial.
+    // Nota final não é editável no SIREDE: apenas o SIDEGE atualiza a fonte oficial.
     if (field === 'nota') return;
     setHasUnsavedChanges(true);
 
@@ -251,7 +251,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (!divisaoAtual) return;
     setIsSaving(true);
 
-    // O SIREDE+ grava somente frequência (chamadas). Notas finais são calculadas
+    // O SIREDE grava somente frequência (chamadas). Notas finais são calculadas
     // e atualizadas exclusivamente pelo SIDEGE em notas_confirmadas.
     const faltasPorDisciplina = new Map<string, Record<string, number>>();
 
@@ -322,9 +322,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             Voltar para Pesquisa
           </button>
           <h1 className="text-xl font-black text-sky-950 tracking-tight flex items-center gap-2">
-            <span>Lançar Avaliação/Frequência (SIREDE+)</span>
+            <span>Lançar Avaliação/Frequência (SIREDE)</span>
             <span className="text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full uppercase">
-              Frequência (SIREDE+)
+              Frequência (SIREDE)
             </span>
           </h1>
         </div>
@@ -448,7 +448,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
           <Layers className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Divisão da Turma — Frequência e Nota Final (SIREDE+)
+            Divisão da Turma — Frequência e Nota Final (SIREDE)
           </h2>
         </div>
 
@@ -500,10 +500,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p className="font-black text-amber-950 uppercase tracking-wider">
-            SIREDE+ — Regra de Lançamento e Trava Granular do Professor
+            SIREDE — Regra de Lançamento e Trava Granular do Professor
           </p>
           <p className="font-semibold text-amber-900">
-            • O SIREDE+ lança apenas o <strong>TOTAL da disciplina na divisão</strong> por aluno. Esse total é a
+            • O SIREDE lança apenas o <strong>TOTAL da disciplina na divisão</strong> por aluno. Esse total é a
             soma dos componentes lançados pelo professor e <strong>não é a média anual nem a nota final</strong>.
           </p>
           <p className="font-semibold text-amber-900">
@@ -761,7 +761,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                 </p>
                 <p className="leading-relaxed">
                   As notas finais exibidas são as notas finais oficiais.
-                  O SIREDE+ não altera notas finais.
+                  O SIREDE não altera notas finais.
                 </p>
                 <p className="font-bold text-amber-900 leading-relaxed">
                   Ao confirmar, somente as faltas serão gravadas nesta divisão
@@ -790,7 +790,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                 <p className="font-extrabold text-emerald-900">NOTA FINAL</p>
                 <p className="text-emerald-900 leading-relaxed">
                   A nota final oficial é atualizada automaticamente sempre que avaliações, notas
-                  ou recuperação mudarem. O SIREDE+ apenas consulta.
+                  ou recuperação mudarem. O SIREDE apenas consulta.
                 </p>
               </div>
 

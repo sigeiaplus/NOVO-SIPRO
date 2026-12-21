@@ -473,7 +473,7 @@ export default function App() {
     } else if (actionName === 'Ficha de Saúde') {
       setAlertModal({
         title: 'Ficha de Saúde & AEE',
-        message: `Relatório de saúde e laudos AEE do aluno ${student.nomeCompleto} consolidados no sistema SIREDE+.`,
+        message: `Relatório de saúde e laudos AEE do aluno ${student.nomeCompleto} consolidados no sistema SIREDE.`,
       });
     }
   };

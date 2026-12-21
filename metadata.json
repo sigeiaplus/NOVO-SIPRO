@@ -1,6 +1,6 @@
 {
-  "name": "SIREDE+ - Gestão de Alunos",
-  "description": "Módulo Aluno do SIREDE+: Pesquisa de alunos na rede multi-escolas, inclusão de novos alunos, associação e cadastro em formulário multi-etapas com matrícula e AEE.",
+  "name": "SIREDE - Gestão de Alunos",
+  "description": "Módulo Aluno do SIREDE: Pesquisa de alunos na rede multi-escolas, inclusão de novos alunos, associação e cadastro em formulário multi-etapas com matrícula e AEE.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

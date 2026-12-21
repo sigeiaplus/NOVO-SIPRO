@@ -150,7 +150,7 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
           <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div>
               <span className="text-slate-500 block">Usuário Responsável:</span>
-              <strong className="text-slate-800">{currentUser || 'Secretaria (SIGEA+)'}</strong>
+              <strong className="text-slate-800">{currentUser || 'Secretaria (SIGEIA+)'}</strong>
             </div>
             <div>
               <span className="text-slate-500 block">Data da Operação:</span>

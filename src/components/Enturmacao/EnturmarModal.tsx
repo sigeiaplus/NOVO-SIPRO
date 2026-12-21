@@ -221,7 +221,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
           <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200/80">
             <div>
               <span className="text-slate-500 block">Usuário Responsável:</span>
-              <strong className="text-slate-800">{currentUser || 'Secretaria (SIGEA+)'}</strong>
+              <strong className="text-slate-800">{currentUser || 'Secretaria (SIGEIA+)'}</strong>
             </div>
             <div>
               <span className="text-slate-500 block">Data da Enturmação:</span>

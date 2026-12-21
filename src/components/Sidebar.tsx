@@ -205,7 +205,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         <div className="p-3.5 border-t border-sky-200 bg-sky-100/70 text-[11px] text-sky-800">
-          <p className="font-extrabold text-sky-950">SIREDE+ v2.5</p>
+          <p className="font-extrabold text-sky-950">SIREDE v2.5</p>
           <p className="text-[10px] text-sky-700 mt-0.5">Rede Municipal de Ensino</p>
         </div>
       </aside>

@@ -633,7 +633,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                 Módulo de Transporte Escolar
               </h1>
               <span className="px-2.5 py-0.5 text-[10px] font-extrabold uppercase bg-sky-100 text-sky-800 rounded-full border border-sky-200">
-                SIGEA+
+                SIGEIA+
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
@@ -719,7 +719,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                 Questionário de Declaração de Transporte Escolar Pendente
               </h3>
               <p className="text-xs text-amber-900 mt-0.5">
-                Para conformidade com o sistema de gestão SIGEA+, a escola precisa responder
+                Para conformidade com o sistema de gestão SIGEIA+, a escola precisa responder
                 à declaração única sobre a infraestrutura e órgãos responsáveis pelo transporte.
               </p>
             </div>

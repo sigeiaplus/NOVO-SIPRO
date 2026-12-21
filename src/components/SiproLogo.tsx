@@ -55,7 +55,7 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
         <div className="relative shrink-0 flex items-center justify-center">
           <img
             src="/sipro_logo.svg"
-            alt="SIREDE+ Logo"
+            alt="SIREDE Logo"
             className={`${iconSizes[size]} object-contain drop-shadow-xs transition-transform hover:scale-105`}
             onError={(e) => {
               // Fallback if SVG fails to load

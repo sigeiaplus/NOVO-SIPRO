@@ -56,10 +56,10 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
             <div className="space-y-2">
               <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/30 text-sky-200 text-xs font-semibold backdrop-blur-md">
                 <Sparkles className="w-3.5 h-3.5 text-sky-300" />
-                <span>Página Inicial - SIGEA+</span>
+                <span>Página Inicial - SIGEIA+</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Bem-vindo ao SIGEA+
+                Bem-vindo ao SIGEIA+
               </h1>
               <p className="text-sky-200 font-bold text-sm sm:text-base">
                 Sistema Inteligente de Gestão Escolar

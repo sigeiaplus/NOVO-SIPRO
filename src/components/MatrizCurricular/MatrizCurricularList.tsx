@@ -254,7 +254,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const handleExportPDF = (matriz: MatrizCurricular) => {
     onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato PDF...`, 'info');
     // Simulated PDF Download
-    const content = `SIREDE+ - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoAdministrativo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}\nSituação: ${matriz.situacao}`;
+    const content = `SIREDE - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoAdministrativo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}\nSituação: ${matriz.situacao}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -514,7 +514,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
           <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-2xl text-[11px] text-amber-950 space-y-1">
             <p className="font-extrabold flex items-center space-x-1">
-              <span>📌 Diretriz do Sistema SIMADE / SIREDE+</span>
+              <span>📌 Diretriz do Sistema SIMADE / SIREDE</span>
             </p>
             <p>
               Esta Matriz vincula a divisão pedagógica do Parâmetro selecionado. Na próxima etapa, os componentes curriculares (Disciplinas) e suas cargas horárias serão vinculados diretamente a esta matriz para a abertura e alocação de Turmas.

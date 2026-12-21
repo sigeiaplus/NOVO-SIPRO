@@ -21,6 +21,6 @@
     <path d="M 265 170 H 295 V 140 H 325 V 170 H 355 V 200 H 325 V 230 H 295 V 200 H 265 Z" fill="#F07824" rx="6"/>
   </g>
 
-  <!-- SIREDE+ Text -->
-  <text x="250" y="380" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="900" font-size="72" fill="#F07824" letter-spacing="-1">SIREDE+</text>
+  <!-- SIREDE Text -->
+  <text x="250" y="380" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="900" font-size="72" fill="#F07824" letter-spacing="-1">SIREDE</text>
 </svg>

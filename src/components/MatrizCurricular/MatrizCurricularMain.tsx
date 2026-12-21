@@ -77,7 +77,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
               <Layers3 className="w-5 h-5" />
             </span>
             <span className="text-[11px] font-black uppercase tracking-widest text-sky-300">
-              Módulo de Gestão Acadêmica SIREDE+
+              Módulo de Gestão Acadêmica SIREDE
             </span>
           </div>
           <h1 className="text-xl font-black tracking-tight text-white">
