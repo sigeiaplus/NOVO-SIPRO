@@ -356,7 +356,7 @@ export const LandingPage: React.FC = () => (
             />
             <div className="leading-tight">
               <p className="text-2xl font-black tracking-tight text-white">
-                SIREDE<span className="text-[#FB923C]">+</span>
+                SIREDE
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[#FED7AA]">
                 Sistema de Gestão e Secretaria Escolar
@@ -379,6 +379,11 @@ export const LandingPage: React.FC = () => (
             </a>
           </nav>
         </div>
+          <nav className="flex flex-wrap gap-x-8 gap-y-3 text-sm font-bold" aria-label="Sistemas SIGEIA+">
+            <a href="https://sigeiaplus.vercel.app/" className="transition hover:text-white">SIGEIA+</a>
+            <a href="https://sidege.vercel.app/" className="transition hover:text-white">SIDEGE</a>
+            <a href="https://sialuno.vercel.app/" className="transition hover:text-white">SIALUNO</a>
+          </nav>
 
         <div className="mt-10 border-t border-[#7C2D12] pt-6 text-sm leading-relaxed text-[#FED7AA]">
           <p>
