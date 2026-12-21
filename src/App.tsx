@@ -19,11 +19,13 @@ import {
   AlertAttentionModal,
   ToastNotification,
 } from './components/StudentModalConfirm';
-import { LoginModal } from './components/LoginModal';
 import { LandingPage } from './components/LandingPage';
 import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from './data/mockData';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
+  getSupabaseClient,
+  DEFAULT_SUPABASE_URL,
+  DEFAULT_SUPABASE_ANON_KEY,
   fetchSchoolsFromSupabase,
   fetchStudentsFromSupabase,
   saveStudentToSupabase,
@@ -149,7 +151,6 @@ export default function App() {
     return null;
   });
 
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
   // Backend Database Loading State
   const [dbLoading, setDbLoading] = useState<boolean>(true);
@@ -308,6 +309,37 @@ export default function App() {
     updateSchoolFromUser(user, schools);
     showToast(`Autenticado com sucesso como ${user.nome} (${user.role}).`, 'success');
   };
+
+
+  // Entrada pelo SIGEIA-AUTH: troca código único por sessão, sem token na URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const codigo = params.get('handoff');
+    if (!codigo) return;
+    (async () => {
+      try {
+        const res = await fetch(`${DEFAULT_SUPABASE_URL}/functions/v1/handoff-sessao`, {
+          method: 'POST',
+          headers: { apikey: DEFAULT_SUPABASE_ANON_KEY, Authorization: `Bearer ${DEFAULT_SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ acao: 'trocar', codigo }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.usuario) throw new Error(data.erro || 'acesso inválido');
+        const user: SiproUser = { ...data.usuario, escolaId: data.escola_id || data.usuario.escola_id };
+        if (data.token_hash) {
+          try { await getSupabaseClient()?.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash }); } catch {}
+        }
+        handleLoginSuccess(user);
+      } catch {
+        showToast('Acesso expirado. Entre novamente pelo SIGEIA-AUTH.', 'warning');
+      } finally {
+        params.delete('handoff');
+        const q = params.toString();
+        window.history.replaceState({}, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Handle User Logout
   const handleLogout = () => {
@@ -473,15 +505,7 @@ export default function App() {
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-900 font-sans antialiased">
-        <LandingPage onOpenLogin={() => setIsLoginModalOpen(true)} />
-
-        <LoginModal
-          isOpen={isLoginModalOpen}
-          onClose={() => setIsLoginModalOpen(false)}
-          onLoginSuccess={handleLoginSuccess}
-          currentUser={currentUser}
-          schools={schools}
-        />
+        <LandingPage />
 
         {/* Toast Notification */}
         {toast && (
@@ -509,7 +533,7 @@ export default function App() {
         }}
         pageTitle={getPageTitle()}
         currentUser={currentUser}
-        onOpenLoginModal={() => setIsLoginModalOpen(true)}
+        onOpenLoginModal={() => { window.location.href = 'https://sigeiauth.vercel.app/acesso.html'; }}
         onLogout={handleLogout}
       />
 
@@ -633,14 +657,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* User Login Modal */}
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-        currentUser={currentUser}
-        schools={schools}
-      />
 
 
       {/* Delete Confirmation Modal */}
