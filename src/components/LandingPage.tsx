@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 
-const ACESSO_URL = 'https://sigeiauth.vercel.app/acesso.html';
+const ACESSO_URL = 'https://sigeiauth.vercel.app/acesso.html?sent=sirede';
 
 const modulos = [
   {
