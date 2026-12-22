@@ -193,6 +193,20 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const totalAptos = alunos.filter((a) => a.apto && !encerradosPorAluno.has(a.alunoId)).length;
   const totalPendentes = alunos.filter((a) => !a.apto && !encerradosPorAluno.has(a.alunoId)).length;
   const totalEncerrados = alunos.filter((a) => encerradosPorAluno.has(a.alunoId)).length;
+  const aptosSelecionaveis = alunos.filter(
+    (a) => a.apto && !encerradosPorAluno.has(a.alunoId)
+  );
+  const aprovadosSelecionaveis = aptosSelecionaveis.filter((a) => a.resultado === 'Aprovado');
+  const reprovadosSelecionaveis = aptosSelecionaveis.filter((a) => a.resultado === 'Reprovado');
+  const reclassificacaoSelecionaveis = aptosSelecionaveis.filter(
+    (a) => a.resultado === 'Reclassificação'
+  );
+  const reprovadosReclassificacaoSelecionaveis = [
+    ...reprovadosSelecionaveis,
+    ...reclassificacaoSelecionaveis,
+  ];
+  const selecionarGrupo = (grupo: AnaliseAluno[]) =>
+    setSelecionados(new Set(grupo.map((a) => a.alunoId)));
 
   const toggleAluno = (aluno: AnaliseAluno) => {
     if (!aluno.apto || encerradosPorAluno.has(aluno.alunoId)) return;
@@ -666,27 +680,40 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 <Users className="w-4 h-4 text-sky-600" />
                 <h2 className="text-xs font-extrabold uppercase tracking-wider">Alunos da turma</h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {aprovadosSelecionaveis.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => selecionarGrupo(aprovadosSelecionaveis)}
+                    className="min-h-11 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-200 cursor-pointer"
+                  >
+                    Selecionar aprovados ({aprovadosSelecionaveis.length})
+                  </button>
+                )}
+                {reprovadosReclassificacaoSelecionaveis.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => selecionarGrupo(reprovadosReclassificacaoSelecionaveis)}
+                    className="min-h-11 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 cursor-pointer"
+                  >
+                    Selecionar reprovados/reclassificação ({reprovadosSelecionaveis.length}/
+                    {reclassificacaoSelecionaveis.length})
+                  </button>
+                )}
                 {totalAptos > 0 && (
                   <button
-                    onClick={() =>
-                      setSelecionados(
-                        new Set(
-                          alunos
-                            .filter((a) => a.apto && !encerradosPorAluno.has(a.alunoId))
-                            .map((a) => a.alunoId)
-                        )
-                      )
-                    }
-                    className="text-[11px] font-extrabold text-sky-700 hover:underline cursor-pointer"
+                    type="button"
+                    onClick={() => selecionarGrupo(aptosSelecionaveis)}
+                    className="min-h-11 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-sky-100 text-sky-800 border border-sky-300 hover:bg-sky-200 cursor-pointer"
                   >
-                    Selecionar todos os aptos
+                    Selecionar todos os aptos ({totalAptos})
                   </button>
                 )}
                 {selecionados.size > 0 && (
                   <button
+                    type="button"
                     onClick={() => setSelecionados(new Set())}
-                    className="text-[11px] font-extrabold text-slate-500 hover:underline cursor-pointer"
+                    className="min-h-11 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100 cursor-pointer"
                   >
                     Limpar seleção
                   </button>
@@ -911,6 +938,23 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 })}
               </div>
             )}
+          </div>
+
+          {/* Salvar também embaixo, mesma ação do botão de cima */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between gap-3 flex-wrap">
+            <p className="text-[11px] font-bold text-slate-600">
+              Selecionados: <span className="text-sky-700">{selecionados.size}</span> aluno(s).
+              A confirmação exige justificativa preenchida acima.
+            </p>
+            <button
+              type="button"
+              onClick={() => setMostrarConfirmacao(true)}
+              disabled={!podeConfirmar}
+              className="min-h-11 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <Lock className="w-4 h-4" />
+              Confirmar encerramento
+            </button>
           </div>
 
           {/* Encerramentos da turma */}
