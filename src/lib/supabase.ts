@@ -39,8 +39,20 @@ export function getSupabaseClient(): SupabaseClient | null {
 
   if (!supabaseInstance) {
     try {
+      // Sessão Auth em localStorage: sessionStorage morre ao fechar a aba,
+      // abrir em outra aba ou em alguns navegadores de celular ao recarregar,
+      // e aí a tela seguia "logada" (sipro_user) sem sessão para salvar.
+      // Migra a sessão antiga de sessionStorage, se existir.
+      if (typeof window !== 'undefined') {
+        try {
+          const antiga = window.sessionStorage.getItem('sirede-auth-session');
+          if (antiga && !window.localStorage.getItem('sirede-auth-session')) {
+            window.localStorage.setItem('sirede-auth-session', antiga);
+          }
+        } catch {}
+      }
       supabaseInstance = createClient(url, key, {
-        auth: { persistSession: true, storage: typeof window !== 'undefined' ? window.sessionStorage : undefined, storageKey: 'sirede-auth-session', autoRefreshToken: true, detectSessionInUrl: false }
+        auth: { persistSession: true, storage: typeof window !== 'undefined' ? window.localStorage : undefined, storageKey: 'sirede-auth-session', autoRefreshToken: true, detectSessionInUrl: false }
       });
     } catch (e) {
       console.error('Erro ao inicializar cliente Supabase:', e);
@@ -49,6 +61,29 @@ export function getSupabaseClient(): SupabaseClient | null {
   }
 
   return supabaseInstance;
+}
+
+/**
+ * Sessão Auth válida, esperando a restauração do armazenamento e
+ * renovando se o token tiver expirado. Recarregar a página não pode
+ * derrubar o login: getSession aguarda a inicialização do cliente e,
+ * se a sessão restaurada estiver vencida, refreshSession usa o
+ * refresh token guardado. Retorna null só se não há sessão mesmo.
+ */
+export async function garantirSessaoAuth(): Promise<any | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data } = await client.auth.getSession();
+    if (data?.session) {
+      const expira = (data.session.expires_at ?? 0) * 1000;
+      if (!expira || expira > Date.now() + 30_000) return data.session;
+    }
+    const { data: renovada } = await client.auth.refreshSession();
+    return renovada?.session ?? data?.session ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function saveSupabaseConfig(url: string, key: string) {

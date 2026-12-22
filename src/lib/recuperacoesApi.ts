@@ -7,7 +7,7 @@
 // Edge Function registrar-recuperacao-final (ação "consultar"), que valida
 // sessão, papel e escola no servidor. Erro de consulta continua erro —
 // nunca é tratado como "nenhuma pendente".
-import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from './supabase';
 
 export interface Recuperacao {
   id: string; alunoId: string; turmaDisciplinaId: string; divisaoId: string | null;
@@ -29,8 +29,8 @@ function mapear(r: any): Recuperacao {
 async function consultar(body: Record<string, unknown>): Promise<{ data: Recuperacao[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
-  const { data: sessao } = await client.auth.getSession();
-  if (!sessao?.session) {
+  const sessao = await garantirSessaoAuth();
+  if (!sessao) {
     return { data: [], error: 'Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH e tente outra vez.' };
   }
   const { data, error } = await client.functions.invoke('registrar-recuperacao-final', {
@@ -176,8 +176,8 @@ export async function registrarRecuperacaoFinalSecretaria(params: {
   if (!client || !isSupabaseReady()) {
     return { error: 'Sistema indisponível no momento. Tente novamente.', notaConsiderada: null };
   }
-  const { data: sessao } = await client.auth.getSession();
-  if (!sessao?.session) {
+  const sessao = await garantirSessaoAuth();
+  if (!sessao) {
     return {
       error: 'Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH e salve outra vez.',
       notaConsiderada: null,

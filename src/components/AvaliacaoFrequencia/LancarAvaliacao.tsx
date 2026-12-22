@@ -700,16 +700,16 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             <p className="text-sm font-bold text-sky-900">Carregando totais consolidados e frequência...</p>
           </div>
         ) : (
-          <div className="overflow-x-auto overflow-y-auto max-h-[600px] relative border-t border-sky-200">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="sirede-grid-scroll max-h-[600px] relative border-t border-sky-200">
+            <table className="sirede-grid-table text-left text-xs">
 
               {/* Header da Tabela com Disciplinas */}
               <thead className="sticky top-0 bg-sky-100 text-sky-950 font-extrabold z-20 shadow-2xs">
                 <tr>
-                  <th className="py-2.5 px-3 border-r border-b border-sky-300 min-w-[220px] bg-sky-100 sticky left-0 z-30">
+                  <th className="grid-col-aluno py-2.5 px-3 border-r border-b border-sky-300 bg-sky-100 sticky z-30">
                     Código SIMADE / Nome do Aluno
                   </th>
-                  <th className="py-2.5 px-2 border-r border-b border-sky-300 text-center w-12 bg-sky-100 sticky left-[220px] z-30">
+                  <th className="grid-col-sit py-2.5 px-2 border-r border-b border-sky-300 text-center bg-sky-100 sticky z-30">
                     Sit.
                   </th>
 
@@ -742,15 +742,15 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
                 {/* Sub-cabeçalho Nota / Falta */}
                 <tr className="bg-sky-200/70 text-[10px] uppercase tracking-wider text-sky-950 border-b border-sky-300">
-                  <th className="py-1 px-3 border-r border-sky-300 sticky left-0 z-30 bg-sky-200">Aluno</th>
-                  <th className="py-1 px-2 border-r border-sky-300 text-center sticky left-[220px] z-30 bg-sky-200">Sit.</th>
+                  <th className="grid-col-aluno py-1 px-3 border-r border-sky-300 sticky z-30 bg-sky-200">Aluno</th>
+                  <th className="grid-col-sit py-1 px-2 border-r border-sky-300 text-center sticky z-30 bg-sky-200">Sit.</th>
 
                   {dbDisciplinas.map((disc) => (
                     <React.Fragment key={`${disc.turmaDisciplinaId}-sub-edit`}>
-                      <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[100px]">
+                      <th className="grid-th-nota py-1 px-2 border-r border-sky-300 text-center">
                         {ehRecuperacaoFinal ? 'Nota Recuperação' : 'Nota Total'}
                       </th>
-                      <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[65px]">Falta Total</th>
+                      <th className="grid-th-falta py-1 px-2 border-r border-sky-300 text-center">Falta Total</th>
                     </React.Fragment>
                   ))}
                 </tr>
@@ -769,13 +769,13 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     <tr key={st.id} className="hover:bg-sky-50/50 transition-colors">
 
                       {/* Sticky Aluno Info */}
-                      <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900 sticky left-0 bg-white z-10 whitespace-nowrap">
+                      <td className="grid-col-aluno py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900 sticky z-10">
                         <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || 'SIMADE-N/A'}</div>
-                        <div className="text-xs font-black text-slate-900">{st.nome_completo}</div>
+                        <div className="grid-aluno-nome text-xs font-black text-slate-900">{st.nome_completo}</div>
                         <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || 'N/A'}</div>
                       </td>
 
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-center sticky left-[220px] bg-white z-10 font-bold">
+                      <td className="grid-col-sit py-2.5 px-2 border-r border-slate-200 text-center sticky z-10 font-bold">
                         <span className="inline-block px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300">
                           L
                         </span>
@@ -808,7 +808,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                       : 'Nota oficial (somente leitura nesta divisão)'
                                   }
                                   placeholder="—"
-                                  className={`w-18 px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
+                                  className={`grid-input-nota px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
                                     isSecretaria
                                       ? 'bg-amber-50 border-amber-400 text-amber-950'
                                       : 'bg-white border-slate-300 text-slate-900'
@@ -849,7 +849,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                       }}
                                       placeholder="Justificativa (inclusão manual)"
                                       title="Aluno fora da média anual configurada: inclusão manual exige justificativa"
-                                      className="w-36 px-2 py-1 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800 focus:ring-2 focus:ring-amber-500"
+                                      className="grid-input-justificativa px-2 py-1 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800 focus:ring-2 focus:ring-amber-500"
                                     />
                                   )}
                               </div>
@@ -868,7 +868,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                   handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)
                                 }
                                 placeholder="—"
-                                className="w-12 px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-bold bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
+                                className="grid-input-falta px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-bold bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
                               />
                             </td>
                           </React.Fragment>

@@ -184,14 +184,14 @@ img, svg, video {
 }
 
 html, body { overflow-x: hidden; max-width: 100vw; }
-table { max-width: 100%; }
+/* Tabela larga NÃO é espremida na largura da tela: rola no contêiner. */
 [role="dialog"], .modal { max-width: calc(100vw - 1.5rem); }
 
 @media (max-width: 768px) {
   /* Celular: toque confortável e títulos menores, sem forçar grades
      intencionais a uma coluna nem quebrar tabelas/cabeçalhos fixos.
      Tabela larga rola dentro do próprio contêiner .overflow-x-auto. */
-  button, a, select { min-height: 2.75rem; }
+  button, select { min-height: 2.75rem; }
   h1 { font-size: 1.375rem; line-height: 1.25; }
   h2 { font-size: 1.125rem; line-height: 1.3; }
   .overflow-x-auto { max-width: 100%; }
@@ -246,4 +246,122 @@ select:disabled {
 @media (max-width: 640px) {
   /* Fonte 16px no celular evita zoom automático ao abrir a lista */
   select { font-size: 16px; min-height: 2.75rem; }
+}
+
+
+/* ---------- Celular: tabela de lançar resultados e botões ---------- */
+/* Contêiner do grid: rolagem horizontal própria, sem sobreposição.
+   A tabela mantém a largura natural das colunas (max-content) em vez de
+   ser espremida em 100% da tela, que era o que cortava/sobrepunha
+   cabeçalhos, justificativa e falta total no vídeo do celular. */
+.sirede-grid-scroll {
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+}
+.sirede-grid-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.sirede-grid-table th,
+.sirede-grid-table td {
+  vertical-align: middle;
+}
+/* Coluna do aluno fixa e legível; Sit. fixa logo depois dela.
+   Larguras fechadas (min = max) para o deslocamento da Sit. bater
+   sempre com a largura real da coluna do aluno. */
+.sirede-grid-table .grid-col-aluno {
+  width: 220px;
+  min-width: 220px;
+  max-width: 220px;
+  left: 0;
+}
+.sirede-grid-table .grid-col-sit {
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  left: 220px;
+}
+.sirede-grid-table thead th.grid-col-aluno,
+.sirede-grid-table thead th.grid-col-sit {
+  z-index: 40;
+}
+.sirede-grid-table tbody td.grid-col-aluno,
+.sirede-grid-table tbody td.grid-col-sit {
+  background-color: #fff;
+  box-shadow: 1px 0 0 #e2e8f0;
+}
+.sirede-grid-table .grid-aluno-nome {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+/* Campos do grid: largura mínima tocável, sem corte */
+.sirede-grid-table .grid-input-nota { width: 5.5rem; min-width: 5.5rem; }
+.sirede-grid-table .grid-input-falta { width: 4.25rem; min-width: 4.25rem; }
+.sirede-grid-table .grid-input-justificativa { width: 11rem; min-width: 11rem; }
+.sirede-grid-table .grid-th-nota { min-width: 7.5rem; }
+.sirede-grid-table .grid-th-falta { min-width: 5rem; }
+.sirede-grid-table .grid-th-nota,
+.sirede-grid-table .grid-th-falta {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+/* Tabelas largas de listagem (turmas): largura natural + rolagem,
+   coluna Ações sem espremer os botões */
+.sirede-table-wide { width: max-content; min-width: 100%; }
+.sirede-table-turmas { min-width: 62rem; }
+.sirede-table-disciplina { min-width: 48rem; }
+
+/* Botão de ação em tabela: quadrado proporcional, ícone + texto legíveis */
+.sirede-acao-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.sirede-acao-btn svg { width: 1rem; height: 1rem; flex: 0 0 auto; }
+
+@media (max-width: 768px) {
+  /* Aluno fixo mais estreito no celular, para sobrar tela pras notas */
+  .sirede-grid-table .grid-col-aluno {
+    width: 10.5rem;
+    min-width: 10.5rem;
+    max-width: 10.5rem;
+  }
+  .sirede-grid-table .grid-col-sit {
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3rem;
+    left: 10.5rem;
+  }
+  .sirede-grid-table .grid-input-nota,
+  .sirede-grid-table .grid-input-falta,
+  .sirede-grid-table .grid-input-justificativa {
+    min-height: 2.75rem;
+    font-size: 16px;
+  }
+  /* Botões em geral: proporcionais, sem esticar na altura da linha */
+  button { align-self: center; }
+  td button, th button { vertical-align: middle; }
+}
+
+/* Toda tabela dentro de rolagem horizontal mantém largura natural */
+.overflow-x-auto > table { width: max-content; min-width: 100%; }
+@media (max-width: 768px) {
+  /* Botão só de ícone em tabela: área de toque quadrada, não estreita */
+  td button, th button { min-width: 2.75rem; min-height: 2.75rem; }
 }

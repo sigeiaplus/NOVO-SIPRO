@@ -331,6 +331,10 @@ export default function App() {
           if (erroSessao || !sessaoAuth?.session) {
             showToast('Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH para conseguir salvar.', 'warning');
           }
+        } else {
+          // Sem token_hash não há sessão Auth: avisar na entrada em vez de
+          // deixar a tela "logada" falhar só na hora de salvar.
+          showToast('Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH para conseguir salvar.', 'warning');
         }
         handleLoginSuccess(user);
       } catch {
@@ -350,6 +354,7 @@ export default function App() {
     setCurrentUser(null);
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');
+    try { sessionStorage.removeItem('sirede-auth-session'); } catch {}
     window.location.replace(window.location.pathname);
   };
 

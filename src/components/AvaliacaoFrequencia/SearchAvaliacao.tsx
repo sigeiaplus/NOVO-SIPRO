@@ -561,7 +561,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="sirede-table-wide sirede-table-turmas text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-sky-100/70 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
                       <th className="py-3 px-4 border-r border-sky-200">Código</th>
@@ -603,17 +603,17 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                             <div className="flex items-center justify-center space-x-2">
                               <button
                                 onClick={() => onOpenView(turma)}
-                                className="p-1.5 text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer border border-sky-300"
+                                className="sirede-acao-btn text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer border border-sky-300"
                                 title="Visualizar Avaliação/Frequência"
                               >
-                                <Eye className="w-4 h-4" />
+                                <Eye className="w-4 h-4" /><span>Ver</span>
                               </button>
                               <button
                                 onClick={() => onOpenEdit(turma)}
-                                className="p-1.5 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-lg transition-all cursor-pointer border border-emerald-300"
+                                className="sirede-acao-btn text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-lg transition-all cursor-pointer border border-emerald-300"
                                 title="Lançar Avaliação/Frequência"
                               >
-                                <Edit3 className="w-4 h-4" />
+                                <Edit3 className="w-4 h-4" /><span>Lançar</span>
                               </button>
                             </div>
                           </td>
@@ -800,7 +800,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="sirede-table-wide sirede-table-disciplina text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-sky-100/70 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
                       <th className="py-3 px-4 border-r border-sky-200">Código</th>
@@ -845,17 +845,17 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                               <div className="flex items-center justify-center space-x-2">
                                 <button
                                   onClick={() => onOpenView(turma)}
-                                  className="p-1.5 text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer border border-sky-300"
+                                  className="sirede-acao-btn text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer border border-sky-300"
                                   title="Visualizar Avaliação/Frequência"
                                 >
-                                  <Eye className="w-4 h-4" />
+                                  <Eye className="w-4 h-4" /><span>Ver</span>
                                 </button>
                                 <button
                                   onClick={() => onOpenEdit(turma)}
-                                  className="p-1.5 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-lg transition-all cursor-pointer border border-emerald-300"
+                                  className="sirede-acao-btn text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-lg transition-all cursor-pointer border border-emerald-300"
                                   title="Lançar Avaliação/Frequência"
                                 >
-                                  <Edit3 className="w-4 h-4" />
+                                  <Edit3 className="w-4 h-4" /><span>Lançar</span>
                                 </button>
                               </div>
                             </td>
