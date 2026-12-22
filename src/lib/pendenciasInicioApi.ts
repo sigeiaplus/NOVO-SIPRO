@@ -1,0 +1,156 @@
+import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchRecuperacoes, recuperacoesPendentes } from './recuperacoesApi';
+
+/**
+ * Pendências de encerramento para a tela inicial.
+ * Turma não encerrada só conta a partir de 7 dias antes da finalização
+ * do ano letivo (data_final do período letivo da turma; sem ela, maior
+ * data_fim das divisões da escola). Antes da janela, não é pendência.
+ * Sem fonte ou sem data, nada é inventado: volta aviso honesto.
+ */
+export interface PendenciasEncerramentoInicio {
+  naJanela: boolean;
+  dataFinalAno: string | null;
+  turmasNaoEncerradas: number | null;
+  alunosNaoEncerrados: number | null;
+  aulasPendentes: number | null;
+  recuperacoesPendentes: number | null;
+  aviso: string | null;
+}
+
+const norm = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+const dataIso = (v: unknown) => {
+  const s = String(v ?? '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+};
+
+async function todas(client: any, montar: () => any): Promise<{ data: any[]; error: string | null }> {
+  const out: any[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await montar().range(de, de + 999);
+    if (error) return { data: out, error: error.message };
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return { data: out, error: null };
+}
+
+export async function fetchPendenciasEncerramentoInicio(
+  escolaId: string
+): Promise<PendenciasEncerramentoInicio> {
+  const vazio: PendenciasEncerramentoInicio = {
+    naJanela: false, dataFinalAno: null, turmasNaoEncerradas: null,
+    alunosNaoEncerrados: null, aulasPendentes: null, recuperacoesPendentes: null, aviso: null,
+  };
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady() || !escolaId) {
+    return { ...vazio, aviso: 'Encerramento: sem conexão para conferir as pendências.' };
+  }
+
+  const { data: turmasRows, error: turmasErro } = await client
+    .from('turmas')
+    .select('id,nome,status,periodo_letivo_id')
+    .eq('escola_id', escolaId);
+  if (turmasErro) return { ...vazio, aviso: 'Encerramento: não deu para conferir as turmas agora.' };
+  const turmas = (turmasRows ?? []).filter((t: any) => {
+    const st = norm(t.status);
+    return !st || st === 'ATIVO' || st === 'ATIVA';
+  });
+  if (!turmas.length) return vazio;
+
+  // Data final do ano letivo: período das turmas; reserva: divisões.
+  let dataFinal: string | null = null;
+  const periodoIds = [...new Set(turmas.map((t: any) => t.periodo_letivo_id).filter(Boolean).map(String))];
+  if (periodoIds.length) {
+    const { data: periodos } = await client
+      .from('periodos_letivos')
+      .select('id,data_final')
+      .in('id', periodoIds);
+    for (const p of periodos ?? []) {
+      const d = dataIso(p.data_final);
+      if (d && (!dataFinal || d > dataFinal)) dataFinal = d;
+    }
+  }
+  if (!dataFinal) {
+    const { data: divisoes } = await client
+      .from('divisoes')
+      .select('data_fim,data_final,escola_id')
+      .eq('escola_id', escolaId);
+    for (const d of divisoes ?? []) {
+      const fim = dataIso(d.data_fim) || dataIso(d.data_final);
+      if (fim && (!dataFinal || fim > dataFinal)) dataFinal = fim;
+    }
+  }
+  if (!dataFinal) {
+    return { ...vazio, aviso: 'Encerramento: data final do ano letivo não configurada, então turma não encerrada ainda não conta como pendência.' };
+  }
+
+  const hoje = new Date();
+  const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  const inicioJanela = new Date(`${dataFinal}T12:00:00`);
+  inicioJanela.setDate(inicioJanela.getDate() - 7);
+  const inicioIso = inicioJanela.toISOString().slice(0, 10);
+  if (hojeIso < inicioIso) {
+    return { ...vazio, dataFinalAno: dataFinal };
+  }
+
+  const turmaIds = turmas.map((t: any) => String(t.id));
+
+  // Alunos por turma x encerramentos registrados
+  const alunosRes = await todas(client, () =>
+    client.from('alunos').select('id,turma_id').eq('escola_id', escolaId).in('turma_id', turmaIds).order('id')
+  );
+  const encRes = await todas(client, () =>
+    client.from('encerramentos_ano_letivo').select('turma_id,aluno_id').eq('escola_id', escolaId).order('turma_id')
+  );
+  let turmasNaoEncerradas: number | null = null;
+  let alunosNaoEncerrados: number | null = null;
+  if (!alunosRes.error && !encRes.error) {
+    const encerrados = new Set(encRes.data.map((e: any) => `${e.turma_id}|${e.aluno_id}`));
+    const pendentesPorTurma = new Map<string, number>();
+    for (const a of alunosRes.data) {
+      if (!encerrados.has(`${a.turma_id}|${a.id}`)) {
+        pendentesPorTurma.set(String(a.turma_id), (pendentesPorTurma.get(String(a.turma_id)) ?? 0) + 1);
+      }
+    }
+    turmasNaoEncerradas = pendentesPorTurma.size;
+    alunosNaoEncerrados = [...pendentesPorTurma.values()].reduce((s, n) => s + n, 0);
+  }
+
+  // Aulas pendentes: cadastradas e não lecionadas (sem canceladas),
+  // até a data final do ano, nas disciplinas das turmas da escola.
+  let aulasPendentes: number | null = null;
+  let recPendentes: number | null = null;
+  const tdRes = await todas(client, () =>
+    client.from('turma_disciplinas').select('id,turma_id').in('turma_id', turmaIds).order('id')
+  );
+  if (!tdRes.error) {
+    const tdIds = tdRes.data.map((t: any) => String(t.id));
+    if (tdIds.length) {
+      const aulasRes = await todas(client, () =>
+        client.from('aulas').select('id,status,data').in('turma_disciplina_id', tdIds).lte('data', dataFinal).order('id')
+      );
+      if (!aulasRes.error) {
+        aulasPendentes = aulasRes.data.filter((a: any) => {
+          const st = norm(a.status);
+          return st !== 'LECIONADA' && !st.includes('CANCELAD');
+        }).length;
+      }
+      const recRes = await fetchRecuperacoes({ turmaDisciplinaIds: tdIds });
+      if (!recRes.error) recPendentes = recuperacoesPendentes(recRes.data).length;
+    } else {
+      aulasPendentes = 0;
+      recPendentes = 0;
+    }
+  }
+
+  return {
+    naJanela: true,
+    dataFinalAno: dataFinal,
+    turmasNaoEncerradas,
+    alunosNaoEncerrados,
+    aulasPendentes,
+    recuperacoesPendentes: recPendentes,
+    aviso: null,
+  };
+}

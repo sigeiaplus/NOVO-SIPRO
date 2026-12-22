@@ -8,6 +8,7 @@ import { FechamentoTrimestres } from './components/Fechamento/FechamentoTrimestr
 import { EncerramentoAnoLetivo } from './components/Encerramento/EncerramentoAnoLetivo';
 import { MatrizCurricularMain } from './components/MatrizCurricular/MatrizCurricularMain';
 import { InicioDashboard } from './components/InicioDashboard';
+import { SelectProprioGlobal } from './components/SelectProprioGlobal';
 import { MatriculasMain } from './components/Matriculas/MatriculasMain';
 import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
 import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
@@ -530,6 +531,7 @@ export default function App() {
   if (!currentUser) {
     return (
       <div className="min-h-screen bg-slate-900 font-sans antialiased">
+        <SelectProprioGlobal />
         <LandingPage />
 
         {/* Toast Notification */}
@@ -546,6 +548,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col text-slate-800 font-sans antialiased">
+      <SelectProprioGlobal />
       
       {/* Top Header */}
       <Header

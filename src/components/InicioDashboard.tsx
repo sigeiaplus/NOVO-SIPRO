@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { School as SchoolType, SiproUser, Student } from '../types/student';
 import { fetchTurmasFromSupabase, isSupabaseReady } from '../lib/supabase';
+import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from '../lib/pendenciasInicioApi';
 
 interface InicioDashboardProps {
   activeSchool: SchoolType;
@@ -46,6 +47,15 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   // telas de avaliação/frequência. Sem número inventado: se não carregar,
   // o card mostra "--".
   const [totalTurmas, setTotalTurmas] = useState<number | null>(null);
+  const [pendEnc, setPendEnc] = useState<PendenciasEncerramentoInicio | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchPendenciasEncerramentoInicio(activeSchool.id)
+      .then((res) => { if (isMounted) setPendEnc(res); })
+      .catch(() => { if (isMounted) setPendEnc(null); });
+    return () => { isMounted = false; };
+  }, [activeSchool.id]);
   const [turmasCarregando, setTurmasCarregando] = useState<boolean>(true);
 
   useEffect(() => {
@@ -95,6 +105,13 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
     };
   }, [students, activeSchool.id]);
 
+  // Encerramento só vira pendência na janela de 7 dias antes do fim
+  // do ano letivo; fora dela, turma não encerrada não conta.
+  const totalEncerramento = pendEnc?.naJanela
+    ? (pendEnc.turmasNaoEncerradas ?? 0) + (pendEnc.aulasPendentes ?? 0) + (pendEnc.recuperacoesPendentes ?? 0)
+    : 0;
+  const totalPendenciasGeral = resumo.totalPendencias + totalEncerramento;
+
   const nome = primeiroNome(currentUser?.nome);
   const saudacao = nome ? `${saudacaoDoHorario()}, ${nome}` : saudacaoDoHorario();
 
@@ -125,7 +142,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
     },
     {
       titulo: 'Pendências',
-      valor: String(resumo.totalPendencias),
+      valor: String(totalPendenciasGeral),
       icon: AlertCircle,
       iconClass: 'bg-amber-100 text-amber-800',
       hoverClass: 'hover:border-amber-300',
@@ -142,6 +159,35 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
       badge: 'Em breve',
     },
   ];
+
+  const linhasEncerramento = pendEnc?.naJanela
+    ? [
+        ...(pendEnc.turmasNaoEncerradas !== null
+          ? [{
+              titulo: 'Turmas não encerradas',
+              descricao: `${pendEnc.alunosNaoEncerrados ?? 0} aluno(s) ainda sem encerramento, a poucos dias do fim do ano letivo.`,
+              quantidade: pendEnc.turmasNaoEncerradas,
+              view: 'encerramento-ano-letivo',
+            }]
+          : []),
+        ...(pendEnc.aulasPendentes !== null
+          ? [{
+              titulo: 'Aulas pendentes',
+              descricao: 'Aulas cadastradas ainda não marcadas como dadas.',
+              quantidade: pendEnc.aulasPendentes,
+              view: 'aulas-dadas',
+            }]
+          : []),
+        ...(pendEnc.recuperacoesPendentes !== null
+          ? [{
+              titulo: 'Recuperações pendentes',
+              descricao: 'Recuperações registradas ainda não concluídas.',
+              quantidade: pendEnc.recuperacoesPendentes,
+              view: 'encerramento-ano-letivo',
+            }]
+          : []),
+      ]
+    : [];
 
   const linhasPendencias = [
     {
@@ -316,12 +362,12 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
             </div>
           </div>
           <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold shrink-0">
-            {resumo.totalPendencias} no total
+            {totalPendenciasGeral} no total
           </span>
         </div>
 
         <div className="p-4 sm:p-6 space-y-3">
-          {linhasPendencias.map((linha) => (
+          {[...linhasEncerramento, ...linhasPendencias].map((linha) => (
             <button
               key={linha.titulo}
               type="button"
@@ -339,13 +385,16 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
             </button>
           ))}
 
-          {resumo.totalPendencias === 0 && (
+          {totalPendenciasGeral === 0 && (
             <p className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Nenhuma pendência de cadastro ou enturmação nesta escola.</span>
+              <span>Nenhuma pendência nesta escola{pendEnc?.naJanela ? '' : ' — encerramento entra na conta a partir de 7 dias antes do fim do ano letivo'}.</span>
             </p>
           )}
 
+          {pendEnc?.aviso && (
+            <p className="text-[11px] font-medium text-slate-500 px-1">{pendEnc.aviso}</p>
+          )}
           <p className="text-[11px] font-medium text-slate-500 px-1">
             Avisos do sistema e alertas de documentação: <strong>Em breve</strong> — ainda
             não há fonte de dados para essas contagens, por isso nenhum número é mostrado.
