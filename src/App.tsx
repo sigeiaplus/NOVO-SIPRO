@@ -13,7 +13,7 @@ import { TransporteEscolarMain } from './components/TransporteEscolar/Transporte
 import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
 import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
 import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMain';
-import { LocationBreadcrumbBar } from './components/LocationBreadcrumbBar';
+import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
 import { AulasMain } from './components/Aulas/AulasMain';
 import {
@@ -516,39 +516,16 @@ export default function App() {
     }
   };
 
+  // Nome da página = onde você está: módulo › tela/função.
   const getPageTitle = () => {
-    if (currentView === 'inicio' || currentView === 'dashboard') return 'Página Inicial - Visão Geral';
-    if (currentView === 'matriculas' || currentView === 'matricula') return 'Gestão de Matrículas Escolares';
-    if (currentView === 'enturmar' || currentView === 'turma') return 'Módulo Enturmar - Gestão de Turmas';
-    if (currentView === 'matriz-periodo') return 'Estrutura Escolar - Períodos Letivos';
-    if (currentView === 'matriz-divisao') return 'Estrutura Escolar - Divisões Acadêmicas';
-    if (currentView === 'matriz-parametro') return 'Estrutura Escolar - Parâmetros da Matriz';
-    if (currentView === 'matriz-componentes') return 'Estrutura Escolar - Componentes Curriculares (Grade)';
-    if (currentView === 'matriz-matriz' || currentView === 'matriz-curricular') return 'Estrutura Escolar - Matriz Curricular';
-    if (currentView === 'transporte-escolar' || currentView === 'transporte') return 'Escola - Transporte Escolar';
-    if (currentView === 'horarios-aulas') return 'Escola - Horários e Geração de Aulas';
-    if (currentView === 'fechamento-trimestres') return 'Secretaria - Fechamento de Divisão';
-    if (currentView === 'encerramento-ano-letivo') return 'Alunos - Encerramento do Ano Letivo';
-    if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
-    if (currentView === 'redes-configuracoes') return 'Secretaria - Redes e Configurações Acadêmicas';
-    if (currentView === 'modulo-matriz') return 'Matriz Curricular';
-    if (currentView === 'modulo-alunos') return 'Alunos';
-    if (currentView === 'modulo-aulas') return 'Aulas';
-    if (currentView === 'modulo-escola') return 'Escola';
-    if (currentView === 'modulo-secretaria') return 'Secretaria';
-    if (currentView === 'aulas-distribuicao') return 'Aulas - Distribuição Semanal';
-    if (currentView === 'aulas-lancamento') return 'Aulas - Lançamento de Aulas';
-    if (currentView === 'aulas-dadas') return 'Aulas - Aulas Dadas';
-    if (currentView === 'relatorios') return 'Secretaria - Relatórios';
-    if (currentView === 'configuracoes') return 'Secretaria - Configurações';
-    if (isFormOpen) {
-      if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';
-      if (formMode === 'ASSOCIAR') return 'Associar Aluno à Escola';
-      if (formMode === 'EDITAR') return 'Alterar Aluno';
-      return 'Visualizar Aluno';
-    }
-    return 'Pesquisar Aluno';
+    const caminho = caminhoDaPagina(currentView, isFormOpen, formMode);
+    return caminho.length > 1 ? caminho.slice(1).join(' › ') : 'Início';
   };
+
+  // Aba do navegador acompanha, curta: "Matriz Curricular › Divisões | SIREDE".
+  useEffect(() => {
+    document.title = currentUser ? `${getPageTitle()} | SIREDE` : 'SIREDE | SIGEIA+';
+  }, [currentView, isFormOpen, formMode, currentUser]);
 
   if (!currentUser) {
     return (

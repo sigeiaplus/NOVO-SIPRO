@@ -76,7 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
               <SiproLogo size="sm" theme="light" />
               <div className="hidden md:block h-5 w-px bg-sky-300" />
               <div className="hidden md:block">
-                <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">SIGEIA+ Rede Escolar</span>
+                <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">Você está em</span>
                 <span className="text-sm font-extrabold text-sky-950">{pageTitle}</span>
               </div>
             </div>

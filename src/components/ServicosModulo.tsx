@@ -26,13 +26,12 @@ import {
  *
  * O menu lateral só tem os módulos (Início, Matriz Curricular, Alunos,
  * Aulas, Escola e Secretaria). Ao clicar num módulo, abre esta tela com
- * cards clicáveis: ícone + nome + "Serve para...". Sem botão dentro do
+ * cards clicáveis: só ícone + nome. Sem botão dentro do
  * card — o card inteiro clica e navega.
  */
 
 interface ServicoCard {
   titulo: string;
-  servePara: string;
   view: string;
   icon: React.ComponentType<{ className?: string }>;
   emBreve?: boolean;
@@ -49,31 +48,26 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Matriz Curricular',
-        servePara: 'Serve para ver e organizar as matrizes curriculares da escola.',
         view: 'matriz-matriz',
         icon: Layers3,
       },
       {
         titulo: 'Componentes (Grade)',
-        servePara: 'Serve para cadastrar as disciplinas de cada matriz.',
         view: 'matriz-componentes',
         icon: BookOpen,
       },
       {
         titulo: 'Parâmetros',
-        servePara: 'Serve para definir as regras e os parâmetros da matriz.',
         view: 'matriz-parametro',
         icon: ClipboardList,
       },
       {
         titulo: 'Divisões',
-        servePara: 'Serve para organizar os trimestres e as demais divisões do ano.',
         view: 'matriz-divisao',
         icon: ListChecks,
       },
       {
         titulo: 'Período Letivo',
-        servePara: 'Serve para cadastrar os anos e períodos letivos.',
         view: 'matriz-periodo',
         icon: CalendarDays,
       },
@@ -84,31 +78,26 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Pesquisar Aluno',
-        servePara: 'Serve para encontrar um aluno e abrir o cadastro dele.',
         view: 'pesquisar-aluno',
         icon: Search,
       },
       {
         titulo: 'Matrículas',
-        servePara: 'Serve para fazer e acompanhar as matrículas dos alunos.',
         view: 'matriculas',
         icon: GraduationCap,
       },
       {
         titulo: 'Enturmar',
-        servePara: 'Serve para colocar cada aluno na sua turma.',
         view: 'enturmar',
         icon: Users,
       },
       {
         titulo: 'Avaliação e Frequência',
-        servePara: 'Serve para lançar e conferir notas e frequência das turmas.',
         view: 'avaliacao-frequencia',
         icon: ClipboardCheck,
       },
       {
         titulo: 'Encerramento',
-        servePara: 'Serve para encerrar o ano letivo dos alunos.',
         view: 'encerramento-ano-letivo',
         icon: CheckCircle2,
       },
@@ -119,19 +108,16 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Distribuição Semanal',
-        servePara: 'Serve para montar os horários e a distribuição semanal das aulas.',
         view: 'aulas-distribuicao',
         icon: CalendarDays,
       },
       {
         titulo: 'Lançamento de Aulas',
-        servePara: 'Serve para gerar as aulas a partir da distribuição semanal.',
         view: 'aulas-lancamento',
         icon: BookOpenCheck,
       },
       {
         titulo: 'Aulas Dadas',
-        servePara: 'Serve para marcar as aulas dadas e lançar as faltas.',
         view: 'aulas-dadas',
         icon: Clock,
       },
@@ -142,7 +128,6 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Transporte Escolar',
-        servePara: 'Serve para organizar o transporte dos alunos.',
         view: 'transporte-escolar',
         icon: Bus,
       },
@@ -153,26 +138,22 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Fechamento de Divisão',
-        servePara: 'Serve para fechar os trimestres e as divisões das turmas.',
         view: 'fechamento-trimestres',
         icon: ClipboardCheck,
       },
       {
         titulo: 'Redes e Configurações',
-        servePara: 'Serve para organizar as redes de ensino e as configurações acadêmicas.',
         view: 'redes-configuracoes',
         icon: Network,
       },
       {
         titulo: 'Relatórios',
-        servePara: 'Serve para gerar os relatórios da secretaria.',
         view: 'relatorios',
         icon: FileText,
         emBreve: true,
       },
       {
         titulo: 'Configurações',
-        servePara: 'Serve para ajustar as configurações gerais do sistema.',
         view: 'configuracoes',
         icon: Settings,
         emBreve: true,
@@ -222,12 +203,7 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
                   </span>
                 )}
               </div>
-              <div className="space-y-1">
-                <p className="text-sm font-black text-slate-900">{servico.titulo}</p>
-                <p className="text-xs font-medium leading-relaxed text-slate-600">
-                  {servico.servePara}
-                </p>
-              </div>
+              <p className="text-sm font-black text-slate-900">{servico.titulo}</p>
             </button>
           );
         })}

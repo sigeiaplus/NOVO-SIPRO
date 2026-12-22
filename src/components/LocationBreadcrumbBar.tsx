@@ -14,6 +14,89 @@ interface LocationBreadcrumbBarProps {
   onClearDraft?: () => void;
 }
 
+/**
+ * Caminho de onde a pessoa está: módulo › tela/função.
+ * Usado na barra de caminho, no topo e no título da aba do navegador.
+ */
+export function caminhoDaPagina(
+  currentView: string,
+  isFormOpen = false,
+  formMode?: string,
+): string[] {
+  if (isFormOpen) {
+    const modeLabel =
+      formMode === 'INCLUIR'
+        ? 'Incluir Novo Aluno'
+        : formMode === 'EDITAR'
+        ? 'Alterar Cadastro'
+        : formMode === 'ASSOCIAR'
+        ? 'Associar Aluno à Escola'
+        : 'Visualizar Aluno';
+    return ['Início', 'Alunos', modeLabel];
+  }
+
+  switch (currentView) {
+    case 'inicio':
+    case 'dashboard':
+      return ['Início'];
+    case 'modulo-matriz':
+      return ['Início', 'Matriz Curricular'];
+    case 'matriz-matriz':
+    case 'matriz-curricular':
+      return ['Início', 'Matriz Curricular'];
+    case 'matriz-componentes':
+      return ['Início', 'Matriz Curricular', 'Componentes (Grade)'];
+    case 'matriz-parametro':
+      return ['Início', 'Matriz Curricular', 'Parâmetros'];
+    case 'matriz-divisao':
+      return ['Início', 'Matriz Curricular', 'Divisões'];
+    case 'matriz-periodo':
+      return ['Início', 'Matriz Curricular', 'Período Letivo'];
+    case 'modulo-alunos':
+      return ['Início', 'Alunos'];
+    case 'pesquisar-aluno':
+    case 'aluno':
+      return ['Início', 'Alunos', 'Pesquisar Aluno'];
+    case 'matriculas':
+    case 'matricula':
+      return ['Início', 'Alunos', 'Matrículas'];
+    case 'enturmar':
+    case 'turma':
+    case 'enturmacao':
+      return ['Início', 'Alunos', 'Enturmar'];
+    case 'avaliacao-frequencia':
+      return ['Início', 'Alunos', 'Avaliação e Frequência'];
+    case 'encerramento-ano-letivo':
+      return ['Início', 'Alunos', 'Encerramento'];
+    case 'modulo-aulas':
+      return ['Início', 'Aulas'];
+    case 'horarios-aulas':
+    case 'aulas-distribuicao':
+      return ['Início', 'Aulas', 'Distribuição Semanal'];
+    case 'aulas-lancamento':
+      return ['Início', 'Aulas', 'Lançamento de Aulas'];
+    case 'aulas-dadas':
+      return ['Início', 'Aulas', 'Aulas Dadas'];
+    case 'modulo-escola':
+      return ['Início', 'Escola'];
+    case 'transporte-escolar':
+    case 'transporte':
+      return ['Início', 'Escola', 'Transporte Escolar'];
+    case 'modulo-secretaria':
+      return ['Início', 'Secretaria'];
+    case 'fechamento-trimestres':
+      return ['Início', 'Secretaria', 'Fechamento de Divisão'];
+    case 'redes-configuracoes':
+      return ['Início', 'Secretaria', 'Redes e Configurações'];
+    case 'relatorios':
+      return ['Início', 'Secretaria', 'Relatórios'];
+    case 'configuracoes':
+      return ['Início', 'Secretaria', 'Configurações'];
+    default:
+      return ['Início', currentView];
+  }
+}
+
 export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   currentView,
   isFormOpen,
@@ -22,87 +105,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   hasActiveDraft = false,
   onClearDraft,
 }) => {
-  // Map view IDs to breadcrumb hierarchy
-  const getRouteInfo = () => {
-    if (isFormOpen) {
-      const modeLabel =
-        formMode === 'INCLUIR'
-          ? 'Incluir Novo Aluno'
-          : formMode === 'EDITAR'
-          ? 'Alterar Cadastro'
-          : formMode === 'ASSOCIAR'
-          ? 'Associar Aluno à Escola'
-          : 'Visualizar Aluno';
-
-      return {
-        crumbs: ['Início', 'Aluno', modeLabel],
-      };
-    }
-
-    switch (currentView) {
-      case 'inicio':
-      case 'dashboard':
-        return { crumbs: ['Início', 'Painel Geral'] };
-      case 'pesquisar-aluno':
-      case 'aluno':
-        return { crumbs: ['Início', 'Aluno', 'Pesquisar Aluno'] };
-      case 'matriculas':
-      case 'matricula':
-        return { crumbs: ['Início', 'Aluno', 'Gestão de Matrículas'] };
-      case 'enturmar':
-      case 'turma':
-      case 'enturmacao':
-        return { crumbs: ['Início', 'Aluno', 'Módulo Enturmar'] };
-      case 'avaliacao-frequencia':
-        return { crumbs: ['Início', 'Aluno', 'Avaliação e Frequência'] };
-      case 'encerramento-ano-letivo':
-        return { crumbs: ['Início', 'Alunos', 'Encerramento'] };
-      case 'fechamento-trimestres':
-        return { crumbs: ['Início', 'Secretaria', 'Fechamento de Divisão'] };
-      case 'transporte-escolar':
-      case 'transporte':
-        return { crumbs: ['Início', 'Escola', 'Transporte Escolar'] };
-      case 'horarios-aulas':
-        return { crumbs: ['Início', 'Aulas', 'Distribuição Semanal'] };
-      case 'modulo-matriz':
-        return { crumbs: ['Início', 'Matriz Curricular'] };
-      case 'modulo-alunos':
-        return { crumbs: ['Início', 'Alunos'] };
-      case 'modulo-aulas':
-        return { crumbs: ['Início', 'Aulas'] };
-      case 'modulo-escola':
-        return { crumbs: ['Início', 'Escola'] };
-      case 'modulo-secretaria':
-        return { crumbs: ['Início', 'Secretaria'] };
-      case 'aulas-distribuicao':
-        return { crumbs: ['Início', 'Aulas', 'Distribuição Semanal'] };
-      case 'aulas-lancamento':
-        return { crumbs: ['Início', 'Aulas', 'Lançamento de Aulas'] };
-      case 'aulas-dadas':
-        return { crumbs: ['Início', 'Aulas', 'Aulas Dadas'] };
-      case 'relatorios':
-        return { crumbs: ['Início', 'Secretaria', 'Relatórios'] };
-      case 'configuracoes':
-        return { crumbs: ['Início', 'Secretaria', 'Configurações'] };
-      case 'redes-configuracoes':
-        return { crumbs: ['Início', 'Secretaria', 'Redes e Configurações'] };
-      case 'matriz-matriz':
-      case 'matriz-curricular':
-        return { crumbs: ['Início', 'Estrutura Escolar', 'Matriz Curricular'] };
-      case 'matriz-componentes':
-        return { crumbs: ['Início', 'Estrutura Escolar', 'Componentes (Grade)'] };
-      case 'matriz-parametro':
-        return { crumbs: ['Início', 'Estrutura Escolar', 'Parâmetros da Matriz'] };
-      case 'matriz-divisao':
-        return { crumbs: ['Início', 'Estrutura Escolar', 'Divisões Acadêmicas'] };
-      case 'matriz-periodo':
-        return { crumbs: ['Início', 'Estrutura Escolar', 'Períodos Letivos'] };
-      default:
-        return { crumbs: ['Início', currentView] };
-    }
-  };
-
-  const routeInfo = getRouteInfo();
+  const routeInfo = { crumbs: caminhoDaPagina(currentView, isFormOpen, formMode) };
 
   return (
     <div className="bg-white/80 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in">
@@ -124,8 +127,8 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
               }}
               className={`truncate ${
                 idx === routeInfo.crumbs.length - 1
-                  ? 'font-extrabold text-sky-900 bg-sky-50 px-2.5 py-1 rounded-lg border border-sky-200/80'
-                  : 'hover:text-sky-700 cursor-pointer font-semibold transition-colors'
+                  ? 'font-extrabold text-[#9A3412] bg-orange-50 px-2.5 py-1 rounded-lg border border-orange-200/80'
+                  : 'hover:text-[#C2410C] cursor-pointer font-semibold transition-colors'
               }`}
             >
               {crumb}
