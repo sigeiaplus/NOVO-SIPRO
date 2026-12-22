@@ -19,6 +19,11 @@ import {
 } from '../../lib/siproGridApi';
 import { fetchFechamentosAtivos } from '../../lib/fechamentoDivisaoApi';
 import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
+import {
+  fetchContextoRecuperacaoFinal,
+  registrarRecuperacaoFinalSecretaria,
+  type Recuperacao,
+} from '../../lib/recuperacoesApi';
 import { isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
 
@@ -69,8 +74,17 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [cells, setCells] = useState<Record<string, CelulaEdicao>>({});
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
 
-  // Permissão: somente Secretaria/Direção/Admin podem editar frequência.
-  // Notas finais são somente leitura no SIREDE (fonte oficial: SIDEGE).
+  // Recuperação final (divisão com recuperacao_final=true): a secretaria
+  // também lança a nota, pelas mesmas regras do SIDEGE. Nas demais
+  // divisões a nota continua somente leitura.
+  const [dbNotasIniciais, setDbNotasIniciais] = useState<Record<string, number | null>>({});
+  const [dbRecuperacoes, setDbRecuperacoes] = useState<Record<string, Recuperacao>>({});
+  const [dbSomaOriginal, setDbSomaOriginal] = useState<Record<string, number>>({});
+  const [mediaMinimaAnual, setMediaMinimaAnual] = useState<number | null>(null);
+  const [justificativas, setJustificativas] = useState<Record<string, string>>({});
+
+  // Permissão: somente Secretaria/Direção/Admin podem editar frequência e,
+  // na divisão de recuperação final, a nota da recuperação.
   const userRole = (currentUser?.role || '').toLowerCase();
   const podeEditarTotais =
     userRole.includes('secretaria') ||
@@ -78,6 +92,22 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     userRole.includes('admin');
 
   const divisaoAtual = divisoes.find((d) => d.id === selectedDivisaoId) || null;
+  const ehRecuperacaoFinal = divisaoAtual?.recuperacaoFinal === true;
+  const podeEditarNotaRecuperacao = podeEditarTotais && ehRecuperacaoFinal;
+  // Teto da nota da recuperação: soma dos valores das divisões normais
+  // (escala anual); sem elas, o valor da própria divisão.
+  const somaMaximaAnual = divisoes
+    .filter((d) => !d.recuperacaoFinal)
+    .reduce((acc, d) => acc + d.valorDivisao, 0);
+  const notaMaximaRecuperacao =
+    somaMaximaAnual > 0 ? somaMaximaAnual : divisaoAtual?.valorDivisao ?? 100;
+  // Elegível automática: nota anual oficial abaixo da média anual
+  // configurada. Fora disso é inclusão manual, com justificativa.
+  const precisaJustificativa = (alunoId: string, tdId: string) => {
+    if (!ehRecuperacaoFinal) return false;
+    const soma = dbSomaOriginal[cellKey(alunoId, tdId)];
+    return !(soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual);
+  };
   // Fechamento é registro administrativo: não bloqueia a edição de notas/faltas.
   const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
   const disciplinaFechada = (tdId: string) =>
@@ -146,10 +176,18 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
       const tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
 
-      const [resTotais, resFaltas, resFech] = await Promise.all([
+      const [resTotais, resFaltas, resFech, resRecFinal] = await Promise.all([
         fetchTotaisDaDivisao(tdIds, divisaoAtual),
         fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual),
         fetchFechamentosAtivos(tdIds, [divisaoAtual.ordem]),
+        divisaoAtual.recuperacaoFinal
+          ? fetchContextoRecuperacaoFinal({
+              turmaDisciplinaIds: tdIds,
+              divisaoFinalId: divisaoAtual.id,
+              ordemFinal: divisaoAtual.ordem,
+              parametroId: divisaoAtual.parametroId,
+            })
+          : Promise.resolve(null),
       ]);
 
       if (!active) return;
@@ -157,6 +195,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       if (resTotais.error) setGridError(resTotais.error);
       if (resFaltas.error) setGridError((prev) => prev ?? resFaltas.error);
       if (resFech.error) setGridError((prev) => prev ?? resFech.error);
+      if (resRecFinal?.error) setGridError((prev) => prev ?? resRecFinal.error);
       const fechMap: Record<string, string | null> = {};
       resFech.data.forEach((r) => {
         fechMap[r.turma_disciplina_id] = r.fechado_em;
@@ -175,17 +214,30 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       const faltasMap = resFaltas.faltasMap;
 
       const initialCells: Record<string, CelulaEdicao> = {};
+      const notasIniciais: Record<string, number | null> = {};
       resAlunos.data.forEach((aluno) => {
         resDisc.data.forEach((disc) => {
           const key = cellKey(aluno.id, disc.turmaDisciplinaId);
           const aulasDadas = aulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+          // Na recuperação final o campo é a nota da recuperação já
+          // registrada (não a nota considerada); sem registro, mostra o
+          // total oficial existente, se houver.
+          const notaInicial = divisaoAtual.recuperacaoFinal
+            ? resRecFinal?.registros[key]?.notaRecuperacao ?? totaisMap[key]?.total ?? null
+            : totaisMap[key]?.total ?? null;
+          notasIniciais[key] = notaInicial;
           initialCells[key] = {
-            nota: totaisMap[key]?.total ?? null,
+            nota: notaInicial,
             falta: aulasDadas > 0 ? faltasMap[key] ?? 0 : null,
           };
         });
       });
 
+      setDbNotasIniciais(notasIniciais);
+      setDbRecuperacoes(resRecFinal?.registros ?? {});
+      setDbSomaOriginal(resRecFinal?.somaOriginal ?? {});
+      setMediaMinimaAnual(resRecFinal?.mediaMinimaAnual ?? null);
+      setJustificativas({});
       setDbStudents(resAlunos.data);
       setDbDisciplinas(resDisc.data);
       setDbAulasInfo(aulasInfo);
@@ -216,8 +268,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
-    // Nota final não é editável no SIREDE: apenas o SIDEGE atualiza a fonte oficial.
-    if (field === 'nota') return;
+    // Nota só é editável na divisão de recuperação final (secretaria,
+    // mesmas regras do SIDEGE). Nas demais divisões é somente leitura.
+    if (field === 'nota' && !podeEditarNotaRecuperacao) return;
     setHasUnsavedChanges(true);
 
     let parsedVal: number | null = null;
@@ -226,10 +279,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       if (!isNaN(parsed)) parsedVal = parsed;
     }
 
-    if (parsedVal !== null) {
+    if (parsedVal !== null && field === 'falta') {
       parsedVal = Math.floor(parsedVal);
       if (parsedVal < 0) parsedVal = 0;
       if (aulasDadas > 0 && parsedVal > aulasDadas) parsedVal = aulasDadas;
+    }
+    if (parsedVal !== null && field === 'nota') {
+      if (parsedVal < 0) parsedVal = 0;
+      if (parsedVal > notaMaximaRecuperacao) parsedVal = notaMaximaRecuperacao;
     }
 
     const key = cellKey(alunoId, turmaDisciplinaId);
@@ -239,10 +296,47 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }));
   };
 
+  // Notas da recuperação final alteradas na tela (ainda não gravadas).
+  const notasRecuperacaoAlteradas = () => {
+    if (!podeEditarNotaRecuperacao) return [];
+    const alteradas: { alunoId: string; alunoNome: string; disc: GridDisciplina; nota: number | null }[] = [];
+    for (const aluno of displayStudents) {
+      for (const disc of dbDisciplinas) {
+        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+        const nota = cells[key]?.nota ?? null;
+        if (nota !== (dbNotasIniciais[key] ?? null)) {
+          alteradas.push({ alunoId: aluno.id, alunoNome: aluno.nome_completo, disc, nota });
+        }
+      }
+    }
+    return alteradas;
+  };
+
   const handleRequestSave = () => {
     if (!podeEditarTotais) {
       onShowToast('Somente Secretaria, Direção ou Administração podem editar a frequência.', 'warning');
       return;
+    }
+    for (const item of notasRecuperacaoAlteradas()) {
+      if (item.nota === null) {
+        onShowToast(
+          `Apagar a nota da recuperação de ${item.alunoNome} (${item.disc.nome}) não é permitido nesta tela. Informe a nova nota ou volte ao valor anterior.`,
+          'warning'
+        );
+        return;
+      }
+      if (precisaJustificativa(item.alunoId, item.disc.turmaDisciplinaId)) {
+        const key = cellKey(item.alunoId, item.disc.turmaDisciplinaId);
+        const justificativa =
+          justificativas[key]?.trim() || dbRecuperacoes[key]?.justificativa?.trim() || '';
+        if (justificativa.length < 5) {
+          onShowToast(
+            `${item.alunoNome} (${item.disc.nome}) não está abaixo da média anual configurada: a inclusão é manual e exige justificativa (mínimo 5 caracteres) no campo abaixo da nota.`,
+            'warning'
+          );
+          return;
+        }
+      }
     }
     setIsConfirmModalOpen(true);
   };
@@ -251,8 +345,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (!divisaoAtual) return;
     setIsSaving(true);
 
-    // O SIREDE grava somente frequência (chamadas). Notas finais são calculadas
-    // e atualizadas exclusivamente pelo SIDEGE em notas_confirmadas.
+    // O SIREDE grava frequência (chamadas) e, somente na divisão de
+    // recuperação final, a nota da recuperação pela Edge Function
+    // registrar-recuperacao-final (mesmas regras do SIDEGE).
     const faltasPorDisciplina = new Map<string, Record<string, number>>();
 
     for (const aluno of displayStudents) {
@@ -290,13 +385,56 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
     }
 
-    if (faltasPorDisciplina.size === 0) {
-      mensagens.push('Nenhuma alteração de frequência a gravar. As notas finais são oficiais e somente leitura nesta tela.');
+    // Recuperação final: um aluno por vez; falha num não para os seguintes.
+    const alteradas = notasRecuperacaoAlteradas();
+    let recuperacoesGravadas = 0;
+    const falhasRecuperacao: string[] = [];
+    for (const item of alteradas) {
+      if (item.nota === null) continue;
+      const key = cellKey(item.alunoId, item.disc.turmaDisciplinaId);
+      const manual = precisaJustificativa(item.alunoId, item.disc.turmaDisciplinaId);
+      const justificativa =
+        justificativas[key]?.trim() || dbRecuperacoes[key]?.justificativa?.trim() || null;
+      const res = await registrarRecuperacaoFinalSecretaria({
+        alunoId: item.alunoId,
+        turmaId: turma.id,
+        turmaDisciplinaId: item.disc.turmaDisciplinaId,
+        disciplinaNome: item.disc.nome,
+        professorId: item.disc.professorId,
+        divisaoFinalId: divisaoAtual.id,
+        ordemFinal: divisaoAtual.ordem,
+        valorDivisao: notaMaximaRecuperacao,
+        notaRecuperacao: item.nota,
+        origem: manual ? 'manual' : 'automatica',
+        justificativa,
+      });
+      if (res.error) {
+        falhasRecuperacao.push(`${item.alunoNome} (${item.disc.nome}): ${res.error}`);
+      } else {
+        recuperacoesGravadas += 1;
+      }
+    }
+    if (recuperacoesGravadas > 0) {
+      mensagens.push(
+        `Recuperação final gravada para ${recuperacoesGravadas} aluno(s)/disciplina(s), com a maior nota valendo e a nota original preservada.`
+      );
+    }
+    if (falhasRecuperacao.length > 0) {
+      houveErro = true;
+      mensagens.push(`Recuperação final não gravada para: ${falhasRecuperacao.join(' | ')}`);
+    }
+
+    if (faltasPorDisciplina.size === 0 && alteradas.length === 0) {
+      mensagens.push(
+        ehRecuperacaoFinal
+          ? 'Nenhuma alteração de frequência ou de nota da recuperação a gravar.'
+          : 'Nenhuma alteração de frequência a gravar. As notas são oficiais e somente leitura nesta divisão.'
+      );
     }
 
     setIsSaving(false);
     setIsConfirmModalOpen(false);
-    setHasUnsavedChanges(false);
+    setHasUnsavedChanges(falhasRecuperacao.length > 0);
 
     if (houveErro) {
       onShowToast(mensagens.join(' | '), 'warning');
@@ -305,7 +443,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
 
     setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, ehRecuperacaoFinal, podeEditarNotaRecuperacao, notaMaximaRecuperacao]);
 
 
   return (
@@ -324,7 +462,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <h1 className="text-xl font-black text-sky-950 tracking-tight flex items-center gap-2">
             <span>Lançar Avaliação/Frequência (SIREDE)</span>
             <span className="text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full uppercase">
-              Frequência (SIREDE)
+              {ehRecuperacaoFinal ? 'Recuperação Final + Frequência (SIREDE)' : 'Frequência (SIREDE)'}
             </span>
           </h1>
         </div>
@@ -349,8 +487,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <div>
             <p className="font-black uppercase tracking-wider">Somente leitura para o seu perfil</p>
             <p className="font-semibold mt-0.5">
-              O perfil "{currentUser?.role || 'não autenticado'}" não pode editar a frequência.
-              A edição é restrita a Secretaria, Direção e Administração. Notas finais são somente leitura.
+              O perfil "{currentUser?.role || 'não autenticado'}" não pode editar a frequência nem a
+              nota da recuperação final. A edição é restrita a Secretaria, Direção e Administração.
             </p>
           </div>
         </div>
@@ -506,11 +644,21 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             • O SIREDE lança apenas o <strong>TOTAL da disciplina na divisão</strong> por aluno. Esse total é a
             soma dos componentes lançados pelo professor e <strong>não é a média anual nem a nota final</strong>.
           </p>
-          <p className="font-semibold text-amber-900">
-            • O valor exibido é o total consolidado. Se você alterar e salvar, o total manual{' '}
-            <strong>SUBSTITUIRÁ</strong> o total calculado e <strong>BLOQUEARÁ</strong> novos lançamentos do
-            professor para aquele aluno, disciplina e divisão.
-          </p>
+          {ehRecuperacaoFinal ? (
+            <p className="font-semibold text-amber-900">
+              • Nesta divisão a secretaria também lança a <strong>nota da recuperação final</strong>, pelas
+              mesmas regras do SIDEGE: aluno abaixo da média anual configurada
+              {mediaMinimaAnual !== null ? ` (${mediaMinimaAnual})` : ''} entra automaticamente; fora disso é
+              inclusão manual e exige justificativa no campo abaixo da nota. Vale a{' '}
+              <strong>maior nota</strong> entre a nota anual original (preservada) e a da recuperação.
+            </p>
+          ) : (
+            <p className="font-semibold text-amber-900">
+              • O valor exibido é o total consolidado. Se você alterar e salvar, o total manual{' '}
+              <strong>SUBSTITUIRÁ</strong> o total calculado e <strong>BLOQUEARÁ</strong> novos lançamentos do
+              professor para aquele aluno, disciplina e divisão.
+            </p>
+          )}
           <p className="font-semibold text-amber-900">
             • Aulas previstas são as aulas cadastradas da turma na divisão; aulas dadas são as
             lecionadas, e as pendentes são a diferença entre as duas.
@@ -527,7 +675,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               Grid de Totais — {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
             <p className="text-[11px] text-sky-200">
-              Notas finais são somente leitura (fonte: SIDEGE / notas_confirmadas). Edite apenas as faltas por aluno e disciplina.
+              {ehRecuperacaoFinal
+                ? 'Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
+                : 'Notas são somente leitura nesta divisão. Edite apenas as faltas por aluno e disciplina.'}
             </p>
           </div>
           {hasUnsavedChanges && (
@@ -597,7 +747,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
                   {dbDisciplinas.map((disc) => (
                     <React.Fragment key={`${disc.turmaDisciplinaId}-sub-edit`}>
-                      <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[100px]">Nota Total</th>
+                      <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[100px]">
+                        {ehRecuperacaoFinal ? 'Nota Recuperação' : 'Nota Total'}
+                      </th>
                       <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[65px]">Falta Total</th>
                     </React.Fragment>
                   ))}
@@ -644,10 +796,17 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                   type="number"
                                   step="0.1"
                                   min="0"
-                                  max={divisaoAtual?.valorDivisao ?? undefined}
+                                  max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
                                   value={cell.nota === null ? '' : String(cell.nota)}
-                                  disabled={true}
-                                  title="Nota final oficial (somente leitura)"
+                                  disabled={!podeEditarNotaRecuperacao}
+                                  onChange={(e) =>
+                                    handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)
+                                  }
+                                  title={
+                                    ehRecuperacaoFinal
+                                      ? 'Nota da recuperação final (secretaria)'
+                                      : 'Nota oficial (somente leitura nesta divisão)'
+                                  }
                                   placeholder="—"
                                   className={`w-18 px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
                                     isSecretaria
@@ -664,6 +823,35 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                     <span>Secretaria</span>
                                   </span>
                                 )}
+                                {ehRecuperacaoFinal && (
+                                  <span className="text-[9px] font-bold text-slate-500">
+                                    Anual original:{' '}
+                                    {dbSomaOriginal[cellKey(st.id, disc.turmaDisciplinaId)] !== undefined
+                                      ? dbSomaOriginal[cellKey(st.id, disc.turmaDisciplinaId)].toFixed(2).replace('.', ',')
+                                      : '—'}
+                                  </span>
+                                )}
+                                {podeEditarNotaRecuperacao &&
+                                  precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
+                                    <input
+                                      type="text"
+                                      value={
+                                        justificativas[cellKey(st.id, disc.turmaDisciplinaId)] ??
+                                        dbRecuperacoes[cellKey(st.id, disc.turmaDisciplinaId)]?.justificativa ??
+                                        ''
+                                      }
+                                      onChange={(e) => {
+                                        setHasUnsavedChanges(true);
+                                        setJustificativas((prev) => ({
+                                          ...prev,
+                                          [cellKey(st.id, disc.turmaDisciplinaId)]: e.target.value,
+                                        }));
+                                      }}
+                                      placeholder="Justificativa (inclusão manual)"
+                                      title="Aluno fora da média anual configurada: inclusão manual exige justificativa"
+                                      className="w-36 px-2 py-1 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800 focus:ring-2 focus:ring-amber-500"
+                                    />
+                                  )}
                               </div>
                             </td>
 
@@ -730,7 +918,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
-          <span>SALVAR FREQUÊNCIA</span>
+          <span>{ehRecuperacaoFinal ? 'SALVAR RECUPERAÇÃO E FREQUÊNCIA' : 'SALVAR FREQUÊNCIA'}</span>
         </button>
       </div>
 
@@ -743,7 +931,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               <div className="flex items-center space-x-2.5">
                 <ShieldAlert className="w-6 h-6 text-amber-200" />
                 <h3 className="font-extrabold text-sm uppercase tracking-wide">
-                  Confirmar Gravação de Frequência
+                  {ehRecuperacaoFinal
+                    ? 'Confirmar Recuperação Final e Frequência'
+                    : 'Confirmar Gravação de Frequência'}
                 </h3>
               </div>
               <button
@@ -755,47 +945,70 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             </div>
 
             <div className="p-6 space-y-4 text-xs text-slate-700">
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
-                <p className="font-black text-amber-950 text-xs">
-                  Atenção: gravação de frequência
-                </p>
-                <p className="leading-relaxed">
-                  As notas finais exibidas são as notas finais oficiais.
-                  O SIREDE não altera notas finais.
-                </p>
-                <p className="font-bold text-amber-900 leading-relaxed">
-                  Ao confirmar, somente as faltas serão gravadas nesta divisão
-                  (<strong>{divisaoAtual?.nome}</strong>). Nenhuma nota final será alterada.
-                </p>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
-                <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                  <Lock className="w-4 h-4 text-amber-600" />
-                  Nota final (somente leitura):
-                </p>
-                <p className="text-slate-600 leading-relaxed">
-                  A nota final é calculada e atualizada automaticamente a partir dos lançamentos
-                  do professor. Nesta tela ela é somente leitura.
-                </p>
-                <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>
-                    Registros de frequência existentes são atualizados sem apagar histórico acadêmico.
-                  </span>
-                </p>
-              </div>
-
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
-                <p className="font-extrabold text-emerald-900">NOTA FINAL</p>
-                <p className="text-emerald-900 leading-relaxed">
-                  A nota final oficial é atualizada automaticamente sempre que avaliações, notas
-                  ou recuperação mudarem. O SIREDE apenas consulta.
-                </p>
-              </div>
+              {ehRecuperacaoFinal ? (
+                <>
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
+                    <p className="font-black text-amber-950 text-xs">
+                      Atenção: recuperação final pela secretaria
+                    </p>
+                    <p className="leading-relaxed">
+                      As notas da recuperação alteradas ({notasRecuperacaoAlteradas().length}) serão
+                      registradas pelas mesmas regras do SIDEGE: média anual configurada
+                      {mediaMinimaAnual !== null ? ` (${mediaMinimaAnual})` : ''}, maior nota valendo,
+                      nota original preservada e inclusão manual somente com justificativa.
+                    </p>
+                    <p className="font-bold text-amber-900 leading-relaxed">
+                      Ao confirmar, as faltas e as notas da recuperação serão gravadas nesta divisão
+                      (<strong>{divisaoAtual?.nome}</strong>). Se um aluno falhar, os demais continuam e
+                      quem falhou é listado.
+                    </p>
+                  </div>
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
+                    <p className="font-extrabold text-emerald-900">NOTA FINAL</p>
+                    <p className="text-emerald-900 leading-relaxed">
+                      O registro oficial e a consolidação da nota final são feitos no servidor,
+                      respeitando registros bloqueados pela secretaria.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
+                    <p className="font-black text-amber-950 text-xs">
+                      Atenção: gravação de frequência
+                    </p>
+                    <p className="leading-relaxed">
+                      As notas exibidas são as notas oficiais.
+                      Nesta divisão o SIREDE não altera notas.
+                    </p>
+                    <p className="font-bold text-amber-900 leading-relaxed">
+                      Ao confirmar, somente as faltas serão gravadas nesta divisão
+                      (<strong>{divisaoAtual?.nome}</strong>). Nenhuma nota será alterada.
+                    </p>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+                    <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <Lock className="w-4 h-4 text-amber-600" />
+                      Nota (somente leitura nesta divisão):
+                    </p>
+                    <p className="text-slate-600 leading-relaxed">
+                      A nota é calculada a partir dos lançamentos do professor. A secretaria lança
+                      nota somente na divisão de recuperação final.
+                    </p>
+                    <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>
+                        Registros de frequência existentes são atualizados sem apagar histórico acadêmico.
+                      </span>
+                    </p>
+                  </div>
+                </>
+              )}
 
               <p className="text-[11px] text-slate-500 italic text-center">
-                Tem certeza que deseja salvar as faltas?
+                {ehRecuperacaoFinal
+                  ? 'Tem certeza que deseja salvar a recuperação e as faltas?'
+                  : 'Tem certeza que deseja salvar as faltas?'}
               </p>
             </div>
 
