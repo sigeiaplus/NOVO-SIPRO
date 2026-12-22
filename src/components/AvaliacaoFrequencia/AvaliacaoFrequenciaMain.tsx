@@ -6,8 +6,6 @@ import { fetchTurmasFromSupabase, isSupabaseReady } from '../../lib/supabase';
 import { SearchAvaliacao } from './SearchAvaliacao';
 import { VisualizarAvaliacao } from './VisualizarAvaliacao';
 import { LancarAvaliacao } from './LancarAvaliacao';
-import { RegistrarAulasFaltas } from './RegistrarAulasFaltas';
-import { GerarAulasDistribuicaoSemanal } from './GerarAulasDistribuicaoSemanal';
 
 interface AvaliacaoFrequenciaMainProps {
   activeSchool: School;
@@ -22,9 +20,10 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
   onShowToast,
   currentUser,
 }) => {
-  const [screenMode, setScreenMode] = useState<
-    'SEARCH' | 'VIEW' | 'EDIT' | 'REGISTRO_AULAS' | 'GERAR_AULAS'
-  >('SEARCH');
+  // Lançamento de aulas e aulas dadas saíram daqui: ficam no módulo
+  // Aulas (views aulas-lancamento e aulas-dadas). Esta tela é só
+  // notas e frequência.
+  const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT'>('SEARCH');
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
   const [isLoadingDb, setIsLoadingDb] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -132,29 +131,12 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
           turmas={dbTurmas}
           onOpenView={handleOpenView}
           onOpenEdit={handleOpenEdit}
-          onOpenRegistroAulas={() => setScreenMode('REGISTRO_AULAS')}
-          onOpenGerarAulas={() => setScreenMode('GERAR_AULAS')}
         />
       ) : screenMode === 'VIEW' && activeTurma ? (
         <VisualizarAvaliacao
           turma={activeTurma}
           student={activeStudent}
           currentUser={currentUser}
-          onBack={() => setScreenMode('SEARCH')}
-        />
-      ) : screenMode === 'GERAR_AULAS' ? (
-        <GerarAulasDistribuicaoSemanal
-          activeSchool={activeSchool}
-          turmas={dbTurmas}
-          onShowToast={onShowToast}
-          onBack={() => setScreenMode('SEARCH')}
-        />
-      ) : screenMode === 'REGISTRO_AULAS' ? (
-        <RegistrarAulasFaltas
-          activeSchool={activeSchool}
-          turmas={dbTurmas}
-          currentUser={currentUser}
-          onShowToast={onShowToast}
           onBack={() => setScreenMode('SEARCH')}
         />
       ) : screenMode === 'EDIT' && activeTurma ? (

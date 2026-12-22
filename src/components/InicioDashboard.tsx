@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   School as SchoolIcon,
   UserCheck,
@@ -8,46 +8,160 @@ import {
   School,
   AlertCircle,
   Bell,
-  Construction,
   ChevronRight,
   Sparkles,
   CheckCircle2,
-  Clock,
-  FileText
+  FileText,
 } from 'lucide-react';
-import { School as SchoolType, SiproUser } from '../types/student';
+import { School as SchoolType, SiproUser, Student } from '../types/student';
+import { fetchTurmasFromSupabase, isSupabaseReady } from '../lib/supabase';
 
 interface InicioDashboardProps {
   activeSchool: SchoolType;
   currentUser: SiproUser | null;
+  students?: Student[];
   onNavigate: (view: string) => void;
 }
 
-// Prepared interface for future dynamic pendencies/alerts
-export interface PendenciaAlertItem {
-  id: string;
-  categoria: 'Matrícula' | 'Enturmação' | 'Documentação' | 'Frequência' | 'Avaliação' | 'Administrativo';
-  titulo: string;
-  descricao: string;
-  quantidade?: number;
-  nivel: 'Urgente' | 'Atenção' | 'Informativo';
-  acaoView?: string;
-}
+const saudacaoDoHorario = (): string => {
+  const hora = new Date().getHours();
+  if (hora < 12) return 'Bom dia';
+  if (hora < 18) return 'Boa tarde';
+  return 'Boa noite';
+};
+
+const primeiroNome = (nome?: string): string => {
+  const primeiro = (nome || '').trim().split(/\s+/)[0] || '';
+  if (!primeiro) return '';
+  return primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase();
+};
 
 export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   activeSchool,
   currentUser,
+  students = [],
   onNavigate,
 }) => {
-  // Prepared structure for future real alerts (currently empty as instructed)
-  const pendenciasFuturas: PendenciaAlertItem[] = [];
+  // Turmas abertas da escola ativa, pela mesma consulta já usada nas
+  // telas de avaliação/frequência. Sem número inventado: se não carregar,
+  // o card mostra "--".
+  const [totalTurmas, setTotalTurmas] = useState<number | null>(null);
+  const [turmasCarregando, setTurmasCarregando] = useState<boolean>(true);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadTurmas() {
+      if (!isSupabaseReady()) {
+        if (isMounted) {
+          setTotalTurmas(null);
+          setTurmasCarregando(false);
+        }
+        return;
+      }
+      setTurmasCarregando(true);
+      const res = await fetchTurmasFromSupabase(activeSchool.id);
+      if (!isMounted) return;
+      setTurmasCarregando(false);
+      setTotalTurmas(res.error ? null : res.data.length);
+    }
+    loadTurmas();
+    return () => {
+      isMounted = false;
+    };
+  }, [activeSchool.id]);
+
+  // Contagens reais a partir dos alunos já carregados, só da escola ativa.
+  const resumo = useMemo(() => {
+    const daEscola = students.filter((s) => s.escolaAtualId === activeSchool.id);
+    const matriculasAtivas = daEscola.filter((s) =>
+      s.matricula
+        ? s.matricula.situacaoMatricula === 'Ativa'
+        : s.situacaoCadastral === 'Ativo'
+    ).length;
+    const pendentes = daEscola.filter((s) => s.situacaoCadastral === 'Pendente');
+    const semEnturmacao = daEscola.filter(
+      (s) =>
+        s.situacaoCadastral === 'Ativo' && !s.matricula?.turmaId && !s.matricula?.turma
+    );
+    // Pendência é aluno pendente OU ativo sem enturmação, sem contar
+    // o mesmo aluno duas vezes.
+    const comPendencia = new Set([...pendentes, ...semEnturmacao].map((s) => s.id));
+    return {
+      totalAlunos: daEscola.length,
+      matriculasAtivas,
+      pendentes: pendentes.length,
+      semEnturmacao: semEnturmacao.length,
+      totalPendencias: comPendencia.size,
+    };
+  }, [students, activeSchool.id]);
+
+  const nome = primeiroNome(currentUser?.nome);
+  const saudacao = nome ? `${saudacaoDoHorario()}, ${nome}` : saudacaoDoHorario();
+
+  const cardsResumo = [
+    {
+      titulo: 'Total de Alunos',
+      valor: String(resumo.totalAlunos),
+      icon: Users,
+      iconClass: 'bg-sky-100 text-sky-800',
+      hoverClass: 'hover:border-sky-300',
+      badge: null as string | null,
+    },
+    {
+      titulo: 'Matrículas Ativas',
+      valor: String(resumo.matriculasAtivas),
+      icon: GraduationCap,
+      iconClass: 'bg-emerald-100 text-emerald-800',
+      hoverClass: 'hover:border-emerald-300',
+      badge: null,
+    },
+    {
+      titulo: 'Turmas Abertas',
+      valor: turmasCarregando ? '...' : totalTurmas === null ? '--' : String(totalTurmas),
+      icon: School,
+      iconClass: 'bg-indigo-100 text-indigo-800',
+      hoverClass: 'hover:border-indigo-300',
+      badge: !turmasCarregando && totalTurmas === null ? 'Sem dados' : null,
+    },
+    {
+      titulo: 'Pendências',
+      valor: String(resumo.totalPendencias),
+      icon: AlertCircle,
+      iconClass: 'bg-amber-100 text-amber-800',
+      hoverClass: 'hover:border-amber-300',
+      badge: null,
+    },
+    {
+      // Avisos ainda não têm fonte de dados: "Em breve" honesto,
+      // sem número inventado.
+      titulo: 'Avisos do Sistema',
+      valor: 'Em breve',
+      icon: Bell,
+      iconClass: 'bg-purple-100 text-purple-800',
+      hoverClass: 'hover:border-purple-300',
+      badge: 'Em breve',
+    },
+  ];
+
+  const linhasPendencias = [
+    {
+      titulo: 'Alunos com cadastro pendente',
+      descricao: 'Serve para conferir e completar o cadastro desses alunos.',
+      quantidade: resumo.pendentes,
+      view: 'pesquisar-aluno',
+    },
+    {
+      titulo: 'Alunos ativos sem enturmação',
+      descricao: 'Serve para colocar esses alunos nas suas turmas.',
+      quantidade: resumo.semEnturmacao,
+      view: 'enturmar',
+    },
+  ];
 
   return (
     <div className="space-y-6 pb-12 animate-fade-in">
-      
       {/* 1. CARD DE BOAS-VINDAS */}
       <div className="relative overflow-hidden bg-gradient-to-br from-sky-900 via-sky-850 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-sky-800/50">
-        {/* Subtle decorative background circles */}
         <div className="absolute -right-12 -bottom-12 w-64 h-64 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute right-32 top-0 w-48 h-48 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
 
@@ -59,7 +173,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
                 <span>Página Inicial - SIGEIA+</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                Bem-vindo ao SIGEIA+
+                {saudacao}
               </h1>
               <p className="text-sky-200 font-bold text-sm sm:text-base">
                 Sistema Inteligente de Gestão Escolar
@@ -69,7 +183,6 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
               </p>
             </div>
 
-            {/* Quick Actions Shortcuts */}
             <div className="flex flex-wrap gap-2.5 pt-2 md:pt-0">
               <button
                 onClick={() => onNavigate('matriculas')}
@@ -89,9 +202,8 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
             </div>
           </div>
 
-          {/* User & School Identity Details */}
+          {/* User & School Identity Details (sem e-mail: papel e escola) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-sky-700/40">
-            
             <div className="flex items-center space-x-3 bg-sky-950/40 border border-sky-700/50 p-3.5 rounded-2xl backdrop-blur-xs">
               <div className="p-2.5 rounded-xl bg-sky-500/20 text-sky-300">
                 <SchoolIcon className="w-5 h-5" />
@@ -118,7 +230,9 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
                 <p className="text-xs font-bold text-white truncate">
                   {currentUser?.nome || 'Secretaria Escolar'}
                 </p>
-                <p className="text-[10px] text-sky-200/80">{currentUser?.email || 'secretaria@sigea.gov.br'}</p>
+                <p className="text-[10px] text-sky-200/80 truncate">
+                  {currentUser?.role || 'Secretaria'} • {activeSchool.name}
+                </p>
               </div>
             </div>
 
@@ -139,188 +253,105 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
                 </p>
               </div>
             </div>
-
           </div>
         </div>
       </div>
 
-
-      {/* 2. ÁREA DE RESUMO (PREPARAÇÃO FUTURA) */}
+      {/* 2. RESUMO COM NÚMEROS REAIS DA ESCOLA ATIVA */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-sky-600" />
-              <span>Resumo Operacional da Secretaria</span>
-            </h2>
-            <p className="text-xs text-slate-500 font-medium">
-              Indicadores gerais e quantitativos da unidade escolar
-            </p>
-          </div>
-          <span className="px-2.5 py-1 text-[11px] font-bold bg-slate-200 text-slate-700 rounded-lg">
-            Em estruturação
-          </span>
+        <div>
+          <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center space-x-2">
+            <FileText className="w-4 h-4 text-sky-600" />
+            <span>Resumo Operacional da Secretaria</span>
+          </h2>
+          <p className="text-xs text-slate-500 font-medium">
+            Indicadores gerais e quantitativos da unidade escolar
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          
-          {/* Total de alunos */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:border-sky-300 transition-all">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-sky-100 text-sky-800">
-                <Users className="w-5 h-5" />
+          {cardsResumo.map((card) => {
+            const Icon = card.icon;
+            return (
+              <div
+                key={card.titulo}
+                className={`bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between ${card.hoverClass} transition-all`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className={`p-2.5 rounded-xl ${card.iconClass}`}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  {card.badge && (
+                    <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
+                      {card.badge}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-4">
+                  <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                    {card.titulo}
+                  </p>
+                  <p className="text-xl font-black text-slate-900 mt-0.5">{card.valor}</p>
+                </div>
               </div>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
-                Em breve
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                Total de Alunos
-              </p>
-              <p className="text-xl font-black text-slate-900 mt-0.5">--</p>
-            </div>
-          </div>
-
-          {/* Matrículas Ativas */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:border-emerald-300 transition-all">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-800">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
-                Em breve
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                Matrículas Ativas
-              </p>
-              <p className="text-xl font-black text-slate-900 mt-0.5">--</p>
-            </div>
-          </div>
-
-          {/* Turmas */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:border-indigo-300 transition-all">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-800">
-                <School className="w-5 h-5" />
-              </div>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
-                Em breve
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                Turmas Abertas
-              </p>
-              <p className="text-xl font-black text-slate-900 mt-0.5">--</p>
-            </div>
-          </div>
-
-          {/* Pendências */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:border-amber-300 transition-all">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-800">
-                <AlertCircle className="w-5 h-5" />
-              </div>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
-                Em breve
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                Pendências
-              </p>
-              <p className="text-xl font-black text-slate-900 mt-0.5">--</p>
-            </div>
-          </div>
-
-          {/* Avisos */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between hover:border-purple-300 transition-all">
-            <div className="flex items-center justify-between">
-              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-800">
-                <Bell className="w-5 h-5" />
-              </div>
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
-                Em breve
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                Avisos do Sistema
-              </p>
-              <p className="text-xl font-black text-slate-900 mt-0.5">--</p>
-            </div>
-          </div>
-
+            );
+          })}
         </div>
       </div>
 
-
-      {/* 3. MÓDULO DE PENDÊNCIAS */}
+      {/* 3. PENDÊNCIAS REAIS DERIVÁVEIS DOS ALUNOS CARREGADOS */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-2.5">
             <div className="p-2 rounded-xl bg-amber-100 text-amber-800">
               <AlertCircle className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
-                PENDÊNCIAS
+                Pendências
               </h3>
               <p className="text-xs text-slate-500">
-                Central de alertas, inconsistências e notificações da secretaria escolar
+                O que precisa de atenção na secretaria desta escola
               </p>
             </div>
           </div>
-
-          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Módulo em Preparação</span>
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold shrink-0">
+            {resumo.totalPendencias} no total
           </span>
         </div>
 
-        <div className="p-8 text-center space-y-4 max-w-xl mx-auto">
-          <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-3xl flex items-center justify-center mx-auto border border-amber-200/80 shadow-xs">
-            <Construction className="w-8 h-8 animate-pulse" />
-          </div>
+        <div className="p-4 sm:p-6 space-y-3">
+          {linhasPendencias.map((linha) => (
+            <button
+              key={linha.titulo}
+              type="button"
+              onClick={() => onNavigate(linha.view)}
+              className="w-full text-left flex items-center gap-3 bg-slate-50 hover:bg-orange-50 border border-slate-200 hover:border-orange-300 rounded-2xl p-4 transition-all cursor-pointer"
+            >
+              <span className="text-2xl font-black text-slate-900 min-w-10 text-center">
+                {linha.quantidade}
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-black text-slate-900">{linha.titulo}</span>
+                <span className="block text-xs font-medium text-slate-600">{linha.descricao}</span>
+              </span>
+              <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+            </button>
+          ))}
 
-          <div className="space-y-2">
-            <p className="text-lg font-black text-slate-800 tracking-tight">
-              🚧 Em breve...
+          {resumo.totalPendencias === 0 && (
+            <p className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Nenhuma pendência de cadastro ou enturmação nesta escola.</span>
             </p>
-            <p className="text-xs text-slate-600 leading-relaxed font-medium">
-              Este espaço será utilizado para acompanhar pendências, alertas e ações necessárias dentro da gestão escolar.
-            </p>
-          </div>
+          )}
 
-          <div className="pt-2 text-left bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-xs space-y-2 text-slate-600">
-            <p className="font-extrabold text-slate-800 text-[11px] uppercase tracking-wider">
-              Recursos de Acompanhamento Planejados:
-            </p>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-              <li className="flex items-center space-x-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-                <span>Alertas de matrículas pendentes</span>
-              </li>
-              <li className="flex items-center space-x-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                <span>Alunos sem enturmação</span>
-              </li>
-              <li className="flex items-center space-x-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                <span>Documentações a homologar</span>
-              </li>
-              <li className="flex items-center space-x-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                <span>Frequências e pautas do diário</span>
-              </li>
-            </ul>
-          </div>
+          <p className="text-[11px] font-medium text-slate-500 px-1">
+            Avisos do sistema e alertas de documentação: <strong>Em breve</strong> — ainda
+            não há fonte de dados para essas contagens, por isso nenhum número é mostrado.
+          </p>
         </div>
       </div>
-
     </div>
   );
 };

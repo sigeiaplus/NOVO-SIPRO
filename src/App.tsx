@@ -14,6 +14,8 @@ import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
 import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
 import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMain';
 import { LocationBreadcrumbBar } from './components/LocationBreadcrumbBar';
+import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
+import { AulasMain } from './components/Aulas/AulasMain';
 import {
   DeleteConfirmModal,
   AlertAttentionModal,
@@ -83,6 +85,15 @@ const parseHashRoute = (hash: string) => {
     return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
 
+  if (
+    clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-aulas' ||
+    clean === 'modulo-escola' || clean === 'modulo-secretaria' ||
+    clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas' ||
+    clean === 'relatorios' || clean === 'configuracoes' || clean === 'redes-configuracoes'
+  ) {
+    return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+
   return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
 };
 
@@ -115,6 +126,17 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/escola/transporte-escolar';
     case 'horarios-aulas':
       return '#/escola/horarios-aulas';
+    case 'modulo-matriz':
+    case 'modulo-alunos':
+    case 'modulo-aulas':
+    case 'modulo-escola':
+    case 'modulo-secretaria':
+    case 'aulas-distribuicao':
+    case 'aulas-lancamento':
+    case 'aulas-dadas':
+    case 'relatorios':
+    case 'configuracoes':
+      return `#/${view}`;
     case 'redes-configuracoes':
       return '#/redes-configuracoes';
     case 'fechamento-trimestres':
@@ -307,6 +329,13 @@ export default function App() {
     sessionStorage.setItem('ded_user', JSON.stringify(user));
 
     updateSchoolFromUser(user, schools);
+    // Login concluído sempre cai na tela inicial, ignorando a rota salva
+    // ou o hash antigo (que fazia cair em Avaliação/Frequência).
+    // Recarregar já logado não passa por aqui e mantém a tela atual.
+    setCurrentView('inicio');
+    setIsFormOpen(false);
+    setFormMode('INCLUIR');
+    syncRouteToWindow('inicio', false, 'INCLUIR');
     showToast(`Autenticado com sucesso como ${user.nome} (${user.role}).`, 'success');
   };
 
@@ -489,7 +518,7 @@ export default function App() {
 
   const getPageTitle = () => {
     if (currentView === 'inicio' || currentView === 'dashboard') return 'Página Inicial - Visão Geral';
-    if (currentView === 'matriculas' || currentView === 'matricula') return 'Gestão de Matrículas Escolare';
+    if (currentView === 'matriculas' || currentView === 'matricula') return 'Gestão de Matrículas Escolares';
     if (currentView === 'enturmar' || currentView === 'turma') return 'Módulo Enturmar - Gestão de Turmas';
     if (currentView === 'matriz-periodo') return 'Estrutura Escolar - Períodos Letivos';
     if (currentView === 'matriz-divisao') return 'Estrutura Escolar - Divisões Acadêmicas';
@@ -502,6 +531,16 @@ export default function App() {
     if (currentView === 'encerramento-ano-letivo') return 'Alunos - Encerramento do Ano Letivo';
     if (currentView === 'avaliacao-frequencia') return 'Avaliação e Frequência Escolar';
     if (currentView === 'redes-configuracoes') return 'Secretaria - Redes e Configurações Acadêmicas';
+    if (currentView === 'modulo-matriz') return 'Matriz Curricular';
+    if (currentView === 'modulo-alunos') return 'Alunos';
+    if (currentView === 'modulo-aulas') return 'Aulas';
+    if (currentView === 'modulo-escola') return 'Escola';
+    if (currentView === 'modulo-secretaria') return 'Secretaria';
+    if (currentView === 'aulas-distribuicao') return 'Aulas - Distribuição Semanal';
+    if (currentView === 'aulas-lancamento') return 'Aulas - Lançamento de Aulas';
+    if (currentView === 'aulas-dadas') return 'Aulas - Aulas Dadas';
+    if (currentView === 'relatorios') return 'Secretaria - Relatórios';
+    if (currentView === 'configuracoes') return 'Secretaria - Configurações';
     if (isFormOpen) {
       if (formMode === 'INCLUIR') return 'Incluir Novo Aluno';
       if (formMode === 'ASSOCIAR') return 'Associar Aluno à Escola';
@@ -589,8 +628,33 @@ export default function App() {
             <InicioDashboard
               activeSchool={activeSchool}
               currentUser={currentUser}
+              students={students}
               onNavigate={handleNavigateView}
             />
+          ) : currentView.startsWith('modulo-') ? (
+            <ServicosModulo modulo={currentView} onNavigate={handleNavigateView} />
+          ) : currentView === 'aulas-distribuicao' ? (
+            <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
+          ) : currentView === 'aulas-lancamento' ? (
+            <AulasMain
+              modo="lancamento"
+              activeSchool={activeSchool}
+              currentUser={currentUser}
+              onShowToast={showToast}
+              onNavigate={handleNavigateView}
+            />
+          ) : currentView === 'aulas-dadas' ? (
+            <AulasMain
+              modo="dadas"
+              activeSchool={activeSchool}
+              currentUser={currentUser}
+              onShowToast={showToast}
+              onNavigate={handleNavigateView}
+            />
+          ) : currentView === 'relatorios' ? (
+            <TelaEmBreve titulo="Relatórios" onNavigate={handleNavigateView} />
+          ) : currentView === 'configuracoes' ? (
+            <TelaEmBreve titulo="Configurações" onNavigate={handleNavigateView} />
           ) : currentView === 'transporte-escolar' || currentView === 'transporte' ? (
             <TransporteEscolarMain
               activeSchool={activeSchool}

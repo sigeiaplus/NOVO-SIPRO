@@ -42,13 +42,6 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
     white: 'text-white',
   }[theme];
 
-  const plusColor = {
-    light: 'text-[#F07824]',
-    dark: 'text-[#F07824]',
-    colored: 'text-[#F07824]',
-    white: 'text-[#FDBA8A]',
-  }[theme];
-
   return (
     <div className={`inline-flex items-center gap-2.5 font-sans select-none ${className}`}>
       {variant !== 'text' && (
@@ -69,7 +62,6 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
         <div className="flex flex-col">
           <div className={`font-black tracking-tight leading-none ${textSizes[size]} ${textColor} flex items-center`}>
             <span>SIREDE</span>
-            <span className={plusColor}>+</span>
           </div>
           {showTextSubtitle && (
             <span className="text-[9px] uppercase tracking-widest font-extrabold opacity-75 mt-0.5">

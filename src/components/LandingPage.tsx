@@ -125,7 +125,7 @@ export const LandingPage: React.FC = () => (
           />
           <span className="min-w-0 leading-tight">
             <span className="block text-2xl font-black tracking-tight text-[#F97316]">
-              SIREDE<span className="text-[#9A3412]">+</span>
+              SIREDE
             </span>
             <span className="block truncate text-xs font-semibold uppercase tracking-wider text-slate-600">
               Secretaria &amp; Administração Escolar
@@ -205,7 +205,7 @@ export const LandingPage: React.FC = () => (
                 />
                 <div className="leading-tight">
                   <p className="text-4xl font-black tracking-tight">
-                    SIREDE<span className="text-[#FFEDD5]">+</span>
+                    SIREDE
                   </p>
                   <p className="mt-1 text-sm font-semibold uppercase tracking-wider text-[#FFEDD5]">
                     Secretaria &amp; Administração
