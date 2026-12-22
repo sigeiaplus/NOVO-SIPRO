@@ -146,13 +146,13 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   const linhasPendencias = [
     {
       titulo: 'Alunos com cadastro pendente',
-      descricao: 'Serve para conferir e completar o cadastro desses alunos.',
+      descricao: 'Cadastro incompleto esperando conferência.',
       quantidade: resumo.pendentes,
       view: 'pesquisar-aluno',
     },
     {
       titulo: 'Alunos ativos sem enturmação',
-      descricao: 'Serve para colocar esses alunos nas suas turmas.',
+      descricao: 'Ativos ainda fora de turma, aguardando enturmação.',
       quantidade: resumo.semEnturmacao,
       view: 'enturmar',
     },

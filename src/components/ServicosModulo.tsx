@@ -26,12 +26,13 @@ import {
  *
  * O menu lateral só tem os módulos (Início, Matriz Curricular, Alunos,
  * Aulas, Escola e Secretaria). Ao clicar num módulo, abre esta tela com
- * cards clicáveis: só ícone + nome. Sem botão dentro do
+ * cards clicáveis: ícone, nome e uma linha do que cada um faz. Sem botão dentro do
  * card — o card inteiro clica e navega.
  */
 
 interface ServicoCard {
   titulo: string;
+  descricao: string;
   view: string;
   icon: React.ComponentType<{ className?: string }>;
   emBreve?: boolean;
@@ -48,26 +49,31 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Matriz Curricular',
+        descricao: 'As matrizes da escola, organizadas por etapa e ano.',
         view: 'matriz-matriz',
         icon: Layers3,
       },
       {
         titulo: 'Componentes (Grade)',
+        descricao: 'Disciplinas de cada matriz, com carga horária.',
         view: 'matriz-componentes',
         icon: BookOpen,
       },
       {
         titulo: 'Parâmetros',
+        descricao: 'Regras da matriz: média, frequência mínima e afins.',
         view: 'matriz-parametro',
         icon: ClipboardList,
       },
       {
         titulo: 'Divisões',
+        descricao: 'Trimestres e demais divisões do ano letivo.',
         view: 'matriz-divisao',
         icon: ListChecks,
       },
       {
         titulo: 'Período Letivo',
+        descricao: 'Anos letivos, datas de início e término.',
         view: 'matriz-periodo',
         icon: CalendarDays,
       },
@@ -78,26 +84,31 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Pesquisar Aluno',
+        descricao: 'Ache um aluno pelo nome ou matrícula.',
         view: 'pesquisar-aluno',
         icon: Search,
       },
       {
         titulo: 'Matrículas',
+        descricao: 'Entrada, saída e situação de cada matrícula.',
         view: 'matriculas',
         icon: GraduationCap,
       },
       {
         titulo: 'Enturmar',
+        descricao: 'Coloque cada aluno na turma certa.',
         view: 'enturmar',
         icon: Users,
       },
       {
         titulo: 'Avaliação e Frequência',
+        descricao: 'Notas e faltas, turma por turma.',
         view: 'avaliacao-frequencia',
         icon: ClipboardCheck,
       },
       {
         titulo: 'Encerramento',
+        descricao: 'Fecha o ano do aluno: aprovado, reprovado ou reclassificado.',
         view: 'encerramento-ano-letivo',
         icon: CheckCircle2,
       },
@@ -108,16 +119,19 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Distribuição Semanal',
+        descricao: 'Quantas aulas de cada disciplina em cada dia.',
         view: 'aulas-distribuicao',
         icon: CalendarDays,
       },
       {
         titulo: 'Lançamento de Aulas',
+        descricao: 'Gere as aulas do período pela distribuição.',
         view: 'aulas-lancamento',
         icon: BookOpenCheck,
       },
       {
         titulo: 'Aulas Dadas',
+        descricao: 'Marque o que foi lecionado e registre a chamada.',
         view: 'aulas-dadas',
         icon: Clock,
       },
@@ -128,6 +142,7 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Transporte Escolar',
+        descricao: 'Rotas, veículos e alunos que usam o transporte.',
         view: 'transporte-escolar',
         icon: Bus,
       },
@@ -138,22 +153,26 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Fechamento de Divisão',
+        descricao: 'Fecha trimestre por turma e disciplina.',
         view: 'fechamento-trimestres',
         icon: ClipboardCheck,
       },
       {
         titulo: 'Redes e Configurações',
+        descricao: 'Rede de ensino da escola e regras do ano.',
         view: 'redes-configuracoes',
         icon: Network,
       },
       {
         titulo: 'Relatórios',
+        descricao: 'Documentos e listas da secretaria, em construção.',
         view: 'relatorios',
         icon: FileText,
         emBreve: true,
       },
       {
         titulo: 'Configurações',
+        descricao: 'Ajustes gerais do sistema, em construção.',
         view: 'configuracoes',
         icon: Settings,
         emBreve: true,
@@ -203,7 +222,10 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
                   </span>
                 )}
               </div>
-              <p className="text-sm font-black text-slate-900">{servico.titulo}</p>
+              <div className="space-y-1">
+                <p className="text-sm font-black text-slate-900">{servico.titulo}</p>
+                <p className="text-xs font-medium text-slate-500 leading-relaxed">{servico.descricao}</p>
+              </div>
             </button>
           );
         })}
