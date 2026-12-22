@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 /**
  * Lista seletiva própria do SIREDE: substitui visualmente todo <select>
- * nativo (dropdown azul do navegador) por botão + lista laranja do
+ * nativo (dropdown azul do navegador) por botão + lista azul/verde do
  * sistema, sem mudar valor, opções nem onChange das telas. O select
  * original fica oculto e continua sendo a fonte do valor; escolher na
  * lista dispara input/change como o navegador faria.

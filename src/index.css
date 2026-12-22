@@ -1,80 +1,123 @@
 @import "tailwindcss";
 
 /*
- * SIREDE+ — identidade visual recuperada do final-sipro
- * (laranja #F97316, hover #EA580C, fundo #F8FAFC, texto #0F172A, Inter).
- * Somente camada visual: a paleta azul (sky/blue) usada em todo o sistema
- * passa a ser a escala laranja institucional, sem alterar componentes,
- * regras, consultas ou qualquer comportamento.
+ * SIREDE — identidade visual azul e verde
+ * (azul #0C326F, verde #12A437, fundo #F8FAFC, texto #0F172A, Inter).
+ * Somente camada visual: as escalas sky/blue/indigo/cyan/orange usadas
+ * no sistema passam a ser azul (estrutura) e verde (destaque), sem
+ * alterar componentes, regras, consultas ou qualquer comportamento.
  */
 @theme {
-  /* Laranja institucional SIREDE+: claro, vivo e marcante */
-  --color-sirede-50: #fff7f0;
-  --color-sirede-100: #ffeddd;
-  --color-sirede-200: #ffd9be;
-  --color-sirede-300: #ffbe8f;
-  --color-sirede-400: #ff9a45;
-  --color-sirede-500: #f97316;
-  --color-sirede-600: #ea580c;
-  --color-sirede-700: #f97316;
-  --color-sirede-800: #ea580c;
-  --color-sirede-850: #ea580c;
-  --color-sirede-900: #c2410c;
-  --color-sirede-950: #9a3412;
+  /* Azul #0C326F (estrutura) + verde #12A437 (destaque) */
+  --color-sirede-50: #eef4fb;
+  --color-sirede-100: #dbe7f5;
+  --color-sirede-200: #b9d0ea;
+  --color-sirede-300: #84a9d4;
+  --color-sirede-400: #12A437;
+  --color-sirede-500: #12A437;
+  --color-sirede-600: #0e8a2e;
+  --color-sirede-700: #0C326F;
+  --color-sirede-800: #0C326F;
+  --color-sirede-850: #0a2a5e;
+  --color-sirede-900: #08234d;
+  --color-sirede-950: #061a3a;
 
-  /* Azul institucional antigo -> laranja SIREDE+ */
-  --color-sky-50: #fff7f0;
-  --color-sky-100: #ffeddd;
-  --color-sky-200: #ffd9be;
-  --color-sky-300: #ffbe8f;
-  --color-sky-400: #ff9a45;
-  --color-sky-500: #f97316;
-  --color-sky-600: #ea580c;
-  --color-sky-700: #f97316;
-  --color-sky-800: #ea580c;
-  --color-sky-850: #ea580c;
-  --color-sky-900: #c2410c;
-  --color-sky-950: #9a3412;
+  /* Escalas antigas -> azul/verde SIREDE */
+  --color-sky-50: #eef4fb;
+  --color-sky-100: #dbe7f5;
+  --color-sky-200: #b9d0ea;
+  --color-sky-300: #84a9d4;
+  --color-sky-400: #12A437;
+  --color-sky-500: #12A437;
+  --color-sky-600: #0e8a2e;
+  --color-sky-700: #0C326F;
+  --color-sky-800: #0C326F;
+  --color-sky-850: #0a2a5e;
+  --color-sky-900: #08234d;
+  --color-sky-950: #061a3a;
 
-  --color-blue-50: #fff7f0;
-  --color-blue-100: #ffeddd;
-  --color-blue-200: #ffd9be;
-  --color-blue-300: #ffbe8f;
-  --color-blue-400: #ff9a45;
-  --color-blue-500: #f97316;
-  --color-blue-600: #ea580c;
-  --color-blue-700: #f97316;
-  --color-blue-800: #ea580c;
-  --color-blue-850: #ea580c;
-  --color-blue-900: #c2410c;
-  --color-blue-950: #9a3412;
+  --color-blue-50: #eef4fb;
+  --color-blue-100: #dbe7f5;
+  --color-blue-200: #b9d0ea;
+  --color-blue-300: #84a9d4;
+  --color-blue-400: #12A437;
+  --color-blue-500: #12A437;
+  --color-blue-600: #0e8a2e;
+  --color-blue-700: #0C326F;
+  --color-blue-800: #0C326F;
+  --color-blue-850: #0a2a5e;
+  --color-blue-900: #08234d;
+  --color-blue-950: #061a3a;
 
-  /* Gradientes e destaques azulados -> laranja SIREDE+ */
-  --color-indigo-50: #fff7f0;
-  --color-indigo-100: #ffeddd;
-  --color-indigo-200: #ffd9be;
-  --color-indigo-300: #ffbe8f;
-  --color-indigo-400: #ff9a45;
-  --color-indigo-500: #f97316;
-  --color-indigo-600: #ea580c;
-  --color-indigo-700: #f97316;
-  --color-indigo-800: #ea580c;
-  --color-indigo-850: #ea580c;
-  --color-indigo-900: #c2410c;
-  --color-indigo-950: #9a3412;
+  /* Gradientes e destaques -> azul/verde SIREDE */
+  --color-indigo-50: #eef4fb;
+  --color-indigo-100: #dbe7f5;
+  --color-indigo-200: #b9d0ea;
+  --color-indigo-300: #84a9d4;
+  --color-indigo-400: #12A437;
+  --color-indigo-500: #12A437;
+  --color-indigo-600: #0e8a2e;
+  --color-indigo-700: #0C326F;
+  --color-indigo-800: #0C326F;
+  --color-indigo-850: #0a2a5e;
+  --color-indigo-900: #08234d;
+  --color-indigo-950: #061a3a;
 
-  --color-cyan-50: #fff7f0;
-  --color-cyan-100: #ffeddd;
-  --color-cyan-200: #ffd9be;
-  --color-cyan-300: #ffbe8f;
-  --color-cyan-400: #ff9a45;
-  --color-cyan-500: #f97316;
-  --color-cyan-600: #ea580c;
-  --color-cyan-700: #f97316;
-  --color-cyan-800: #ea580c;
-  --color-cyan-850: #ea580c;
-  --color-cyan-900: #c2410c;
-  --color-cyan-950: #9a3412;
+  --color-cyan-50: #eef4fb;
+  --color-cyan-100: #dbe7f5;
+  --color-cyan-200: #b9d0ea;
+  --color-cyan-300: #84a9d4;
+  --color-cyan-400: #12A437;
+  --color-cyan-500: #12A437;
+  --color-cyan-600: #0e8a2e;
+  --color-cyan-700: #0C326F;
+  --color-cyan-800: #0C326F;
+  --color-cyan-850: #0a2a5e;
+  --color-cyan-900: #08234d;
+  --color-cyan-950: #061a3a;
+
+
+  /* Laranja padrao do Tailwind -> azul/verde SIREDE */
+  --color-orange-50: #eef4fb;
+  --color-orange-100: #dbe7f5;
+  --color-orange-200: #b9d0ea;
+  --color-orange-300: #84a9d4;
+  --color-orange-400: #12A437;
+  --color-orange-500: #12A437;
+  --color-orange-600: #0e8a2e;
+  --color-orange-700: #0C326F;
+  --color-orange-800: #0C326F;
+  --color-orange-850: #0a2a5e;
+  --color-orange-900: #08234d;
+  --color-orange-950: #061a3a;
+
+  /* amber padrao -> azul/verde SIREDE */
+  --color-amber-50: #eef4fb;
+  --color-amber-100: #dbe7f5;
+  --color-amber-200: #b9d0ea;
+  --color-amber-300: #84a9d4;
+  --color-amber-400: #12A437;
+  --color-amber-500: #12A437;
+  --color-amber-600: #0e8a2e;
+  --color-amber-700: #0C326F;
+  --color-amber-800: #0C326F;
+  --color-amber-850: #0a2a5e;
+  --color-amber-900: #08234d;
+  --color-amber-950: #061a3a;
+
+  /* yellow padrao -> azul/verde SIREDE */
+  --color-yellow-50: #eef4fb;
+  --color-yellow-100: #dbe7f5;
+  --color-yellow-200: #b9d0ea;
+  --color-yellow-300: #84a9d4;
+  --color-yellow-400: #12A437;
+  --color-yellow-500: #12A437;
+  --color-yellow-600: #0e8a2e;
+  --color-yellow-700: #0C326F;
+  --color-yellow-800: #0C326F;
+  --color-yellow-850: #0a2a5e;
+  --color-yellow-900: #08234d;
+  --color-yellow-950: #061a3a;
 
   --font-sans: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
@@ -89,7 +132,7 @@ body {
 }
 
 ::selection {
-  background-color: #f97316;
+  background-color: #12a437;
   color: #fff;
 }
 
@@ -106,8 +149,8 @@ textarea {
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):focus,
 select:focus,
 textarea:focus {
-  border-color: #f97316;
-  box-shadow: 0 0 0 3px rgb(249 115 22 / 0.22);
+  border-color: #12a437;
+  box-shadow: 0 0 0 3px rgb(18 164 55 / 0.22);
   outline: none;
 }
 
@@ -137,7 +180,7 @@ textarea[data-preserve-case] {
 
 input[type="checkbox"],
 input[type="radio"] {
-  accent-color: #f97316;
+  accent-color: #12a437;
 }
 
 /* Botões: foco visível, transição e estado desabilitado padronizados */
@@ -148,7 +191,7 @@ button {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid #f97316;
+  outline: 2px solid #12a437;
   outline-offset: 2px;
 }
 
@@ -167,14 +210,14 @@ table tbody tr {
 }
 
 table tbody tr:hover {
-  background-color: rgb(249 115 22 / 0.05);
+  background-color: rgb(18 164 55 / 0.05);
 }
 
 /* Rolagem suave nas áreas de tabela em telas pequenas */
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: #ffbe8f transparent;
+  scrollbar-color: #84a9d4 transparent;
 }
 
 /* ---------- Responsividade ---------- */
@@ -226,7 +269,7 @@ select {
   padding: 0.5rem 2.25rem 0.5rem 0.75rem;
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ea580c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230C326F' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   cursor: pointer;
@@ -375,14 +418,14 @@ select:disabled {
   font-family: var(--font-sans); font-size: 0.875rem; font-weight: 600; color: #0f172a;
   background: #fff; border: 1px solid #cbd5e1; border-radius: 0.75rem; cursor: pointer; text-align: left;
 }
-.sirede-select-botao:hover { border-color: #fdba74; }
-.sirede-select-botao:focus-visible { border-color: #f97316; box-shadow: 0 0 0 3px rgb(249 115 22 / 0.22); outline: none; }
+.sirede-select-botao:hover { border-color: #84a9d4; }
+.sirede-select-botao:focus-visible { border-color: #12a437; box-shadow: 0 0 0 3px rgb(18 164 55 / 0.22); outline: none; }
 .sirede-select-botao:disabled { background: #f1f5f9; color: #64748b; cursor: not-allowed; }
 .sirede-select-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sirede-select-seta { color: #ea580c; flex-shrink: 0; }
+.sirede-select-seta { color: #0e8a2e; flex-shrink: 0; }
 .sirede-select-lista {
   position: fixed; z-index: 9999; overflow-y: auto; padding: 0.35rem;
-  background: #fff; border: 1px solid #fed7aa; border-radius: 0.9rem;
+  background: #fff; border: 1px solid #b9d0ea; border-radius: 0.9rem;
   box-shadow: 0 18px 40px rgb(154 52 18 / 0.18); font-family: var(--font-sans);
 }
 .sirede-select-item {
@@ -390,8 +433,8 @@ select:disabled {
   font-family: var(--font-sans); font-size: 0.875rem; font-weight: 600; color: #0f172a;
   background: transparent; border: 0; border-radius: 0.6rem; cursor: pointer; min-height: 2.75rem;
 }
-.sirede-select-item:hover, .sirede-select-item:focus-visible { background: #fff7ed; outline: none; }
-.sirede-select-item-ativo { background: #ffedd5; color: #9a3412; }
+.sirede-select-item:hover, .sirede-select-item:focus-visible { background: #eef4fb; outline: none; }
+.sirede-select-item-ativo { background: #dbe7f5; color: #08234d; }
 .sirede-select-item:disabled { color: #94a3b8; cursor: not-allowed; }
 @media (max-width: 640px) {
   .sirede-select-botao, .sirede-select-item { font-size: 16px; min-height: 2.75rem; }

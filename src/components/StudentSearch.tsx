@@ -296,7 +296,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 placeholder="Código SIMADE"
                 value={filters.codigoSimade}
                 onChange={(e) => setFilters({ ...filters, codigoSimade: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#F07824] focus:border-[#F07824] text-slate-800 placeholder:text-slate-400 font-medium"
+                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#12a437] focus:border-[#12a437] text-slate-800 placeholder:text-slate-400 font-medium"
               />
             </div>
 
@@ -306,7 +306,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 placeholder="Código INEP"
                 value={filters.codigoInep}
                 onChange={(e) => setFilters({ ...filters, codigoInep: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#F07824] focus:border-[#F07824] text-slate-800 placeholder:text-slate-400 font-medium"
+                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#12a437] focus:border-[#12a437] text-slate-800 placeholder:text-slate-400 font-medium"
               />
             </div>
           </div>
@@ -319,7 +319,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 placeholder="Nome do Aluno"
                 value={filters.nomeAluno}
                 onChange={(e) => setFilters({ ...filters, nomeAluno: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#F07824] focus:border-[#F07824] text-slate-800 placeholder:text-slate-400 font-medium"
+                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#12a437] focus:border-[#12a437] text-slate-800 placeholder:text-slate-400 font-medium"
               />
             </div>
 
@@ -560,7 +560,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                             {/* Popup Menu styled according to screenshot 2 */}
                             {activeOverflowMenu === student.id && (
                               <div className="absolute right-0 mt-1 w-56 bg-white border border-slate-300 rounded-xl shadow-2xl overflow-hidden z-50 text-left">
-                                <div className="bg-[#C75A10] text-white px-3 py-2 text-xs font-bold truncate">
+                                <div className="bg-[#0c326f] text-white px-3 py-2 text-xs font-bold truncate">
                                   {student.nomeCompleto}
                                 </div>
 
@@ -570,7 +570,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                                       onOpenForm('VISUALIZAR', student);
                                       setActiveOverflowMenu(null);
                                     }}
-                                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#C75A10] flex items-center gap-2"
+                                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#0c326f] flex items-center gap-2"
                                   >
                                     <FileText className="w-3.5 h-3.5 text-blue-600" />
                                     <span>Cadastro do Aluno</span>
@@ -582,7 +582,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                                       setHistoryModalType('ESCOLAS');
                                       setActiveOverflowMenu(null);
                                     }}
-                                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#C75A10] flex items-center gap-2"
+                                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#0c326f] flex items-center gap-2"
                                   >
                                     <History className="w-3.5 h-3.5 text-blue-600" />
                                     <span className="font-semibold text-rose-700">Histórico de Escolas</span>
@@ -594,7 +594,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                                       setHistoryModalType('MATRICULAS');
                                       setActiveOverflowMenu(null);
                                     }}
-                                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#C75A10] flex items-center gap-2"
+                                    className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#0c326f] flex items-center gap-2"
                                   >
                                     <GraduationCap className="w-3.5 h-3.5 text-blue-600" />
                                     <span>Histórico de Matrículas</span>
@@ -703,7 +703,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
           <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-slate-200 animate-fadeIn">
             
-            <div className="bg-[#C75A10] p-5 text-white flex items-center justify-between">
+            <div className="bg-[#0c326f] p-5 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-white/10 rounded-xl">
                   {historyModalType === 'ESCOLAS' ? (
@@ -816,7 +816,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                   setHistoryModalStudent(null);
                   setHistoryModalType(null);
                 }}
-                className="bg-[#C75A10] text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-[#9A4A12] transition-colors"
+                className="bg-[#0c326f] text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-[#0c326f] transition-colors"
               >
                 Fechar Histórico
               </button>

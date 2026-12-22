@@ -194,7 +194,7 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
     <div className="space-y-5 pb-12 animate-fade-in">
       <div className="space-y-1">
         <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2">
-          <Building2 className="w-6 h-6 text-[#F97316] shrink-0" />
+          <Building2 className="w-6 h-6 text-[#12a437] shrink-0" />
           <span>{info.titulo}</span>
         </h1>
         <p className="text-sm font-semibold text-slate-600">
@@ -213,7 +213,7 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
               className="text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-orange-300 hover:bg-orange-50/60 active:scale-[0.99] transition-all cursor-pointer space-y-3"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="p-3 rounded-2xl bg-orange-100 text-[#C2410C]">
+                <div className="p-3 rounded-2xl bg-orange-100 text-[#0c326f]">
                   <Icon className="w-6 h-6" />
                 </div>
                 {servico.emBreve && (
@@ -242,7 +242,7 @@ interface TelaEmBreveProps {
 /** Tela honesta para serviço que ainda não existe (Relatórios, Configurações). */
 export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, onNavigate }) => (
   <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-8 sm:p-10 my-6 max-w-2xl mx-auto text-center space-y-4 animate-fade-in">
-    <div className="w-16 h-16 bg-orange-50 text-[#EA580C] rounded-3xl flex items-center justify-center mx-auto border border-orange-200/80">
+    <div className="w-16 h-16 bg-orange-50 text-[#0e8a2e] rounded-3xl flex items-center justify-center mx-auto border border-orange-200/80">
       <Construction className="w-8 h-8" />
     </div>
     <div className="space-y-2">
@@ -256,7 +256,7 @@ export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, onNavigate }) 
     <button
       type="button"
       onClick={() => onNavigate('modulo-secretaria')}
-      className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-100 hover:bg-orange-200 text-[#9A3412] font-extrabold text-xs rounded-xl transition-all cursor-pointer"
+      className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-100 hover:bg-orange-200 text-[#08234d] font-extrabold text-xs rounded-xl transition-all cursor-pointer"
     >
       <ArrowLeft className="w-4 h-4" />
       <span>Voltar para Secretaria</span>

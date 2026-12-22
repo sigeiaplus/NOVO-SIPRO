@@ -89,8 +89,8 @@ const BotaoAcesso: React.FC<{ variante?: 'primario' | 'claro'; className?: strin
     href={ACESSO_URL}
     className={
       variante === 'primario'
-        ? `inline-flex items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-7 py-4 text-sm font-extrabold tracking-wide text-white shadow-[0_10px_24px_rgba(154,52,18,0.28)] transition duration-300 hover:-translate-y-0.5 hover:bg-[#C2410C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] ${className}`
-        : `inline-flex items-center justify-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-extrabold tracking-wide text-[#C2410C] shadow-[0_10px_24px_rgba(124,45,18,0.35)] transition duration-300 hover:-translate-y-0.5 hover:bg-[#FFF7ED] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] ${className}`
+        ? `inline-flex items-center justify-center gap-2 rounded-xl bg-[#0e8a2e] px-7 py-4 text-sm font-extrabold tracking-wide text-white shadow-[0_10px_24px_rgba(154,52,18,0.28)] transition duration-300 hover:-translate-y-0.5 hover:bg-[#0c326f] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] ${className}`
+        : `inline-flex items-center justify-center gap-2 rounded-xl bg-white px-7 py-4 text-sm font-extrabold tracking-wide text-[#0c326f] shadow-[0_10px_24px_rgba(124,45,18,0.35)] transition duration-300 hover:-translate-y-0.5 hover:bg-[#eef4fb] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] ${className}`
     }
   >
     ACESSAR O SISTEMA
@@ -99,32 +99,32 @@ const BotaoAcesso: React.FC<{ variante?: 'primario' | 'claro'; className?: strin
 );
 
 export const LandingPage: React.FC = () => (
-  <div className="min-h-screen bg-[#FFF7ED] font-sans text-slate-900 antialiased">
+  <div className="min-h-screen bg-[#eef4fb] font-sans text-slate-900 antialiased">
     {/* Barra institucional superior */}
-    <div className="bg-[#7C2D12] text-white">
+    <div className="bg-[#061a3a] text-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-6 gap-y-1 px-4 py-2 text-center text-xs font-semibold tracking-wide sm:justify-between sm:px-6 sm:text-left lg:px-8">
         <span className="inline-flex items-center gap-2">
-          <Landmark className="h-4 w-4 text-[#FDBA74]" aria-hidden="true" />
+          <Landmark className="h-4 w-4 text-[#84a9d4]" aria-hidden="true" />
           SIGEIA — Sistema Integrado de Gestão Escolar
         </span>
-        <span className="hidden items-center gap-2 text-[#FFEDD5] md:inline-flex">
-          <LockKeyhole className="h-4 w-4 text-[#FDBA74]" aria-hidden="true" />
+        <span className="hidden items-center gap-2 text-[#dbe7f5] md:inline-flex">
+          <LockKeyhole className="h-4 w-4 text-[#84a9d4]" aria-hidden="true" />
           Acesso restrito a servidores autorizados
         </span>
       </div>
     </div>
 
     {/* Cabeçalho */}
-    <header className="sticky top-0 z-40 border-b border-[#FED7AA] bg-white shadow-[0_2px_12px_rgba(154,52,18,0.08)]">
+    <header className="sticky top-0 z-40 border-b border-[#b9d0ea] bg-white shadow-[0_2px_12px_rgba(154,52,18,0.08)]">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-        <a href="#inicio" className="flex min-w-0 items-center gap-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-xl">
+        <a href="#inicio" className="flex min-w-0 items-center gap-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-xl">
           <img
             src="/sipro_logo.svg"
             alt="SIREDE"
-            className="h-12 w-12 shrink-0 rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] object-contain p-1.5"
+            className="h-12 w-12 shrink-0 rounded-2xl border border-[#b9d0ea] bg-[#eef4fb] object-contain p-1.5"
           />
           <span className="min-w-0 leading-tight">
-            <span className="block text-2xl font-black tracking-tight text-[#F97316]">
+            <span className="block text-2xl font-black tracking-tight text-[#12a437]">
               SIREDE
             </span>
             <span className="block truncate text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -134,38 +134,38 @@ export const LandingPage: React.FC = () => (
         </a>
 
         <nav className="hidden items-center gap-8 text-sm font-bold text-slate-700 lg:flex" aria-label="Navegação da página">
-          <a href="#sistema" className="transition hover:text-[#EA580C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+          <a href="#sistema" className="transition hover:text-[#0e8a2e] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
             O sistema
           </a>
-          <a href="#modulos" className="transition hover:text-[#EA580C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+          <a href="#modulos" className="transition hover:text-[#0e8a2e] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
             Módulos
           </a>
-          <a href="#acesso" className="transition hover:text-[#EA580C] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+          <a href="#acesso" className="transition hover:text-[#0e8a2e] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
             Como acessar
           </a>
         </nav>
 
         <BotaoAcesso className="shrink-0 px-4 py-3 sm:px-6" />
       </div>
-      <div className="h-1 bg-gradient-to-r from-[#9A3412] via-[#F97316] to-[#FDBA74]" aria-hidden="true" />
+      <div className="h-1 bg-gradient-to-r from-[#08234d] via-[#12a437] to-[#84a9d4]" aria-hidden="true" />
     </header>
 
     <main id="inicio">
       {/* Hero */}
-      <section id="sistema" className="bg-[#FFF7ED]">
+      <section id="sistema" className="bg-[#eef4fb]">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-24">
           <div className="animate-[fadeUp_.6s_ease_both]">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#FDBA74] bg-white px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#C2410C]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#84a9d4] bg-white px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0c326f]">
               <GraduationCap className="h-4 w-4" aria-hidden="true" />
               Gestão da rede escolar
             </span>
 
-            <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#7C2D12] sm:text-5xl lg:text-6xl">
+            <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#061a3a] sm:text-5xl lg:text-6xl">
               SIREDE — Sistema de Gestão e Secretaria Escolar
             </h1>
 
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-700">
-              O <strong className="text-[#9A3412]">SIREDE</strong> organiza matrículas, turmas, matriz
+              O <strong className="text-[#08234d]">SIREDE</strong> organiza matrículas, turmas, matriz
               curricular, avaliações, frequência, horários, transporte e relatórios da secretaria em um
               só lugar, com os dados da rede centralizados e o acesso controlado por perfil.
             </p>
@@ -174,7 +174,7 @@ export const LandingPage: React.FC = () => (
               <BotaoAcesso />
               <a
                 href="#modulos"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#EA580C] bg-white px-7 py-[14px] text-sm font-extrabold tracking-wide text-[#C2410C] transition duration-300 hover:-translate-y-0.5 hover:bg-[#FFEDD5] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0e8a2e] bg-white px-7 py-[14px] text-sm font-extrabold tracking-wide text-[#0c326f] transition duration-300 hover:-translate-y-0.5 hover:bg-[#dbe7f5] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4]"
               >
                 CONHECER OS MÓDULOS
               </a>
@@ -183,7 +183,7 @@ export const LandingPage: React.FC = () => (
             <ul className="mt-10 space-y-3">
               {compromissos.map((item) => (
                 <li key={item} className="flex items-start gap-3 text-[15px] font-medium leading-relaxed text-slate-700">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#EA580C]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0e8a2e]" aria-hidden="true" />
                   {item}
                 </li>
               ))}
@@ -192,7 +192,7 @@ export const LandingPage: React.FC = () => (
 
           {/* Painel institucional */}
           <div
-            className="animate-[fadeUp_.6s_ease_both] overflow-hidden rounded-[28px] bg-gradient-to-br from-[#9A3412] via-[#EA580C] to-[#F97316] text-white shadow-[0_24px_60px_rgba(154,52,18,0.30)]"
+            className="animate-[fadeUp_.6s_ease_both] overflow-hidden rounded-[28px] bg-gradient-to-br from-[#08234d] via-[#0e8a2e] to-[#12a437] text-white shadow-[0_24px_60px_rgba(154,52,18,0.30)]"
             style={{ animationDelay: '120ms' }}
           >
             <div className="p-8 sm:p-10">
@@ -207,13 +207,13 @@ export const LandingPage: React.FC = () => (
                   <p className="text-4xl font-black tracking-tight">
                     SIREDE
                   </p>
-                  <p className="mt-1 text-sm font-semibold uppercase tracking-wider text-[#FFEDD5]">
+                  <p className="mt-1 text-sm font-semibold uppercase tracking-wider text-[#dbe7f5]">
                     Secretaria &amp; Administração
                   </p>
                 </div>
               </div>
 
-              <p className="mt-8 text-base leading-relaxed text-[#FFF7ED]">
+              <p className="mt-8 text-base leading-relaxed text-[#eef4fb]">
                 Portal da secretaria escolar para o acompanhamento completo da rede: do cadastro do
                 aluno ao encerramento do ano letivo.
               </p>
@@ -227,36 +227,36 @@ export const LandingPage: React.FC = () => (
                 ].map(({ Icon, rotulo }) => (
                   <div
                     key={rotulo}
-                    className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3.5 text-[#9A3412] transition duration-300 hover:-translate-y-0.5"
+                    className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3.5 text-[#08234d] transition duration-300 hover:-translate-y-0.5"
                   >
-                    <Icon className="h-6 w-6 shrink-0 text-[#EA580C]" aria-hidden="true" />
+                    <Icon className="h-6 w-6 shrink-0 text-[#0e8a2e]" aria-hidden="true" />
                     <span className="text-sm font-extrabold leading-tight">{rotulo}</span>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-8 flex items-start gap-3 rounded-2xl bg-[#7C2D12] px-5 py-4">
-                <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-[#FDBA74]" aria-hidden="true" />
-                <p className="text-sm leading-relaxed text-[#FFEDD5]">
+              <div className="mt-8 flex items-start gap-3 rounded-2xl bg-[#061a3a] px-5 py-4">
+                <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-[#84a9d4]" aria-hidden="true" />
+                <p className="text-sm leading-relaxed text-[#dbe7f5]">
                   Ambiente oficial de trabalho da secretaria. O acesso é feito pelo portal SIGEIA,
                   somente para servidores autorizados.
                 </p>
               </div>
             </div>
-            <div className="h-2 bg-[#7C2D12]" aria-hidden="true" />
+            <div className="h-2 bg-[#061a3a]" aria-hidden="true" />
           </div>
         </div>
       </section>
 
       {/* Módulos */}
-      <section id="modulos" className="border-y border-[#FED7AA] bg-white">
+      <section id="modulos" className="border-y border-[#b9d0ea] bg-white">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#FDBA74] bg-[#FFF7ED] px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#C2410C]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#84a9d4] bg-[#eef4fb] px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0c326f]">
               <LayoutGrid className="h-4 w-4" aria-hidden="true" />
               Módulos do sistema
             </span>
-            <h2 className="mt-5 text-3xl font-black tracking-tight text-[#7C2D12] sm:text-4xl">
+            <h2 className="mt-5 text-3xl font-black tracking-tight text-[#061a3a] sm:text-4xl">
               Tudo o que a secretaria precisa, em um só sistema
             </h2>
             <p className="mt-4 text-lg leading-relaxed text-slate-600">
@@ -269,13 +269,13 @@ export const LandingPage: React.FC = () => (
             {modulos.map(({ Icon, titulo, texto }, i) => (
               <article
                 key={titulo}
-                className="group animate-[fadeUp_.6s_ease_both] rounded-3xl border border-[#FED7AA] bg-[#FFF7ED] p-7 shadow-[0_8px_24px_rgba(154,52,18,0.08)] transition duration-300 hover:-translate-y-1 hover:border-[#FDBA74] hover:bg-white hover:shadow-[0_16px_36px_rgba(154,52,18,0.16)]"
+                className="group animate-[fadeUp_.6s_ease_both] rounded-3xl border border-[#b9d0ea] bg-[#eef4fb] p-7 shadow-[0_8px_24px_rgba(154,52,18,0.08)] transition duration-300 hover:-translate-y-1 hover:border-[#84a9d4] hover:bg-white hover:shadow-[0_16px_36px_rgba(154,52,18,0.16)]"
                 style={{ animationDelay: `${i * 80}ms` }}
               >
-                <span className="inline-grid h-14 w-14 place-items-center rounded-2xl bg-[#EA580C] text-white shadow-[0_8px_18px_rgba(154,52,18,0.30)] transition duration-300 group-hover:bg-[#C2410C]">
+                <span className="inline-grid h-14 w-14 place-items-center rounded-2xl bg-[#0e8a2e] text-white shadow-[0_8px_18px_rgba(154,52,18,0.30)] transition duration-300 group-hover:bg-[#0c326f]">
                   <Icon className="h-7 w-7" aria-hidden="true" />
                 </span>
-                <h3 className="mt-5 text-xl font-extrabold text-[#7C2D12]">{titulo}</h3>
+                <h3 className="mt-5 text-xl font-extrabold text-[#061a3a]">{titulo}</h3>
                 <p className="mt-2.5 leading-relaxed text-slate-600">{texto}</p>
               </article>
             ))}
@@ -284,14 +284,14 @@ export const LandingPage: React.FC = () => (
       </section>
 
       {/* Como acessar */}
-      <section id="acesso" className="bg-[#FFF7ED]">
+      <section id="acesso" className="bg-[#eef4fb]">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#FDBA74] bg-white px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#C2410C]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#84a9d4] bg-white px-4 py-1.5 text-xs font-extrabold uppercase tracking-widest text-[#0c326f]">
               <UserCheck className="h-4 w-4" aria-hidden="true" />
               Como acessar
             </span>
-            <h2 className="mt-5 text-3xl font-black tracking-tight text-[#7C2D12] sm:text-4xl">
+            <h2 className="mt-5 text-3xl font-black tracking-tight text-[#061a3a] sm:text-4xl">
               Acesso pelo portal único SIGEIA
             </h2>
             <p className="mt-4 text-lg leading-relaxed text-slate-600">
@@ -304,22 +304,22 @@ export const LandingPage: React.FC = () => (
             {passos.map(({ numero, titulo, texto }, i) => (
               <li
                 key={numero}
-                className="animate-[fadeUp_.6s_ease_both] rounded-3xl border border-[#FED7AA] bg-white p-7 shadow-[0_8px_24px_rgba(154,52,18,0.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(154,52,18,0.16)]"
+                className="animate-[fadeUp_.6s_ease_both] rounded-3xl border border-[#b9d0ea] bg-white p-7 shadow-[0_8px_24px_rgba(154,52,18,0.08)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(154,52,18,0.16)]"
                 style={{ animationDelay: `${i * 100}ms` }}
               >
-                <span className="grid h-12 w-12 place-items-center rounded-full bg-[#F97316] text-xl font-black text-white shadow-[0_8px_18px_rgba(154,52,18,0.30)]">
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-[#12a437] text-xl font-black text-white shadow-[0_8px_18px_rgba(154,52,18,0.30)]">
                   {numero}
                 </span>
-                <h3 className="mt-5 text-lg font-extrabold text-[#7C2D12]">{titulo}</h3>
+                <h3 className="mt-5 text-lg font-extrabold text-[#061a3a]">{titulo}</h3>
                 <p className="mt-2 leading-relaxed text-slate-600">{texto}</p>
               </li>
             ))}
           </ol>
 
-          <div className="mx-auto mt-10 flex max-w-3xl items-start gap-4 rounded-3xl border border-[#FDBA74] bg-white px-6 py-5 shadow-[0_8px_24px_rgba(154,52,18,0.08)]">
-            <ShieldCheck className="mt-0.5 h-7 w-7 shrink-0 text-[#EA580C]" aria-hidden="true" />
+          <div className="mx-auto mt-10 flex max-w-3xl items-start gap-4 rounded-3xl border border-[#84a9d4] bg-white px-6 py-5 shadow-[0_8px_24px_rgba(154,52,18,0.08)]">
+            <ShieldCheck className="mt-0.5 h-7 w-7 shrink-0 text-[#0e8a2e]" aria-hidden="true" />
             <p className="leading-relaxed text-slate-700">
-              <strong className="text-[#7C2D12]">Esqueceu a sua senha?</strong> Entre em contato com a
+              <strong className="text-[#061a3a]">Esqueceu a sua senha?</strong> Entre em contato com a
               secretaria escolar para redefinir a sua senha. Nunca compartilhe as suas credenciais de
               acesso com outra pessoa.
             </p>
@@ -328,13 +328,13 @@ export const LandingPage: React.FC = () => (
       </section>
 
       {/* Chamada final */}
-      <section className="bg-gradient-to-r from-[#9A3412] via-[#EA580C] to-[#F97316]">
+      <section className="bg-gradient-to-r from-[#08234d] via-[#0e8a2e] to-[#12a437]">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-8 px-4 py-14 text-center sm:px-6 lg:flex-row lg:justify-between lg:px-8 lg:text-left">
           <div className="max-w-2xl">
             <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
               Pronto para entrar no SIREDE?
             </h2>
-            <p className="mt-3 text-lg leading-relaxed text-[#FFEDD5]">
+            <p className="mt-3 text-lg leading-relaxed text-[#dbe7f5]">
               Acesse pelo portal SIGEIA com as suas credenciais de servidor autorizado.
             </p>
           </div>
@@ -344,7 +344,7 @@ export const LandingPage: React.FC = () => (
     </main>
 
     {/* Rodapé */}
-    <footer className="bg-[#431407] text-[#FFEDD5]">
+    <footer className="bg-[#061a3a] text-[#dbe7f5]">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
@@ -358,23 +358,23 @@ export const LandingPage: React.FC = () => (
               <p className="text-2xl font-black tracking-tight text-white">
                 SIREDE
               </p>
-              <p className="mt-0.5 text-sm font-semibold text-[#FED7AA]">
+              <p className="mt-0.5 text-sm font-semibold text-[#b9d0ea]">
                 Sistema de Gestão e Secretaria Escolar
               </p>
             </div>
           </div>
 
           <nav className="flex flex-wrap gap-x-8 gap-y-3 text-sm font-bold" aria-label="Navegação do rodapé">
-            <a href="#sistema" className="transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+            <a href="#sistema" className="transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
               O sistema
             </a>
-            <a href="#modulos" className="transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+            <a href="#modulos" className="transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
               Módulos
             </a>
-            <a href="#acesso" className="transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+            <a href="#acesso" className="transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
               Como acessar
             </a>
-            <a href={ACESSO_URL} className="text-[#FB923C] transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDBA74] rounded-md">
+            <a href={ACESSO_URL} className="text-[#12a437] transition hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-md">
               Acessar o sistema
             </a>
           </nav>
@@ -385,7 +385,7 @@ export const LandingPage: React.FC = () => (
             <a href="https://sialuno.vercel.app/" className="transition hover:text-white">SIALUNO</a>
           </nav>
 
-        <div className="mt-10 border-t border-[#7C2D12] pt-6 text-sm leading-relaxed text-[#FED7AA]">
+        <div className="mt-10 border-t border-[#061a3a] pt-6 text-sm leading-relaxed text-[#b9d0ea]">
           <p>
             SIGEIA — Sistema Integrado de Gestão Escolar. Ambiente de uso interno, com acesso restrito
             a servidores autorizados.

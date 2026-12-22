@@ -127,8 +127,8 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
               }}
               className={`truncate ${
                 idx === routeInfo.crumbs.length - 1
-                  ? 'font-extrabold text-[#9A3412] bg-orange-50 px-2.5 py-1 rounded-lg border border-orange-200/80'
-                  : 'hover:text-[#C2410C] cursor-pointer font-semibold transition-colors'
+                  ? 'font-extrabold text-[#08234d] bg-orange-50 px-2.5 py-1 rounded-lg border border-orange-200/80'
+                  : 'hover:text-[#0c326f] cursor-pointer font-semibold transition-colors'
               }`}
             >
               {crumb}

@@ -102,7 +102,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     : 'text-black hover:bg-orange-50 hover:text-black'
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${isSelected ? 'text-[#C2410C]' : 'text-[#EA580C]'}`} />
+                <Icon className={`h-4 w-4 shrink-0 ${isSelected ? 'text-[#0c326f]' : 'text-[#0e8a2e]'}`} />
                 <span className="truncate">{item.titulo}</span>
               </button>
             );

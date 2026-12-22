@@ -108,7 +108,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
       <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-4xl overflow-hidden my-8">
         
         {/* Header */}
-        <div className="px-6 py-3.5 bg-[#C75A10] text-white flex items-center justify-between">
+        <div className="px-6 py-3.5 bg-[#0c326f] text-white flex items-center justify-between">
           <h3 className="text-base font-bold tracking-tight">
             Remanejar Aluno: Escolarização
           </h3>
@@ -125,7 +125,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
           
           {/* Section: Remanejamento da Escolarização */}
           <div className="space-y-4">
-            <h4 className="text-sm font-bold text-[#C75A10] border-b border-slate-200 pb-2">
+            <h4 className="text-sm font-bold text-[#0c326f] border-b border-slate-200 pb-2">
               Remanejamento da Escolarização
             </h4>
 
@@ -138,7 +138,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                 <select
                   value={selectedTurno}
                   onChange={(e) => setSelectedTurno(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
                 >
                   <option value="TARDE">TARDE</option>
                   <option value="MATUTINO">MATUTINO</option>
@@ -158,7 +158,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                     setSelectedTurmaId(e.target.value);
                     setValidationError(null);
                   }}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
                 >
                   {turmasDestinoFiltradas.length === 0 ? (
                     <option value="">Nenhuma outra turma disponível</option>
@@ -181,7 +181,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                   type="date"
                   value={dataRemanejamento}
                   onChange={(e) => setDataRemanejamento(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#C75A10]"
+                  className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
                 />
               </div>
             </div>
@@ -190,7 +190,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
             {selectedTurma && (
               <div className="overflow-x-auto border border-slate-200 rounded-lg">
                 <table className="w-full text-xs text-center border-collapse">
-                  <thead className="bg-[#C75A10] text-white uppercase text-[10px] font-bold">
+                  <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold">
                     <tr>
                       <th className="p-2 border-r border-sky-800">Ano Administrativo</th>
                       <th className="p-2 border-r border-sky-800">Período Letivo</th>
@@ -238,13 +238,13 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
 
             <div className="border border-slate-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">
               <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#C75A10] text-white uppercase text-[10px] font-bold">
+                <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold">
                   <tr>
                     <th className="p-2 border-r border-sky-800 w-2/5">TURMA DE ORIGEM</th>
                     <th className="p-2 border-r border-sky-800 w-2/5">TURMA DE DESTINO</th>
                     <th className="p-2 text-center w-1/5" colSpan={2}>CÓPIA DOS LANÇAMENTOS</th>
                   </tr>
-                  <tr className="bg-[#9A4A12] text-sky-200 border-t border-sky-800 text-[9px]">
+                  <tr className="bg-[#0c326f] text-sky-200 border-t border-sky-800 text-[9px]">
                     <th className="p-1 border-r border-sky-800">
                       {turmaAtualNome}
                     </th>
@@ -299,7 +299,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
             <button
               type="submit"
               disabled={loading || !selectedTurma}
-              className="px-6 py-2.5 bg-[#C75A10] hover:bg-[#9A4A12] text-white text-xs font-bold rounded-lg shadow-md transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 bg-[#0c326f] hover:bg-[#0c326f] text-white text-xs font-bold rounded-lg shadow-md transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               <ArrowRightLeft className="w-4 h-4" />
               <span>{loading ? 'REMANEJANDO...' : 'REMANEJAR ALUNO'}</span>
