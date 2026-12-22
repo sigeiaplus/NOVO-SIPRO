@@ -222,7 +222,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
                 {saudacao}
               </h1>
               <p className="text-sky-200 font-bold text-sm sm:text-base">
-                Sistema Inteligente de Gestão Escolar
+                Sistema Inteligente de Registro Estudantil e Dados Escolares
               </p>
               <p className="text-sky-100/80 text-xs sm:text-sm max-w-2xl leading-relaxed">
                 Gerencie informações escolares, matrículas, turmas, alunos e processos administrativos de forma integrada e eficiente.

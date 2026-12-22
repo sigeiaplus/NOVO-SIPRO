@@ -65,7 +65,7 @@ export const SiproLogo: React.FC<SiproLogoProps> = ({
           </div>
           {showTextSubtitle && (
             <span className="text-[9px] uppercase tracking-widest font-extrabold opacity-75 mt-0.5">
-              Sistema de Gestão Escolar
+              Sistema Inteligente de Registro Estudantil e Dados Escolares
             </span>
           )}
         </div>
