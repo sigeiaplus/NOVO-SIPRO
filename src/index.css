@@ -188,13 +188,13 @@ table { max-width: 100%; }
 [role="dialog"], .modal { max-width: calc(100vw - 1.5rem); }
 
 @media (max-width: 768px) {
-  /* Cards e grades em uma coluna, sem rolagem horizontal indevida */
-  .grid { grid-template-columns: minmax(0, 1fr) !important; }
-  main, section { padding-left: 0.75rem; padding-right: 0.75rem; }
-  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* Celular: toque confortável e títulos menores, sem forçar grades
+     intencionais a uma coluna nem quebrar tabelas/cabeçalhos fixos.
+     Tabela larga rola dentro do próprio contêiner .overflow-x-auto. */
   button, a, select { min-height: 2.75rem; }
   h1 { font-size: 1.375rem; line-height: 1.25; }
   h2 { font-size: 1.125rem; line-height: 1.3; }
+  .overflow-x-auto { max-width: 100%; }
 }
 
 @media (max-width: 640px) {
@@ -209,4 +209,41 @@ table { max-width: 100%; }
   button {
     min-height: 2.5rem;
   }
+}
+
+/* ---------- Seleção padronizada (lista suspensa) ---------- */
+/* Mesma fonte, altura, borda e seta em todo select do sistema,
+   inclusive os criados com classes utilitárias diferentes. */
+select {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #0f172a;
+  background-color: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 2.25rem 0.5rem 0.75rem;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23ea580c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  cursor: pointer;
+  max-width: 100%;
+}
+select option {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #fff;
+}
+select:disabled {
+  background-color: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+@media (max-width: 640px) {
+  /* Fonte 16px no celular evita zoom automático ao abrir a lista */
+  select { font-size: 16px; min-height: 2.75rem; }
 }

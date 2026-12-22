@@ -327,7 +327,10 @@ export default function App() {
         if (!res.ok || !data.usuario) throw new Error(data.erro || 'acesso inválido');
         const user: SiproUser = { ...data.usuario, escolaId: data.escola_id || data.usuario.escola_id };
         if (data.token_hash) {
-          try { await getSupabaseClient()?.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash }); } catch {}
+          const { data: sessaoAuth, error: erroSessao } = await getSupabaseClient()!.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash });
+          if (erroSessao || !sessaoAuth?.session) {
+            showToast('Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH para conseguir salvar.', 'warning');
+          }
         }
         handleLoginSuccess(user);
       } catch {
@@ -343,6 +346,7 @@ export default function App() {
 
   // Handle User Logout
   const handleLogout = () => {
+    getSupabaseClient()?.auth.signOut().catch(() => {});
     setCurrentUser(null);
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');

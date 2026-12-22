@@ -36,6 +36,12 @@ import {
   IndicadorFechamento,
 } from './fechamentoDivisaoApi';
 import { Divisao } from '../types/matrizCurricular';
+import { fetchConfiguracaoParaEscola } from './configuracoesApi';
+import { fetchFrequenciaTurma } from './frequenciaApi';
+
+/** Frequência mínima padrão da LDB (75%) quando a rede+ano ainda não
+ *  configurou outro valor em configuracoes_rede.frequencia_minima. */
+export const FREQUENCIA_MINIMA_PADRAO = 75;
 
 const PAGINA = 1000;
 const LOTE_IDS = 60;
@@ -160,7 +166,12 @@ export interface AnaliseAluno {
   situacaoCadastro: string | null;
   apto: boolean;
   pendencias: string[];
-  resultado: 'Aprovado' | 'Reprovado' | null;
+  resultado: 'Aprovado' | 'Reprovado' | 'Reclassificação' | null;
+  /** Frequência anual (presenças/(presenças+faltas) nas divisões normais). */
+  frequenciaPercentual: number | null;
+  frequenciaMinima: number;
+  /** Abaixo da frequência mínima: reclassificação (LDB), não aprovação comum. */
+  reclassificacao: boolean;
   disciplinas: ResultadoDisciplinaAluno[];
 }
 
@@ -197,7 +208,7 @@ export interface EncerramentoRegistro {
   turmaNome: string | null;
   alunoId: string;
   alunoNome: string | null;
-  situacaoFinal: 'Aprovado' | 'Reprovado';
+  situacaoFinal: 'Aprovado' | 'Reprovado' | 'Reclassificação';
   justificativa: string;
   resultadoUtilizado: any;
   mediaMinimaAnual: number | null;
@@ -290,7 +301,7 @@ function mapEncerramentoRow(row: any): EncerramentoRegistro {
     turmaNome: row.turma_nome ?? null,
     alunoId: String(row.aluno_id),
     alunoNome: row.aluno_nome ?? null,
-    situacaoFinal: row.situacao_final === 'Reprovado' ? 'Reprovado' : 'Aprovado',
+    situacaoFinal: row.situacao_final === 'Reprovado' ? 'Reprovado' : row.situacao_final === 'Reclassificação' ? 'Reclassificação' : 'Aprovado',
     justificativa: String(row.justificativa ?? ''),
     resultadoUtilizado: row.resultado_utilizado ?? null,
     mediaMinimaAnual: numeroValido(row.media_minima_anual),
@@ -625,6 +636,38 @@ export async function analisarTurmaEncerramento(
   const pendenciasTurma = [...pendenciasTurmaSet];
   const casas = parametro.quantidadeCasasDecimais;
 
+  // Frequência como referência do encerramento (LDB): mínimo configurável
+  // por rede+ano; sem configuração, padrão declarado de 75%.
+  let frequenciaMinima = FREQUENCIA_MINIMA_PADRAO;
+  if (turma.anoLetivo) {
+    const cfg = await fetchConfiguracaoParaEscola(escolaId, turma.anoLetivo);
+    const cfgMin = cfg.data?.frequenciaMinima;
+    if (cfgMin !== null && cfgMin !== undefined && Number.isFinite(cfgMin)) {
+      frequenciaMinima = cfgMin;
+    } else {
+      avisos.push(
+        `Frequência mínima da rede+ano não configurada; usado o padrão da LDB de ${FREQUENCIA_MINIMA_PADRAO}%. Abaixo dele, o aluno entra como reclassificação.`
+      );
+    }
+  }
+  const freqPorAluno = new Map<string, { presencas: number; faltas: number }>();
+  for (const div of divisoesNormais) {
+    const freqRes = await fetchFrequenciaTurma({
+      turmaId, turmaDisciplinaIds: tdIds, divisaoId: div.id, minimo: frequenciaMinima,
+    });
+    if (freqRes.error) {
+      avisos.push(`Frequência de ${div.nome} não pôde ser consultada (${freqRes.error}); reclassificação por frequência pode ficar incompleta nesta análise.`);
+      continue;
+    }
+    for (const [chave, freq] of Object.entries(freqRes.data)) {
+      const alunoIdFreq = chave.split('_')[0];
+      const atual = freqPorAluno.get(alunoIdFreq) ?? { presencas: 0, faltas: 0 };
+      atual.presencas += freq.presencas;
+      atual.faltas += freq.faltas;
+      freqPorAluno.set(alunoIdFreq, atual);
+    }
+  }
+
   // Análise por aluno
   const alunos: AnaliseAluno[] = alunosLista.map((alunoRow) => {
     const alunoId = String(alunoRow.id);
@@ -749,10 +792,18 @@ export async function analisarTurmaEncerramento(
 
     const pendencias = [...pendenciasSet];
     const apto = pendencias.length === 0 && disciplinasResultado.length > 0 && disciplinasResultado.every((d) => d.aprovado !== null);
+    const freqAluno = freqPorAluno.get(alunoId);
+    const totalFreq = freqAluno ? freqAluno.presencas + freqAluno.faltas : 0;
+    const frequenciaPercentual = totalFreq > 0
+      ? roundTo((freqAluno!.presencas / totalFreq) * 100, 2)
+      : null;
+    const reclassificacao = frequenciaPercentual !== null && frequenciaPercentual < frequenciaMinima;
     const resultado: AnaliseAluno['resultado'] = apto
-      ? disciplinasResultado.every((d) => d.aprovado === true)
-        ? 'Aprovado'
-        : 'Reprovado'
+      ? reclassificacao
+        ? 'Reclassificação'
+        : disciplinasResultado.every((d) => d.aprovado === true)
+          ? 'Aprovado'
+          : 'Reprovado'
       : null;
 
     return {
@@ -763,6 +814,9 @@ export async function analisarTurmaEncerramento(
       apto,
       pendencias,
       resultado,
+      frequenciaPercentual,
+      frequenciaMinima,
+      reclassificacao,
       disciplinas: disciplinasResultado,
     };
   });
@@ -964,6 +1018,10 @@ export async function encerrarAlunos(params: {
         parametroDescricao: analise.parametro.descricao,
         mediaMinimaAnual: analise.parametro.mediaMinimaAnual,
         quantidadeCasasDecimais: analise.parametro.quantidadeCasasDecimais,
+        frequenciaPercentual: aluno.frequenciaPercentual,
+        frequenciaMinima: aluno.frequenciaMinima,
+        reclassificacaoFrequencia: aluno.reclassificacao,
+        regraFrequencia: `frequência abaixo de ${aluno.frequenciaMinima}% = reclassificação (LDB)`,
         disciplinas: aluno.disciplinas,
         avisos: analise.avisos,
       },

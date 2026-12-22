@@ -37,7 +37,14 @@ async function consultar(body: Record<string, unknown>): Promise<{ data: Recuper
     body: { acao: 'consultar', ...body },
   });
   if (error || !data?.ok) {
-    return { data: [], error: data?.erro || 'Erro ao consultar recuperações. Tente novamente.' };
+    let erroCorpo: string | null = data?.erro ?? null;
+    if (!erroCorpo && error) {
+      try {
+        const corpo = await (error as any).context?.json?.();
+        erroCorpo = corpo?.erro || corpo?.message || null;
+      } catch {}
+    }
+    return { data: [], error: erroCorpo || 'Erro ao consultar recuperações. Tente novamente.' };
   }
   return { data: (data.recuperacoes ?? []).map(mapear), error: null };
 }

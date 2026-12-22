@@ -49,8 +49,16 @@ function formatarDataHora(iso: string | null | undefined): string {
   return d.toLocaleString('pt-BR');
 }
 
-function badgeSituacao(situacao: 'Aprovado' | 'Reprovado' | null) {
+function badgeSituacao(situacao: 'Aprovado' | 'Reprovado' | 'Reclassificação' | null) {
   if (!situacao) return null;
+  if (situacao === 'Reclassificação') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border bg-amber-50 text-amber-800 border-amber-300">
+        <AlertTriangle className="w-3.5 h-3.5" />
+        Reclassificação
+      </span>
+    );
+  }
   const aprovado = situacao === 'Aprovado';
   return (
     <span
@@ -244,7 +252,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       setSalvando(false);
       setPendenciasValidacao(validacao.pendencias);
       const msg = resRecs.error
-        ? 'Não foi possível validar recuperações pendentes; encerramento bloqueado até a consulta funcionar.'
+        ? `Não foi possível validar recuperações pendentes; encerramento bloqueado até a consulta funcionar. Motivo: ${resRecs.error}`
         : `Encerramento bloqueado: ${validacao.pendencias.map((p) => p.detalhe).join('; ')}`;
       setErroAcao(msg);
       onShowToast(msg, 'warning');
@@ -749,6 +757,13 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                             <p className="text-[10px] text-slate-500 font-semibold mt-1">
                               Encerrado em {formatarDataHora(registro.encerradoEm)} por{' '}
                               {registro.usuarioResponsavelNome || registro.usuarioResponsavelLogin || registro.usuarioResponsavelId}
+                            </p>
+                          )}
+                          {aluno.frequenciaPercentual !== null && (
+                            <p className={`text-[10px] font-semibold mt-0.5 ${aluno.reclassificacao ? 'text-amber-700' : 'text-slate-500'}`}>
+                              Frequência: {aluno.frequenciaPercentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%
+                              {' '}(mínimo {aluno.frequenciaMinima}%)
+                              {aluno.reclassificacao ? ' — abaixo do mínimo: reclassificação (LDB)' : ''}
                             </p>
                           )}
                           {aluno.situacaoCadastro && (

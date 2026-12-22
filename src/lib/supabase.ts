@@ -40,7 +40,7 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!supabaseInstance) {
     try {
       supabaseInstance = createClient(url, key, {
-        auth: { persistSession: false }
+        auth: { persistSession: true, storage: typeof window !== 'undefined' ? window.sessionStorage : undefined, storageKey: 'sirede-auth-session', autoRefreshToken: true, detectSessionInUrl: false }
       });
     } catch (e) {
       console.error('Erro ao inicializar cliente Supabase:', e);
