@@ -781,3 +781,26 @@ input[type="number"].sirede-campo-numero { -moz-appearance: textfield; appearanc
 /* Card Fechar Divisao maior, sem espaco sobrando */
 .sirede-turma-card-grande { aspect-ratio: auto; min-height: 10.5rem; padding: 1.1rem; justify-content: flex-start; gap: 0.35rem; }
 .sirede-turma-card-grande h3 { font-size: 1rem; }
+
+/* Numeros da planilha: fonte limpa, algarismos alinhados (tabulares) */
+.sirede-numero, input[type="number"].sirede-campo-numero, td.sirede-numero {
+  font-family: var(--font-sans) !important;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  letter-spacing: 0.01em;
+  font-weight: 800;
+}
+input[type="number"].sirede-campo-numero { font-size: 0.875rem !important; }
+input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: #f1f5f9; }
+
+/* Justificativa com formatacao */
+.sirede-editor-justificativa { border: 1px solid #f59e0b; border-radius: 0.75rem; background: #fffbeb; overflow: hidden; text-align: left; }
+.sirede-editor-barra { display: flex; gap: 0.15rem; padding: 0.25rem 0.35rem; border-bottom: 1px solid #fde68a; background: #fef3c7; }
+.sirede-editor-barra button { display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 0.45rem; color: #92400e; cursor: pointer; }
+.sirede-editor-barra button:hover { background: #fde68a; }
+.sirede-editor-campo { min-height: 3.2rem; padding: 0.5rem 0.65rem; font-size: 0.75rem; line-height: 1.45; color: #1e293b; outline: none; overflow-wrap: anywhere; }
+.sirede-editor-campo:focus { box-shadow: inset 0 0 0 2px #12a437; }
+.sirede-editor-compacto { min-height: 2.4rem; }
+.sirede-editor-campo:empty::before { content: attr(data-placeholder); color: #94a3b8; pointer-events: none; }
+.sirede-editor-campo ul, .sirede-justificativa-formatada ul { list-style: disc; padding-left: 1.1rem; }
+.sirede-editor-campo ol, .sirede-justificativa-formatada ol { list-style: decimal; padding-left: 1.1rem; }

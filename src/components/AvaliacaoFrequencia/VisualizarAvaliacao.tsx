@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, User, Layers, Info, Lock, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, BookOpen, Layers, Info, AlertTriangle } from 'lucide-react';
 import { Student, SiproUser } from '../../types/student';
 import { Disciplina, Turma } from '../../types/avaliacao';
 import {
@@ -40,7 +40,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   onBack,
   onEditar,
 }) => {
-  const [viewMode, setViewMode] = useState<'MATRIZ' | 'TRANSPOSTO'>(student ? 'TRANSPOSTO' : 'MATRIZ');
 
   // --- DIVISÕES VINDAS DO BANCO ---
   const [parametro, setParametro] = useState<ParametroAcademico | null>(null);
@@ -160,7 +159,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   useEffect(() => {
     let active = true;
     async function loadConsolidacao() {
-      if (viewMode !== 'TRANSPOSTO' && !disciplinaSelecionada) return;
+      if (!disciplinaSelecionada) return;
       setIsLoadingConsolidacao(true);
       setConsolidacaoError(null);
       const res = await fetchConsolidacaoAcademica(turma.id, turma.escolaId);
@@ -175,7 +174,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
     }
     loadConsolidacao();
     return () => { active = false; };
-  }, [viewMode, turma.id, turma.escolaId, disciplinaSelecionada?.id]);
+  }, [turma.id, turma.escolaId, disciplinaSelecionada?.id]);
 
   const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
   const normNome = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -194,18 +193,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
 
   const formatNum = (value: number | null | undefined, casas = 2) =>
     value === null || value === undefined ? '—' : Number(value).toFixed(casas);
-
-  const alunoConsolidado = displayStudents[0]?.id
-    ? consolidacao?.disciplinas.filter((d) => d.alunoId === displayStudents[0].id) ?? []
-    : [];
-
-  const pendenciasAluno = [...new Set(alunoConsolidado.flatMap((d) => d.pendencias))];
-  const origemAluno = alunoConsolidado.find((d) => d.origem)?.origem ?? null;
-  const atualizadoEmAluno = alunoConsolidado
-    .map((d) => d.atualizadoEm)
-    .filter((v): v is string => !!v)
-    .sort()
-    .pop() ?? null;
 
   if (isLoadingGrid && dbStudents.length === 0) {
     return <CarregandoPadrao tela="notas e frequência" className="my-6" />;
@@ -238,25 +225,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
             Editar notas e faltas
           </button>
         )}
-        {!disciplinaSelecionada && (<div className="flex items-center space-x-2 bg-sky-50 p-1 rounded-xl border border-sky-200 text-xs">
-          <span className="font-bold text-sky-900 px-2">Visão:</span>
-          <button
-            onClick={() => setViewMode('MATRIZ')}
-            className={`px-3 py-1.5 rounded-lg font-extrabold cursor-pointer transition-all ${
-              viewMode === 'MATRIZ' ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-800 hover:bg-sky-100'
-            }`}
-          >
-            Turma em cards
-          </button>
-          <button
-            onClick={() => setViewMode('TRANSPOSTO')}
-            className={`px-3 py-1.5 rounded-lg font-extrabold cursor-pointer transition-all ${
-              viewMode === 'TRANSPOSTO' ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-800 hover:bg-sky-100'
-            }`}
-          >
-            Aluno x Divisões
-          </button>
-        </div>)}
       </div>
 
       {parametroError && (
@@ -371,7 +339,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     return (
                     <tr key={st.id} className={alunoMatriculaEncerrada(st) ? 'bg-slate-100 text-slate-500' : 'hover:bg-sky-50/50'}>
                       <td className="px-3 py-2 border border-slate-200 sticky left-0 bg-white">
-                        <span className="font-mono text-[11px] text-sky-800 font-bold">{st.codigo_simade || '-'}</span>{' '}
+                        <span className="text-[11px] text-sky-800 font-bold sirede-numero">{st.codigo_simade || '-'}</span>{' '}
                         <span className="font-black text-slate-900">{st.nome_completo}</span>
                         <span className="block text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
                       </td>
@@ -380,7 +348,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                         : <span title="Ativa" className="px-2 py-0.5 rounded text-[11px] font-black bg-emerald-100 text-emerald-800">A</span>}</td>
                       {[...(consolidacao?.parametro.divisoes ?? divisoes)].sort((a, b) => a.ordem - b.ordem).flatMap((div) => {
                         const d = cons?.divisoes.find((x) => x.divisaoId === div.id);
-                        const cls = 'px-2 py-2 border border-slate-200 text-center font-mono font-bold';
+                        const cls = 'px-2 py-2 border border-slate-200 text-center sirede-numero';
                         const rot = rotuloD({ nota: d?.notaTotal, media: div.valorDivisao * 0.6, recuperacaoFinal: div.recuperacaoFinal });
                         return [
                           <td key={`${div.id}-d`} className={cls}><span className={classeRotuloD[rot]}>{rot}</span></td>,
@@ -398,7 +366,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         </div>
       ) : isLoadingGrid ? (
         <CarregandoPadrao tela="notas e frequência" className="my-6" />
-      ) : viewMode === 'MATRIZ' ? (
+      ) : (
         /* Planilha: aluno, Sit. L e por disciplina D | Nota | Falta */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
           <div className="p-4 bg-[#0c326f] text-white flex flex-wrap items-center justify-between gap-2">
@@ -436,7 +404,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                   {displayStudents.map((st) => (
                     <tr key={st.id} className={alunoMatriculaEncerrada(st) ? 'bg-slate-100 text-slate-500' : 'hover:bg-sky-50/50'}>
                       <td className="px-3 py-2 border border-slate-200 sticky left-0 bg-white">
-                        <span className="font-mono text-[11px] text-sky-800 font-bold">{st.codigo_simade || '-'}</span>{' '}
+                        <span className="text-[11px] text-sky-800 font-bold sirede-numero">{st.codigo_simade || '-'}</span>{' '}
                         <span className="font-black text-slate-900">{st.nome_completo}</span>
                         <span className="block text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
                       </td>
@@ -449,7 +417,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                         const isSecretaria = total?.origem === 'manual_secretaria';
                         const dadasDisc = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
                         const d = rotuloD({ nota: total?.total, media: divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null, faltas: falta, aulasDadas: dadasDisc, recuperacaoFinal: divisaoAtual?.recuperacaoFinal });
-                        const cls = `px-2 py-2 border border-slate-200 text-center font-mono font-bold${isSecretaria ? ' bg-amber-50' : ''}`;
+                        const cls = `px-2 py-2 border border-slate-200 text-center sirede-numero${isSecretaria ? ' bg-amber-50' : ''}`;
                         return [
                           <td key={`${disc.turmaDisciplinaId}-d`} className={cls} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}><span className={classeRotuloD[d]}>{d}</span></td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={`${cls}${notaAbaixoMedia(total?.total, divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null) ? ' sirede-numero-vermelho' : ''}`}>{formatNum(total?.total ?? null)}</td>,
@@ -462,106 +430,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               </table>
             </div>
           )}
-        </div>
-      ) : (
-        /* Aluno x divisões em planilha */
-        <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
-          <div className="p-3 bg-[#0c326f] text-white rounded-xl flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center space-x-2">
-              <User className="w-4 h-4 text-sky-200" />
-              <span className="font-extrabold text-xs">
-                Aluno: {displayStudents[0]?.codigo_simade || '-'} - {displayStudents[0]?.nome_completo || '-'}
-              </span>
-              <span title="Ativa" className="px-2 py-0.5 rounded text-[11px] font-black bg-emerald-100 text-emerald-800">A</span>
-            </div>
-            <span className="text-[11px] text-sky-200 font-mono">INEP: {displayStudents[0]?.codigo_inep || '-'}</span>
-          </div>
-
-          {!student && displayStudents.length > 1 && (
-            <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-              Exibindo o primeiro aluno enturmado. Pesquise por aluno para ver a visão individual.
-            </p>
-          )}
-
-          {consolidacaoError && (
-            <div className="bg-rose-50 border border-rose-300 rounded-xl p-3 text-xs text-rose-900 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <span className="font-semibold">{consolidacaoError}</span>
-            </div>
-          )}
-
-          {isLoadingConsolidacao ? (
-            <CarregandoPadrao tela="médias e frequência" className="my-6" />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-sky-100 text-sky-950">
-                    <th rowSpan={2} className="px-3 py-2 border border-sky-200">Disciplina</th>
-                    {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => (
-                      <th key={div.id} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">{div.nome}</th>
-                    ))}
-                    <th colSpan={2} className="px-2 py-2 border border-sky-200 text-center">Consolidação</th>
-                  </tr>
-                  <tr className="bg-sky-50 text-sky-900">
-                    {(consolidacao?.parametro.divisoes ?? divisoes).flatMap((div) => ['D', 'Nota', 'Falta'].map((rotulo) => (
-                      <th key={`${div.id}-${rotulo}`} className="px-2 py-1.5 border border-sky-200 text-center">{rotulo}</th>
-                    )))}
-                    <th className="px-2 py-1.5 border border-sky-200 text-center">Média anual</th>
-                    <th className="px-2 py-1.5 border border-sky-200 text-center">Nota final</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {disciplinasVisiveis.map((disc) => {
-                    const consolidado = alunoConsolidado.find((d) => d.turmaDisciplinaId === disc.turmaDisciplinaId);
-                    const aluno = displayStudents[0];
-                    return (
-                      <tr key={disc.turmaDisciplinaId} className="hover:bg-sky-50/50">
-                        <td className="px-3 py-2 border border-slate-200">
-                          <span className="font-black text-[#0c326f]">{disc.nome}</span>
-                          <span className="block text-[10px] font-semibold text-slate-500">Professor(a): {disc.professorNome || 'sem professor(a) vinculado(a)'}</span>
-                        </td>
-                        {(consolidacao?.parametro.divisoes ?? divisoes).flatMap((div) => {
-                          const d = consolidado?.divisoes.find((x) => x.divisaoId === div.id);
-                          const cls = 'px-2 py-2 border border-slate-200 text-center font-mono font-bold';
-                          return [
-                            <td key={`${div.id}-d`} className={cls}>{d?.notaTotal == null ? '-' : d.notaTotal >= div.valorDivisao * 0.6 ? 'APV' : 'REC'}</td>,
-                            <td key={`${div.id}-n`} className={cls}>{formatNum(d?.notaTotal ?? null)}</td>,
-                            <td key={`${div.id}-f`} className={cls}>{d?.faltas === null || d?.faltas === undefined ? '-' : d.faltas}</td>,
-                          ];
-                        })}
-                        <td className="px-2 py-2 border border-slate-200 text-center font-mono font-bold bg-emerald-50/70">{formatNum(consolidado?.mediaAnual ?? null, parametro?.quantidadeCasasDecimais ?? 2)}</td>
-                        <td className="px-2 py-2 border border-slate-200 text-center font-mono font-bold bg-emerald-50/70">{formatNum(consolidado?.notaFinal ?? null, parametro?.quantidadeCasasDecimais ?? 2)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1">
-            <p>
-              <strong>Origem dos dados:</strong>{' '}
-              {origemAluno === 'automatico' ? 'nota final oficial consolidada' : 'sem nota final consolidada'}
-            </p>
-            <p>
-              <strong>Última atualização:</strong>{' '}
-              {atualizadoEmAluno ? new Date(atualizadoEmAluno).toLocaleString('pt-BR') : '-'}
-            </p>
-            <p>
-              <strong>Consolidação gerada em:</strong>{' '}
-              {consolidacao ? new Date(consolidacao.geradoEm).toLocaleString('pt-BR') : '-'}
-            </p>
-            {pendenciasAluno.length > 0 && (
-              <div className="text-amber-900 font-semibold">
-                <p>Pendências de configuração/dados:</p>
-                <ul className="list-disc pl-5">
-                  {pendenciasAluno.map((p) => <li key={p}>{p}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
         </div>
       )}
 

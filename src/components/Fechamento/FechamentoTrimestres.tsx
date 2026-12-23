@@ -7,8 +7,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ArrowLeft,
   Clock,
-  History,
   Info,
   Loader2,
   Lock,
@@ -109,7 +109,9 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   const [divisoes, setDivisoes] = useState<Divisao[]>([]);
   const [fechamentos, setFechamentos] = useState<FechamentoAtivoDetalhado[]>([]);
 
+  // Duas telas, igual Aulas: 1) turmas em cards 2) função da turma.
   const [expandidaTurmaId, setExpandidaTurmaId] = useState<string | null>(null);
+  const [disciplinaAbertaId, setDisciplinaAbertaId] = useState<string | null>(null);
   const [indicadores, setIndicadores] = useState<Record<string, IndicadorFechamento>>({});
   const [carregandoIndicadores, setCarregandoIndicadores] = useState(false);
 
@@ -213,24 +215,6 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     }
     carregarIndicadoresTurma(expandidaTurmaId);
   }, [expandidaTurmaId, carregarIndicadoresTurma, fechamentos]);
-
-  const fechamentosLista = useMemo(() => {
-    return fechamentos
-      .map((f) => {
-        const td = tds.find((t) => t.id === f.turmaDisciplinaId);
-        const div =
-          divisoes.find((d) => f.divisaoId && d.id === f.divisaoId) ||
-          divisoes.find((d) => Number(d.ordem) === Number(f.trimestre));
-        return { ...f, td, div };
-      })
-      .filter((f) => !!f.td)
-      .sort((a, b) =>
-        `${a.td?.turmaNome} ${a.td?.disciplinaNome} ${a.div?.ordem}`.localeCompare(
-          `${b.td?.turmaNome} ${b.td?.disciplinaNome} ${b.div?.ordem}`,
-          'pt-BR'
-        )
-      );
-  }, [fechamentos, tds, divisoes]);
 
   const abrirFechar = (td: TurmaDisciplinaEscola, divisao: Divisao) => {
     setErroAcao(null);
@@ -390,7 +374,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Turmas ativas da escola */}
+      {/* Tela 1: turmas em cards. Tela 2: disciplinas da turma escolhida. */}
+      {!expandidaTurmaId ? (
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <SchoolIcon className="w-4 h-4 text-sky-700" />
@@ -406,24 +391,38 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         ) : (
           <><FiltroTurmas filtro={filtroTurmas} /><div className="flex justify-end my-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
             {turmasFiltradas.map((turma) => {
-              const expandida = expandidaTurmaId === turma.id;
-              const disciplinas = tds
-                .filter((td) => td.turmaId === turma.id)
-                .sort((a, b) =>
-                  String(a.disciplinaNome || '').localeCompare(String(b.disciplinaNome || ''), 'pt-BR')
-                );
-
+              const disciplinas = tds.filter((td) => td.turmaId === turma.id);
               return (
-                <React.Fragment key={turma.id}>
-                  <TurmaCardQuadrado nome={turma.nome} codigo={turma.codigo} etapa={turma.etapa} turno={turma.turno}
+                  <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo} etapa={turma.etapa} turno={turma.turno}
                     detalhe={`${disciplinas.length} disciplina(s) · ${fechamentos.filter((f) => f.turmaId === turma.id).length} fechamento(s) ativo(s)`}
-                    selecionada={expandida}
                     apenasCard grande
-                    onSelecionar={() => setExpandidaTurmaId(expandida ? null : turma.id)}
-                    onEditar={() => setExpandidaTurmaId(expandida ? null : turma.id)}
+                    onSelecionar={() => { setExpandidaTurmaId(turma.id); setDisciplinaAbertaId(null); }}
+                    onEditar={() => { setExpandidaTurmaId(turma.id); setDisciplinaAbertaId(null); }}
                     tituloEditar="Gerenciar fechamento desta turma" />
-                  {expandida && (
-                    <div className="border border-sky-200 rounded-2xl bg-sky-50/40 p-4 space-y-4" style={{ gridColumn: '1 / -1' }}>
+              );
+            })}
+          </div></>
+        )}
+      </div>
+      ) : (() => {
+        const turma = turmas.find((t) => t.id === expandidaTurmaId);
+        const disciplinas = tds
+          .filter((td) => td.turmaId === expandidaTurmaId)
+          .sort((a, b) => String(a.disciplinaNome || '').localeCompare(String(b.disciplinaNome || ''), 'pt-BR'));
+        return (
+      <div className="space-y-3">
+        <div className="bg-white rounded-2xl border border-sky-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <button type="button" onClick={() => { setExpandidaTurmaId(null); setDisciplinaAbertaId(null); }}
+              className="inline-flex items-center text-xs font-extrabold text-sky-800 hover:text-sky-950 mb-1 cursor-pointer">
+              <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Trocar de turma
+            </button>
+            <h2 className="text-base font-black text-sky-950">{turma?.nome || 'Turma'}</h2>
+            <p className="text-[11px] font-semibold text-slate-500">Clique numa disciplina para ver as divisões. O número é fechadas/total.</p>
+          </div>
+          <span className="text-[11px] font-extrabold bg-sky-100 text-sky-900 px-3 py-1.5 rounded-full">{disciplinas.length} disciplina(s)</span>
+        </div>
+                    <div className="space-y-2">
                       {carregandoIndicadores && (
                         <CarregandoPadrao tela="indicadores de aulas e notas" compacto />
                       )}
@@ -433,17 +432,29 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                           Esta turma não possui disciplinas vinculadas.
                         </div>
                       ) : (
-                        disciplinas.map((td) => (
+                        disciplinas.map((td) => {
+                          const fechadas = divisoes.filter((d) => combinacaoFechada(fechamentos, td.id, d)).length;
+                          const aberta = disciplinaAbertaId === td.id;
+                          return (
                           <div
                             key={td.id}
-                            className="bg-white rounded-xl border border-slate-200 p-3.5 space-y-3"
+                            className="bg-white rounded-2xl border border-slate-200 overflow-hidden"
                           >
-                            <div className="flex items-center gap-2">
+                            <button type="button" aria-expanded={aberta}
+                              onClick={() => setDisciplinaAbertaId(aberta ? null : td.id)}
+                              className="w-full flex items-center gap-2 px-4 py-3.5 text-left cursor-pointer hover:bg-sky-50">
                               <BookOpen className="w-4 h-4 text-sky-700 shrink-0" />
-                              <h4 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-                                {td.disciplinaNome || td.disciplinaId || 'Disciplina sem nome'} — Professor(a): {td.professorNome || 'sem professor(a) vinculado(a)'}
-                              </h4>
-                            </div>
+                              <span className="flex-1 min-w-0">
+                                <span className="block text-sm font-extrabold text-sky-950 truncate">
+                                  {td.disciplinaNome || td.disciplinaId || 'Disciplina sem nome'}{' '}
+                                  <span className="sirede-numero text-[#12a437]">({fechadas}/{divisoes.length})</span>
+                                </span>
+                                <span className="block text-[10px] font-semibold text-slate-500">Professor(a): {td.professorNome || 'sem professor(a) vinculado(a)'}</span>
+                              </span>
+                              {aberta ? <ChevronUp className="w-4 h-4 text-sky-700 shrink-0" /> : <ChevronDown className="w-4 h-4 text-sky-700 shrink-0" />}
+                            </button>
+                            {aberta && (
+                            <div className="px-3.5 pb-3.5">
 
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                               {divisoes.map((divisao) => {
@@ -576,90 +587,16 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                 );
                               })}
                             </div>
+                            </div>
+                            )}
                           </div>
-                        ))
+                          );
+                        })
                       )}
                     </div>
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </div></>
-        )}
       </div>
-
-      {/* Fechamentos existentes */}
-      <div className="bg-white rounded-2xl border border-sky-200 shadow-xs overflow-hidden">
-        <div className="p-4 bg-sky-900 text-white flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-sky-200" />
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">
-              Fechamentos ativos nesta escola ({fechamentosLista.length})
-            </h2>
-          </div>
-        </div>
-
-        {fechamentosLista.length === 0 ? (
-          <div className="p-8 text-center text-xs font-semibold text-slate-500">
-            Nenhum fechamento ativo nesta escola.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-sky-100 text-sky-950 font-extrabold">
-                <tr>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Turma</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Disciplina</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Divisão</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Data oficial</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300">Fechado em</th>
-                  <th className="py-2.5 px-3 border-b border-sky-300 text-center">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {fechamentosLista.map((f) => (
-                  <tr key={f.id} className="hover:bg-sky-50/50">
-                    <td className="py-2.5 px-3 font-bold text-slate-800">{f.td?.turmaNome}</td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">
-                      {f.td?.disciplinaNome || '—'}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">
-                      {f.div?.nome || `Divisão ${f.trimestre}`}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">
-                      {f.dataFechamento ? formatarData(f.dataFechamento) : '—'}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
-                      {formatarDataHora(f.fechadoEm)}
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <button
-                        type="button"
-                        disabled={!podeReabrir}
-                        title={podeReabrir ? 'Reabrir esta combinação' : 'Usuário autenticado necessário'}
-                        onClick={() => {
-                          const td = tds.find((t) => t.id === f.turmaDisciplinaId);
-                          const div =
-                            divisoes.find((d) => f.divisaoId && d.id === f.divisaoId) ||
-                            divisoes.find((d) => Number(d.ordem) === Number(f.trimestre));
-                          if (!td || !div) {
-                            onShowToast('Não foi possível localizar a turma, a disciplina ou a divisão.', 'warning');
-                            return;
-                          }
-                          abrirReabrir(td, div);
-                        }}
-                        className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Unlock className="w-3 h-3" /> Reabrir
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* Modal de confirmação */}
       {confirmacao && selecaoModal && createPortal(
