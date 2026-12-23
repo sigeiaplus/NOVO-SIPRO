@@ -1,9 +1,14 @@
 import React from 'react';
 import {
+  Check,
+  ChevronDown,
   ChevronRight,
+  LayoutGrid,
   Save,
   RotateCcw
 } from 'lucide-react';
+import { MODULOS_MENU, moduloDaView } from './Sidebar';
+import { MODULOS } from './ServicosModulo';
 
 interface LocationBreadcrumbBarProps {
   currentView: string;
@@ -105,36 +110,159 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   hasActiveDraft = false,
   onClearDraft,
 }) => {
-  const routeInfo = { crumbs: caminhoDaPagina(currentView, isFormOpen, formMode) };
+  const crumbs = caminhoDaPagina(currentView, isFormOpen, formMode);
+  const [menuAberto, setMenuAberto] = React.useState(false);
+  const balaoRef = React.useRef<HTMLDivElement>(null);
+
+  // Balão no módulo (Início ou Início › Módulo): mostra os módulos da
+  // barra lateral. Balão na tela (Início › Módulo › Tela): mostra as
+  // outras telas daquele módulo, mais "Ver todos" para os cards dele.
+  const balaoNaTela = crumbs.length >= 3;
+  const moduloAtual = isFormOpen ? 'modulo-alunos' : moduloDaView(currentView);
+  const outrasTelas = balaoNaTela
+    ? (MODULOS[moduloAtual]?.servicos ?? []).filter(
+        (servico) => servico.view !== currentView && servico.titulo !== crumbs[crumbs.length - 1],
+      )
+    : [];
+
+  React.useEffect(() => {
+    setMenuAberto(false);
+  }, [currentView, isFormOpen]);
+
+  React.useEffect(() => {
+    if (!menuAberto) return;
+    const aoClicarFora = (e: MouseEvent) => {
+      if (balaoRef.current && !balaoRef.current.contains(e.target as Node)) {
+        setMenuAberto(false);
+      }
+    };
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuAberto(false);
+    };
+    document.addEventListener('mousedown', aoClicarFora);
+    document.addEventListener('keydown', aoTeclar);
+    return () => {
+      document.removeEventListener('mousedown', aoClicarFora);
+      document.removeEventListener('keydown', aoTeclar);
+    };
+  }, [menuAberto]);
+
+  const irPara = (view: string) => {
+    setMenuAberto(false);
+    onNavigate(view);
+  };
+
+  const clicarCrumbAnterior = (idx: number) => {
+    if (idx === 0) onNavigate('inicio');
+    else if (moduloAtual) onNavigate(moduloAtual);
+    else onNavigate('modulo-alunos');
+  };
 
   return (
-    <div className="bg-white/80 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in">
-      
-      {/* Breadcrumb Navigation Trail */}
-      <div className="flex items-center space-x-1.5 text-xs text-slate-600 font-medium overflow-x-auto min-w-0 flex-1">
-        {routeInfo.crumbs.map((crumb, idx) => (
-          <React.Fragment key={idx}>
-            {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />}
-            <span
-              onClick={() => {
-                if (idx === routeInfo.crumbs.length - 1) return;
-                if (idx === 0) onNavigate('inicio');
-                else if (idx === 1 && currentView.startsWith('matriz')) onNavigate('modulo-matriz');
-                else if (idx === 1 && (currentView.startsWith('aulas-') || currentView === 'horarios-aulas')) onNavigate('modulo-aulas');
-                else if (idx === 1 && (currentView === 'transporte-escolar' || currentView === 'transporte')) onNavigate('modulo-escola');
-                else if (idx === 1 && ['fechamento-trimestres', 'redes-configuracoes', 'relatorios', 'configuracoes'].includes(currentView)) onNavigate('modulo-secretaria');
-                else if (idx === 1) onNavigate('modulo-alunos');
-              }}
-              className={`truncate ${
-                idx === routeInfo.crumbs.length - 1
-                  ? 'font-extrabold text-[#08234d] bg-orange-50 px-2.5 py-1 rounded-lg border border-orange-200/80'
-                  : 'hover:text-[#0c326f] cursor-pointer font-semibold transition-colors'
-              }`}
-            >
-              {crumb}
-            </span>
-          </React.Fragment>
-        ))}
+    <div className="relative bg-white/80 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in">
+
+      {/* Caminho: Início › Módulo › Tela. O balão azul é clicável. */}
+      <div className="flex items-center space-x-1.5 text-xs text-slate-600 font-medium min-w-0 flex-1">
+        {crumbs.map((crumb, idx) => {
+          const ultimo = idx === crumbs.length - 1;
+          return (
+            <React.Fragment key={idx}>
+              {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />}
+              {ultimo ? (
+                <div className="relative min-w-0" ref={balaoRef}>
+                  <button
+                    type="button"
+                    onClick={() => setMenuAberto((aberto) => !aberto)}
+                    aria-haspopup="menu"
+                    aria-expanded={menuAberto}
+                    title={balaoNaTela ? 'Ver outras telas deste módulo' : 'Ver módulos'}
+                    className="flex items-center gap-1 max-w-full font-extrabold text-[#08234d] bg-[#eef4fb] hover:bg-[#dbe7f5] px-2.5 py-1 rounded-lg border border-[#b9d0ea] cursor-pointer transition-colors"
+                  >
+                    <span className="truncate">{crumb}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 text-[#0C326F] transition-transform ${menuAberto ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {menuAberto && (
+                    <div
+                      role="menu"
+                      className="absolute left-0 top-full mt-2 z-50 w-64 max-w-[85vw] bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 animate-in fade-in"
+                    >
+                      <p className="px-3 pt-2 pb-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                        {balaoNaTela ? `Outras telas de ${crumbs[1]}` : 'Módulos'}
+                      </p>
+                      {!balaoNaTela &&
+                        MODULOS_MENU.map((modulo) => {
+                          const Icon = modulo.icon;
+                          const atual = modulo.id === moduloAtual;
+                          return (
+                            <button
+                              key={modulo.id}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => irPara(modulo.id)}
+                              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-left cursor-pointer transition-colors ${
+                                atual
+                                  ? 'bg-[#eef4fb] text-[#08234d]'
+                                  : 'text-slate-700 hover:bg-[#eef4fb] hover:text-[#0C326F]'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4 shrink-0 text-[#12A437]" />
+                              <span className="flex-1 truncate">{modulo.titulo}</span>
+                              {atual && <Check className="w-4 h-4 shrink-0 text-[#12A437]" />}
+                            </button>
+                          );
+                        })}
+                      {balaoNaTela &&
+                        outrasTelas.map((servico) => {
+                          const Icon = servico.icon;
+                          return (
+                            <button
+                              key={servico.view}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => irPara(servico.view)}
+                              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-left text-slate-700 hover:bg-[#eef4fb] hover:text-[#0C326F] cursor-pointer transition-colors"
+                            >
+                              <Icon className="w-4 h-4 shrink-0 text-[#12A437]" />
+                              <span className="flex-1 truncate">{servico.titulo}</span>
+                              {servico.emBreve && (
+                                <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md shrink-0">
+                                  Em breve
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      {balaoNaTela && (
+                        <>
+                          <div className="my-1.5 border-t border-slate-100" />
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => irPara(moduloAtual)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-left text-[#0C326F] hover:bg-[#eef4fb] cursor-pointer transition-colors"
+                          >
+                            <LayoutGrid className="w-4 h-4 shrink-0 text-[#12A437]" />
+                            <span className="flex-1 truncate">Ver todos</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <span
+                  onClick={() => clicarCrumbAnterior(idx)}
+                  className="truncate hover:text-[#0c326f] cursor-pointer font-semibold transition-colors"
+                >
+                  {crumb}
+                </span>
+              )}
+            </React.Fragment>
+          );
+        })}
       </div>
 
       {/* Right: Draft Status Indicator (only shown when a draft exists) */}

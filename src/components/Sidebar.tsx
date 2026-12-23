@@ -14,7 +14,7 @@ interface SidebarProps {
  * Clicar num módulo abre a tela de cards dos serviços dele
  * (ServicosModulo); Início vai direto para a tela inicial.
  */
-const MODULOS_MENU = [
+export const MODULOS_MENU = [
   { titulo: 'Início', icon: Home, id: 'inicio' },
   { titulo: 'Matriz Curricular', icon: Layers3, id: 'modulo-matriz' },
   { titulo: 'Alunos', icon: Users, id: 'modulo-alunos' },
@@ -24,7 +24,7 @@ const MODULOS_MENU = [
 ];
 
 /** Qual módulo do menu fica marcado para cada tela aberta. */
-const moduloDaView = (view: string): string => {
+export const moduloDaView = (view: string): string => {
   if (view === 'inicio' || view === 'dashboard') return 'inicio';
   if (view === 'modulo-matriz' || view.startsWith('matriz')) return 'modulo-matriz';
   if (
