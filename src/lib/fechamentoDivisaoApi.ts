@@ -40,6 +40,10 @@ export interface TurmaDisciplinaEscola {
   turmaCodigo?: string | null;
   disciplinaId: string | null;
   disciplinaNome: string | null;
+  turmaEtapa?: string | null;
+  turmaNivel?: string | null;
+  turmaTurno?: string | null;
+  professorNome?: string | null;
 }
 
 export interface FechamentoAtivoDetalhado {
@@ -148,7 +152,7 @@ export async function fetchTurmasDisciplinas(
     return { data: [], error: 'Não foi possível carregar as turmas. Tente novamente.' };
   }
 
-  let consulta = client.from('turmas').select('id,nome,codigo,status,escola_id').order('nome');
+  let consulta = client.from('turmas').select('id,nome,codigo,ano,nivel,etapa_ensino,ano_serie,turno,status,escola_id').order('nome');
   if (escolaId) consulta = consulta.eq('escola_id', escolaId);
 
   const { data: turmas, error } = await consulta;
@@ -168,7 +172,7 @@ export async function fetchTurmasDisciplinas(
   for (const lote of chunks(turmaIds, LOTE_IDS)) {
     const { data, error: tdError } = await client
       .from('turma_disciplinas')
-      .select('id,turma_id,disciplina_id')
+      .select('id,turma_id,disciplina_id,professor_id')
       .in('turma_id', lote);
     if (tdError) return { data: [], error: 'Erro ao consultar as disciplinas da turma. Tente novamente.' };
     tds.push(...((data ?? []) as any[]));
@@ -184,6 +188,13 @@ export async function fetchTurmasDisciplinas(
     }
   }
 
+  const profIds = [...new Set(tds.map((td: any) => td.professor_id).filter(Boolean).map(String))];
+  const profPorId = new Map<string, string>();
+  for (const lote of chunks(profIds, LOTE_IDS)) {
+    const { data: profs } = await client.from('users').select('id,nome,login').in('id', lote);
+    (profs ?? []).forEach((u: any) => profPorId.set(String(u.id), String(u.nome || u.login || u.id)));
+  }
+
   const data: TurmaDisciplinaEscola[] = tds.map((td: any) => {
     const turma = porId.get(String(td.turma_id));
     const discId = td.disciplina_id ? String(td.disciplina_id) : null;
@@ -194,6 +205,10 @@ export async function fetchTurmasDisciplinas(
       turmaCodigo: turma?.codigo ?? null,
       disciplinaId: discId,
       disciplinaNome: discId ? discPorId.get(discId) ?? `Disciplina ${discId}` : null,
+      turmaEtapa: turma?.ano_serie ?? turma?.etapa_ensino ?? turma?.ano ?? null,
+      turmaNivel: turma?.nivel ?? null,
+      turmaTurno: turma?.turno ?? null,
+      professorNome: td.professor_id ? profPorId.get(String(td.professor_id)) ?? null : null,
     };
   });
 

@@ -27,7 +27,7 @@ import {
 } from '../../lib/recuperacoesApi';
 import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
-import { alunoMatriculaEncerrada } from '../../lib/resultadosApi';
+import { alunoMatriculaEncerrada, situacaoSL } from '../../lib/resultadosApi';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
@@ -768,7 +768,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             <p className="text-[11px] text-sky-200">
               {ehRecuperacaoFinal
                 ? 'Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
-                : 'Edite nota e falta nos mini cards. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
+                : 'Edite nota e falta na planilha. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
             </p>
           </div>
           {hasUnsavedChanges && (
@@ -783,77 +783,85 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         {isLoadingGrid ? (
           <CarregandoPadrao tela="totais e frequência" className="my-6" />
         ) : (
-          <div className="p-4 space-y-3" onKeyDown={enterParaBaixo}>
+          <div className="overflow-x-auto" onKeyDown={enterParaBaixo}>
             {displayStudents.length === 0 ? (
               <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>
-            ) : displayStudents.map((st) => (
-              <div key={st.id} className="rounded-2xl bg-slate-50/60 p-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || '-'}</span>
-                  <span className="text-xs font-black text-slate-900">{st.nome_completo}</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
-{alunoMatriculaEncerrada(st) && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">Matrícula encerrada</span>
-                  )}
-                  <span className="text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
-                </div>
-                <div className="sirede-mini-grid">
-                  {disciplinasVisiveis.map((disc) => {
-                    const cell = getCell(st.id, disc.turmaDisciplinaId);
-                    const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
-                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0;
-                    const pendentes = dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0;
-                    const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
-                    const key = cellKey(st.id, disc.turmaDisciplinaId);
-                    return (
-                      <div key={disc.turmaDisciplinaId} className={`sirede-mini-card${alunoMatriculaEncerrada(st) ? ' bg-slate-100 opacity-70' : isSecretaria ? ' bg-amber-50' : ''}`}>
-                        <h4>{disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}</h4>
-                        <div className="mt-2 grid grid-cols-3 gap-2 text-[10px] font-bold text-slate-500">
-                          <label>D
-                            <input value="-" disabled aria-label={`D ${disc.nome}`}
-                              className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-200 rounded-lg bg-slate-50 font-mono font-extrabold text-slate-500" />
-                          </label>
-                          <label>{ehRecuperacaoFinal ? 'Nota rec.' : 'Nota'}
+            ) : (
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-sky-100 text-sky-950">
+                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
+                    <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
+                    <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">SL</th>
+                    {disciplinasVisiveis.map((disc) => (
+                      <th key={disc.turmaDisciplinaId} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">
+                        {disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}
+                        <span className="block text-[10px] font-semibold text-slate-500">Professor(a): {disc.professorNome || 'sem professor(a) vinculado(a)'}</span>
+                        <span className="block text-[10px] font-semibold text-slate-400">Prev: {dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0} · Dadas: {dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0} · Pend: {dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0}</span>
+                      </th>
+                    ))}
+                  </tr>
+                  <tr className="bg-sky-50 text-sky-900">
+                    {disciplinasVisiveis.flatMap((disc) => ['D', ehRecuperacaoFinal ? 'Nota rec.' : 'Nota', 'Falta'].map((rotulo) => (
+                      <th key={`${disc.turmaDisciplinaId}-${rotulo}`} className="px-2 py-1.5 border border-sky-200 text-center">{rotulo}</th>
+                    )))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayStudents.map((st) => (
+                    <tr key={st.id} className={alunoMatriculaEncerrada(st) ? 'bg-slate-100 text-slate-500' : 'hover:bg-sky-50/50'}>
+                      <td className="px-3 py-2 border border-slate-200 sticky left-0 bg-white">
+                        <span className="font-mono text-[11px] text-sky-800 font-bold">{st.codigo_simade || '-'}</span>{' '}
+                        <span className="font-black text-slate-900">{st.nome_completo}</span>
+                        <span className="block text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
+                      </td>
+                      <td className="px-2 py-2 border border-slate-200 text-center"><span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span></td>
+                      <td className="px-2 py-2 border border-slate-200 text-center font-bold">{alunoMatriculaEncerrada(st)
+                        ? <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-600">Matrícula encerrada</span>
+                        : situacaoSL({ situacao: st.situacao_final })}</td>
+                      {disciplinasVisiveis.flatMap((disc) => {
+                        const cell = getCell(st.id, disc.turmaDisciplinaId);
+                        const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                        const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
+                        const key = cellKey(st.id, disc.turmaDisciplinaId);
+                        const d = cell.nota === null || !divisaoAtual ? '-' : cell.nota >= divisaoAtual.valorDivisao * 0.6 ? 'APV' : 'REC';
+                        const tdCls = `px-1.5 py-1.5 border border-slate-200 text-center${isSecretaria ? ' bg-amber-50' : ''}`;
+                        const inputCls = 'w-16 px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
+                        return [
+                          <td key={`${disc.turmaDisciplinaId}-d`} className={`${tdCls} font-mono font-extrabold text-slate-600`} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}>
+                            {d}{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
+                          </td>,
+                          <td key={`${disc.turmaDisciplinaId}-n`} className={tdCls}>
                             <input type="number" step="0.1" min="0"
                               max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
                               value={cell.nota === null ? '' : String(cell.nota)}
                               disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
-                              placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`}
-                              className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" />
-                          </label>
-                          <label>Falta
+                              placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={inputCls} />
+                            {ehRecuperacaoFinal && (
+                              <span className="block mt-1 text-[9px] font-bold text-slate-500">Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}</span>
+                            )}
+                            {podeEditarNotaRecuperacao && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
+                              <input type="text" value={justificativas[key] ?? ''}
+                                onChange={(e) => setJustificativas((prev) => ({ ...prev, [key]: e.target.value }))}
+                                placeholder="Justificativa (inclusão manual)"
+                                className="mt-1 w-36 px-2 py-1.5 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800" />
+                            )}
+                          </td>,
+                          <td key={`${disc.turmaDisciplinaId}-f`} className={tdCls}>
                             <input type="number" step="1" min="0" max={dadas > 0 ? dadas : undefined}
                               value={cell.falta === null ? '' : String(cell.falta)}
                               disabled={!podeEditarTotais || dadas === 0 || alunoMatriculaEncerrada(st)}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)}
-                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`}
-                              className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" />
-                          </label>
-                        </div>
-                        <p className="mt-1.5 text-[10px] font-semibold text-slate-400">Prev: {previstas} · Dadas: {dadas} · Pend: {pendentes}</p>
-                        {isSecretaria && (
-                          <span className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-black bg-amber-100 text-amber-900 rounded-full">
-                            <Lock className="w-2.5 h-2.5" /> Secretaria
-                          </span>
-                        )}
-                        {ehRecuperacaoFinal && (
-                          <p className="mt-1 text-[9px] font-bold text-slate-500">
-                            Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}
-                          </p>
-                        )}
-                        {podeEditarNotaRecuperacao && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
-                          <input type="text" value={justificativas[key] ?? ''}
-                            onChange={(e) => setJustificativas((prev) => ({ ...prev, [key]: e.target.value }))}
-                            placeholder="Justificativa (inclusão manual)"
-                            className="mt-2 w-full px-2 py-1.5 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800" />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`} className={inputCls} />
+                          </td>,
+                        ];
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
       </div>

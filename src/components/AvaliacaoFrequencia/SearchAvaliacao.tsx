@@ -3,7 +3,7 @@ import { BookOpen, CalendarDays, Edit3, Eye, RotateCcw, School, UserCheck } from
 import { Student, School as SchoolType } from '../../types/student';
 import { Disciplina, Turma } from '../../types/avaliacao';
 import { TurmasDoAlunoModal } from './TurmasDoAlunoModal';
-import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
+import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface SearchAvaliacaoProps {
   activeSchool?: SchoolType;
@@ -42,9 +42,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Filtros opcionais (as listas já aparecem direto, sem tela de pesquisa)
-  const [filtroCodigo, setFiltroCodigo] = useState('');
-  const [filtroEtapa, setFiltroEtapa] = useState('');
-  const [filtroNivel, setFiltroNivel] = useState('');
+  const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
   const [turmaLivrinho, setTurmaLivrinho] = useState<Turma | null>(null);
 
   const [alunoNome, setAlunoNome] = useState('');
@@ -82,12 +80,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
     return true;
   }), [alunosDaEscola, alunoNome, alunoMatricula, alunoInep, alunoNascimento, alunoFiliacao, podeBuscarAluno]);
 
-  const turmasFiltradas = useMemo(() => turmas.filter((t) => {
-    if (filtroCodigo.trim() && !norm(t.codigo).includes(norm(filtroCodigo))) return false;
-    if (filtroEtapa && norm(t.etapa) !== norm(filtroEtapa)) return false;
-    if (filtroNivel && norm(t.nivel) !== norm(filtroNivel)) return false;
-    return true;
-  }), [turmas, filtroCodigo, filtroEtapa, filtroNivel]);
 
   const abrirAluno = (s: Student) => {
     setModalStudent(s);
@@ -153,20 +145,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
       {activeTab === 'turma' && (
         <div className="bg-white rounded-2xl border border-sky-200 overflow-hidden w-full">
-          <div className="p-4 border-b border-sky-100 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-            <div className="min-w-0"><label className={rotulo}>Código da turma</label>
-              <input value={filtroCodigo} onChange={(e) => setFiltroCodigo(e.target.value)} placeholder="Código..." className={campo} /></div>
-            <div className="min-w-0"><label className={rotulo}>Etapa</label>
-              <select value={filtroEtapa} onChange={(e) => setFiltroEtapa(e.target.value)} className={campo}>
-                <option value="">Todas</option>
-                {[...new Set(turmas.map((t) => t.etapa).filter(Boolean))].map((v) => <option key={v} value={v}>{v}</option>)}
-              </select></div>
-            <div className="min-w-0"><label className={rotulo}>Nível de ensino</label>
-              <select value={filtroNivel} onChange={(e) => setFiltroNivel(e.target.value)} className={campo}>
-                <option value="">Todos</option>
-                {[...new Set(turmas.map((t) => t.nivel).filter(Boolean))].map((v) => <option key={v} value={v}>{v}</option>)}
-              </select></div>
-          </div>
+          <div className="p-4 border-b border-sky-100"><FiltroTurmas filtro={filtroTurmas} /></div>
           <div className="p-4">
             {turmasFiltradas.length === 0 ? (
               <p className="py-12 text-center text-slate-500 text-sm">Nenhuma turma encontrada.</p>
@@ -265,6 +244,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                       className="sirede-mini-card text-left cursor-pointer hover:border-[#12a437] hover:bg-emerald-50/50">
                       <BookOpen className="w-5 h-5 text-[#12a437]" />
                       <h4 className="mt-2">{disciplina.nome}</h4>
+                      <p className="text-xs font-semibold text-slate-500">Professor(a): {disciplina.professorNome || 'sem professor(a) vinculado(a)'}</p>
                     </button>
                   ))}
                 </div>

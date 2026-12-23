@@ -39,7 +39,7 @@ import { EnturmarModal } from './EnturmarModal';
 import { RemanejarModal } from './RemanejarModal';
 import { CancelarModal } from './CancelarModal';
 import { HistoricoModal } from './HistoricoModal';
-import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
+import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface EnturmacaoMainProps {
@@ -68,9 +68,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const [selectedTurma, setSelectedTurma] = useState<Turma | null>(null);
 
   // Search Filters for Turmas (Phase 1)
-  const [filterCodigoTurma, setFilterCodigoTurma] = useState<string>('');
-  const [filterNivelEnsino, setFilterNivelEnsino] = useState<string>('');
-  const [filterEtapa, setFilterEtapa] = useState<string>('');
+
 
   // Selection states
   const [selectedSemEnturmacaoIds, setSelectedSemEnturmacaoIds] = useState<string[]>([]);
@@ -153,13 +151,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     });
   }, [allStudents, activeSchool.id, turmas]);
 
-  // Filtered turmas list for Phase 1 search
-  const filteredTurmas = useMemo(() => turmas.filter((t) => {
-    if (filterCodigoTurma.trim() && !(t.codigo || '').toLowerCase().includes(filterCodigoTurma.toLowerCase().trim())) return false;
-    if (filterNivelEnsino && t.nivel && t.nivel.toUpperCase() !== filterNivelEnsino.toUpperCase()) return false;
-    if (filterEtapa && t.etapa && !t.etapa.toLowerCase().includes(filterEtapa.toLowerCase())) return false;
-    return true;
-  }), [turmas, filterCodigoTurma, filterNivelEnsino, filterEtapa]);
+  const { filtradas: filteredTurmas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
 
   // Students for currently selected Turma (Phase 2)
   const alunosEnturmados = useMemo(() => {
@@ -351,11 +343,6 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     setIsHistoricoModalOpen(true);
   };
 
-  const clearFilters = () => {
-    setFilterCodigoTurma('');
-    setFilterNivelEnsino('');
-    setFilterEtapa('');
-    };
 
   return (
     <div className="space-y-6">
@@ -364,25 +351,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       {!selectedTurma && (
         <div className="space-y-6">
           
-          <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-              <div><label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Código da turma</label>
-                <input type="text" value={filterCodigoTurma} onChange={(e) => setFilterCodigoTurma(e.target.value)}
-                  placeholder="Ex: 2076542" className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]" /></div>
-              <div><label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Etapa</label>
-                <select value={filterEtapa} onChange={(e) => setFilterEtapa(e.target.value)} className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]">
-                  <option value="">Todas</option><option value="1º">1º</option><option value="2º">2º</option><option value="3º">3º</option>
-                  <option value="6º Ano">6º Ano</option><option value="7º Ano">7º Ano</option><option value="8º Ano">8º Ano</option><option value="9º Ano">9º Ano</option>
-                </select></div>
-              <div><label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nível de ensino</label>
-                <select value={filterNivelEnsino} onChange={(e) => setFilterNivelEnsino(e.target.value)} className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]">
-                  <option value="">Todos</option><option value="ENSINO MÉDIO">ENSINO MÉDIO</option>
-                  <option value="ENSINO FUNDAMENTAL">ENSINO FUNDAMENTAL</option><option value="EDUCAÇÃO INFANTIL">EDUCAÇÃO INFANTIL</option>
-                </select></div>
-              <button type="button" onClick={clearFilters}
-                className="py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer">Limpar</button>
-            </div>
-          </div>
+          <FiltroTurmas filtro={filtroTurmas} />
 
           <div className="w-full">
             {filteredTurmas.length === 0 ? (

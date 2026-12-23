@@ -126,7 +126,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
   // LGPD: filtro complexo obrigatório. Só INEP/matrícula sozinho, ou 2+ campos.
   const camposBusca = [buscaAluno.nome.trim().length >= 2, buscaAluno.nascimento.trim() !== '', buscaAluno.filiacao.trim().length >= 2].filter(Boolean).length;
   const podeBuscarAluno = buscaAluno.matricula.trim() !== '' || buscaAluno.inep.trim() !== '' || camposBusca >= 2;
-  const filteredSearchStudents = !podeBuscarAluno ? [] : allStudents.filter((s) => {
+  const filteredSearchStudents = !podeBuscarAluno ? [] : allStudents.filter((s) => s.escolaAtualId === activeSchool.id).filter((s) => {
     const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     if (buscaAluno.nome.trim() && !norm(s.nomeCompleto).includes(norm(buscaAluno.nome))) return false;
     if (buscaAluno.matricula.trim() && !norm(s.codigoSimade).includes(norm(buscaAluno.matricula))) return false;

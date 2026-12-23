@@ -32,7 +32,7 @@ import {
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
-import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
+import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface Props {
   activeSchool: School;
@@ -169,14 +169,15 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   }, [carregar]);
 
   const turmas = useMemo(() => {
-    const map = new Map<string, { id: string; nome: string; codigo?: string | null }>();
+    const map = new Map<string, { id: string; nome: string; codigo?: string | null; etapa?: string | null; nivel?: string | null; turno?: string | null }>();
     tds.forEach((td) => {
       if (!map.has(td.turmaId)) {
-        map.set(td.turmaId, { id: td.turmaId, nome: td.turmaNome, codigo: td.turmaCodigo });
+        map.set(td.turmaId, { id: td.turmaId, nome: td.turmaNome, codigo: td.turmaCodigo, etapa: td.turmaEtapa, nivel: td.turmaNivel, turno: td.turmaTurno });
       }
     });
     return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   }, [tds]);
+  const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
 
   const carregarIndicadoresTurma = useCallback(
     async (turmaId: string) => {
@@ -403,8 +404,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
             Nenhuma turma ativa encontrada nesta escola.
           </div>
         ) : (
-          <><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
-            {turmas.map((turma) => {
+          <><FiltroTurmas filtro={filtroTurmas} /><div className="flex justify-end my-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
+            {turmasFiltradas.map((turma) => {
               const expandida = expandidaTurmaId === turma.id;
               const disciplinas = tds
                 .filter((td) => td.turmaId === turma.id)
@@ -414,7 +415,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
 
               return (
                 <React.Fragment key={turma.id}>
-                  <TurmaCardQuadrado nome={turma.nome} codigo={turma.codigo}
+                  <TurmaCardQuadrado nome={turma.nome} codigo={turma.codigo} etapa={turma.etapa} turno={turma.turno}
                     detalhe={`${disciplinas.length} disciplina(s)`}
                     selecionada={expandida}
                     relatorio={[
@@ -442,7 +443,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                             <div className="flex items-center gap-2">
                               <BookOpen className="w-4 h-4 text-sky-700 shrink-0" />
                               <h4 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-                                {td.disciplinaNome || td.disciplinaId || 'Disciplina sem nome'}
+                                {td.disciplinaNome || td.disciplinaId || 'Disciplina sem nome'} — Professor(a): {td.professorNome || 'sem professor(a) vinculado(a)'}
                               </h4>
                             </div>
 

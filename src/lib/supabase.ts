@@ -940,7 +940,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     const escolaIds = [...new Set(data.map((t: any) => t.escola_id).filter(Boolean))];
 
     const [tdRes, periodosRes, alunosRes, escolasRes] = await Promise.all([
-      client.from('turma_disciplinas').select('id,turma_id,disciplina_id').in('turma_id', turmaIds),
+      client.from('turma_disciplinas').select('id,turma_id,disciplina_id,professor_id').in('turma_id', turmaIds),
       periodoIds.length > 0
         ? client.from('periodos_letivos').select('id,nome,ano_administrativo').in('id', periodoIds)
         : Promise.resolve({ data: [] as any[], error: null as any }),
@@ -972,10 +972,16 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
       discNomeMap = new Map((discData ?? []).map((d: any) => [d.id, d.nome]));
     }
 
+    const profIds = [...new Set(tdRows.map((td) => td.professor_id).filter(Boolean))];
+    const profNomeMap = new Map<string, string>();
+    if (profIds.length > 0) {
+      const { data: profData } = await client.from('users').select('id,nome,login').in('id', profIds);
+      (profData ?? []).forEach((u: any) => profNomeMap.set(u.id, u.nome || u.login || u.id));
+    }
     const discPorTurma = new Map<string, Disciplina[]>();
     tdRows.forEach((td) => {
       const list = discPorTurma.get(td.turma_id) ?? [];
-      list.push({ id: td.disciplina_id, nome: discNomeMap.get(td.disciplina_id) ?? td.disciplina_id });
+      list.push({ id: td.disciplina_id, nome: discNomeMap.get(td.disciplina_id) ?? td.disciplina_id, professorNome: td.professor_id ? profNomeMap.get(td.professor_id) ?? null : null });
       discPorTurma.set(td.turma_id, list);
     });
 

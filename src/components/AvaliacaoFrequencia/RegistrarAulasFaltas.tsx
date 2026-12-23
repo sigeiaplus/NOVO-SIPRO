@@ -451,7 +451,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
               {disciplinas.length === 0 && <option value="">Sem disciplinas vinculadas</option>}
               {disciplinas.map((d) => (
                 <option key={d.turmaDisciplinaId} value={d.turmaDisciplinaId}>
-                  {d.nome}
+                  {d.nome} — Professor(a): {d.professorNome || 'sem professor(a) vinculado(a)'}
                 </option>
               ))}
             </select>

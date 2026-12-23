@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, Eye, FileText, LayoutGrid, List, Pencil, Rows3, School, X } from 'lucide-react';
+import { BookOpen, Eye, FileText, LayoutGrid, List, Pencil, School, X } from 'lucide-react';
 
 /**
  * Card de turma aprovado: literalmente quadrado, nome e código, etapa,
@@ -134,47 +134,94 @@ export const TurmaCardQuadrado: React.FC<{
 
 export default TurmaCardQuadrado;
 
-/** Cards de turma para selecionar: quadrados, lista ou compacto. */
-export const TurmasCardsSeletor: React.FC<{
-  turmas: Array<{ id: string; nome: string; codigo?: string | null; etapa?: string | null; turno?: string | null }>;
-  turmaId: string;
-  onSelecionar: (id: string) => void;
-}> = ({ turmas, turmaId, onSelecionar }) => {
-  const [layout, setLayout] = useLayoutTurmas();
-  if (turmas.length === 0) return <p className="text-xs font-semibold text-slate-500">Sem turmas cadastradas nesta escola.</p>;
+
+/** Filtro de turmas do sistema todo: só código, etapa, nível de ensino e turno. */
+export interface TurmaFiltravel { codigo?: string | null; etapa?: string | null; nivel?: string | null; turno?: string | null }
+export function useFiltroTurmas<T extends TurmaFiltravel>(turmas: T[]) {
+  const [codigo, setCodigo] = useState('');
+  const [etapa, setEtapa] = useState('');
+  const [nivel, setNivel] = useState('');
+  const [turno, setTurno] = useState('');
+  const opcoes = useMemo(() => ({
+    etapas: [...new Set(turmas.map((t) => t.etapa).filter(Boolean))].sort() as string[],
+    niveis: [...new Set(turmas.map((t) => t.nivel).filter(Boolean))].sort() as string[],
+    turnos: [...new Set(turmas.map((t) => t.turno).filter(Boolean))].sort() as string[],
+  }), [turmas]);
+  const filtradas = useMemo(() => turmas.filter((t) =>
+    (!codigo.trim() || (t.codigo || '').toLowerCase().includes(codigo.trim().toLowerCase())) &&
+    (!etapa || t.etapa === etapa) &&
+    (!nivel || t.nivel === nivel) &&
+    (!turno || t.turno === turno)
+  ), [turmas, codigo, etapa, nivel, turno]);
+  const limpar = () => { setCodigo(''); setEtapa(''); setNivel(''); setTurno(''); };
+  const filtro = { codigo, setCodigo, etapa, setEtapa, nivel, setNivel, turno, setTurno, opcoes, limpar };
+  return { filtradas, filtro };
+}
+export const FiltroTurmas: React.FC<{ filtro: ReturnType<typeof useFiltroTurmas>['filtro'] }> = ({ filtro }) => {
+  const rotulo = 'block text-[11px] font-bold text-slate-500 uppercase mb-1';
+  const campo = 'w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]';
+  const sel = (valor: string, set: (v: string) => void, opcoes: string[], todos: string) => (
+    <select value={valor} onChange={(e) => set(e.target.value)} className={campo}>
+      <option value="">{todos}</option>
+      {opcoes.map((v) => <option key={v} value={v}>{v}</option>)}
+    </select>
+  );
   return (
-    <div className="space-y-3">
-      <div className="flex justify-end"><TurmasLayoutToggle layout={layout} onTrocar={setLayout} /></div>
-      <div className={classeLayoutTurmas(layout)}>
-        {turmas.map((t) => (
-          <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} etapa={t.etapa} turno={t.turno}
-            selecionada={t.id === turmaId}
-            onSelecionar={() => onSelecionar(t.id)}
-            onEditar={() => onSelecionar(t.id)} tituloEditar="Selecionar turma" />
-        ))}
+    <div className="bg-white rounded-2xl p-4 border border-slate-200">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div className="min-w-0"><label className={rotulo}>Código da turma</label>
+          <input type="text" value={filtro.codigo} onChange={(e) => filtro.setCodigo(e.target.value)} placeholder="Código..." className={campo} /></div>
+        <div className="min-w-0"><label className={rotulo}>Etapa</label>{sel(filtro.etapa, filtro.setEtapa, filtro.opcoes.etapas, 'Todas')}</div>
+        <div className="min-w-0"><label className={rotulo}>Nível de ensino</label>{sel(filtro.nivel, filtro.setNivel, filtro.opcoes.niveis, 'Todos')}</div>
+        <div className="min-w-0"><label className={rotulo}>Turno</label>{sel(filtro.turno, filtro.setTurno, filtro.opcoes.turnos, 'Todos')}</div>
+        <button type="button" onClick={filtro.limpar}
+          className="py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer">Limpar</button>
       </div>
     </div>
   );
 };
 
-export type LayoutTurmas = 'quadrados' | 'lista' | 'compacto';
+/** Cards de turma para selecionar: quadrados ou lista. */
+export const TurmasCardsSeletor: React.FC<{
+  turmas: Array<{ id: string; nome: string; codigo?: string | null; etapa?: string | null; nivel?: string | null; turno?: string | null }>;
+  turmaId: string;
+  onSelecionar: (id: string) => void;
+}> = ({ turmas, turmaId, onSelecionar }) => {
+  const [layout, setLayout] = useLayoutTurmas();
+  const { filtradas, filtro } = useFiltroTurmas(turmas);
+  if (turmas.length === 0) return <p className="text-xs font-semibold text-slate-500">Sem turmas cadastradas nesta escola.</p>;
+  return (
+    <div className="space-y-3">
+      <FiltroTurmas filtro={filtro} />
+      <div className="flex justify-end"><TurmasLayoutToggle layout={layout} onTrocar={setLayout} /></div>
+      {filtradas.length === 0 ? <p className="text-xs font-semibold text-slate-500">Nenhuma turma encontrada para esse filtro.</p> : (
+      <div className={classeLayoutTurmas(layout)}>
+        {filtradas.map((t) => (
+          <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} etapa={t.etapa} turno={t.turno}
+            selecionada={t.id === turmaId}
+            onSelecionar={() => onSelecionar(t.id)}
+            onEditar={() => onSelecionar(t.id)} tituloEditar="Selecionar turma" />
+        ))}
+      </div>)}
+    </div>
+  );
+};
+
+export type LayoutTurmas = 'quadrados' | 'lista';
 export function useLayoutTurmas(): [LayoutTurmas, (l: LayoutTurmas) => void] {
   const [layout, setLayout] = useState<LayoutTurmas>(() => {
-    try { return (localStorage.getItem('sirede_layout_turmas') as LayoutTurmas) || 'quadrados'; } catch { return 'quadrados'; }
+    try { return localStorage.getItem('sirede_layout_turmas') === 'lista' ? 'lista' : 'quadrados'; } catch { return 'quadrados'; }
   });
   const trocar = (l: LayoutTurmas) => { setLayout(l); try { localStorage.setItem('sirede_layout_turmas', l); } catch {} };
   return [layout, trocar];
 }
 export const classeLayoutTurmas = (layout: LayoutTurmas) =>
-  layout === 'lista' ? 'sirede-turmas-grid sirede-turmas-lista'
-  : layout === 'compacto' ? 'sirede-turmas-grid sirede-turmas-compacto'
-  : 'sirede-turmas-grid';
+  layout === 'lista' ? 'sirede-turmas-grid sirede-turmas-lista' : 'sirede-turmas-grid';
 export const TurmasLayoutToggle: React.FC<{ layout: LayoutTurmas; onTrocar: (l: LayoutTurmas) => void }> = ({ layout, onTrocar }) => (
   <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-full p-1 w-fit" role="group" aria-label="Visualização das turmas">
     {([
       ['quadrados', LayoutGrid, 'Quadrados'],
       ['lista', List, 'Lista'],
-      ['compacto', Rows3, 'Compacto'],
     ] as const).map(([id, Icon, rotulo]) => (
       <button key={id} type="button" onClick={() => onTrocar(id)} title={rotulo} aria-label={rotulo} aria-pressed={layout === id}
         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold cursor-pointer ${layout === id ? 'bg-[#0c326f] text-white' : 'text-slate-600 hover:bg-[#eef4fb]'}`}>

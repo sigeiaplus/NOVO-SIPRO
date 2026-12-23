@@ -46,6 +46,7 @@ export interface GridDisciplina {
   turmaDisciplinaId: string; // id de turma_disciplinas
   nome: string;
   professorId?: string;
+  professorNome?: string | null;
 }
 
 export interface GridNotaMap {
@@ -401,12 +402,19 @@ export async function fetchDisciplinasDaTurmaGrid(
 
   const discMap = new Map<string, string>();
   (discData ?? []).forEach((d: any) => discMap.set(d.id, d.nome));
+  const profIds = [...new Set(tdData.map((r: any) => r.professor_id).filter(Boolean))];
+  const profMap = new Map<string, string>();
+  if (profIds.length > 0) {
+    const { data: profData } = await client.from('users').select('id,nome,login').in('id', profIds);
+    (profData ?? []).forEach((u: any) => profMap.set(u.id, u.nome || u.login || u.id));
+  }
 
   const result: GridDisciplina[] = tdData.map((td: any) => ({
     id: td.disciplina_id,
     turmaDisciplinaId: td.id,
     nome: discMap.get(td.disciplina_id) ?? 'Disciplina sem nome',
     professorId: td.professor_id ?? undefined,
+    professorNome: td.professor_id ? profMap.get(td.professor_id) ?? null : null,
   }));
 
   return { data: result, error: null };

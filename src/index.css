@@ -711,5 +711,3 @@ header { position: sticky; top: 0; z-index: 50; }
   aspect-ratio: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem;
 }
 .sirede-turmas-lista .sirede-turma-card > div:last-child { padding-top: 0; margin-top: 0; }
-.sirede-turmas-compacto { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
-.sirede-turmas-compacto .sirede-turma-card { aspect-ratio: auto; padding: 0.65rem; border-radius: 0.75rem; }

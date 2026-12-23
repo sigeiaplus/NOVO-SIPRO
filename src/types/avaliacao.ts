@@ -5,6 +5,7 @@ export interface Disciplina {
   aulasPrevistas?: number;
   /** Aulas dadas: aulas com status `lecionada`. */
   aulasDadas?: number;
+  professorNome?: string | null;
 }
 
 export interface Turma {

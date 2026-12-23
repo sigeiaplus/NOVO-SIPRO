@@ -106,6 +106,8 @@ export interface TurmaAtivaEncerramento {
   codigo: string | null;
   ano: string | null;
   turno: string | null;
+  nivel?: string | null;
+  etapa?: string | null;
   escolaId: string;
   periodoLetivoId: string | null;
   periodoNome: string | null;
@@ -319,7 +321,7 @@ export async function fetchTurmasAtivasEncerramento(
 
   const { data, error } = await client
     .from('turmas')
-    .select('id,nome,codigo,ano,turno,status,periodo_letivo_id,escola_id')
+    .select('id,nome,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
     .eq('escola_id', escolaId)
     .order('nome', { ascending: true });
 
@@ -349,6 +351,8 @@ export async function fetchTurmasAtivasEncerramento(
       codigo: t.codigo ?? null,
       ano: t.ano ?? null,
       turno: t.turno ?? null,
+      nivel: t.nivel ?? null,
+      etapa: t.ano_serie ?? t.etapa_ensino ?? t.ano ?? null,
       escolaId: String(t.escola_id),
       periodoLetivoId: t.periodo_letivo_id ? String(t.periodo_letivo_id) : null,
       periodoNome: periodo?.nome ?? null,
@@ -465,7 +469,7 @@ export async function analisarTurmaEncerramento(
   // Turma e período letivo
   const { data: turmaRow, error: turmaError } = await client
     .from('turmas')
-    .select('id,nome,codigo,ano,turno,status,periodo_letivo_id,escola_id')
+    .select('id,nome,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
     .eq('id', turmaId)
     .maybeSingle();
   if (turmaError) return { data: null, error: `Erro ao consultar turma: ${turmaError.message}` };
@@ -491,6 +495,8 @@ export async function analisarTurmaEncerramento(
     codigo: turmaRow.codigo ?? null,
     ano: turmaRow.ano ?? null,
     turno: turmaRow.turno ?? null,
+    nivel: turmaRow.nivel ?? null,
+    etapa: turmaRow.ano_serie ?? turmaRow.etapa_ensino ?? turmaRow.ano ?? null,
     escolaId: String(turmaRow.escola_id),
     periodoLetivoId: turmaRow.periodo_letivo_id ? String(turmaRow.periodo_letivo_id) : null,
     periodoNome: periodo?.nome ?? null,

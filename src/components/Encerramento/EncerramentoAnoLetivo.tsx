@@ -40,7 +40,7 @@ import {
 import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
 import { fetchRecuperacoes, recuperacoesPendentes } from '../../lib/recuperacoesApi';
 import { garantirSessaoAuth, getSupabaseClient } from '../../lib/supabase';
-import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
+import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 export interface ContextoPendenciaEncerramento {
@@ -141,6 +141,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
 
   const [turmas, setTurmas] = useState<TurmaAtivaEncerramento[]>([]);
   const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
+  const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
   const [loadingTurmas, setLoadingTurmas] = useState<boolean>(false);
   const [erroTurmas, setErroTurmas] = useState<string | null>(null);
 
@@ -705,10 +706,10 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               Nenhuma turma ativa encontrada para esta escola.
             </div>
           ) : (
-            <div className="p-4"><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
-              {turmas.map((t) => (
+            <div className="p-4 space-y-3"><FiltroTurmas filtro={filtroTurmas} /><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
+              {turmasFiltradas.map((t) => (
                 <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} turno={t.turno}
-                  etapa={t.periodoNome || undefined}
+                  etapa={t.etapa || t.periodoNome || undefined}
                   detalhe={t.anoLetivo || t.ano ? `Ano ${t.anoLetivo ?? t.ano}` : undefined}
                   relatorio={[
                     ['Período letivo', t.periodoNome || '-'],

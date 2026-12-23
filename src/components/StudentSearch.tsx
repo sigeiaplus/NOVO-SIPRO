@@ -94,10 +94,8 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     return filledCombinedCount >= 2;
   };
 
-  const alunosDaEscola = useMemo(
-    () => students.filter((aluno) => aluno.escolaAtualId === activeSchool.id),
-    [students, activeSchool.id],
-  );
+  // Pesquisar Alunos: única tela com alunos do sistema todo, independente de escola/rede.
+  const alunosDoSistema = students;
   const isSearchValid = checkCanSearch();
 
   const handleSearch = (e?: React.FormEvent) => {
@@ -105,7 +103,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     setHasSearched(true);
     setCurrentPage(1);
     if (!checkCanSearch()) { setSearchResults([]); setHasSearched(false); return; }
-    const filtered = alunosDaEscola.filter((aluno) => {
+    const filtered = alunosDoSistema.filter((aluno) => {
       if (!nomeCorrespondeAluno(aluno.nomeCompleto, filters.nomeAluno)) return false;
       if (filters.codigoSimade.trim() && !normAluno(aluno.codigoSimade).includes(normAluno(filters.codigoSimade))) return false;
       if (filters.codigoInep.trim() && !normAluno(aluno.codigoInep).includes(normAluno(filters.codigoInep))) return false;
@@ -223,7 +221,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
               <span>Alunos</span>
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Alunos da sua escola, direto na tela. Filtro simples ou complexo, opcional.
+              Pesquisar alunos do sistema todo, independente da escola conectada. Filtro obrigatório.
             </p>
           </div>
 
@@ -415,7 +413,8 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                           {/* 3. Excluir (Trash) */}
                           <button
                             onClick={() => onDeleteStudent(student)}
-                            className="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-rose-100 rounded-lg transition-colors"
+                            disabled={!isAssociatedToCurrentSchool}
+                            className={`p-1.5 rounded-lg transition-colors ${isAssociatedToCurrentSchool ? 'text-slate-600 hover:text-rose-600 hover:bg-rose-100 cursor-pointer' : 'text-slate-300 cursor-not-allowed opacity-50'}`}
                             title="Excluir Aluno"
                           >
                             <Trash2 className="w-4 h-4" />

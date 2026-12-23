@@ -355,7 +355,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
       ) : (
         <HistoricoMatriculas
           allMatriculas={matriculas}
-          allStudents={allStudents}
+          allStudents={allStudents.filter((a) => a.escolaAtualId === activeSchool.id)}
           schools={schools}
         />
       )}
