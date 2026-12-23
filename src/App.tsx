@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { StudentSearch } from './components/StudentSearch';
@@ -29,6 +29,7 @@ import {
   DEFAULT_SUPABASE_ANON_KEY,
   fetchSchoolsFromSupabase,
   fetchStudentsFromSupabase,
+  fetchTurmasFromSupabase,
   saveStudentToSupabase,
   deleteStudentFromSupabase,
   isSupabaseReady,
@@ -36,6 +37,7 @@ import {
 } from './lib/supabase';
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
 import { CarregandoPadrao } from './components/ui/CarregandoPadrao';
+import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
 
 // Route Helper utilities
 const parseHashRoute = (hash: string) => {
@@ -185,6 +187,14 @@ export default function App() {
 
   // Backend Database Loading State
   const [dbLoading, setDbLoading] = useState<boolean>(true);
+  // Carregamento inicial um só: turmas/pendências do Início vêm junto
+  // desta carga, e recarga posterior não desmonta o sistema inteiro.
+  const jaCarregouRef = useRef(false);
+  const [inicioDados, setInicioDados] = useState<{
+    escolaId: string;
+    totalTurmas: number | null;
+    pendEnc: PendenciasEncerramentoInicio | null;
+  } | null>(null);
   const [handoffPendente, setHandoffPendente] = useState<boolean>(() => { try { return Boolean(new URLSearchParams(window.location.search).get('handoff')); } catch { return false; } });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
   // Endereço do SIREDE sempre abre a landing; sistema só depois do login
@@ -445,13 +455,16 @@ export default function App() {
 
   // Load Data directly from Backend Database
   const loadSupabaseData = useCallback(async () => {
-    setDbLoading(true);
+    // Só a primeira carga mostra a tela de carregamento; as seguintes
+    // atualizam por trás, sem desmontar o sistema nem repetir a tela.
+    if (!jaCarregouRef.current) setDbLoading(true);
 
     const configured = isSupabaseReady();
     if (!configured) {
       setStudents([]);
       setSchools([]);
       setActiveSchool(null);
+      jaCarregouRef.current = true;
       setDbLoading(false);
       return;
     }
@@ -466,6 +479,25 @@ export default function App() {
     updateSchoolFromUser(currentUser, currentSchoolList);
     setStudents(studentRes.error ? [] : studentRes.data || []);
 
+    // Turmas e pendências do Início na mesma carga inicial, em paralelo:
+    // o Início abre pronto, sem um segundo "Carregando Início".
+    const escolaAlvo =
+      (currentUser?.escolaId
+        ? currentSchoolList.find((s) => s.id === currentUser.escolaId)
+        : undefined) || currentSchoolList[0];
+    if (escolaAlvo) {
+      const [turmasRes, pendRes] = await Promise.all([
+        fetchTurmasFromSupabase(escolaAlvo.id).catch(() => null),
+        fetchPendenciasEncerramentoInicio(escolaAlvo.id).catch(() => null),
+      ]);
+      setInicioDados({
+        escolaId: escolaAlvo.id,
+        totalTurmas: !turmasRes || turmasRes.error ? null : turmasRes.data.length,
+        pendEnc: pendRes,
+      });
+    }
+
+    jaCarregouRef.current = true;
     setDbLoading(false);
   // Só recarrega quando muda a pessoa/escola, não a cada objeto novo.
   }, [currentUser?.id, currentUser?.escolaId, updateSchoolFromUser]);
@@ -644,7 +676,7 @@ export default function App() {
         />
 
         {/* Primary Content Container */}
-        <main key={currentView} className={`sirede-entrada flex-1 p-3 sm:p-4 w-full min-w-0 bg-[#eef4fb] ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
+        <main className={`sirede-entrada flex-1 p-3 sm:p-4 w-full min-w-0 bg-[#eef4fb] ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
           
           {/* Location / Path indicator bar */}
           <LocationBreadcrumbBar
@@ -656,6 +688,9 @@ export default function App() {
             onClearDraft={clearAllDrafts}
           />
 
+          {/* Animação/remontagem só do conteúdo da tela; caminho e
+              barra de cima ficam estáveis ao navegar. */}
+          <div key={currentView} className="sirede-entrada">
           {false ? (
             <CarregandoPadrao tela={getPageTitle()} className="my-6" />
           ) : currentView === 'inicio' || currentView === 'dashboard' ? (
@@ -664,6 +699,7 @@ export default function App() {
               currentUser={currentUser}
               students={students}
               onNavigate={handleNavigateView}
+              dadosIniciais={inicioDados?.escolaId === activeSchool.id ? inicioDados : null}
             />
           ) : currentView.startsWith('modulo-') ? (
             <ServicosModulo modulo={currentView} onNavigate={handleNavigateView} />
@@ -761,6 +797,7 @@ export default function App() {
               onSaveStudent={handleSaveStudent}
             />
           )}
+          </div>
 
         </main>
       </div>

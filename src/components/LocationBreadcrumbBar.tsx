@@ -159,7 +159,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   };
 
   return (
-    <div className="relative bg-white/80 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in">
+    <div className="relative z-40 bg-white/80 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in">
 
       {/* Caminho: Início › Módulo › Tela. O balão azul é clicável. */}
       <div className="flex items-center space-x-1.5 text-xs text-slate-600 font-medium min-w-0 flex-1">

@@ -23,7 +23,18 @@ interface InicioDashboardProps {
   currentUser: SiproUser | null;
   students?: Student[];
   onNavigate: (view: string) => void;
+  dadosIniciais?: {
+    totalTurmas: number | null;
+    pendEnc: PendenciasEncerramentoInicio | null;
+  } | null;
 }
+
+// Resultado guardado por escola: voltar ao Início não recarrega nem
+// repete a tela de carregamento; só busca de novo se trocar de escola.
+const cacheInicio = new Map<string, {
+  totalTurmas: number | null;
+  pendEnc: PendenciasEncerramentoInicio | null;
+}>();
 
 const saudacaoDoHorario = (): string => {
   const hora = new Date().getHours();
@@ -43,46 +54,51 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   currentUser,
   students = [],
   onNavigate,
+  dadosIniciais = null,
 }) => {
+  const fonteInicial = dadosIniciais ?? cacheInicio.get(activeSchool.id) ?? null;
   // Turmas abertas da escola ativa, pela mesma consulta já usada nas
   // telas de avaliação/frequência. Sem número inventado: se não carregar,
   // o card mostra "--".
-  const [totalTurmas, setTotalTurmas] = useState<number | null>(null);
-  const [pendEnc, setPendEnc] = useState<PendenciasEncerramentoInicio | null>(null);
-  const [pendCarregando, setPendCarregando] = useState(true);
+  const [totalTurmas, setTotalTurmas] = useState<number | null>(fonteInicial?.totalTurmas ?? null);
+  const [pendEnc, setPendEnc] = useState<PendenciasEncerramentoInicio | null>(fonteInicial?.pendEnc ?? null);
+  const [pendCarregando, setPendCarregando] = useState(!fonteInicial);
+  const [turmasCarregando, setTurmasCarregando] = useState<boolean>(!fonteInicial);
 
   useEffect(() => {
+    // Já veio da carga inicial do App ou do guardado: abre pronto,
+    // sem segundo carregamento e sem buscar de novo.
+    const fonte = dadosIniciais ?? cacheInicio.get(activeSchool.id) ?? null;
+    if (fonte) {
+      cacheInicio.set(activeSchool.id, fonte);
+      setTotalTurmas(fonte.totalTurmas);
+      setPendEnc(fonte.pendEnc);
+      setPendCarregando(false);
+      setTurmasCarregando(false);
+      return;
+    }
     let isMounted = true;
     setPendCarregando(true);
-    fetchPendenciasEncerramentoInicio(activeSchool.id)
-      .then((res) => { if (isMounted) setPendEnc(res); })
-      .catch(() => { if (isMounted) setPendEnc(null); })
-      .finally(() => { if (isMounted) setPendCarregando(false); });
-    return () => { isMounted = false; };
-  }, [activeSchool.id]);
-  const [turmasCarregando, setTurmasCarregando] = useState<boolean>(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function loadTurmas() {
-      if (!isSupabaseReady()) {
-        if (isMounted) {
-          setTotalTurmas(null);
-          setTurmasCarregando(false);
-        }
-        return;
-      }
-      setTurmasCarregando(true);
-      const res = await fetchTurmasFromSupabase(activeSchool.id);
+    setTurmasCarregando(true);
+    Promise.all([
+      isSupabaseReady()
+        ? fetchTurmasFromSupabase(activeSchool.id).catch(() => null)
+        : Promise.resolve(null),
+      fetchPendenciasEncerramentoInicio(activeSchool.id).catch(() => null),
+    ]).then(([turmasRes, pendRes]) => {
       if (!isMounted) return;
+      const dados = {
+        totalTurmas: !turmasRes || turmasRes.error ? null : turmasRes.data.length,
+        pendEnc: pendRes,
+      };
+      cacheInicio.set(activeSchool.id, dados);
+      setTotalTurmas(dados.totalTurmas);
+      setPendEnc(dados.pendEnc);
+      setPendCarregando(false);
       setTurmasCarregando(false);
-      setTotalTurmas(res.error ? null : res.data.length);
-    }
-    loadTurmas();
-    return () => {
-      isMounted = false;
-    };
-  }, [activeSchool.id]);
+    });
+    return () => { isMounted = false; };
+  }, [activeSchool.id, dadosIniciais]);
 
   // Contagens reais a partir dos alunos já carregados, só da escola ativa.
   const resumo = useMemo(() => {
