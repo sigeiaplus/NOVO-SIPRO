@@ -67,7 +67,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
     const matchNome = m.nome.toLowerCase().includes(filterNome.toLowerCase());
     const matchPer = filterPeriodo === 'TODOS' ? true : m.periodoLetivoId === filterPeriodo;
     const matchNiv = filterNivel === 'TODOS' ? true : m.nivel === filterNivel;
-    const matchSit = filterSituacao === 'TODOS' ? true : m.situacao === filterSituacao;
+    const matchSit = true;
     return matchNome && matchPer && matchNiv && matchSit;
   });
 
@@ -254,7 +254,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const handleExportPDF = (matriz: MatrizCurricular) => {
     onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato PDF...`, 'info');
     // Simulated PDF Download
-    const content = `SIREDE - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoAdministrativo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}\nSituação: ${matriz.situacao}`;
+    const content = `SIREDE - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoAdministrativo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -265,7 +265,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
   const handleExportExcel = (matriz: MatrizCurricular) => {
     onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato Excel/CSV...`, 'info');
-    const content = `Código;Nome;Ano;Nível;Curso;Turno;Parâmetro;Situação\n"${matriz.codigo || matriz.id}";"${matriz.nome}";"${matriz.anoAdministrativo}";"${matriz.nivel}";"${matriz.curso}";"${matriz.turno}";"${matriz.parametroDescricao}";"${matriz.situacao}"`;
+    const content = `Código;Nome;Ano;Nível;Curso;Turno;Parâmetro\n"${matriz.codigo || matriz.id}";"${matriz.nome}";"${matriz.anoAdministrativo}";"${matriz.nivel}";"${matriz.curso}";"${matriz.turno}";"${matriz.parametroDescricao}";"${matriz.situacao}"`;
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -497,18 +497,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Situação</label>
-                <select
-                  disabled={modalMode === 'VISUALIZAR'}
-                  value={formSituacao}
-                  onChange={(e) => setFormSituacao(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
-                >
-                  <option value="Ativo">Ativo</option>
-                  <option value="Inativo">Inativo</option>
-                </select>
-              </div>
             </div>
           </div>
 
@@ -611,18 +599,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
             </select>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Situação</label>
-            <select
-              value={filterSituacao}
-              onChange={(e) => setFilterSituacao(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-medium"
-            >
-              <option value="TODOS">Todas</option>
-              <option value="Ativo">Ativo</option>
-              <option value="Inativo">Inativo</option>
-            </select>
-          </div>
         </div>
       </div>
 
@@ -688,7 +664,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
                 <th className="py-2.5 px-3">Turno</th>
                 <th className="py-2.5 px-3">Período Letivo</th>
                 <th className="py-2.5 px-3">Parâmetro Utilizado</th>
-                <th className="py-2.5 px-3 text-center">Situação</th>
                 <th className="py-2.5 px-3 text-center">Ações</th>
               </tr>
             </thead>
@@ -729,18 +704,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
                     <td className="py-2.5 px-3 text-slate-700">{item.turno}</td>
                     <td className="py-2.5 px-3 text-slate-700 font-semibold">{item.periodoLetivoNome}</td>
                     <td className="py-2.5 px-3 text-slate-700 font-semibold">{item.parametroDescricao}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span
-                        className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          item.situacao === 'Ativo'
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'bg-slate-100 text-slate-600 border border-slate-300'
-                        }`}
-                      >
-                        {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <XCircle className="w-3 h-3 text-slate-400" />}
-                        <span>{item.situacao}</span>
-                      </span>
-                    </td>
                     <td className="py-2.5 px-3">
                       <div className="flex items-center justify-center space-x-1">
                         {onManageComponentes && (

@@ -35,7 +35,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const filtered = divisoes.filter((d) => {
     const matchNome = d.nome.toLowerCase().includes(filterNome.toLowerCase());
     const matchTipo = filterTipo === 'TODOS' ? true : d.tipo === filterTipo;
-    const matchSit = filterSituacao === 'TODOS' ? true : d.situacao === filterSituacao;
+    const matchSit = true;
     return matchNome && matchTipo && matchSit;
   });
 
@@ -273,18 +273,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Situação do Registro</label>
-                <select
-                  disabled={modalMode === 'VISUALIZAR'}
-                  value={formSituacao}
-                  onChange={(e) => setFormSituacao(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
-                >
-                  <option value="Ativo">ABERTA (Ativo)</option>
-                  <option value="Inativo">FECHADA (Inativo)</option>
-                </select>
-              </div>
             </div>
 
             {/* CAMPOS DE DATAS DE INÍCIO E FIM DA DIVISÃO / TRIMESTRE */}
@@ -380,7 +368,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             <div className="p-4 bg-sky-50 rounded-xl border border-sky-200 text-xs text-sky-900 space-y-2">
               <p className="font-extrabold uppercase text-[11px] tracking-wider text-sky-950">Histórico do Registro:</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                <div>Situação: <span className="font-bold">{selectedItem.situacao}</span></div>
                 <div>Criado em: <span className="font-mono">{selectedItem.criadoEm || 'N/A'}</span></div>
               </div>
             </div>
@@ -463,18 +450,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             </select>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Situação</label>
-            <select
-              value={filterSituacao}
-              onChange={(e) => setFilterSituacao(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
-            >
-              <option value="TODOS">Todas as Situações</option>
-              <option value="Ativo">Ativo</option>
-              <option value="Inativo">Inativo</option>
-            </select>
-          </div>
         </div>
       </div>
 
@@ -527,7 +502,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 <th className="py-2.5 px-3 text-center">Rec. Final</th>
                 <th className="py-2.5 px-3 text-center">Conceito Final</th>
                 <th className="py-2.5 px-3 text-center">Maior Nota</th>
-                <th className="py-2.5 px-3 text-center">Situação</th>
                 <th className="py-2.5 px-3 text-center">Ações</th>
               </tr>
             </thead>
@@ -586,18 +560,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                     <td className="py-2.5 px-3 text-center">
                       <span className={`font-bold ${item.considerarMaiorNota ? 'text-emerald-700' : 'text-slate-400'}`}>
                         {item.considerarMaiorNota ? 'Sim' : 'Não'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span
-                        className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          item.situacao === 'Ativo'
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'bg-rose-100 text-rose-800 border border-rose-300'
-                        }`}
-                      >
-                        {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Lock className="w-3 h-3 text-rose-600" />}
-                        <span>{item.situacao}</span>
                       </span>
                     </td>
                     <td className="py-2.5 px-3">
