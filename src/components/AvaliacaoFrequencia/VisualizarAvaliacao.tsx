@@ -410,7 +410,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                   <span className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || '-'}</span>
                   <span className="text-xs font-black text-slate-900">{st.nome_completo}</span>
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
-                  <span className="text-[11px] font-bold text-slate-500">SL {st.exclusivo_sala_recursos ? 'Sim' : '-'}</span>
                   <span className="text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
                 </div>
                 <div className="sirede-mini-grid">
@@ -454,7 +453,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                 Aluno: {displayStudents[0]?.codigo_simade || '-'} - {displayStudents[0]?.nome_completo || '-'}
               </span>
               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
-              <span className="text-[11px] font-bold text-sky-200">SL -</span>
             </div>
             <span className="text-[11px] text-sky-200 font-mono">INEP: {displayStudents[0]?.codigo_inep || '-'}</span>
           </div>

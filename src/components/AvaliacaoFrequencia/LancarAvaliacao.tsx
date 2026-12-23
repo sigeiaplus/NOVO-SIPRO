@@ -27,6 +27,7 @@ import {
 } from '../../lib/recuperacoesApi';
 import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
+import { alunoMatriculaEncerrada } from '../../lib/resultadosApi';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
@@ -324,6 +325,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (!podeEditarNotaRecuperacao) return [];
     const alteradas: { alunoId: string; alunoNome: string; disc: GridDisciplina; nota: number | null }[] = [];
     for (const aluno of displayStudents) {
+      if (alunoMatriculaEncerrada(aluno)) continue;
       for (const disc of dbDisciplinas) {
         const key = cellKey(aluno.id, disc.turmaDisciplinaId);
         const nota = cells[key]?.nota ?? null;
@@ -339,6 +341,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (ehRecuperacaoFinal || !podeEditarTotais) return [];
     const alteradas: { alunoId: string; alunoNome: string; disc: GridDisciplina; nota: number | null; anterior: number | null }[] = [];
     for (const aluno of displayStudents) {
+      if (alunoMatriculaEncerrada(aluno)) continue;
       for (const disc of dbDisciplinas) {
         const key = cellKey(aluno.id, disc.turmaDisciplinaId);
         const nota = cells[key]?.nota ?? null;
@@ -388,6 +391,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const faltasPorDisciplina = new Map<string, Record<string, number>>();
 
     for (const aluno of displayStudents) {
+      if (alunoMatriculaEncerrada(aluno)) continue;
       for (const disc of dbDisciplinas) {
         const key = cellKey(aluno.id, disc.turmaDisciplinaId);
         const cell = cells[key];
@@ -788,7 +792,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   <span className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || '-'}</span>
                   <span className="text-xs font-black text-slate-900">{st.nome_completo}</span>
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
-                  <span className="text-[11px] font-bold text-slate-500">SL -</span>
+{alunoMatriculaEncerrada(st) && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">Matrícula encerrada</span>
+                  )}
                   <span className="text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
                 </div>
                 <div className="sirede-mini-grid">
@@ -800,7 +806,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
                     const key = cellKey(st.id, disc.turmaDisciplinaId);
                     return (
-                      <div key={disc.turmaDisciplinaId} className={`sirede-mini-card${isSecretaria ? ' bg-amber-50' : ''}`}>
+                      <div key={disc.turmaDisciplinaId} className={`sirede-mini-card${alunoMatriculaEncerrada(st) ? ' bg-slate-100 opacity-70' : isSecretaria ? ' bg-amber-50' : ''}`}>
                         <h4>{disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}</h4>
                         <div className="mt-2 grid grid-cols-3 gap-2 text-[10px] font-bold text-slate-500">
                           <label>D
@@ -811,7 +817,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                             <input type="number" step="0.1" min="0"
                               max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
                               value={cell.nota === null ? '' : String(cell.nota)}
-                              disabled={!podeEditarTotais}
+                              disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
                               placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`}
                               className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" />
@@ -819,7 +825,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                           <label>Falta
                             <input type="number" step="1" min="0" max={dadas > 0 ? dadas : undefined}
                               value={cell.falta === null ? '' : String(cell.falta)}
-                              disabled={!podeEditarTotais || dadas === 0}
+                              disabled={!podeEditarTotais || dadas === 0 || alunoMatriculaEncerrada(st)}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)}
                               placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`}
                               className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" />

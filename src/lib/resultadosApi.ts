@@ -35,5 +35,11 @@ export function classificarD(params: {
 
 export function situacaoSL(matricula: { situacao?: string | null }): SituacaoSL {
   const s = String(matricula.situacao || '').toLowerCase();
-  return (s.includes('encerr') || s.includes('conclu') || s.includes('transfer')) ? 'ENCERRADA' : 'ATIVA';
+  return /(encerr|conclu|transfer|aprovado|reprovado|reclassifica)/.test(s) ? 'ENCERRADA' : 'ATIVA';
+}
+
+/** SL ENCERRADA: matrícula encerrada por transferência ou encerramento do
+ *  ano letivo. Não edita nada do aluno. */
+export function alunoMatriculaEncerrada(aluno: { situacao_final?: string | null }): boolean {
+  return situacaoSL({ situacao: aluno.situacao_final }) === 'ENCERRADA';
 }

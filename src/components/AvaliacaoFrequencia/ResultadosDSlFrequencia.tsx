@@ -5,7 +5,7 @@ import type { GridAluno, GridDisciplina, DivisaoAcademica } from '../../lib/sipr
 import { fetchConfiguracaoParaEscola, configuracaoValida } from '../../lib/configuracoesApi';
 import { consultarResultadosOficiais, pendenciasDeResultados } from '../../lib/resultadosOficiaisApi';
 import { fetchRecuperacoes, recuperacoesPendentes, type Recuperacao } from '../../lib/recuperacoesApi';
-import { classificarD, situacaoSL } from '../../lib/resultadosApi';
+import { alunoMatriculaEncerrada, classificarD, situacaoSL } from '../../lib/resultadosApi';
 import { fetchFrequenciaTurma, type Frequencia } from '../../lib/frequenciaApi';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { fetchAnosHistorico, fetchAuditoriaHistorico, type AnoHistorico, type RegistroAuditoriaHistorico } from '../../lib/historicoAcademicoApi';
@@ -111,7 +111,9 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
             <p className="text-xs font-black text-slate-900 flex flex-wrap items-center gap-2">
               {aluno.nome_completo}
               <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800">L</span>
-              <span className="text-[11px] font-bold text-slate-500">SL -</span>
+              {alunoMatriculaEncerrada(aluno)
+                ? <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">Matrícula encerrada</span>
+                : <span className="text-[11px] font-bold text-slate-500">SL {situacaoSL({ situacao: aluno.situacao_final })}</span>}
             </p>
             <div className="sirede-mini-grid">
               {disciplinas.map(disc => {
