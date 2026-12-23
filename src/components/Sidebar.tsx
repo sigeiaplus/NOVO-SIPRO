@@ -1,6 +1,5 @@
 import React from 'react';
 import { BookOpen, Building2, Home, Layers3, School, Users, X } from 'lucide-react';
-import { SiproLogo } from './SiproLogo';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -76,9 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside className="fixed top-16 left-0 bottom-0 w-64 max-w-[85vw] bg-white text-black border-r border-orange-100 z-50 flex flex-col shadow-xl transition-all duration-300">
         <div className="p-3.5 border-b border-orange-200 bg-orange-100/80 flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <SiproLogo size="xs" theme="light" />
-          </div>
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#0c326f]">Menu</span>
           <button
             onClick={onClose}
             className="p-1 text-orange-700 hover:text-orange-950 rounded-lg hover:bg-orange-200/80 cursor-pointer lg:hidden"
