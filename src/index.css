@@ -804,3 +804,61 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
 .sirede-editor-campo:empty::before { content: attr(data-placeholder); color: #94a3b8; pointer-events: none; }
 .sirede-editor-campo ul, .sirede-justificativa-formatada ul { list-style: disc; padding-left: 1.1rem; }
 .sirede-editor-campo ol, .sirede-justificativa-formatada ol { list-style: decimal; padding-left: 1.1rem; }
+
+/* ---------- Cards Atenção / Sucesso / Processando (sistema todo) ---------- */
+/* Fundo borrado igual card/modal, card branco centralizado. */
+.sirede-modal-fundo {
+  position: fixed; inset: 0; z-index: 10000;
+  display: flex; align-items: center; justify-content: center;
+  padding: 1rem; background: rgb(15 23 42 / 0.45);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.sirede-modal-card {
+  position: relative; width: min(26rem, 100%);
+  background: #fff; border-radius: 1.25rem; padding: 2rem 1.75rem 1.25rem;
+  text-align: center; box-shadow: 0 24px 60px rgb(8 35 77 / 0.35);
+  animation: sirede-entrada 0.25s ease-out backwards;
+}
+.sirede-modal-processando { display: flex; flex-direction: column; align-items: center; gap: 0.65rem; padding: 2.5rem 1.75rem; }
+.sirede-modal-x {
+  position: absolute; top: 0.6rem; right: 0.6rem; width: 2.25rem; height: 2.25rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 9999px; background: transparent; color: #334155; cursor: pointer;
+}
+.sirede-modal-x:hover { background: rgb(15 23 42 / 0.06); }
+.sirede-modal-icone {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 4.5rem; height: 4.5rem; border-radius: 9999px; margin-bottom: 0.75rem;
+}
+.sirede-modal-icone-atencao, .sirede-modal-icone-warning { background: #fef3c7; color: #d97706; }
+.sirede-modal-icone-success { background: #12a437; color: #fff; }
+.sirede-modal-icone-error { background: #fee2e2; color: #dc2626; }
+.sirede-modal-icone-info { background: #dbe7f5; color: #0c326f; }
+.sirede-modal-titulo { font-size: 1.05rem; font-weight: 800; margin-bottom: 0.5rem; }
+.sirede-modal-titulo-atencao, .sirede-modal-titulo-warning { color: #d97706; }
+.sirede-modal-titulo-success { color: #0e8a2e; }
+.sirede-modal-titulo-error { color: #b91c1c; }
+.sirede-modal-titulo-info, .sirede-modal-titulo-processando { color: #0c326f; }
+.sirede-modal-mensagem { font-size: 0.95rem; font-weight: 700; line-height: 1.5; color: #1e293b; overflow-wrap: anywhere; }
+.sirede-modal-rodape {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  margin: 1.5rem -1.75rem -1.25rem; padding: 1rem 1.75rem;
+  border-top: 1px solid #e2e8f0;
+}
+.sirede-modal-rodape-centro { justify-content: center; }
+.sirede-modal-cancelar {
+  border: 0; background: transparent; cursor: pointer;
+  font-size: 0.85rem; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: #475569; padding: 0.75rem 0.5rem;
+}
+.sirede-modal-confirmar {
+  border: 0; cursor: pointer; background: #0c326f; color: #fff;
+  font-size: 0.85rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 0.85rem 2rem; border-radius: 9999px; min-height: 3rem;
+}
+.sirede-modal-confirmar:hover { background: #08234d; }
+.sirede-modal-entendi {
+  border: 0; background: transparent; cursor: pointer;
+  font-size: 0.85rem; font-weight: 800; letter-spacing: 0.12em;
+  text-transform: uppercase; color: #334155; padding: 0.75rem 2rem;
+}
