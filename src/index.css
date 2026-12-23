@@ -555,3 +555,58 @@ select, .sirede-select-botao { width: 100%; margin: 0; }
 @media (max-width: 480px) {
   .sirede-turmas-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
+
+/* ---------- Calendário próprio SIREDE (sem padrão do navegador) ---------- */
+.sirede-data-wrap { position: relative; display: block; width: 100%; }
+.sirede-data-texto {
+  width: 100%; min-height: 2.5rem; padding: 0.5rem 2.75rem 0.5rem 0.75rem;
+  font-family: var(--font-sans); font-size: 0.875rem; font-weight: 600; color: #0f172a;
+  background: #fff; border: 1px solid #cbd5e1; border-radius: 0.75rem;
+}
+.sirede-data-texto:focus { border-color: #12a437; box-shadow: 0 0 0 3px rgb(18 164 55 / 0.22); outline: none; }
+.sirede-data-botao {
+  position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.25rem; height: 2.25rem; min-height: 2.25rem; border: 0; border-radius: 0.6rem;
+  background: #eef4fb; color: #0c326f; cursor: pointer;
+}
+.sirede-data-botao:hover { background: #dbe7f5; color: #12a437; }
+.sirede-calendario {
+  position: fixed; z-index: 9999; width: 292px; max-width: calc(100vw - 1rem);
+  background: #fff; border: 1px solid #b9d0ea; border-radius: 1rem; overflow: hidden;
+  box-shadow: 0 18px 40px rgb(8 35 77 / 0.22); font-family: var(--font-sans);
+}
+.sirede-calendario-cab {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  background: #0c326f; color: #fff; padding: 0.6rem 0.75rem;
+  font-size: 0.85rem; font-weight: 800;
+}
+.sirede-calendario-cab button {
+  width: 2rem; height: 2rem; min-height: 2rem; border: 0; border-radius: 0.6rem;
+  background: rgb(255 255 255 / 0.14); color: #fff; font-size: 1.1rem; cursor: pointer; line-height: 1;
+}
+.sirede-calendario-cab button:hover { background: #12a437; }
+.sirede-calendario-grade {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.2rem; padding: 0.65rem;
+}
+.sirede-calendario-semana {
+  text-align: center; font-size: 0.68rem; font-weight: 900; color: #0c326f; padding: 0.2rem 0;
+}
+.sirede-calendario-dia {
+  aspect-ratio: 1 / 1; min-height: 2.1rem; border: 0; border-radius: 0.6rem;
+  background: transparent; color: #0f172a; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+}
+.sirede-calendario-dia:hover:not(:disabled) { background: #eef4fb; }
+.sirede-calendario-dia:disabled { color: #cbd5e1; cursor: not-allowed; }
+.sirede-calendario-dia-hoje { box-shadow: inset 0 0 0 2px #12a437; }
+.sirede-calendario-dia-ativo { background: #12a437; color: #fff; font-weight: 900; }
+.sirede-calendario-rodape {
+  display: flex; justify-content: space-between; gap: 0.5rem;
+  padding: 0.6rem 0.75rem; border-top: 1px solid #dbe7f5; background: #f8fafc;
+}
+.sirede-calendario-rodape button {
+  border: 1px solid #b9d0ea; background: #fff; color: #0c326f; border-radius: 9999px;
+  padding: 0.4rem 1rem; font-size: 0.75rem; font-weight: 800; cursor: pointer; min-height: 2.25rem;
+}
+.sirede-calendario-rodape button:hover { border-color: #12a437; color: #0e8a2e; }
+div:has(> .sirede-data-wrap) { border: 0 !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; }

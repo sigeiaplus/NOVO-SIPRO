@@ -1,0 +1,198 @@
+import { useEffect } from 'react';
+
+/**
+ * Calendário próprio do SIREDE (azul #0C326F / verde #12A437) em todo
+ * campo de data, sem o padrão do navegador. O input[type=date] original
+ * fica oculto e continua sendo a fonte do valor (AAAA-MM-DD); na tela
+ * aparece campo digitável DD/MM/AAAA + botão que abre o calendário.
+ */
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const DIAS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+
+const isoParaBr = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+const brParaIso = (br: string) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(br.trim());
+  if (!m) return null;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  if (d.getFullYear() !== Number(m[3]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[1])) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
+};
+const mascara = (v: string) => {
+  const n = v.replace(/\D/g, '').slice(0, 8);
+  return [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/');
+};
+
+export function CalendarioProprioGlobal() {
+  useEffect(() => {
+    let aberto: { popup: HTMLElement } | null = null;
+    const fechar = () => { aberto?.popup.remove(); aberto = null; };
+
+    const definirValor = (input: HTMLInputElement, iso: string) => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      if (setter) setter.call(input, iso); else input.value = iso;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const abrir = (input: HTMLInputElement, texto: HTMLInputElement, botao: HTMLButtonElement) => {
+      if (aberto) { fechar(); return; }
+      const base = /^(\d{4})-(\d{2})-(\d{2})/.exec(input.value || '');
+      let ano = base ? Number(base[1]) : new Date().getFullYear();
+      let mes = base ? Number(base[2]) - 1 : new Date().getMonth();
+      const popup = document.createElement('div');
+      popup.className = 'sirede-calendario';
+      popup.setAttribute('role', 'dialog');
+      popup.setAttribute('aria-label', 'Calendário');
+      document.body.appendChild(popup);
+      aberto = { popup };
+
+      const posicionar = () => {
+        const r = botao.getBoundingClientRect();
+        popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 300))}px`;
+        popup.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 360)}px`;
+      };
+
+      const desenhar = () => {
+        popup.innerHTML = '';
+        const cab = document.createElement('div');
+        cab.className = 'sirede-calendario-cab';
+        const ant = document.createElement('button');
+        ant.type = 'button'; ant.textContent = '‹'; ant.setAttribute('aria-label', 'Mês anterior');
+        ant.onclick = () => { mes--; if (mes < 0) { mes = 11; ano--; } desenhar(); };
+        const titulo = document.createElement('span');
+        titulo.textContent = `${MESES[mes]} de ${ano}`;
+        const prox = document.createElement('button');
+        prox.type = 'button'; prox.textContent = '›'; prox.setAttribute('aria-label', 'Próximo mês');
+        prox.onclick = () => { mes++; if (mes > 11) { mes = 0; ano++; } desenhar(); };
+        cab.append(ant, titulo, prox);
+        popup.appendChild(cab);
+
+        const grade = document.createElement('div');
+        grade.className = 'sirede-calendario-grade';
+        DIAS.forEach((d) => {
+          const el = document.createElement('span');
+          el.className = 'sirede-calendario-semana'; el.textContent = d;
+          grade.appendChild(el);
+        });
+        const primeiro = new Date(ano, mes, 1).getDay();
+        const total = new Date(ano, mes + 1, 0).getDate();
+        for (let i = 0; i < primeiro; i++) grade.appendChild(document.createElement('span'));
+        const hoje = new Date();
+        for (let dia = 1; dia <= total; dia++) {
+          const iso = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+          const el = document.createElement('button');
+          el.type = 'button'; el.textContent = String(dia);
+          el.className = 'sirede-calendario-dia'
+            + (iso === input.value ? ' sirede-calendario-dia-ativo' : '')
+            + (dia === hoje.getDate() && mes === hoje.getMonth() && ano === hoje.getFullYear() ? ' sirede-calendario-dia-hoje' : '');
+          if ((input.min && iso < input.min) || (input.max && iso > input.max)) el.disabled = true;
+          el.onclick = () => { definirValor(input, iso); texto.value = isoParaBr(iso); fechar(); texto.focus(); };
+          grade.appendChild(el);
+        }
+        popup.appendChild(grade);
+
+        const rodape = document.createElement('div');
+        rodape.className = 'sirede-calendario-rodape';
+        const limpar = document.createElement('button');
+        limpar.type = 'button'; limpar.textContent = 'Limpar';
+        limpar.onclick = () => { definirValor(input, ''); texto.value = ''; fechar(); };
+        const hojeBtn = document.createElement('button');
+        hojeBtn.type = 'button'; hojeBtn.textContent = 'Hoje';
+        hojeBtn.onclick = () => {
+          const iso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+          definirValor(input, iso); texto.value = isoParaBr(iso); fechar();
+        };
+        rodape.append(limpar, hojeBtn);
+        popup.appendChild(rodape);
+        posicionar();
+      };
+      desenhar();
+    };
+
+    const preparar = (input: HTMLInputElement) => {
+      if (input.dataset.siredeCalendario) return;
+      input.dataset.siredeCalendario = '1';
+      const wrap = document.createElement('span');
+      wrap.className = 'sirede-data-wrap';
+      input.parentNode?.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      input.classList.add('sirede-select-oculto');
+      input.setAttribute('aria-hidden', 'true');
+      input.tabIndex = -1;
+
+      const texto = document.createElement('input');
+      texto.type = 'text';
+      texto.inputMode = 'numeric';
+      texto.placeholder = 'DD/MM/AAAA';
+      texto.maxLength = 10;
+      texto.className = 'sirede-data-texto';
+      texto.value = isoParaBr(input.value);
+      texto.disabled = input.disabled;
+      if (input.id) texto.id = `${input.id}-texto`;
+      const rotulo = document.querySelector(`label[for="${input.id}"]`);
+      if (rotulo && texto.id) rotulo.setAttribute('for', texto.id);
+
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'sirede-data-botao';
+      botao.setAttribute('aria-label', 'Abrir calendário');
+      botao.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+      botao.disabled = input.disabled;
+      botao.onclick = () => abrir(input, texto, botao);
+
+      texto.addEventListener('input', () => {
+        const m = mascara(texto.value);
+        if (texto.value !== m) texto.value = m;
+        const iso = brParaIso(m);
+        if (iso) definirValor(input, iso);
+        else if (!m) definirValor(input, '');
+      });
+      texto.addEventListener('blur', () => {
+        const iso = brParaIso(texto.value);
+        texto.value = iso ? isoParaBr(iso) : isoParaBr(input.value);
+      });
+
+      wrap.append(texto, botao);
+    };
+
+    const sincronizar = (input: HTMLInputElement) => {
+      const texto = input.parentElement?.querySelector<HTMLInputElement>('.sirede-data-texto');
+      if (!texto || document.activeElement === texto) return;
+      const br = isoParaBr(input.value);
+      if (texto.value !== br) texto.value = br;
+      if (texto.disabled !== input.disabled) texto.disabled = input.disabled;
+    };
+
+    const varrer = () => {
+      document.querySelectorAll<HTMLInputElement>('input[type="date"]').forEach((input) => {
+        preparar(input);
+        sincronizar(input);
+      });
+    };
+    varrer();
+    const observador = new MutationObserver(varrer);
+    observador.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'disabled'] });
+    const aoClicarFora = (e: MouseEvent) => {
+      if (aberto && !aberto.popup.contains(e.target as Node)
+        && !(e.target as HTMLElement).closest('.sirede-data-botao')) fechar();
+    };
+    const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
+    document.addEventListener('mousedown', aoClicarFora);
+    document.addEventListener('keydown', aoTeclar);
+    window.addEventListener('resize', fechar);
+    return () => {
+      observador.disconnect();
+      document.removeEventListener('mousedown', aoClicarFora);
+      document.removeEventListener('keydown', aoTeclar);
+      window.removeEventListener('resize', fechar);
+      fechar();
+    };
+  }, []);
+  return null;
+}
+
+export default CalendarioProprioGlobal;
