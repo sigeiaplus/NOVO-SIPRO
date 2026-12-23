@@ -24,7 +24,9 @@ export const TurmaCardQuadrado: React.FC<{
   onEnturmar?: () => void;
   enturmados?: string[];
   tituloVisualizacao?: string;
-}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao }) => {
+  /** Só o card: clicar nele entra, sem olho/lápis/livrinho. */
+  apenasCard?: boolean;
+}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao, apenasCard = false }) => {
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [enturmadosAberto, setEnturmadosAberto] = useState(false);
   const linhas: Array<[string, string]> = [
@@ -36,7 +38,7 @@ export const TurmaCardQuadrado: React.FC<{
   ];
   return (
     <>
-      <div className={`sirede-turma-card${selecionada ? ' sirede-turma-card-selecionada' : ''}`} onClick={onSelecionar} role={onSelecionar ? 'button' : undefined} aria-pressed={onSelecionar ? selecionada : undefined}>
+      <div className={`sirede-turma-card${selecionada ? ' sirede-turma-card-selecionada' : ''}${apenasCard ? ' sirede-turma-card-clicavel' : ''}`} onClick={onSelecionar} role={onSelecionar ? 'button' : undefined} aria-pressed={onSelecionar ? selecionada : undefined} title={apenasCard ? `Entrar em ${nome}` : undefined}>
         <div className="min-w-0">
           <span className="inline-flex p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800">
             <School className="w-5 h-5" />
@@ -48,7 +50,7 @@ export const TurmaCardQuadrado: React.FC<{
           {turno && <p className="text-xs font-semibold text-slate-600">{turno}</p>}
           {detalhe && <p className="mt-1 text-[11px] font-semibold text-slate-500">{detalhe}</p>}
         </div>
-        <div className="flex items-center gap-2 pt-3 mt-auto shrink-0">
+        {!apenasCard && (<div className="flex items-center gap-2 pt-3 mt-auto shrink-0">
           <button type="button" onClick={(e) => { e.stopPropagation(); (onEnturmar || tituloVisualizacao) ? setEnturmadosAberto(true) : setRelatorioAberto(true); }}
             title={tituloVisualizacao || (onEnturmar ? 'Visualizar alunos enturmados' : 'Relatório geral da turma')}
             aria-label={onEnturmar ? `Visualizar enturmados de ${nome}` : `Relatório geral de ${nome}`}
@@ -77,7 +79,7 @@ export const TurmaCardQuadrado: React.FC<{
               )}
             </>
           )}
-        </div>
+        </div>)}
       </div>
       {relatorioAberto && createPortal(
         <div className="fixed inset-0 z-[9997] flex items-center justify-center p-4 bg-slate-950/55"
@@ -167,7 +169,7 @@ export const FiltroTurmas: React.FC<{ filtro: ReturnType<typeof useFiltroTurmas>
     </select>
   );
   return (
-    <div className="bg-white rounded-2xl p-4 border border-slate-200">
+    <div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
         <div className="min-w-0"><label className={rotulo}>Código da turma</label>
           <input type="text" value={filtro.codigo} onChange={(e) => filtro.setCodigo(e.target.value)} placeholder="Código..." className={campo} /></div>
@@ -198,6 +200,7 @@ export const TurmasCardsSeletor: React.FC<{
       <div className={classeLayoutTurmas(layout)}>
         {filtradas.map((t) => (
           <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} etapa={t.etapa} turno={t.turno}
+            apenasCard
             selecionada={t.id === turmaId}
             onSelecionar={() => onSelecionar(t.id)}
             onEditar={() => onSelecionar(t.id)} tituloEditar="Selecionar turma" />

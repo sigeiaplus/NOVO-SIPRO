@@ -142,7 +142,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [turmas, setTurmas] = useState<TurmaAtivaEncerramento[]>([]);
   const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
-  const [loadingTurmas, setLoadingTurmas] = useState<boolean>(false);
+  const [loadingTurmas, setLoadingTurmas] = useState<boolean>(true);
   const [erroTurmas, setErroTurmas] = useState<string | null>(null);
 
   const [turmaSelecionada, setTurmaSelecionada] = useState<TurmaAtivaEncerramento | null>(null);
@@ -202,7 +202,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   }, [escolaId]);
 
   const carregarTurmas = useCallback(async () => {
-    if (!escolaId) return;
+    if (!escolaId) { setLoadingTurmas(false); return; }
     setLoadingTurmas(true);
     setErroTurmas(null);
     const res = await fetchTurmasAtivasEncerramento(escolaId);

@@ -101,7 +101,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
 
   const [turmas, setTurmas] = useState<TurmaHorario[]>([]);
   const [turmaId, setTurmaId] = useState('');
-  const [loadingTurmas, setLoadingTurmas] = useState(false);
+  const [loadingTurmas, setLoadingTurmas] = useState(true);
 
   const [disciplinas, setDisciplinas] = useState<GridDisciplina[]>([]);
   const [horarios, setHorarios] = useState<HorarioAula[]>([]);

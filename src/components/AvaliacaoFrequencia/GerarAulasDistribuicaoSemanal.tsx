@@ -106,7 +106,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   const [tituloGeral, setTituloGeral] = useState<string>('');
   const [descricaoGeral, setDescricaoGeral] = useState<string>('');
 
-  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
+  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(true);
   const [isLoadingDist, setIsLoadingDist] = useState<boolean>(false);
   const [isLoadingExistentes, setIsLoadingExistentes] = useState<boolean>(false);
   const [isGerando, setIsGerando] = useState<boolean>(false);
@@ -122,7 +122,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   // Calendário escolar e período letivo da turma.
   useEffect(() => {
     let active = true;
-    if (!turmaId || !isSupabaseReady()) return;
+    if (!turmaId || !isSupabaseReady()) { setIsLoadingBase(false); return; }
 
     async function loadCalendario() {
       setIsLoadingCalendario(true);
@@ -146,7 +146,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   // Turma: disciplinas e divisões.
   useEffect(() => {
     let active = true;
-    if (!turmaId || !isSupabaseReady()) return;
+    if (!turmaId || !isSupabaseReady()) { setIsLoadingBase(false); return; }
 
     async function loadBase() {
       setIsLoadingBase(true);

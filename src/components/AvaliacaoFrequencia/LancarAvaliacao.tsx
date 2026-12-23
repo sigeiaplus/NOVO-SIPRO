@@ -71,7 +71,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [dbFaltas, setDbFaltas] = useState<GridFaltaMap>({});
   const [disciplinasFechadas, setDisciplinasFechadas] = useState<Record<string, string | null>>({});
   const [gridError, setGridError] = useState<string | null>(null);
-  const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
+  const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [reloadToken, setReloadToken] = useState<number>(0);
 
@@ -134,6 +134,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     async function loadParametro() {
       if (!isSupabaseReady()) {
         setParametroError('Sistema indisponível no momento. Tente novamente.');
+        setIsLoadingGrid(false);
         return;
       }
       const res = await fetchParametroAcademico(turma.escolaId, turma.id);
@@ -142,6 +143,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         setParametro(null);
         setDivisoes([]);
         setParametroError(res.error);
+        setIsLoadingGrid(false);
         return;
       }
       setParametro(res.parametro);
@@ -672,8 +674,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       </div>
 
       {/* BLOCO 2: Divisão da Turma */}
-      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
-        <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
+      <div className="space-y-4">
+        <div className="flex items-center space-x-2 pb-1">
           <Layers className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
             Divisão da Turma — Frequência e Nota Final (SIREDE)

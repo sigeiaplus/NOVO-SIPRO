@@ -93,7 +93,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const [faltas, setFaltas] = useState<MapaFaltas>({});
   const [faltasIniciais, setFaltasIniciais] = useState<MapaFaltas>({});
 
-  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
+  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(true);
   const [isLoadingDados, setIsLoadingDados] = useState<boolean>(false);
   const [fechamentoOficial, setFechamentoOficial] = useState<{ fechada: boolean; fechadoEm: string | null }>({
     fechada: false,
@@ -144,7 +144,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
   useEffect(() => {
     let active = true;
-    if (!turmaId || !isSupabaseReady()) return;
+    if (!turmaId || !isSupabaseReady()) { setIsLoadingBase(false); return; }
 
     async function loadBase() {
       setIsLoadingBase(true);
@@ -384,21 +384,12 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
             <ArrowLeft className="w-3.5 h-3.5 mr-1" />
             Voltar para Pesquisa
           </button>
-          <h1 className="text-xl font-black text-sky-950 tracking-tight">Aulas Dadas e Faltas</h1>
+          <h1 className="text-xl font-black text-sky-950 tracking-tight">Aulas Dadas</h1>
           <p className="text-[11px] font-semibold text-slate-500">
-            Marque as aulas existentes como dadas e informe só a quantidade de faltas de cada aluno.
+            Marque as aulas existentes como dadas. Faltas por aluno ficam em Avaliação/Frequência.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSalvar}
-          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar || !faltasAlteradas}
-          className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>Salvar Faltas</span>
-        </button>
       </div>
 
       {divisaoFechada && (
@@ -411,7 +402,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
               {fechamentoOficial.fechada && fechamentoOficial.fechadoEm
                 ? ` desde ${new Date(fechamentoOficial.fechadoEm).toLocaleString('pt-BR')}`
                 : ` (situação ${divisaoAtual?.situacao || 'não ativa'})`}.
-              O fechamento não bloqueia a edição: aulas e faltas podem ser registradas normalmente.
+              O fechamento não bloqueia a edição: as aulas podem ser registradas normalmente.
             </p>
           </div>
         </div>
@@ -628,71 +619,6 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         )}
       </div>
 
-      {/* Faltas */}
-      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
-        <div className="p-4 bg-emerald-800 text-white flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-emerald-200" />
-            <h3 className="text-xs font-extrabold uppercase tracking-wider">Faltas por aluno</h3>
-          </div>
-          <span className="text-[11px] font-bold text-emerald-100">
-            Aulas dadas: {aulasDadas} | Faltas lançadas: {totalFaltas}
-          </span>
-        </div>
-
-        {isLoadingBase || isLoadingDados ? (
-          <CarregandoPadrao tela="alunos e faltas" />
-        ) : alunos.length === 0 ? (
-          <div className="p-10 text-center text-xs font-semibold text-slate-600">
-            Não há alunos enturmados nesta turma.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead className="bg-sky-100 text-sky-950 font-extrabold">
-                <tr>
-                  <th className="py-2.5 px-3 border-b border-r border-sky-300 min-w-[260px]">Aluno</th>
-                  <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-40">
-                    Faltas já registradas
-                  </th>
-                  <th className="py-2.5 px-3 border-b border-sky-300 text-center w-44">Faltas</th>
-                </tr>
-              </thead>
-              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200">
-                {alunos.map((aluno) => (
-                  <tr key={aluno.id} className="hover:bg-sky-50/50 transition-colors">
-                    <td className="py-2.5 px-3 border-r border-slate-200">
-                      <div className="text-[11px] font-mono text-sky-800 font-bold">
-                        {aluno.codigo_simade || 'SIMADE-N/A'}
-                      </div>
-                      <div className="text-xs font-black text-slate-900">{aluno.nome_completo}</div>
-                    </td>
-                    <td className="py-2.5 px-3 border-r border-slate-200 text-center font-mono font-bold text-slate-700">
-                      {situacao?.faltasPorAluno[aluno.id] ?? 0}
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <input
-                        type="number"
-                        min={0}
-                        max={aulasDadas}
-                        step={1}
-                        inputMode="numeric"
-                        value={faltas[aluno.id] ?? ''}
-                        disabled={!podeEditar || isLoadingDados || aulasDadas === 0}
-                        onChange={(e) => handleFaltaChange(aluno.id, e.target.value)}
-                        placeholder="0"
-                        aria-label={`Faltas de ${aluno.nome_completo}`}
-                        className="w-24 px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-extrabold bg-white text-slate-900 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100 disabled:text-slate-500"
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
       <div className="flex items-center justify-between pt-2">
         <button
           type="button"
@@ -702,24 +628,13 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           CANCELAR / VOLTAR
         </button>
 
-        <button
-          type="button"
-          onClick={handleSalvar}
-          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar || !faltasAlteradas}
-          className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>SALVAR FALTAS</span>
-        </button>
       </div>
 
       <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-[11px] font-semibold text-sky-900 flex items-start gap-2">
         <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <span>
-          Ao marcar a aula como dada, a chamada é lançada com presença para todos os alunos. Depois, a
-          quantidade de faltas de cada aluno é aplicada em ordem cronológica das aulas da divisão. Tudo
-          fica registrada por aluno e aula, e as faltas contam sem abono. Nenhuma aula é criada
-          aqui.
+          Ao marcar a aula como dada, a chamada é lançada com presença para todos os alunos.
+          Faltas por aluno são lançadas em Avaliação/Frequência. Nenhuma aula é criada aqui.
         </span>
       </div>
     </div>

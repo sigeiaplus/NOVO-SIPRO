@@ -85,8 +85,10 @@ export function SelectProprioGlobal() {
       sel.dataset.siredeSelect = '1';
       const wrap = document.createElement('span');
       wrap.className = 'sirede-select-wrap';
-      // Mantém a largura que a tela deu ao select (classes utilitárias).
-      wrap.className += ' ' + sel.className;
+      // Só a largura que a tela deu ao select. Copiar borda/padding/fundo
+      // desenhava caixa dentro de caixa (borda dupla) em volta do botão.
+      wrap.className += ' ' + sel.className.split(/\s+/)
+        .filter((c) => /^(w-|min-w-|max-w-|flex-1|basis-|col-span)/.test(c)).join(' ');
       sel.parentNode?.insertBefore(wrap, sel);
       wrap.appendChild(sel);
       sel.classList.add('sirede-select-oculto');

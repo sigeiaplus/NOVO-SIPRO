@@ -26,7 +26,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
   // notas e frequência.
   const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT'>('SEARCH');
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
-  const [isLoadingDb, setIsLoadingDb] = useState<boolean>(false);
+  const [isLoadingDb, setIsLoadingDb] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeTurma, setActiveTurma] = useState<Turma | null>(null);
@@ -39,6 +39,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
     let isMounted = true;
     async function loadTurmas() {
       if (!isSupabaseReady()) {
+        setIsLoadingDb(false);
         setDbTurmas([]);
         setLoadError('Não foi possível carregar as turmas desta escola. Tente novamente.');
         return;

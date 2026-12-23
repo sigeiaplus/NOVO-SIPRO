@@ -34,7 +34,7 @@ export const AulasMain: React.FC<AulasMainProps> = ({
   onNavigate,
 }) => {
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
-  const [isLoadingDb, setIsLoadingDb] = useState<boolean>(false);
+  const [isLoadingDb, setIsLoadingDb] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [turmaSelecionada, setTurmaSelecionada] = useState<Turma | null>(null);
 
@@ -42,6 +42,7 @@ export const AulasMain: React.FC<AulasMainProps> = ({
     let isMounted = true;
     async function loadTurmas() {
       if (!isSupabaseReady()) {
+        setIsLoadingDb(false);
         setDbTurmas([]);
         setLoadError('Não foi possível carregar as turmas desta escola. Tente novamente.');
         return;

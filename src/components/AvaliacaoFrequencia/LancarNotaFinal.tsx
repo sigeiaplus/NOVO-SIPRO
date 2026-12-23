@@ -59,7 +59,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
 
   const [notas, setNotas] = useState<Record<string, string>>({});
   const [atualizadoEm, setAtualizadoEm] = useState<Record<string, string | null>>({});
-  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
+  const [isLoadingBase, setIsLoadingBase] = useState<boolean>(true);
   const [isLoadingNotas, setIsLoadingNotas] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState<number>(0);
@@ -77,7 +77,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
 
   useEffect(() => {
     let active = true;
-    if (!turmaId || !isSupabaseReady()) return;
+    if (!turmaId || !isSupabaseReady()) { setIsLoadingBase(false); return; }
 
     async function loadBase() {
       setIsLoadingBase(true);
