@@ -43,10 +43,14 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
       setLoading(true); setErros([]);
       const cfg = await fetchConfiguracaoParaEscola(turma.escolaId, anoLetivo);
       const valida = configuracaoValida(cfg.data);
+      // Escola sem rede/configuração não trava: média padrão da divisão
+      // (60% do valor dela) e frequência mínima padrão de 75%.
+      const mediaEfetiva = valida ? cfg.data!.mediaMinima : Math.round(divisao.valorDivisao * 0.6 * 100) / 100;
+      const minimoEfetivo = valida ? cfg.data!.frequenciaMinima : 75;
       const [resOficiais, resRecs, resFreq] = await Promise.all([
         consultarResultadosOficiais({ turmaDisciplinaIds: tdIds, divisaoId: divisao.id, divisaoOrdem: divisao.ordem }),
         fetchRecuperacoes({ turmaDisciplinaIds: tdIds, divisaoId: divisao.id }),
-        fetchFrequenciaTurma({ turmaId: turma.id, turmaDisciplinaIds: tdIds, divisaoId: divisao.id, minimo: valida ? cfg.data!.frequenciaMinima : null }),
+        fetchFrequenciaTurma({ turmaId: turma.id, turmaDisciplinaIds: tdIds, divisaoId: divisao.id, minimo: minimoEfetivo }),
       ]);
       let histAnos: AnoHistorico[] = []; let histAud: RegistroAuditoriaHistorico[] = [];
       const errosHist: string[] = [];
@@ -57,13 +61,13 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
         if (a.error) errosHist.push(a.error);
       }
       if (!active) return;
-      setMedia(valida ? cfg.data!.mediaMinima : null);
-      setMinimo(valida ? cfg.data!.frequenciaMinima : null);
+      setMedia(mediaEfetiva);
+      setMinimo(minimoEfetivo);
       const map: Record<string, number> = {};
       resOficiais.data.forEach(o => { map[`${o.alunoId}_${o.turmaDisciplinaId}`] = o.notaFinal; });
       setOficiais(map); setRecs(resRecs.data); setFreqs(resFreq.data);
       setAnos(histAnos); setAuditoria(histAud);
-      setErros([cfg.error, resOficiais.error, resRecs.error, resFreq.error, ...errosHist]
+      setErros([resOficiais.error, resRecs.error, resFreq.error, ...errosHist]
         .filter((e): e is string => !!e));
       setLoading(false);
     }
@@ -81,49 +85,58 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
     alunosVisiveis.flatMap(a => disciplinas.map(d => ({ alunoId: a.id, turmaDisciplinaId: d.turmaDisciplinaId, divisaoId: divisao.id }))),
   ).length;
 
+  if (loading) return <CarregandoPadrao tela="resultados oficiais" compacto />;
+
+  const rotuloFreq = (f?: Frequencia) => {
+    if (!f || f.percentual == null) return 'sem aulas dadas';
+    const sit = f.situacao === 'abaixo_do_minimo' ? 'abaixo do mínimo' : 'regular';
+    return `${f.percentual}% (${f.presencas}/${f.total}) · ${sit}`;
+  };
+
   return (
     <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
       <h2 className="text-sm font-black text-slate-800">Resultado D / SL e frequência — {divisao.nome}</h2>
       <p className="text-xs text-slate-600">
-        Média mínima: {media ?? 'pendente de configuração'} · Frequência mínima: {minimo != null ? `${minimo}%` : 'pendente de configuração'}
+        Média mínima da divisão: {media ?? '-'} · Frequência mínima: {minimo != null ? `${minimo}%` : '-'}
         {' '}· Recuperações pendentes: {pendRec} · Notas oficiais pendentes: {pendOficiais}
       </p>
-      {loading && <CarregandoPadrao tela="resultados oficiais" compacto />}
       {erros.map((e, i) => (
         <p key={i} className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" /> {e}
         </p>
       ))}
-      {!loading && (
-        <div className="overflow-x-auto max-h-96 overflow-y-auto">
-          <table className="w-full text-xs">
-            <thead><tr className="text-left text-slate-500">
-              <th className="py-1 pr-2">Aluno</th><th className="py-1 pr-2">Disciplina</th>
-              <th className="py-1 pr-2">Nota oficial</th><th className="py-1 pr-2">D</th>
-              <th className="py-1 pr-2">SL</th><th className="py-1">Frequência</th>
-            </tr></thead>
-            <tbody>
-              {alunosVisiveis.flatMap(aluno => disciplinas.map(disc => {
+      <div className="space-y-3">
+        {alunosVisiveis.map(aluno => (
+          <div key={aluno.id} className="rounded-2xl bg-slate-50/60 p-3 space-y-2">
+            <p className="text-xs font-black text-slate-900 flex flex-wrap items-center gap-2">
+              {aluno.nome_completo}
+              <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800">L</span>
+              <span className="text-[11px] font-bold text-slate-500">SL -</span>
+            </p>
+            <div className="sirede-mini-grid">
+              {disciplinas.map(disc => {
                 const k = `${aluno.id}_${disc.turmaDisciplinaId}`;
                 const nota = oficiais[k] ?? null;
                 const rec = recs.find(r => r.alunoId === aluno.id && r.turmaDisciplinaId === disc.turmaDisciplinaId) ?? null;
                 const { d, motivo } = classificarD({ notaOficial: nota, mediaMinima: media, recuperacao: rec ? { situacao: rec.situacao, notaRecuperacao: rec.notaRecuperacao } : null });
-                const f = freqs[k];
+                // D só fecha em recuperação final/conceito final; nas divisões
+                // comuns fica '-' como na referência, sem PENDENTE na tela.
+                const dExibido = (divisao.recuperacaoFinal || divisao.conceitoFinal) ? (d ?? '-') : '-';
                 return (
-                  <tr key={k} className="border-t border-slate-100">
-                    <td className="py-1 pr-2 font-semibold">{aluno.nome_completo}</td>
-                    <td className="py-1 pr-2">{disc.nome}</td>
-                    <td className="py-1 pr-2">{nota ?? '—'}</td>
-                    <td className="py-1 pr-2 font-extrabold" title={motivo || ''}>{d ?? 'PENDENTE'}</td>
-                    <td className="py-1 pr-2">{situacaoSL({ situacao: aluno.situacao_final })}</td>
-                    <td className="py-1">{f?.percentual != null ? `${f.percentual}% (${f.presencas}/${f.total}) — ${f.situacao}` : 'sem dados'}</td>
-                  </tr>
+                  <div key={k} className="sirede-mini-card" title={motivo || ''}>
+                    <h4>{disc.nome}</h4>
+                    <span className="sirede-mini-numeros">
+                      <span>D<strong>{dExibido}</strong></span>
+                      <span>Nota<strong>{nota ?? '-'}</strong></span>
+                    </span>
+                    <p className="mt-1 text-[11px] font-semibold text-slate-500">Frequência: {rotuloFreq(freqs[k])}</p>
+                  </div>
                 );
-              }))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
       {alunoSelecionadoId && (
         <div className="space-y-1">
           <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1"><History className="w-4 h-4" /> Histórico acadêmico</h3>

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, CalendarDays, Edit3, Eye, RotateCcw, School, UserCheck } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
-import { Turma } from '../../types/avaliacao';
+import { Disciplina, Turma } from '../../types/avaliacao';
 import { TurmasDoAlunoModal } from './TurmasDoAlunoModal';
 import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
 
@@ -9,7 +9,7 @@ interface SearchAvaliacaoProps {
   activeSchool?: SchoolType;
   students: Student[];
   turmas: Turma[];
-  onOpenView: (turma: Turma, selectedStudent?: Student) => void;
+  onOpenView: (turma: Turma, selectedStudent?: Student, disciplina?: Disciplina) => void;
   onOpenEdit: (turma: Turma, selectedStudent?: Student) => void;
   onOpenRegistroAulas?: () => void;
   onOpenGerarAulas?: () => void;
@@ -35,7 +35,7 @@ const rotulo = 'block text-xs font-extrabold text-sky-900 mb-1';
 export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   activeSchool, students, turmas, onOpenView, onOpenEdit, onOpenRegistroAulas, onOpenGerarAulas,
 }) => {
-  const [activeTab, setActiveTab] = useState<'aluno' | 'turma' | 'disciplina'>('turma');
+  const [activeTab, setActiveTab] = useState<'aluno' | 'turma'>('turma');
   const [modalStudent, setModalStudent] = useState<Student | null>(null);
   const [modalTurmas, setModalTurmas] = useState<Turma[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -43,7 +43,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   // Filtros opcionais (as listas já aparecem direto, sem tela de pesquisa)
   const [filtroTurma, setFiltroTurma] = useState('');
   const [filtroTurno, setFiltroTurno] = useState('');
-  const [filtroDisciplina, setFiltroDisciplina] = useState('');
+  const [turmaLivrinho, setTurmaLivrinho] = useState<Turma | null>(null);
 
   const [modoAluno, setModoAluno] = useState<'simples' | 'complexo'>('simples');
   const [alunoNome, setAlunoNome] = useState('');
@@ -89,13 +89,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
     return norm(filtroTurma).split(/\s+/).every((termo) => alvo.includes(termo));
   }), [turmas, filtroTurma, filtroTurno]);
 
-  const linhasDisciplina = useMemo(() => turmas.flatMap((t) =>
-    (t.disciplinas || []).map((d) => ({ turma: t, disciplina: d })),
-  ).filter(({ turma, disciplina }) => {
-    if (!filtroDisciplina.trim()) return true;
-    const alvo = norm(`${disciplina.nome} ${turma.nome} ${turma.codigo}`);
-    return norm(filtroDisciplina).split(/\s+/).every((termo) => alvo.includes(termo));
-  }), [turmas, filtroDisciplina]);
 
   const abrirAluno = (s: Student) => {
     setModalStudent(s);
@@ -108,16 +101,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
     setAlunoInep(''); setAlunoNascimento(''); setAlunoFiliacao('');
   };
 
-  const acoesTurma = (turma: Turma) => (
-    <div className="flex items-center justify-center gap-2">
-      <button onClick={() => onOpenView(turma)} className="sirede-acao-btn text-sky-700 hover:bg-sky-100 rounded-lg border border-sky-300 cursor-pointer" title="Visualizar Avaliação/Frequência">
-        <Eye className="w-4 h-4" /><span>Ver</span>
-      </button>
-      <button onClick={() => onOpenEdit(turma)} className="sirede-acao-btn text-emerald-700 hover:bg-emerald-100 rounded-lg border border-emerald-300 cursor-pointer" title="Lançar Avaliação/Frequência">
-        <Edit3 className="w-4 h-4" /><span>Lançar</span>
-      </button>
-    </div>
-  );
 
   const aba = (id: typeof activeTab, texto: string, Icone: any) => (
     <button onClick={() => setActiveTab(id)}
@@ -131,7 +114,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
         <div className="min-w-0">
           <h1 className="text-2xl font-black text-sky-950 tracking-tight">Avaliação/Frequência</h1>
-          <p className="text-xs text-sky-800 mt-1">Turmas, disciplinas e alunos da sua escola, direto na tela. Filtro é opcional.</p>
+          <p className="text-xs text-sky-800 mt-1">Turmas e alunos da sua escola, direto na tela. No livrinho do card você entra só na disciplina escolhida.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {onOpenGerarAulas && (
@@ -166,7 +149,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
       <div className="bg-white rounded-2xl border border-sky-200 p-1.5 flex flex-wrap gap-1 w-full">
         {aba('turma', 'TURMAS', School)}
-        {aba('disciplina', 'DISCIPLINAS', BookOpen)}
         {aba('aluno', 'ALUNOS', UserCheck)}
       </div>
 
@@ -202,45 +184,13 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                       ['Período letivo', turma.periodoLetivo || '-'],
                       ['Nível', turma.nivel || '-'],
                     ]}
-                    onEditar={() => onOpenEdit(turma)} tituloEditar="Lançar avaliação/frequência" />
+                    onEditar={() => onOpenEdit(turma)} tituloEditar="Lançar avaliação/frequência"
+                    onDisciplinas={() => setTurmaLivrinho(turma)} />
                 ))}
               </div>
             )}
           </div>
           <p className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">{turmasFiltradas.length} de {turmas.length} turma(s)</p>
-        </div>
-      )}
-
-      {activeTab === 'disciplina' && (
-        <div className="bg-white rounded-2xl border border-sky-200 overflow-hidden w-full">
-          <div className="p-4 border-b border-sky-100">
-            <label className={rotulo}>Filtrar disciplinas (opcional)</label>
-            <input value={filtroDisciplina} onChange={(e) => setFiltroDisciplina(e.target.value)} placeholder="Disciplina ou turma..." className={campo} />
-          </div>
-          <div className="overflow-x-auto">
-            <table className="sirede-table-wide sirede-table-disciplina text-left border-collapse text-xs">
-              <thead><tr className="bg-sky-100/70 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
-                <th className="py-3 px-4">Disciplina</th><th className="py-3 px-4">Turma</th>
-                <th className="py-3 px-4">Turno</th><th className="py-3 px-4">Aulas Previstas</th>
-                <th className="py-3 px-4">Aulas Dadas</th><th className="py-3 px-4 text-center">Ações</th>
-              </tr></thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
-                {linhasDisciplina.length === 0 ? (
-                  <tr><td colSpan={6} className="py-12 text-center text-slate-500">Nenhuma disciplina encontrada.</td></tr>
-                ) : linhasDisciplina.map(({ turma, disciplina }) => (
-                  <tr key={`${turma.id}-${disciplina.id}`} className="hover:bg-sky-50/50">
-                    <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">{disciplina.nome}</td>
-                    <td className="py-3 px-4 text-slate-700 whitespace-nowrap">{turma.nome}</td>
-                    <td className="py-3 px-4 text-slate-700">{turma.turno}</td>
-                    <td className="py-3 px-4 font-mono text-slate-700">{disciplina.aulasPrevistas ?? '-'}</td>
-                    <td className="py-3 px-4 font-mono text-slate-700">{disciplina.aulasDadas ?? '-'}</td>
-                    <td className="py-3 px-4 text-center whitespace-nowrap">{acoesTurma(turma)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">{linhasDisciplina.length} disciplina(s) nas turmas da escola</p>
         </div>
       )}
 
@@ -316,6 +266,40 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
           <p className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">
             {alunosFiltrados.length} aluno(s) nesta escola{alunosFiltrados.length > 100 ? ' (mostrando os 100 primeiros, refine o filtro)' : ''}
           </p>
+        </div>
+      )}
+
+      {turmaLivrinho && (
+        <div className="fixed inset-0 z-[9997] flex items-center justify-center p-4 bg-slate-950/55"
+          onClick={() => setTurmaLivrinho(null)} role="dialog" aria-modal="true" aria-label={`Disciplinas de ${turmaLivrinho.nome}`}>
+          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-white rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#0c326f] text-white sticky top-0">
+              <h3 className="text-sm font-extrabold min-w-0 break-words">Disciplinas — {turmaLivrinho.nome}</h3>
+              <button type="button" onClick={() => setTurmaLivrinho(null)} aria-label="Fechar"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/15 cursor-pointer shrink-0">✕</button>
+            </div>
+            <div className="p-4">
+              {(turmaLivrinho.disciplinas || []).length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">Esta turma ainda não tem disciplinas vinculadas.</p>
+              ) : (
+                <div className="sirede-mini-grid">
+                  {(turmaLivrinho.disciplinas || []).map((disciplina) => (
+                    <button key={disciplina.id} type="button"
+                      onClick={() => { const t = turmaLivrinho; setTurmaLivrinho(null); onOpenView(t, undefined, disciplina); }}
+                      className="sirede-mini-card text-left cursor-pointer hover:border-[#12a437] hover:bg-emerald-50/50">
+                      <BookOpen className="w-5 h-5 text-[#12a437]" />
+                      <h4 className="mt-2">{disciplina.nome}</h4>
+                      <span className="sirede-mini-numeros">
+                        <span>Previstas<strong>{disciplina.aulasPrevistas ?? '-'}</strong></span>
+                        <span>Dadas<strong>{disciplina.aulasDadas ?? '-'}</strong></span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

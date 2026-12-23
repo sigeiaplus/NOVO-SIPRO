@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, BookOpen, Layers, Info, Save, Loader2, Lock, ShieldAlert, X, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { Student, SiproUser } from '../../types/student';
-import { Turma } from '../../types/avaliacao';
+import { Disciplina, Turma } from '../../types/avaliacao';
 import {
   fetchAlunosDaTurmaGrid,
   fetchDisciplinasDaTurmaGrid,
@@ -20,11 +20,12 @@ import {
 import { fetchFechamentosAtivos } from '../../lib/fechamentoDivisaoApi';
 import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
 import {
+  excluirRecuperacaoFinalPorAlteracaoDeNota,
   fetchContextoRecuperacaoFinal,
   registrarRecuperacaoFinalSecretaria,
   type Recuperacao,
 } from '../../lib/recuperacoesApi';
-import { isSupabaseReady } from '../../lib/supabase';
+import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
@@ -34,6 +35,7 @@ import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 interface LancarAvaliacaoProps {
   turma: Turma;
   student?: Student;
+  disciplinaSelecionada?: Disciplina;
   currentUser?: SiproUser | null;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
   onBack: () => void;
@@ -49,6 +51,7 @@ const cellKey = (alunoId: string, turmaDisciplinaId: string) => `${alunoId}_${tu
 export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   turma,
   student,
+  disciplinaSelecionada,
   currentUser,
   onShowToast,
   onBack,
@@ -269,6 +272,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   }, [turma.id, turma.escolaId, divisaoAtual?.id, reloadToken]);
 
   const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
+  const normNome = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const disciplinasVisiveis = disciplinaSelecionada
+    ? dbDisciplinas.filter((d) => d.id === disciplinaSelecionada.id || d.turmaDisciplinaId === disciplinaSelecionada.id || normNome(d.nome) === normNome(disciplinaSelecionada.nome))
+    : dbDisciplinas;
 
   const getCell = (alunoId: string, tdId: string): CelulaEdicao =>
     cells[cellKey(alunoId, tdId)] ?? { nota: null, falta: null };
@@ -284,9 +291,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
-    // Nota só é editável na divisão de recuperação final (secretaria,
-    // mesmas regras do SIDEGE). Nas demais divisões é somente leitura.
-    if (field === 'nota' && !podeEditarNotaRecuperacao) return;
+    // Mini tela edita nota e falta. Na recuperação final valem as regras
+    // dela; na divisão comum, alterar nota existente exclui a recuperação
+    // final registrada ao salvar (aviso na confirmação e no resultado).
 
     let parsedVal: number | null = null;
     if (rawVal.trim() !== '') {
@@ -300,8 +307,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       if (aulasDadas > 0 && parsedVal > aulasDadas) parsedVal = aulasDadas;
     }
     if (parsedVal !== null && field === 'nota') {
+      const teto = ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual.valorDivisao;
       if (parsedVal < 0) parsedVal = 0;
-      if (parsedVal > notaMaximaRecuperacao) parsedVal = notaMaximaRecuperacao;
+      if (teto > 0 && parsedVal > teto) parsedVal = teto;
     }
 
     const key = cellKey(alunoId, turmaDisciplinaId);
@@ -322,6 +330,20 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         if (nota !== (dbNotasIniciais[key] ?? null)) {
           alteradas.push({ alunoId: aluno.id, alunoNome: aluno.nome_completo, disc, nota });
         }
+      }
+    }
+    return alteradas;
+  };
+
+  const notasDivisaoAlteradas = () => {
+    if (ehRecuperacaoFinal || !podeEditarTotais) return [];
+    const alteradas: { alunoId: string; alunoNome: string; disc: GridDisciplina; nota: number | null; anterior: number | null }[] = [];
+    for (const aluno of displayStudents) {
+      for (const disc of dbDisciplinas) {
+        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+        const nota = cells[key]?.nota ?? null;
+        const anterior = dbNotasIniciais[key] ?? null;
+        if (nota !== anterior) alteradas.push({ alunoId: aluno.id, alunoNome: aluno.nome_completo, disc, nota, anterior });
       }
     }
     return alteradas;
@@ -439,11 +461,59 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       mensagens.push(`Recuperação final não gravada para: ${falhasRecuperacao.join(' | ')}`);
     }
 
-    if (faltasPorDisciplina.size === 0 && alteradas.length === 0) {
+    // Nota da divisão comum alterada na mini tela: grava a oficial e, se
+    // já havia nota, exclui automaticamente a recuperação final registrada.
+    const notasDivisao = notasDivisaoAlteradas();
+    let notasGravadas = 0;
+    let recuperacoesExcluidas = 0;
+    for (const item of notasDivisao) {
+      const client = getSupabaseClient();
+      if (!client || item.nota === null) {
+        houveErro = true;
+        mensagens.push(`Nota de ${item.alunoNome} (${item.disc.nome}) não gravada: informe a nota ou volte ao valor anterior.`);
+        continue;
+      }
+      const key = cellKey(item.alunoId, item.disc.turmaDisciplinaId);
+      const existente = dbTotais[key];
+      const { error } = existente?.id
+        ? await client.from('notas_confirmadas').update({ nota_final: item.nota }).eq('id', existente.id)
+        : await client.from('notas_confirmadas').insert({
+            aluno_id: item.alunoId,
+            turma_disciplina_id: item.disc.turmaDisciplinaId,
+            divisao_id: divisaoAtual.id,
+            trimestre: divisaoAtual.ordem,
+            nota_final: item.nota,
+          });
+      if (error) {
+        houveErro = true;
+        mensagens.push(`Nota de ${item.alunoNome} (${item.disc.nome}) não gravada. Tente novamente.`);
+        continue;
+      }
+      notasGravadas += 1;
+      const exclusao = await excluirRecuperacaoFinalPorAlteracaoDeNota({
+        alunoId: item.alunoId,
+        turmaDisciplinaId: item.disc.turmaDisciplinaId,
+        divisaoId: divisaoAtual.id,
+        notaAnterior: item.anterior,
+        notaNova: item.nota,
+      });
+      if (exclusao.error) {
+        houveErro = true;
+        mensagens.push(exclusao.error);
+      } else if (exclusao.excluida) {
+        recuperacoesExcluidas += exclusao.quantidade || 1;
+      }
+    }
+    if (notasGravadas > 0) mensagens.push(`Nota gravada para ${notasGravadas} aluno(s)/disciplina(s) nesta divisão.`);
+    if (recuperacoesExcluidas > 0) {
+      mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} aluno(s)/disciplina(s), porque a nota da divisão foi alterada.`);
+    }
+
+    if (faltasPorDisciplina.size === 0 && alteradas.length === 0 && notasDivisao.length === 0) {
       mensagens.push(
         ehRecuperacaoFinal
           ? 'Nenhuma alteração de frequência ou de nota da recuperação a gravar.'
-          : 'Nenhuma alteração de frequência a gravar. As notas são oficiais e somente leitura nesta divisão.'
+          : 'Nenhuma alteração de nota ou frequência a gravar.'
       );
     }
 
@@ -459,11 +529,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     // Erro: não recarrega, para não apagar o que foi digitado; o botão
     // continua habilitado (dirty) para tentar salvar de novo.
     if (!houveErro) setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, ehRecuperacaoFinal, podeEditarNotaRecuperacao, notaMaximaRecuperacao]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
 
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
 
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">
@@ -689,12 +759,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-wider">
-              Grid de Totais — {divisaoAtual?.nome ?? 'sem divisão'}
+              Notas e faltas — {divisaoAtual?.nome ?? 'sem divisão'}
             </h3>
             <p className="text-[11px] text-sky-200">
               {ehRecuperacaoFinal
                 ? 'Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
-                : 'Notas são somente leitura nesta divisão. Edite apenas as faltas por aluno e disciplina.'}
+                : 'Edite nota e falta nos mini cards. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
             </p>
           </div>
           {hasUnsavedChanges && (
@@ -709,180 +779,75 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         {isLoadingGrid ? (
           <CarregandoPadrao tela="totais e frequência" className="my-6" />
         ) : (
-          <div className="sirede-grid-scroll max-h-[600px] relative border-t border-sky-200">
-            <table className="sirede-grid-table text-left text-xs">
-
-              {/* Header da Tabela com Disciplinas */}
-              <thead className="sticky top-0 bg-sky-100 text-sky-950 font-extrabold z-20 shadow-2xs">
-                <tr>
-                  <th className="grid-col-aluno py-2.5 px-3 border-r border-b border-sky-300 bg-sky-100 sticky z-30">
-                    Código SIMADE / Nome do Aluno
-                  </th>
-                  <th className="grid-col-sit py-2.5 px-2 border-r border-b border-sky-300 text-center bg-sky-100 sticky z-30">
-                    Sit.
-                  </th>
-
-                  {dbDisciplinas.map((disc) => {
-                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0;
+          <div className="p-4 space-y-3" onKeyDown={enterParaBaixo}>
+            {displayStudents.length === 0 ? (
+              <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>
+            ) : displayStudents.map((st) => (
+              <div key={st.id} className="rounded-2xl bg-slate-50/60 p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || '-'}</span>
+                  <span className="text-xs font-black text-slate-900">{st.nome_completo}</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
+                  <span className="text-[11px] font-bold text-slate-500">SL -</span>
+                  <span className="text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
+                </div>
+                <div className="sirede-mini-grid">
+                  {disciplinasVisiveis.map((disc) => {
+                    const cell = getCell(st.id, disc.turmaDisciplinaId);
                     const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+                    const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0;
                     const pendentes = dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0;
+                    const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
+                    const key = cellKey(st.id, disc.turmaDisciplinaId);
                     return (
-                      <th key={disc.turmaDisciplinaId} colSpan={2} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
-                        <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
-                        {disciplinaFechada(disc.turmaDisciplinaId) && (
-                          <span className="inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-100 text-rose-800 border border-rose-300">
-                            <Lock className="w-2.5 h-2.5" /> FECHADA
+                      <div key={disc.turmaDisciplinaId} className={`sirede-mini-card${isSecretaria ? ' bg-amber-50' : ''}`}>
+                        <h4>{disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}</h4>
+                        <div className="mt-2 grid grid-cols-3 gap-2 text-[10px] font-bold text-slate-500">
+                          <label>D
+                            <input value="-" disabled aria-label={`D ${disc.nome}`}
+                              className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-200 rounded-lg bg-slate-50 font-mono font-extrabold text-slate-500" />
+                          </label>
+                          <label>{ehRecuperacaoFinal ? 'Nota rec.' : 'Nota'}
+                            <input type="number" step="0.1" min="0"
+                              max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
+                              value={cell.nota === null ? '' : String(cell.nota)}
+                              disabled={!podeEditarTotais}
+                              onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
+                              placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`}
+                              className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" />
+                          </label>
+                          <label>Falta
+                            <input type="number" step="1" min="0" max={dadas > 0 ? dadas : undefined}
+                              value={cell.falta === null ? '' : String(cell.falta)}
+                              disabled={!podeEditarTotais || dadas === 0}
+                              onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)}
+                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`}
+                              className="mt-0.5 w-full px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-bold text-slate-800 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100" />
+                          </label>
+                        </div>
+                        <p className="mt-1.5 text-[10px] font-semibold text-slate-400">Prev: {previstas} · Dadas: {dadas} · Pend: {pendentes}</p>
+                        {isSecretaria && (
+                          <span className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-black bg-amber-100 text-amber-900 rounded-full">
+                            <Lock className="w-2.5 h-2.5" /> Secretaria
                           </span>
                         )}
-                        <div className="text-[10px] font-medium text-sky-800 mt-0.5 flex items-center justify-center gap-1.5 flex-wrap">
-                          <span title="Aulas cadastradas da disciplina na divisão">
-                            Prev: {previstas}
-                          </span>
-                          <span>|</span>
-                          <span>Dadas: <strong className="font-bold">{dadas}</strong></span>
-                          <span>|</span>
-                          <span>Pend: {pendentes}</span>
-                          <Lock className="w-2.5 h-2.5 text-slate-500" />
-                        </div>
-                      </th>
+                        {ehRecuperacaoFinal && (
+                          <p className="mt-1 text-[9px] font-bold text-slate-500">
+                            Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}
+                          </p>
+                        )}
+                        {podeEditarNotaRecuperacao && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
+                          <input type="text" value={justificativas[key] ?? ''}
+                            onChange={(e) => setJustificativas((prev) => ({ ...prev, [key]: e.target.value }))}
+                            placeholder="Justificativa (inclusão manual)"
+                            className="mt-2 w-full px-2 py-1.5 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800" />
+                        )}
+                      </div>
                     );
                   })}
-                </tr>
-
-                {/* Sub-cabeçalho Nota / Falta */}
-                <tr className="bg-sky-200/70 text-[10px] uppercase tracking-wider text-sky-950 border-b border-sky-300">
-                  <th className="grid-col-aluno py-1 px-3 border-r border-sky-300 sticky z-30 bg-sky-200">Aluno</th>
-                  <th className="grid-col-sit py-1 px-2 border-r border-sky-300 text-center sticky z-30 bg-sky-200">Sit.</th>
-
-                  {dbDisciplinas.map((disc) => (
-                    <React.Fragment key={`${disc.turmaDisciplinaId}-sub-edit`}>
-                      <th className="grid-th-nota py-1 px-2 border-r border-sky-300 text-center">
-                        {ehRecuperacaoFinal ? 'Nota Recuperação' : 'Nota Total'}
-                      </th>
-                      <th className="grid-th-falta py-1 px-2 border-r border-sky-300 text-center">Falta Total</th>
-                    </React.Fragment>
-                  ))}
-                </tr>
-              </thead>
-
-              {/* Corpo da Tabela com Inputs Editáveis */}
-              <tbody onKeyDown={enterParaBaixo} className="divide-y divide-slate-200 bg-white">
-                {displayStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={2 + dbDisciplinas.length * 2} className="py-8 text-center text-slate-500 font-medium">
-                      Não há alunos enturmados nesta turma.
-                    </td>
-                  </tr>
-                ) : (
-                  displayStudents.map((st) => (
-                    <tr key={st.id} className="hover:bg-sky-50/50 transition-colors">
-
-                      {/* Sticky Aluno Info */}
-                      <td className="grid-col-aluno py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900 sticky z-10">
-                        <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || 'SIMADE-N/A'}</div>
-                        <div className="grid-aluno-nome text-xs font-black text-slate-900">{st.nome_completo}</div>
-                        <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || 'N/A'}</div>
-                      </td>
-
-                      <td className="grid-col-sit py-2.5 px-2 border-r border-slate-200 text-center sticky z-10 font-bold">
-                        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          L
-                        </span>
-                      </td>
-
-                      {/* Editable Cells per discipline */}
-                      {dbDisciplinas.map((disc) => {
-                        const cell = getCell(st.id, disc.turmaDisciplinaId);
-                        const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
-                        const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
-
-                        return (
-                          <React.Fragment key={`${st.id}-${disc.turmaDisciplinaId}`}>
-                            {/* Input Nota com Badge de Origem */}
-                            <td className="py-2 px-2 border-r border-slate-200 text-center">
-                              <div className="flex flex-col items-center justify-center space-y-1">
-                                <input
-                                  type="number"
-                                  step="0.1"
-                                  min="0"
-                                  max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
-                                  value={cell.nota === null ? '' : String(cell.nota)}
-                                  disabled={!podeEditarNotaRecuperacao}
-                                  onChange={(e) =>
-                                    handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)
-                                  }
-                                  title={
-                                    ehRecuperacaoFinal
-                                      ? 'Nota da recuperação final (secretaria)'
-                                      : 'Nota oficial (somente leitura nesta divisão)'
-                                  }
-                                  placeholder="—"
-                                  className={`grid-input-nota px-2 py-1 text-xs text-center border rounded-full font-mono font-extrabold focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100 ${
-                                    isSecretaria
-                                      ? 'bg-amber-50 border-amber-400 text-amber-950'
-                                      : 'bg-white border-slate-300 text-slate-900'
-                                  }`}
-                                />
-                                {isSecretaria && (
-                                  <span
-                                    title="Total definido e bloqueado manualmente"
-                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300 rounded-full"
-                                  >
-                                    <Lock className="w-2.5 h-2.5 text-amber-800" />
-                                    <span>Secretaria</span>
-                                  </span>
-                                )}
-                                {ehRecuperacaoFinal && (
-                                  <span className="text-[9px] font-bold text-slate-500">
-                                    Anual original:{' '}
-                                    {dbSomaOriginal[cellKey(st.id, disc.turmaDisciplinaId)] !== undefined
-                                      ? dbSomaOriginal[cellKey(st.id, disc.turmaDisciplinaId)].toFixed(2).replace('.', ',')
-                                      : '—'}
-                                  </span>
-                                )}
-                                {podeEditarNotaRecuperacao &&
-                                  precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
-                                    <input
-                                      type="text"
-                                      value={justificativas[cellKey(st.id, disc.turmaDisciplinaId)] ?? ''}
-                                      onChange={(e) => {
-                                        setJustificativas((prev) => ({
-                                          ...prev,
-                                          [cellKey(st.id, disc.turmaDisciplinaId)]: e.target.value,
-                                        }));
-                                      }}
-                                      placeholder="Justificativa (inclusão manual)"
-                                      title="Aluno fora da média anual configurada: inclusão manual exige justificativa"
-                                      className="grid-input-justificativa px-2 py-1 text-[10px] border border-amber-400 rounded-lg bg-amber-50 text-slate-800 focus:ring-2 focus:ring-amber-500"
-                                    />
-                                  )}
-                              </div>
-                            </td>
-
-                            {/* Input Falta */}
-                            <td className="py-2 px-2 border-r border-slate-200 text-center">
-                              <input
-                                type="number"
-                                step="1"
-                                min="0"
-                                max={dadas > 0 ? dadas : undefined}
-                                value={cell.falta === null ? '' : String(cell.falta)}
-                                disabled={!podeEditarTotais || dadas === 0}
-                                onChange={(e) =>
-                                  handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)
-                                }
-                                placeholder="—"
-                                className="grid-input-falta px-2 py-1 text-xs text-center border border-slate-300 rounded-full font-mono font-bold bg-white text-slate-800 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
-                              />
-                            </td>
-                          </React.Fragment>
-                        );
-                      })}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -922,7 +887,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
           <Save className="w-4 h-4" />
-          <span>{ehRecuperacaoFinal ? 'SALVAR RECUPERAÇÃO E FREQUÊNCIA' : 'SALVAR FREQUÊNCIA'}</span>
+          <span>{ehRecuperacaoFinal ? 'SALVAR RECUPERAÇÃO E FREQUÊNCIA' : 'SALVAR NOTAS E FALTAS'}</span>
         </button>
       </div>
 
@@ -937,7 +902,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                 <h3 className="font-extrabold text-sm uppercase tracking-wide">
                   {ehRecuperacaoFinal
                     ? 'Confirmar Recuperação Final e Frequência'
-                    : 'Confirmar Gravação de Frequência'}
+                    : 'Confirmar notas e faltas'}
                 </h3>
               </div>
               <button
@@ -982,22 +947,22 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                       Atenção: gravação de frequência
                     </p>
                     <p className="leading-relaxed">
-                      As notas exibidas são as notas oficiais.
-                      Nesta divisão o SIREDE não altera notas.
+                      Notas e faltas alteradas nos mini cards serão gravadas nesta divisão.
                     </p>
                     <p className="font-bold text-amber-900 leading-relaxed">
-                      Ao confirmar, somente as faltas serão gravadas nesta divisão
-                      (<strong>{divisaoAtual?.nome}</strong>). Nenhuma nota será alterada.
+                      Ao confirmar, notas e faltas serão gravadas nesta divisão
+                      (<strong>{divisaoAtual?.nome}</strong>). Alterar nota já existente exclui
+                      automaticamente o registro de recuperação final daquele aluno/disciplina.
                     </p>
                   </div>
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
                     <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
                       <Lock className="w-4 h-4 text-amber-600" />
-                      Nota (somente leitura nesta divisão):
+                      Nota da divisão:
                     </p>
                     <p className="text-slate-600 leading-relaxed">
-                      A nota é calculada a partir dos lançamentos do professor. A secretaria lança
-                      nota somente na divisão de recuperação final.
+                      Primeiro lançamento não exclui nada. Só alteração de nota já existente
+                      exclui a recuperação final registrada.
                     </p>
                     <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1012,7 +977,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               <p className="text-[11px] text-slate-500 italic text-center">
                 {ehRecuperacaoFinal
                   ? 'Tem certeza que deseja salvar a recuperação e as faltas?'
-                  : 'Tem certeza que deseja salvar as faltas?'}
+                  : 'Tem certeza que deseja salvar notas e faltas?'}
               </p>
             </div>
 

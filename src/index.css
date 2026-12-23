@@ -592,14 +592,14 @@ select, .sirede-select-botao { width: 100%; margin: 0; }
 /* Card de turma literalmente quadrado */
 .sirede-turmas-grid {
   display: grid; width: 100%;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 0.75rem; align-items: stretch;
 }
 .sirede-turma-card {
   aspect-ratio: 1 / 1; width: 100%; min-width: 0;
   display: flex; flex-direction: column; justify-content: space-between;
   background: #fff; border: 1px solid #b9d0ea; border-radius: 1rem;
-  padding: 1rem; overflow: hidden;
+  padding: 0.9rem; overflow: visible;
 }
 .sirede-turma-card-selecionada { border: 2px solid #12a437; box-shadow: 0 0 0 3px rgb(18 164 55 / 0.18); }
 @media (max-width: 480px) {
@@ -660,3 +660,16 @@ select, .sirede-select-botao { width: 100%; margin: 0; }
 }
 .sirede-calendario-rodape button:hover { border-color: #12a437; color: #0e8a2e; }
 div:has(> .sirede-data-wrap) { border: 0 !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; }
+
+/* Mini tela de notas/faltas: card por aluno e disciplina, uma borda só,
+   sem grade gigante estilo planilha. */
+.sirede-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+.sirede-mini-card { border: 1px solid #dbe7f5; border-radius: 0.9rem; background: #fbfdff; padding: 0.65rem 0.75rem; min-width: 0; }
+.sirede-mini-card h4 { font-size: 0.72rem; font-weight: 900; color: #0c326f; line-height: 1.25; overflow-wrap: anywhere; }
+.sirede-mini-numeros { display: flex; gap: 0.9rem; margin-top: 0.45rem; font-size: 0.7rem; color: #64748b; font-weight: 700; flex-wrap: wrap; }
+.sirede-mini-numeros strong { display: block; font-size: 0.95rem; color: #0f172a; font-family: ui-monospace, monospace; }
+
+/* Grade de lançamento: uma borda só. A célula não desenha borda lateral;
+   quem desenha é o campo de nota/falta dentro dela. */
+.sirede-grid-table th, .sirede-grid-table td { border-right: 0 !important; }
+.sirede-grid-table tbody td { border-bottom: 1px solid #eef2f7; }

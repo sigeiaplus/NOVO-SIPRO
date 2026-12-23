@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Pencil, School, X } from 'lucide-react';
+import { BookOpen, Eye, Pencil, School, X } from 'lucide-react';
 
 /**
  * Card de turma aprovado: literalmente quadrado, nome e código, etapa,
@@ -16,9 +16,11 @@ export const TurmaCardQuadrado: React.FC<{
   relatorio?: Array<[string, string]>;
   onEditar: () => void;
   tituloEditar?: string;
+  /** Livrinho: selecionar disciplina e acessar só ela. */
+  onDisciplinas?: () => void;
   selecionada?: boolean;
   onSelecionar?: () => void;
-}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', selecionada = false, onSelecionar }) => {
+}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar }) => {
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const linhas: Array<[string, string]> = [
     ['Turma', nome],
@@ -41,17 +43,24 @@ export const TurmaCardQuadrado: React.FC<{
           {turno && <p className="text-xs font-semibold text-slate-600">{turno}</p>}
           {detalhe && <p className="mt-1 text-[11px] font-semibold text-slate-500">{detalhe}</p>}
         </div>
-        <div className="flex items-center gap-2 pt-3">
+        <div className="flex items-center gap-2 pt-3 mt-auto shrink-0">
           <button type="button" onClick={(e) => { e.stopPropagation(); setRelatorioAberto(true); }} title="Relatório geral da turma"
             aria-label={`Relatório geral de ${nome}`}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-sky-300 text-sky-800 hover:bg-sky-100 cursor-pointer">
+            className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-sky-300 text-sky-800 hover:bg-sky-100 cursor-pointer">
             <Eye className="w-5 h-5" />
           </button>
           <button type="button" onClick={(e) => { e.stopPropagation(); onEditar(); }} title={tituloEditar}
             aria-label={`${tituloEditar}: ${nome}`}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer">
+            className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer">
             <Pencil className="w-5 h-5" />
           </button>
+          {onDisciplinas && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onDisciplinas(); }} title="Disciplinas da turma"
+              aria-label={`Disciplinas de ${nome}`}
+              className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-sky-800 bg-[#0c326f] text-white hover:bg-[#12a437] cursor-pointer">
+              <BookOpen className="w-5 h-5" />
+            </button>
+          )}
         </div>
       </div>
       {relatorioAberto && createPortal(

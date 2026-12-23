@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, BookOpen, User, Layers, Info, Lock, AlertTriangle } from 'lucide-react';
 import { Student, SiproUser } from '../../types/student';
-import { Turma } from '../../types/avaliacao';
+import { Disciplina, Turma } from '../../types/avaliacao';
 import {
   fetchAlunosDaTurmaGrid,
   fetchDisciplinasDaTurmaGrid,
@@ -26,15 +26,19 @@ import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 interface VisualizarAvaliacaoProps {
   turma: Turma;
   student?: Student;
+  disciplinaSelecionada?: Disciplina;
   currentUser?: SiproUser | null;
   onBack: () => void;
+  onEditar?: () => void;
 }
 
 export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   turma,
   student,
+  disciplinaSelecionada,
   currentUser,
   onBack,
+  onEditar,
 }) => {
   const [viewMode, setViewMode] = useState<'MATRIZ' | 'TRANSPOSTO'>(student ? 'TRANSPOSTO' : 'MATRIZ');
 
@@ -50,7 +54,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
   const [dbFaltasMap, setDbFaltasMap] = useState<GridFaltaMap>({});
   const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {}, aulasPendentesMap: {} });
-  const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(false);
+  const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(true);
   const [apiError, setApiError] = useState<string | null>(null);
 
   // --- CONSOLIDAÇÃO OFICIAL (média anual / nota final / origem) ---
@@ -172,6 +176,10 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   }, [viewMode, turma.id, turma.escolaId]);
 
   const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
+  const normNome = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const disciplinasVisiveis = disciplinaSelecionada
+    ? dbDisciplinas.filter((d) => d.id === disciplinaSelecionada.id || d.turmaDisciplinaId === disciplinaSelecionada.id || normNome(d.nome) === normNome(disciplinaSelecionada.nome))
+    : dbDisciplinas;
 
   const getTotal = (alunoId: string, turmaDisciplinaId: string) =>
     dbTotais[`${alunoId}_${turmaDisciplinaId}`] ?? null;
@@ -197,8 +205,12 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
     .sort()
     .pop() ?? null;
 
+  if (isLoadingGrid && dbStudents.length === 0) {
+    return <CarregandoPadrao tela="notas e frequência" className="my-6" />;
+  }
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
 
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">
@@ -211,13 +223,19 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
             Voltar para Pesquisa
           </button>
           <h1 className="text-xl font-black text-sky-950 tracking-tight flex items-center gap-2">
-            <span>Visualizar Avaliação/Frequência</span>
+            <span>Visualizar Avaliação/Frequência{disciplinaSelecionada ? ` — ${disciplinaSelecionada.nome}` : ''}</span>
             <span className="text-xs font-extrabold bg-sky-100 text-sky-900 border border-sky-300 px-2.5 py-0.5 rounded-full uppercase">
               Somente Leitura
             </span>
           </h1>
         </div>
 
+        {onEditar && (
+          <button type="button" onClick={onEditar}
+            className="px-4 py-2 bg-[#12a437] hover:bg-[#0e8a2e] text-white text-xs font-extrabold rounded-full cursor-pointer">
+            Editar notas e faltas
+          </button>
+        )}
         <div className="flex items-center space-x-2 bg-sky-50 p-1 rounded-xl border border-sky-200 text-xs">
           <span className="font-bold text-sky-900 px-2">Visão:</span>
           <button
@@ -226,7 +244,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               viewMode === 'MATRIZ' ? 'bg-sky-600 text-white shadow-2xs' : 'text-sky-800 hover:bg-sky-100'
             }`}
           >
-            Turma x Disciplinas
+            Turma em cards
           </button>
           <button
             onClick={() => setViewMode('TRANSPOSTO')}
@@ -304,7 +322,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         </div>
       )}
 
-      <ResultadosDSlFrequencia turma={turma} alunos={displayStudents} disciplinas={dbDisciplinas} divisao={divisaoAtual} alunoSelecionadoId={student?.id} />
+      <ResultadosDSlFrequencia turma={turma} alunos={displayStudents} disciplinas={disciplinasVisiveis} divisao={divisaoAtual} alunoSelecionadoId={student?.id} />
 
       {/* BLOCO 2: Divisão da Turma */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
@@ -368,151 +386,77 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
       {isLoadingGrid ? (
         <CarregandoPadrao tela="notas e frequência" className="my-6" />
       ) : viewMode === 'MATRIZ' ? (
-        /* FORMATO 1: Matriz completa (Alunos nas LINHAS x Disciplinas nas COLUNAS) */
-        <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden space-y-3">
-
-          <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
+        /* Mini tela: card por aluno, mini card por disciplina (sem planilha) */
+        <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
+          <div className="p-4 bg-[#0c326f] text-white flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-extrabold uppercase tracking-wider">
-                Alunos Enturmados — {divisaoAtual?.nome ?? 'sem divisão'}
+                Alunos enturmados — {divisaoAtual?.nome ?? 'sem divisão'}{disciplinaSelecionada ? ` · ${disciplinaSelecionada.nome}` : ''}
               </h3>
               <p className="text-[11px] text-sky-200">
                 Total de alunos na turma: <span className="font-extrabold text-white">{displayStudents.length}</span>
               </p>
             </div>
-            <div className="flex items-center space-x-3 text-[11px]">
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> L = Enturmado Ativo
-              </span>
-            </div>
+            <span className="flex items-center gap-1 text-[11px]">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#12a437]"></span> L = Enturmado Ativo
+            </span>
           </div>
-
-          <div className="overflow-x-auto overflow-y-auto max-h-[600px] relative border-t border-sky-200">
-            <table className="w-full text-left border-collapse text-xs">
-
-              <thead className="sticky top-0 bg-sky-100 text-sky-950 font-extrabold z-20 shadow-2xs">
-                <tr>
-                  <th className="py-2.5 px-3 border-r border-b border-sky-300 min-w-[220px] bg-sky-100 sticky left-0 z-30">
-                    Código SIMADE / Nome do Aluno
-                  </th>
-                  <th className="py-2.5 px-2 border-r border-b border-sky-300 text-center w-12 bg-sky-100 sticky left-[220px] z-30">
-                    Sit.
-                  </th>
-                  <th className="py-2.5 px-2 border-r border-b border-sky-300 text-center w-12 bg-sky-100 sticky left-[268px] z-30">
-                    SL
-                  </th>
-
-                  {dbDisciplinas.map((disc) => {
+          <div className="p-4 space-y-3">
+            {displayStudents.length === 0 ? (
+              <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>
+            ) : displayStudents.map((st) => (
+              <div key={st.id} className="rounded-2xl bg-slate-50/60 p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || '-'}</span>
+                  <span className="text-xs font-black text-slate-900">{st.nome_completo}</span>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
+                  <span className="text-[11px] font-bold text-slate-500">SL {st.exclusivo_sala_recursos ? 'Sim' : '-'}</span>
+                  <span className="text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
+                </div>
+                <div className="sirede-mini-grid">
+                  {disciplinasVisiveis.map((disc) => {
+                    const total = getTotal(st.id, disc.turmaDisciplinaId);
+                    const falta = getFalta(st.id, disc.turmaDisciplinaId);
                     const previstas = dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0;
                     const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
                     const pendentes = dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0;
+                    const isSecretaria = total?.origem === 'manual_secretaria';
                     return (
-                      <th key={disc.turmaDisciplinaId} colSpan={3} className="py-2 px-3 border-r border-b border-sky-300 text-center bg-sky-100/90">
-                        <div className="font-extrabold text-sky-950 text-xs whitespace-nowrap">{disc.nome}</div>
-                        <div className="text-[10px] font-normal text-sky-800 mt-0.5">
-                          Prev: {previstas} | Dadas: {dadas} | Pend: {pendentes}
-                        </div>
-                      </th>
+                      <div key={disc.turmaDisciplinaId} className={`sirede-mini-card${isSecretaria ? ' bg-amber-50' : ''}`}>
+                        <h4>{disc.nome}</h4>
+                        <span className="sirede-mini-numeros">
+                          <span>D<strong>-</strong></span>
+                          <span>Nota<strong>{formatNum(total?.total ?? null)}</strong></span>
+                          <span>Falta<strong>{falta === null ? '-' : falta}</strong></span>
+                        </span>
+                        <p className="mt-1 text-[10px] font-semibold text-slate-400">Prev: {previstas} · Dadas: {dadas} · Pend: {pendentes}</p>
+                        {isSecretaria && (
+                          <span title="Total definido e bloqueado pela Secretaria"
+                            className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-black bg-amber-100 text-amber-900 rounded-full">
+                            <Lock className="w-2.5 h-2.5" /> Secretaria
+                          </span>
+                        )}
+                      </div>
                     );
                   })}
-                </tr>
-
-                <tr className="bg-sky-200/70 text-[10px] uppercase tracking-wider text-sky-950 border-b border-sky-300">
-                  <th className="py-1 px-3 border-r border-sky-300 sticky left-0 z-30 bg-sky-200">Aluno</th>
-                  <th className="py-1 px-2 border-r border-sky-300 text-center sticky left-[220px] z-30 bg-sky-200">Sit.</th>
-                  <th className="py-1 px-2 border-r border-sky-300 text-center sticky left-[268px] z-30 bg-sky-200">SL</th>
-
-                  {dbDisciplinas.map((disc) => (
-                    <React.Fragment key={`${disc.turmaDisciplinaId}-sub`}>
-                      <th className="py-1 px-1.5 border-r border-sky-300 text-center w-8" title="Dispensa">D</th>
-                      <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[50px]">Nota</th>
-                      <th className="py-1 px-2 border-r border-sky-300 text-center min-w-[45px]">Falta</th>
-                    </React.Fragment>
-                  ))}
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-slate-200 bg-white">
-                {displayStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={3 + dbDisciplinas.length * 3} className="py-8 text-center text-slate-500 font-medium">
-                      Não há alunos enturmados nesta turma.
-                    </td>
-                  </tr>
-                ) : (
-                  displayStudents.map((st) => (
-                    <tr key={st.id} className="hover:bg-sky-50/50 transition-colors">
-
-                      <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900 sticky left-0 bg-white z-10 whitespace-nowrap">
-                        <div className="text-[11px] font-mono text-sky-800 font-bold">{st.codigo_simade || 'SIMADE-N/A'}</div>
-                        <div className="text-xs font-black text-slate-900">{st.nome_completo}</div>
-                        <div className="text-[10px] text-slate-400 font-normal">INEP: {st.codigo_inep || 'N/A'}</div>
-                      </td>
-
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-center sticky left-[220px] bg-white z-10 font-bold">
-                        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          L
-                        </span>
-                      </td>
-
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-center sticky left-[268px] bg-white z-10 text-[10px] font-bold text-slate-500">
-                        {st.exclusivo_sala_recursos ? 'Sim' : '-'}
-                      </td>
-
-                      {dbDisciplinas.map((disc) => {
-                        const total = getTotal(st.id, disc.turmaDisciplinaId);
-                        const falta = getFalta(st.id, disc.turmaDisciplinaId);
-                        const isSecretaria = total?.origem === 'manual_secretaria';
-
-                        return (
-                          <React.Fragment key={`${st.id}-${disc.turmaDisciplinaId}`}>
-                            <td className="py-2 px-1.5 border-r border-slate-200 text-center font-mono text-[10px] text-slate-400" title="Dispensa não existe no contrato atual">
-                              -
-                            </td>
-
-                            <td
-                              className={`py-2 px-2 border-r border-slate-200 text-center font-mono font-bold text-xs ${
-                                isSecretaria ? 'bg-amber-50 text-amber-950 font-black' : 'text-slate-900'
-                              }`}
-                            >
-                              <div className="flex flex-col items-center justify-center space-y-0.5">
-                                <span>{formatNum(total?.total ?? null)}</span>
-                                {isSecretaria && (
-                                  <span
-                                    title="Total definido e bloqueado pela Secretaria"
-                                    className="inline-flex items-center gap-0.5 px-1 py-0.2 text-[8px] font-black bg-amber-100 text-amber-900 border border-amber-300 rounded-full"
-                                  >
-                                    <Lock className="w-2.5 h-2.5 text-amber-800" />
-                                    <span>Secretaria</span>
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-
-                            <td className="py-2 px-2 border-r border-slate-200 text-center font-mono text-xs text-slate-700">
-                              {falta === null ? '—' : falta}
-                            </td>
-                          </React.Fragment>
-                        );
-                      })}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       ) : (
-        /* FORMATO 2: Visão Transposta (Disciplinas nas LINHAS x Divisões nas COLUNAS) */
+        /* Aluno x divisões em mini cards por disciplina */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
-          <div className="p-3 bg-sky-900 text-white rounded-xl flex items-center justify-between">
+          <div className="p-3 bg-[#0c326f] text-white rounded-xl flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center space-x-2">
               <User className="w-4 h-4 text-sky-200" />
               <span className="font-extrabold text-xs">
-                Aluno: {displayStudents[0]?.codigo_simade || 'SIMADE/N-A'} - {displayStudents[0]?.nome_completo || '—'}
+                Aluno: {displayStudents[0]?.codigo_simade || '-'} - {displayStudents[0]?.nome_completo || '-'}
               </span>
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span>
+              <span className="text-[11px] font-bold text-sky-200">SL -</span>
             </div>
-            <span className="text-[11px] text-sky-200 font-mono">INEP: {displayStudents[0]?.codigo_inep || 'N/A'}</span>
+            <span className="text-[11px] text-sky-200 font-mono">INEP: {displayStudents[0]?.codigo_inep || '-'}</span>
           </div>
 
           {!student && displayStudents.length > 1 && (
@@ -531,108 +475,61 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           {isLoadingConsolidacao ? (
             <CarregandoPadrao tela="médias e frequência" className="my-6" />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-sky-100 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
-                    <th className="py-3 px-3 border-r border-sky-200 min-w-[180px]">Componente Curricular</th>
-
-                    {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => (
-                      <th key={div.id} colSpan={5} className="py-2 px-2 border-r border-sky-200 text-center bg-sky-200/60">
-                        {div.nome}
-                      </th>
-                    ))}
-
-                    <th colSpan={2} className="py-2 px-2 text-center bg-emerald-100 text-emerald-950">
-                      Consolidação
-                    </th>
-                  </tr>
-
-                  <tr className="bg-sky-50 text-[10px] font-bold text-sky-900 border-b border-sky-200 uppercase">
-                    <th className="py-1.5 px-3 border-r border-sky-200">Disciplina</th>
-                    {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => (
-                      <React.Fragment key={`${div.id}-sub`}>
-                        <th className="py-1.5 px-2 border-r border-sky-200 text-center">Nota</th>
-                        <th className="py-1.5 px-1 border-r border-sky-200 text-center">Prev.</th>
-                        <th className="py-1.5 px-1 border-r border-sky-200 text-center">Dadas</th>
-                        <th className="py-1.5 px-1 border-r border-sky-200 text-center">Pend.</th>
-                        <th className="py-1.5 px-2 border-r border-sky-200 text-center">Falta</th>
-                      </React.Fragment>
-                    ))}
-                    <th className="py-1.5 px-2 border-r border-sky-200 text-center bg-emerald-50">Média Anual</th>
-                    <th className="py-1.5 px-2 border-r border-sky-200 text-center bg-emerald-50">Nota Final</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 bg-white">
-                  {dbDisciplinas.map((disc) => {
-                    const consolidado = alunoConsolidado.find((d) => d.turmaDisciplinaId === disc.turmaDisciplinaId);
-
-                    return (
-                      <tr key={disc.turmaDisciplinaId} className="hover:bg-sky-50/50 transition-colors">
-                        <td className="py-2.5 px-3 border-r border-slate-200 font-bold text-slate-900">
-                          {disc.nome}
-                        </td>
-
-                        {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => {
-                          const d = consolidado?.divisoes.find((x) => x.divisaoId === div.id);
-                          return (
-                            <React.Fragment key={`${disc.turmaDisciplinaId}-${div.id}`}>
-                              <td className="py-2 px-2 border-r border-slate-200 text-center font-mono font-bold text-slate-900">
-                                {formatNum(d?.notaTotal ?? null)}
-                              </td>
-                              <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
-                                {d ? d.aulasPrevistas : '—'}
-                              </td>
-                              <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
-                                {d ? d.aulasDadas : '—'}
-                              </td>
-                              <td className="py-2 px-1 border-r border-slate-200 text-center font-mono text-[11px] text-slate-500">
-                                {d ? d.aulasPendentes : '—'}
-                              </td>
-                              <td className="py-2 px-2 border-r border-slate-200 text-center font-mono text-slate-800">
-                                {d?.faltas === null || d?.faltas === undefined ? '—' : d.faltas}
-                              </td>
-                            </React.Fragment>
-                          );
-                        })}
-
-                        <td className="py-2 px-2 border-r border-slate-200 text-center font-mono font-black text-emerald-800 bg-emerald-50/60">
-                          {formatNum(consolidado?.mediaAnual ?? null, parametro?.quantidadeCasasDecimais ?? 2)}
-                        </td>
-                        <td className="py-2 px-2 border-r border-slate-200 text-center font-mono font-black text-emerald-900 bg-emerald-50/60">
-                          {formatNum(consolidado?.notaFinal ?? null, parametro?.quantidadeCasasDecimais ?? 2)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="space-y-3">
+              {disciplinasVisiveis.map((disc) => {
+                const consolidado = alunoConsolidado.find((d) => d.turmaDisciplinaId === disc.turmaDisciplinaId);
+                return (
+                  <div key={disc.turmaDisciplinaId} className="rounded-2xl bg-slate-50/60 p-3 space-y-2">
+                    <p className="text-xs font-black text-[#0c326f]">{disc.nome}</p>
+                    <div className="sirede-mini-grid">
+                      {(consolidacao?.parametro.divisoes ?? divisoes).map((div) => {
+                        const d = consolidado?.divisoes.find((x) => x.divisaoId === div.id);
+                        return (
+                          <div key={div.id} className="sirede-mini-card">
+                            <h4>{div.nome}</h4>
+                            <span className="sirede-mini-numeros">
+                              <span>D<strong>-</strong></span>
+                              <span>Nota<strong>{formatNum(d?.notaTotal ?? null)}</strong></span>
+                              <span>Falta<strong>{d?.faltas === null || d?.faltas === undefined ? '-' : d.faltas}</strong></span>
+                            </span>
+                            <p className="mt-1 text-[10px] font-semibold text-slate-400">
+                              Prev: {d ? d.aulasPrevistas : '-'} · Dadas: {d ? d.aulasDadas : '-'} · Pend: {d ? d.aulasPendentes : '-'}
+                            </p>
+                          </div>
+                        );
+                      })}
+                      <div className="sirede-mini-card bg-emerald-50/70">
+                        <h4>Consolidação</h4>
+                        <span className="sirede-mini-numeros">
+                          <span>Média anual<strong>{formatNum(consolidado?.mediaAnual ?? null, parametro?.quantidadeCasasDecimais ?? 2)}</strong></span>
+                          <span>Nota final<strong>{formatNum(consolidado?.notaFinal ?? null, parametro?.quantidadeCasasDecimais ?? 2)}</strong></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          {/* Origem e atualização dos registros */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1">
             <p>
               <strong>Origem dos dados:</strong>{' '}
-              {origemAluno === 'automatico'
-                ? 'nota final oficial consolidada'
-                : 'sem nota final consolidada'}
+              {origemAluno === 'automatico' ? 'nota final oficial consolidada' : 'sem nota final consolidada'}
             </p>
             <p>
               <strong>Última atualização:</strong>{' '}
-              {atualizadoEmAluno ? new Date(atualizadoEmAluno).toLocaleString('pt-BR') : '—'}
+              {atualizadoEmAluno ? new Date(atualizadoEmAluno).toLocaleString('pt-BR') : '-'}
             </p>
             <p>
               <strong>Consolidação gerada em:</strong>{' '}
-              {consolidacao ? new Date(consolidacao.geradoEm).toLocaleString('pt-BR') : '—'}
+              {consolidacao ? new Date(consolidacao.geradoEm).toLocaleString('pt-BR') : '-'}
             </p>
             {pendenciasAluno.length > 0 && (
               <div className="text-amber-900 font-semibold">
                 <p>Pendências de configuração/dados:</p>
                 <ul className="list-disc pl-5">
-                  {pendenciasAluno.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
+                  {pendenciasAluno.map((p) => <li key={p}>{p}</li>)}
                 </ul>
               </div>
             )}

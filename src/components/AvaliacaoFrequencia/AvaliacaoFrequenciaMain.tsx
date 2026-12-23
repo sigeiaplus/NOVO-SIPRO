@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AlertTriangle, School as SchoolIcon } from 'lucide-react';
 import { Student, School, SiproUser } from '../../types/student';
-import { Turma } from '../../types/avaliacao';
+import { Disciplina, Turma } from '../../types/avaliacao';
 import { fetchTurmasFromSupabase, isSupabaseReady } from '../../lib/supabase';
 import { SearchAvaliacao } from './SearchAvaliacao';
 import { VisualizarAvaliacao } from './VisualizarAvaliacao';
@@ -31,6 +31,7 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
 
   const [activeTurma, setActiveTurma] = useState<Turma | null>(null);
   const [activeStudent, setActiveStudent] = useState<Student | undefined>(undefined);
+  const [activeDisciplina, setActiveDisciplina] = useState<Disciplina | undefined>(undefined);
 
   // Turmas reais da escola ativa. Sem turmas fictícias: quando o banco não tem
   // turmas vinculadas à escola, a tela informa o fato em vez de inventar dados.
@@ -58,15 +59,17 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
     return () => { isMounted = false; };
   }, [activeSchool.id]);
 
-  const handleOpenView = (turma: Turma, student?: Student) => {
+  const handleOpenView = (turma: Turma, student?: Student, disciplina?: Disciplina) => {
     setActiveTurma(turma);
     setActiveStudent(student);
+    setActiveDisciplina(disciplina);
     setScreenMode('VIEW');
   };
 
-  const handleOpenEdit = (turma: Turma, student?: Student) => {
+  const handleOpenEdit = (turma: Turma, student?: Student, disciplina?: Disciplina) => {
     setActiveTurma(turma);
     setActiveStudent(student);
+    setActiveDisciplina(disciplina);
     setScreenMode('EDIT');
   };
 
@@ -124,13 +127,16 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
         <VisualizarAvaliacao
           turma={activeTurma}
           student={activeStudent}
+          disciplinaSelecionada={activeDisciplina}
           currentUser={currentUser}
           onBack={() => setScreenMode('SEARCH')}
+          onEditar={() => handleOpenEdit(activeTurma, activeStudent, activeDisciplina)}
         />
       ) : screenMode === 'EDIT' && activeTurma ? (
         <LancarAvaliacao
           turma={activeTurma}
           student={activeStudent}
+          disciplinaSelecionada={activeDisciplina}
           currentUser={currentUser}
           onShowToast={onShowToast}
           onBack={() => setScreenMode('SEARCH')}
