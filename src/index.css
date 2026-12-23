@@ -514,3 +514,11 @@ button:active, [role="button"]:active { transform: scale(.985); }
 @media (max-width: 640px) {
   .sirede-toast-pilha { left: 1rem; right: 1rem; width: auto; }
 }
+
+/* Barra de rolagem padrão SIREDE: fina, verde #12A437 sobre azul claro */
+html { scrollbar-width: thin; scrollbar-color: #12a437 #dbe7f5; }
+* { scrollbar-width: thin; scrollbar-color: #12a437 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #eef4fb; }
+::-webkit-scrollbar-thumb { background: #12a437; border-radius: 9999px; border: 2px solid #eef4fb; }
+::-webkit-scrollbar-thumb:hover { background: #0c326f; }
