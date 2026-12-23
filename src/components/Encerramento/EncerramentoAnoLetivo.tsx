@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -102,6 +103,20 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [salvando, setSalvando] = useState<boolean>(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [pendenciasValidacao, setPendenciasValidacao] = useState<PendenciaEncerramento[]>([]);
+
+  useEffect(() => {
+    if (!mostrarConfirmacao) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !salvando) setMostrarConfirmacao(false);
+    };
+    document.addEventListener('keydown', aoTeclar);
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', aoTeclar);
+      document.body.style.overflow = overflowAnterior;
+    };
+  }, [mostrarConfirmacao, salvando]);
 
   const carregarEncerramentos = useCallback(async () => {
     if (!escolaId) return;
@@ -1043,10 +1058,19 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       ) : null}
 
       {/* Modal de confirmação */}
-      {mostrarConfirmacao && turmaSelecionada && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-5 space-y-4 animate-in fade-in">
-            <div className="flex items-start gap-3">
+      {mostrarConfirmacao && turmaSelecionada && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={() => { if (!salvando) setMostrarConfirmacao(false); }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar encerramento do ano letivo"
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden animate-in fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3 p-5 pb-3 shrink-0">
               <div className="p-2 bg-amber-100 rounded-xl border border-amber-200">
                 <AlertTriangle className="w-5 h-5 text-amber-700" />
               </div>
@@ -1059,7 +1083,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 </p>
               </div>
             </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-40 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 space-y-4">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
               <ul className="text-[11px] font-semibold text-slate-700 space-y-1">
                 {alunos
                   .filter((a) => selecionados.has(a.alunoId))
@@ -1085,7 +1110,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 ))}
               </div>
             )}
-            <div className="flex items-center justify-end gap-2">
+            </div>
+            <div className="flex items-center justify-end gap-2 p-5 pt-3 shrink-0 border-t border-slate-100 bg-white">
               <button
                 onClick={() => setMostrarConfirmacao(false)}
                 disabled={salvando}
@@ -1103,7 +1129,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
