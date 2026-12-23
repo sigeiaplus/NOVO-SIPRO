@@ -529,6 +529,26 @@ button:active, [role="button"]:active { transform: scale(.985); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-track-piece { background: #fff; border: 0; box-shadow: none; }
 ::-webkit-scrollbar-thumb { background: #12a437; border-radius: 9999px; border: 0; box-shadow: none; }
 ::-webkit-scrollbar-thumb:hover { background: #0c326f; }
+/* Ponta quadrada ao encostar no topo/fim (classes de lib/scrollbarFluida.ts):
+   no meio da rolagem a barrinha segue arredondada; encostada, a ponta que
+   toca a borda fica reta para nao escapar branco no canto. */
+.sirede-sb-topo::-webkit-scrollbar-thumb:vertical { border-radius: 0 0 9999px 9999px; }
+.sirede-sb-fim::-webkit-scrollbar-thumb:vertical { border-radius: 9999px 9999px 0 0; }
+.sirede-sb-topo.sirede-sb-fim::-webkit-scrollbar-thumb:vertical { border-radius: 0; }
+.sirede-sb-esq::-webkit-scrollbar-thumb:horizontal { border-radius: 0 9999px 9999px 0; }
+.sirede-sb-dir::-webkit-scrollbar-thumb:horizontal { border-radius: 9999px 0 0 9999px; }
+.sirede-sb-esq.sirede-sb-dir::-webkit-scrollbar-thumb:horizontal { border-radius: 0; }
+/* Rolagem fluida: ancora/programatica suave, sem prender a roda do mouse
+   nem o dedo; caixa interna nao arrasta a pagina junto ao chegar no fim. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+body { overscroll-behavior-y: contain; }
+.overflow-auto, .overflow-y-auto, .overflow-x-auto,
+.overflow-scroll, .overflow-y-scroll, .overflow-x-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 ::-webkit-scrollbar-button, ::-webkit-scrollbar-button:single-button,
 ::-webkit-scrollbar-button:start, ::-webkit-scrollbar-button:end,
 ::-webkit-scrollbar-button:vertical:start:decrement,
