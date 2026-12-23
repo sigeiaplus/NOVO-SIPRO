@@ -39,6 +39,7 @@ import {
 } from '../../lib/encerramentoAnoLetivoApi';
 import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
 import { fetchRecuperacoes, recuperacoesPendentes } from '../../lib/recuperacoesApi';
+import { garantirSessaoAuth, getSupabaseClient } from '../../lib/supabase';
 
 export interface ContextoPendenciaEncerramento {
   tipo: string;
@@ -64,28 +65,13 @@ interface EncerramentoAnoLetivoProps {
 }
 
 // ── Observação extra por aluno ("chat") ──────────────────────────────
-// NÃO há tabela/campo existente confirmado para observação livre por aluno
-// no encerramento. Até o SQL criar essa estrutura, o histórico fica no
-// localStorage deste navegador (por escola+turma+aluno), declarado na tela.
+// Guardada no banco (encerramento_observacoes, tabela fechada) pela Edge
+// Function encerramento-observacoes, que valida sessão, papel e escola.
 interface ObservacaoAluno {
   id: string;
   texto: string;
   autor: string;
   dataHora: string;
-}
-
-function chaveObservacoes(escolaId: string, turmaId: string, alunoId: string): string {
-  return `sirede:encerramento:observacoes:${escolaId}:${turmaId}:${alunoId}`;
-}
-
-function lerObservacoes(escolaId: string, turmaId: string, alunoId: string): ObservacaoAluno[] {
-  try {
-    const bruto = localStorage.getItem(chaveObservacoes(escolaId, turmaId, alunoId));
-    const lista = bruto ? JSON.parse(bruto) : [];
-    return Array.isArray(lista) ? lista : [];
-  } catch {
-    return [];
-  }
 }
 
 function badgeResultadoAlterado(rotulo: string, opcao: OpcaoResultadoFinalAlterado) {
@@ -180,7 +166,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [alunoOlho, setAlunoOlho] = useState<AnaliseAluno | null>(null);
   const [abaOlho, setAbaOlho] = useState<'notas' | 'observacoes'>('notas');
   const [textoObservacao, setTextoObservacao] = useState<string>('');
-  const [observacoesVersao, setObservacoesVersao] = useState<number>(0);
+  const [observacoesBanco, setObservacoesBanco] = useState<Record<string, ObservacaoAluno[]>>({});
+  const [salvandoObservacao, setSalvandoObservacao] = useState<boolean>(false);
   // Recuperações pendentes entram na tabela de pendências (e no bloqueio).
   const [pendenciasRecuperacao, setPendenciasRecuperacao] = useState<PendenciaEstruturadaEncerramento[]>([]);
   const [erroRecuperacao, setErroRecuperacao] = useState<string | null>(null);
@@ -231,6 +218,29 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     carregarTurmas();
     carregarEncerramentos();
   }, [escolaId, carregarTurmas, carregarEncerramentos]);
+
+  useEffect(() => {
+    setObservacoesBanco({});
+    if (!turmaSelecionada || !escolaId) return;
+    let ativo = true;
+    (async () => {
+      const client = getSupabaseClient();
+      if (!client) return;
+      const sessao = await garantirSessaoAuth();
+      if (!sessao || !ativo) return;
+      const { data, error } = await client.functions.invoke('encerramento-observacoes', {
+        body: { acao: 'listar', escola_id: escolaId, turma_id: turmaSelecionada.id },
+      });
+      if (!ativo || error || !Array.isArray(data?.observacoes)) return;
+      const mapa: Record<string, ObservacaoAluno[]> = {};
+      for (const o of data.observacoes) {
+        const alunoId = String(o.aluno_id);
+        (mapa[alunoId] ||= []).push({ id: String(o.id), texto: String(o.texto), autor: String(o.autor_nome || 'Usuário'), dataHora: String(o.criado_em) });
+      }
+      setObservacoesBanco(mapa);
+    })();
+    return () => { ativo = false; };
+  }, [turmaSelecionada, escolaId]);
 
   const analisarTurma = useCallback(
     async (turma: TurmaAtivaEncerramento) => {
@@ -489,8 +499,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     .map((a) => ({ aluno: a, alteracao: alteracaoDe(a.alunoId) }))
     .filter((x) => x.alteracao !== null);
 
-  const observacoesDoAluno = (alunoId: string): ObservacaoAluno[] =>
-    turmaSelecionada ? lerObservacoes(escolaId, turmaSelecionada.id, alunoId) : [];
+  const observacoesDoAluno = (alunoId: string): ObservacaoAluno[] => observacoesBanco[alunoId] || [];
 
   const abrirOlho = (aluno: AnaliseAluno, aba: 'notas' | 'observacoes') => {
     setAlunoOlho(aluno);
@@ -498,27 +507,32 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     setTextoObservacao('');
   };
 
-  const adicionarObservacao = () => {
-    if (!alunoOlho || !turmaSelecionada) return;
+  const adicionarObservacao = async () => {
+    if (!alunoOlho || !turmaSelecionada || salvandoObservacao) return;
     const texto = textoObservacao.trim();
     if (!texto) return;
-    const nova: ObservacaoAluno = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      texto,
-      autor: currentUser?.nome || currentUser?.login || 'Usuário',
-      dataHora: new Date().toISOString(),
-    };
-    try {
-      localStorage.setItem(
-        chaveObservacoes(escolaId, turmaSelecionada.id, alunoOlho.alunoId),
-        JSON.stringify([...observacoesDoAluno(alunoOlho.alunoId), nova])
-      );
-    } catch {
-      onShowToast('Não foi possível guardar a observação neste navegador.', 'warning');
+    const client = getSupabaseClient();
+    const sessao = client ? await garantirSessaoAuth() : null;
+    if (!client || !sessao) {
+      onShowToast('Sessão não estabelecida. Entre de novo e tente outra vez.', 'warning');
       return;
     }
+    setSalvandoObservacao(true);
+    const { data, error } = await client.functions.invoke('encerramento-observacoes', {
+      body: { acao: 'criar', escola_id: escolaId, turma_id: turmaSelecionada.id, aluno_id: alunoOlho.alunoId, texto },
+    });
+    setSalvandoObservacao(false);
+    if (error || !data?.observacao) {
+      onShowToast('Não foi possível guardar a observação. Tente novamente.', 'warning');
+      return;
+    }
+    const o = data.observacao;
+    setObservacoesBanco((prev) => ({
+      ...prev,
+      [alunoOlho.alunoId]: [...(prev[alunoOlho.alunoId] || []), { id: String(o.id), texto: String(o.texto), autor: String(o.autor_nome || 'Usuário'), dataHora: String(o.criado_em) }],
+    }));
     setTextoObservacao('');
-    setObservacoesVersao((v) => v + 1);
+    onShowToast('Observação guardada.', 'success');
   };
 
   const justificativaTrim = justificativa.trim();
@@ -1701,12 +1715,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 </>
               ) : (
                 <>
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 font-semibold">
-                    Observação extra guardada <strong>só neste aparelho/navegador</strong> por
-                    enquanto: ainda não há tabela no banco para isso (pendente de SQL). Não aparece
-                    em outro aparelho nem para outro usuário.
-                  </div>
-                  <div key={observacoesVersao} className="space-y-2">
+                  <div className="space-y-2">
                     {observacoesDoAluno(alunoOlho.alunoId).length === 0 ? (
                       <p className="text-xs text-slate-500 font-semibold text-center py-4">
                         Nenhuma observação registrada para {alunoOlho.nome} nesta turma.
@@ -1733,7 +1742,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                     <button
                       type="button"
                       onClick={adicionarObservacao}
-                      disabled={!textoObservacao.trim()}
+                      disabled={!textoObservacao.trim() || salvandoObservacao}
                       className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />

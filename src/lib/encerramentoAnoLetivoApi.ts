@@ -379,7 +379,7 @@ function mapEncerramentoRow(row: any): EncerramentoRegistro {
     alunoId: String(row.aluno_id),
     alunoNome: row.aluno_nome ?? null,
     situacaoFinal: row.situacao_final === 'Reprovado' ? 'Reprovado' : row.situacao_final === 'Reclassificação' ? 'Reclassificação' : 'Aprovado',
-    resultadoFinalAlterado: row.resultado_utilizado?.resultadoFinalAlterado ?? null,
+    resultadoFinalAlterado: row.resultado_utilizado?.resultadoFinalAlterado ?? (row.resultado_final_alterado ? { rotulo: row.resultado_final_alterado } : null),
     justificativa: String(row.justificativa ?? ''),
     resultadoUtilizado: row.resultado_utilizado ?? null,
     mediaMinimaAnual: numeroValido(row.media_minima_anual),
@@ -1275,12 +1275,12 @@ export async function encerrarAlunos(params: {
       aluno_id: aluno.alunoId,
       aluno_nome: aluno.nome,
       // situacao_final guarda a base (Aprovado/Reprovado/Reclassificação);
-      // o rótulo completo da alteração vai em resultado_utilizado +
-      // justificativa, sem inventar coluna nova.
+      // o rótulo completo vai na coluna própria e em resultado_utilizado.
       situacao_final: alteracao ? situacaoBaseResultadoAlterado(alteracao.opcao) : aluno.resultado,
       justificativa: alteracao
         ? `${justificativa}\n[Resultado final alterado de ${aluno.nome}: ${alteracao.rotulo}. Resultado calculado: ${alteracao.resultadoCalculado ?? '—'}.]`
         : justificativa,
+      resultado_final_alterado: alteracao?.rotulo ?? null,
       media_minima_anual: analise.parametro.mediaMinimaAnual,
       resultado_utilizado: {
         regraClassificacao: 'nota final por disciplina >= parametros.media_minima_anual',
