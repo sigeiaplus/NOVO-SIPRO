@@ -439,3 +439,13 @@ select:disabled {
 @media (max-width: 640px) {
   .sirede-select-botao, .sirede-select-item { font-size: 16px; min-height: 2.75rem; }
 }
+
+/* Fluidez: entrada suave de tela/cards, sem travar o celular */
+@keyframes sirede-entrada { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.sirede-entrada { animation: sirede-entrada .28s ease-out both; }
+button, a, [role="button"] { transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .12s ease, box-shadow .18s ease; }
+button:active, [role="button"]:active { transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) {
+  .sirede-entrada { animation: none; }
+  button, a, [role="button"] { transition: none; }
+}

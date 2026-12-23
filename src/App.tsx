@@ -447,19 +447,17 @@ export default function App() {
       return;
     }
 
-    // Fetch Schools
-    const schoolRes = await fetchSchoolsFromSupabase();
+    // Escolas e alunos em paralelo (antes um esperava o outro).
+    const [schoolRes, studentRes] = await Promise.all([
+      fetchSchoolsFromSupabase(),
+      fetchStudentsFromSupabase(),
+    ]);
     let currentSchoolList = INITIAL_SCHOOLS;
     if (schoolRes.data && schoolRes.data.length > 0) {
       currentSchoolList = schoolRes.data;
       setSchools(schoolRes.data);
     }
-
-    // Align school according to user permissions
     updateSchoolFromUser(currentUser, currentSchoolList);
-
-    // Fetch Students
-    const studentRes = await fetchStudentsFromSupabase();
     if (studentRes.error) {
       setStudents(INITIAL_STUDENTS);
     } else {
@@ -471,7 +469,8 @@ export default function App() {
     }
 
     setDbLoading(false);
-  }, [currentUser, updateSchoolFromUser]);
+  // Só recarrega quando muda a pessoa/escola, não a cada objeto novo.
+  }, [currentUser?.id, currentUser?.escolaId, updateSchoolFromUser]);
 
   useEffect(() => {
     loadSupabaseData();
@@ -635,7 +634,7 @@ export default function App() {
         />
 
         {/* Primary Content Container */}
-        <main className={`flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full transition-all duration-300 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
+        <main key={currentView} className={`sirede-entrada flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full transition-all duration-300 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
           
           {/* Location / Path indicator bar */}
           <LocationBreadcrumbBar

@@ -43,13 +43,15 @@ export async function fetchFrequenciaTurma(params:{
   if(erroAulas)return{data:{},error:'Erro ao consultar aulas para frequência.'};
   const aulaIds=(aulas??[]).map((a:any)=>String(a.id));
   if(!aulaIds.length)return{data:{},error:null};
-  const chamadas:any[]=[];
-  for(let i=0;i<aulaIds.length;i+=200){
+  const lotes:number[]=[];for(let i=0;i<aulaIds.length;i+=200)lotes.push(i);
+  const partes=await Promise.all(lotes.map(async(i)=>{
     const {data,error}=await client.from('chamadas')
-      .select('aula_id,aluno_id,presente').in('aula_id',aulaIds.slice(i,i+200));
-    if(error)return{data:{},error:'Erro ao consultar chamadas para frequência.'};
-    chamadas.push(...(data??[]));
-  }
+      .select('aula_id,aluno_id,presente').in('aula_id',aulaIds.slice(i,i+200)).range(0,9999);
+    if(error)throw new Error('chamadas');
+    return data??[];
+  })).catch(()=>null);
+  if(!partes)return{data:{},error:'Erro ao consultar chamadas para frequência.'};
+  const chamadas:any[]=partes.flat();
   const tdPorAula=new Map((aulas??[]).map((a:any)=>[String(a.id),String(a.turma_disciplina_id)]));
   const aulasPorTd=new Map<string,string[]>();
   for(const a of aulas??[]){

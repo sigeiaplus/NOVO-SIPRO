@@ -97,12 +97,14 @@ export async function fetchPendenciasEncerramentoInicio(
   const turmaIds = turmas.map((t: any) => String(t.id));
 
   // Alunos por turma x encerramentos registrados
-  const alunosRes = await todas(client, () =>
-    client.from('alunos').select('id,turma_id').eq('escola_id', escolaId).in('turma_id', turmaIds).order('id')
-  );
-  const encRes = await todas(client, () =>
-    client.from('encerramentos_ano_letivo').select('turma_id,aluno_id').eq('escola_id', escolaId).order('turma_id')
-  );
+  const [alunosRes, encRes, tdRes] = await Promise.all([
+    todas(client, () =>
+      client.from('alunos').select('id,turma_id').eq('escola_id', escolaId).in('turma_id', turmaIds).order('id')),
+    todas(client, () =>
+      client.from('encerramentos_ano_letivo').select('turma_id,aluno_id').eq('escola_id', escolaId).order('turma_id')),
+    todas(client, () =>
+      client.from('turma_disciplinas').select('id,turma_id').in('turma_id', turmaIds).order('id')),
+  ]);
   let turmasNaoEncerradas: number | null = null;
   let alunosNaoEncerrados: number | null = null;
   if (!alunosRes.error && !encRes.error) {
@@ -121,22 +123,17 @@ export async function fetchPendenciasEncerramentoInicio(
   // até a data final do ano, nas disciplinas das turmas da escola.
   let aulasPendentes: number | null = null;
   let recPendentes: number | null = null;
-  const tdRes = await todas(client, () =>
-    client.from('turma_disciplinas').select('id,turma_id').in('turma_id', turmaIds).order('id')
-  );
   if (!tdRes.error) {
     const tdIds = tdRes.data.map((t: any) => String(t.id));
     if (tdIds.length) {
-      const aulasRes = await todas(client, () =>
-        client.from('aulas').select('id,status,data').in('turma_disciplina_id', tdIds).lte('data', dataFinal).order('id')
-      );
-      if (!aulasRes.error) {
-        aulasPendentes = aulasRes.data.filter((a: any) => {
-          const st = norm(a.status);
-          return st !== 'LECIONADA' && !st.includes('CANCELAD');
-        }).length;
-      }
-      const recRes = await fetchRecuperacoes({ turmaDisciplinaIds: tdIds });
+      // Contagem no servidor, sem baixar milhares de aulas paginadas.
+      const [contagem, recRes] = await Promise.all([
+        client.from('aulas').select('id', { count: 'exact', head: true })
+          .in('turma_disciplina_id', tdIds).lte('data', dataFinal)
+          .or('status.is.null,and(status.neq.lecionada,status.not.ilike.%cancelad%)'),
+        fetchRecuperacoes({ turmaDisciplinaIds: tdIds }),
+      ]);
+      if (!contagem.error && typeof contagem.count === 'number') aulasPendentes = contagem.count;
       if (!recRes.error) recPendentes = recuperacoesPendentes(recRes.data).length;
     } else {
       aulasPendentes = 0;

@@ -597,8 +597,11 @@ export async function analisarTurmaEncerramento(
   }));
 
   const indicadoresPorDivTd = new Map<string, IndicadorFechamento>();
-  for (const div of divisoesNormais) {
-    const indRes = await fetchIndicadoresDivisao(divisaoParaFechamento(parametroAcademico.divisoes.find((d) => d.id === div.id) as DivisaoAcademica), tdsEscola);
+  const indResultados = await Promise.all(divisoesNormais.map(async (div) => ({
+    div,
+    indRes: await fetchIndicadoresDivisao(divisaoParaFechamento(parametroAcademico.divisoes.find((d) => d.id === div.id) as DivisaoAcademica), tdsEscola),
+  })));
+  for (const { div, indRes } of indResultados) {
     if (indRes.error) {
       return { data: null, error: `Erro ao calcular indicadores de ${div.nome}: ${indRes.error}` };
     }
@@ -652,10 +655,13 @@ export async function analisarTurmaEncerramento(
     }
   }
   const freqPorAluno = new Map<string, { presencas: number; faltas: number }>();
-  for (const div of divisoesNormais) {
-    const freqRes = await fetchFrequenciaTurma({
+  const freqResultados = await Promise.all(divisoesNormais.map(async (div) => ({
+    div,
+    freqRes: await fetchFrequenciaTurma({
       turmaId, turmaDisciplinaIds: tdIds, divisaoId: div.id, minimo: frequenciaMinima,
-    });
+    }),
+  })));
+  for (const { div, freqRes } of freqResultados) {
     if (freqRes.error) {
       avisos.push(`Frequência de ${div.nome} não pôde ser consultada (${freqRes.error}); reclassificação por frequência pode ficar incompleta nesta análise.`);
       continue;
@@ -875,18 +881,15 @@ export async function encerrarAlunos(params: {
   // conferido no servidor a partir da sessão. O ID salvo no navegador pode
   // ser antigo (professor/Auth) e não existir em public.users; depender só
   // dele bloqueava quem tinha vínculo correto.
-  const acesso = await validarAcessoSecretaria(params.escolaId);
-
-  // ID legado, quando existe, continua sendo o responsável gravado.
-  const usuarioRes = await client
-    .from('users')
-    .select('id,nome,login,role')
-    .eq('id', params.usuario.id)
-    .maybeSingle();
+  // Conferências independentes em paralelo (antes eram em série).
+  const [acesso, usuarioRes] = await Promise.all([
+    validarAcessoSecretaria(params.escolaId),
+    client.from('users').select('id,nome,login,role').eq('id', params.usuario.id).maybeSingle(),
+  ]);
 
   let responsavel: {
     id: string; nome: string | null; login: string | null; role: string | null;
-    origem: 'users' | 'admins' | 'auth';
+    origem: 'users' | 'admins' | null;
   } | null = null;
   if (usuarioRes.data) {
     responsavel = {
@@ -902,7 +905,9 @@ export async function encerrarAlunos(params: {
       nome: acesso.nome ?? params.usuario.nome ?? null,
       login: params.usuario.login ?? null,
       role: acesso.papel ?? params.usuario.role ?? null,
-      origem: 'auth',
+      // Trava do banco aceita só 'users'/'admins'/null; conta Auth grava null,
+      // com id/nome/papel do vínculo preservados nas outras colunas.
+      origem: null,
     };
   } else {
     // Sem vínculo validado, mantém o caminho legado (users/admins).
