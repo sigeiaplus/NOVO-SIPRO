@@ -301,7 +301,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       setExecutando(true);
       setErroAcao(null);
       setPendencias([]);
-      const res = await reabrirDivisaoTurmaDisciplina(divisao, td.id, currentUser?.id);
+      const res = await reabrirDivisaoTurmaDisciplina(divisao, td.id, currentUser?.id, activeSchool.id);
       setExecutando(false);
       if (!res.success) {
         setErroAcao(res.error || 'Não foi possível reabrir a divisão.');

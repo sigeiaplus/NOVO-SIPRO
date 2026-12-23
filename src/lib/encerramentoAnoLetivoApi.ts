@@ -27,6 +27,7 @@
 // sql/migracao_encerramento_ano_letivo_20261219.sql).
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { validarAcessoSecretaria } from './autorizacaoSecretaria';
 import { fetchParametroAcademico, ParametroAcademico, DivisaoAcademica } from './siproGridApi';
 import {
   fetchFechamentosAtivosDetalhados,
@@ -870,50 +871,58 @@ export async function encerrarAlunos(params: {
     return { success: false, error: 'Usuário não autenticado. Faça login para registrar o encerramento.', data: [] };
   }
 
-  // Valida o responsável em public.users ou no login legado public.admins.
+  // Autorização pelo vínculo real (secretaria/admin/diretor da escola),
+  // conferido no servidor a partir da sessão. O ID salvo no navegador pode
+  // ser antigo (professor/Auth) e não existir em public.users; depender só
+  // dele bloqueava quem tinha vínculo correto.
+  const acesso = await validarAcessoSecretaria(params.escolaId);
+
+  // ID legado, quando existe, continua sendo o responsável gravado.
   const usuarioRes = await client
     .from('users')
     .select('id,nome,login,role')
     .eq('id', params.usuario.id)
     .maybeSingle();
-  if (usuarioRes.error) {
-    return { success: false, error: `Erro ao validar o usuário: ${usuarioRes.error.message}`, data: [] };
-  }
 
-  let responsavel = {
-    id: String(params.usuario.id),
-    nome: params.usuario.nome ?? null,
-    login: params.usuario.login ?? null,
-    role: params.usuario.role ?? null,
-    origem: 'users' as 'users' | 'admins',
-  };
+  let responsavel: {
+    id: string; nome: string | null; login: string | null; role: string | null;
+    origem: 'users' | 'admins' | 'auth';
+  } | null = null;
   if (usuarioRes.data) {
     responsavel = {
       id: String(usuarioRes.data.id),
-      nome: usuarioRes.data.nome ?? responsavel.nome,
-      login: usuarioRes.data.login ?? responsavel.login,
-      role: usuarioRes.data.role ?? responsavel.role,
+      nome: usuarioRes.data.nome ?? params.usuario.nome ?? acesso.nome ?? null,
+      login: usuarioRes.data.login ?? params.usuario.login ?? null,
+      role: acesso.papel ?? usuarioRes.data.role ?? params.usuario.role ?? null,
       origem: 'users',
     };
+  } else if (acesso.ok) {
+    responsavel = {
+      id: String(acesso.authUid ?? params.usuario.id),
+      nome: acesso.nome ?? params.usuario.nome ?? null,
+      login: params.usuario.login ?? null,
+      role: acesso.papel ?? params.usuario.role ?? null,
+      origem: 'auth',
+    };
   } else {
+    // Sem vínculo validado, mantém o caminho legado (users/admins).
     const adminRes = await client
       .from('admins')
       .select('id,login')
       .eq('id', params.usuario.id)
       .maybeSingle();
-    if (adminRes.error) {
-      return { success: false, error: `Erro ao validar o usuário: ${adminRes.error.message}`, data: [] };
+    if (adminRes.data) {
+      responsavel = {
+        id: String(adminRes.data.id),
+        nome: params.usuario.nome ?? adminRes.data.login ?? null,
+        login: adminRes.data.login ?? params.usuario.login ?? null,
+        role: params.usuario.role ?? 'admin',
+        origem: 'admins',
+      };
     }
-    if (!adminRes.data) {
-      return { success: false, error: 'Usuário sem acesso autorizado ao SIPRO.', data: [] };
-    }
-    responsavel = {
-      id: String(adminRes.data.id),
-      nome: responsavel.nome ?? adminRes.data.login ?? null,
-      login: adminRes.data.login ?? responsavel.login,
-      role: responsavel.role ?? 'admin',
-      origem: 'admins',
-    };
+  }
+  if (!responsavel) {
+    return { success: false, error: acesso.erro || 'Usuário sem acesso autorizado ao SIREDE.', data: [] };
   }
 
   // Verifica se a tabela de encerramentos já existe.

@@ -22,6 +22,7 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 // Nenhuma tabela de fechamento paralela é criada.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { validarAcessoSecretaria } from './autorizacaoSecretaria';
 import { Divisao } from '../types/matrizCurricular';
 import {
   contarAulasNaDivisao,
@@ -821,7 +822,8 @@ export async function fecharDivisaoTurmaDisciplina(
 export async function reabrirDivisaoTurmaDisciplina(
   divisao: Divisao,
   turmaDisciplinaId: string,
-  usuarioId?: string | null
+  usuarioId?: string | null,
+  escolaId?: string | null
 ): Promise<{ success: boolean; error: string | null; turmas: number }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
@@ -838,23 +840,19 @@ export async function reabrirDivisaoTurmaDisciplina(
     };
   }
 
-  // Confirma que o responsável tem acesso legítimo ao SIREDE. Não exige perfil
-  // de administrador; aceita usuários de `users` e o login legado de `admins`.
+  // Mesmo caminho do Encerramento: vínculo real conferido no servidor
+  // (secretaria/admin/diretor da escola), sem depender só do ID legado
+  // salvo no navegador, que pode ser antigo e não existir em `users`.
+  const acesso = await validarAcessoSecretaria(escolaId);
   const usuarioRes = await client.from('users').select('id').eq('id', usuarioId).maybeSingle();
-  if (usuarioRes.error) {
-    return { success: false, error: 'Erro ao validar o usuário. Tente novamente.', turmas: 0 };
-  }
   const usuarioValido = !!usuarioRes.data?.id;
   let adminValido = false;
-  if (!usuarioValido) {
+  if (!usuarioValido && !acesso.ok) {
     const adminRes = await client.from('admins').select('id').eq('id', usuarioId).maybeSingle();
-    if (adminRes.error) {
-      return { success: false, error: 'Erro ao validar o usuário. Tente novamente.', turmas: 0 };
-    }
     adminValido = !!adminRes.data?.id;
   }
-  if (!usuarioValido && !adminValido) {
-    return { success: false, error: 'Usuário sem acesso autorizado ao SIREDE.', turmas: 0 };
+  if (!acesso.ok && !usuarioValido && !adminValido) {
+    return { success: false, error: acesso.erro || 'Usuário sem acesso autorizado ao SIREDE.', turmas: 0 };
   }
 
   const agora = new Date().toISOString();
