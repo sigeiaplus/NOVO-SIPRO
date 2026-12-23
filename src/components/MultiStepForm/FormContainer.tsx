@@ -17,6 +17,7 @@ import { Step2FamilyGroup } from './Step2FamilyGroup';
 import { Step3DocsAddress } from './Step3DocsAddress';
 import { Step4SpecialNeeds } from './Step4SpecialNeeds';
 import { Step5Enrollment } from './Step5Enrollment';
+import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface FormContainerProps {
   mode: FormMode;
@@ -183,6 +184,8 @@ export const FormContainer: React.FC<FormContainerProps> = ({
     return {
       ...defaults,
       ...raw,
+      dataNascimento: formatDateToDisplay(raw.dataNascimento || defaults.dataNascimento),
+      dataEntradaPais: raw.dataEntradaPais ? formatDateToDisplay(raw.dataEntradaPais) : raw.dataEntradaPais,
       filiacao: Array.isArray(raw.filiacao) && raw.filiacao.length >= 2
         ? raw.filiacao
         : [

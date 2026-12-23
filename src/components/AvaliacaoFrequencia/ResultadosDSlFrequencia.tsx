@@ -7,6 +7,7 @@ import { consultarResultadosOficiais, pendenciasDeResultados } from '../../lib/r
 import { fetchRecuperacoes, recuperacoesPendentes, type Recuperacao } from '../../lib/recuperacoesApi';
 import { classificarD, situacaoSL } from '../../lib/resultadosApi';
 import { fetchFrequenciaTurma, type Frequencia } from '../../lib/frequenciaApi';
+import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { fetchAnosHistorico, fetchAuditoriaHistorico, type AnoHistorico, type RegistroAuditoriaHistorico } from '../../lib/historicoAcademicoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
@@ -130,7 +131,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
             <p key={i} className="text-xs text-slate-600">{a.anoLetivo ?? 'ano não informado'} — SL {a.situacaoSL}{a.situacaoFinal ? ` — ${a.situacaoFinal}` : ''}</p>
           )) : <p className="text-xs text-slate-500">Sem registros de histórico para este aluno.</p>}
           {auditoria.slice(0, 20).map(r => (
-            <p key={r.id} className="text-[11px] text-slate-500">Auditoria {r.anoLetivo ?? ''} · {r.entidade ?? ''} · {r.campo ?? ''} · {r.criadoEm ?? ''}</p>
+            <p key={r.id} className="text-[11px] text-slate-500">Auditoria {r.anoLetivo ?? ''} · {r.entidade ?? ''} · {r.campo ?? ''} · {r.criadoEm ? formatDateToDisplay(String(r.criadoEm)) : ''}</p>
           ))}
         </div>
       )}

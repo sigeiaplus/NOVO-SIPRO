@@ -40,6 +40,7 @@ import { RemanejarModal } from './RemanejarModal';
 import { CancelarModal } from './CancelarModal';
 import { HistoricoModal } from './HistoricoModal';
 import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
+import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface EnturmacaoMainProps {
   activeSchool: SchoolType;
@@ -840,7 +841,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                             </div>
                           </td>
                           <td className="p-2.5 border-r border-slate-200 text-center font-medium">
-                            {student.dataNascimento ? new Date(student.dataNascimento).toLocaleDateString('pt-BR') : '01/01/2011'}
+                            {student.dataNascimento ? formatDateToDisplay(student.dataNascimento) : '-'}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-medium text-slate-700 uppercase">
                             {mae}

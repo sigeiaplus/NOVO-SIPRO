@@ -22,6 +22,7 @@ import {
 } from '../../types/matricula';
 import { Student, School } from '../../types/student';
 import { generateImportPreview } from '../../lib/matriculasApi';
+import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface ImportadorMatriculasXlsxProps {
   allStudents: Student[];
@@ -346,7 +347,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
                       </td>
 
                       <td className="py-3 px-3 text-slate-700">
-                        {item.row.dataNascimento || 'N/I'}
+                        {item.row.dataNascimento ? formatDateToDisplay(item.row.dataNascimento) : 'N/I'}
                       </td>
 
                       <td className="py-3 px-3 font-semibold text-slate-800">

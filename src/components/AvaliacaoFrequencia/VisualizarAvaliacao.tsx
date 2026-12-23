@@ -21,6 +21,7 @@ import {
 import { isSupabaseReady } from '../../lib/supabase';
 import { ResultadosDSlFrequencia } from './ResultadosDSlFrequencia';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface VisualizarAvaliacaoProps {
   turma: Turma;
@@ -345,7 +346,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     {divisaoAtual.valorDivisao.toFixed(2)}
                   </p>
                   <p className="font-medium text-sky-700">
-                    Vigência: {divisaoAtual.dataInicio || '—'} a {divisaoAtual.dataFim || '—'}
+                    Vigência: {formatDateToDisplay(divisaoAtual.dataInicio) || '—'} a {formatDateToDisplay(divisaoAtual.dataFim) || '—'}
                   </p>
                 </div>
               ) : (

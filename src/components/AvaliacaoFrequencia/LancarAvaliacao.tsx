@@ -29,6 +29,7 @@ import { enterParaBaixo } from '../../lib/enterParaBaixo';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
+import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface LancarAvaliacaoProps {
   turma: Turma;
@@ -637,7 +638,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     {divisaoAtual.valorDivisao.toFixed(2)}
                   </p>
                   <p className="font-medium text-sky-700">
-                    Vigência: {divisaoAtual.dataInicio || '—'} a {divisaoAtual.dataFim || '—'}
+                    Vigência: {formatDateToDisplay(divisaoAtual.dataInicio) || '—'} a {formatDateToDisplay(divisaoAtual.dataFim) || '—'}
                   </p>
                 </div>
               ) : (
