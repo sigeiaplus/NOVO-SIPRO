@@ -166,7 +166,7 @@ export default function App() {
   // User Authentication state
   const [currentUser, setCurrentUser] = useState<SiproUser | null>(() => {
     try {
-      const stored = sessionStorage.getItem('sipro_user') || sessionStorage.getItem('ded_user');
+      const stored = localStorage.getItem('sipro_user') || sessionStorage.getItem('sipro_user') || sessionStorage.getItem('ded_user');
       if (stored) {
         return JSON.parse(stored);
       }
@@ -290,14 +290,10 @@ export default function App() {
 
   const handleNavigateView = (viewId: string) => {
     if (viewId === currentView && !isFormOpen) return;
-    setViewLoading(true);
     setCurrentView(viewId);
     setIsFormOpen(false);
     setIsSidebarOpen(false);
     syncRouteToWindow(viewId, false, 'INCLUIR');
-    setTimeout(() => {
-      setViewLoading(false);
-    }, 280);
   };
 
   // Modals & Notifications
@@ -326,6 +322,7 @@ export default function App() {
   // Handle User Login
   const handleLoginSuccess = (user: SiproUser) => {
     setCurrentUser(user);
+    localStorage.setItem('sipro_user', JSON.stringify(user));
     sessionStorage.setItem('sipro_user', JSON.stringify(user));
     sessionStorage.setItem('ded_user', JSON.stringify(user));
 
@@ -380,11 +377,12 @@ export default function App() {
 
   // Handle User Logout
   const handleLogout = () => {
-    getSupabaseClient()?.auth.signOut().catch(() => {});
+    getSupabaseClient()?.auth.signOut({ scope: 'local' }).catch(() => {});
     setCurrentUser(null);
+    localStorage.removeItem('sipro_user');
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');
-    try { sessionStorage.removeItem('sirede-auth-session'); } catch {}
+    try { sessionStorage.removeItem('sirede-auth-session'); localStorage.removeItem('sirede-auth-session'); } catch {}
     window.location.replace(window.location.pathname);
   };
 
@@ -589,7 +587,7 @@ export default function App() {
             onClearDraft={clearAllDrafts}
           />
 
-          {dbLoading || viewLoading ? (
+          {false ? (
             <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6 backdrop-blur-xs">
               <div className="relative flex items-center justify-center">
                 <div className="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
