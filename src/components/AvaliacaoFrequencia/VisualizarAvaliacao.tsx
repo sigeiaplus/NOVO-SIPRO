@@ -19,7 +19,7 @@ import {
   ConsolidacaoAcademica,
 } from '../../lib/siproGridApi';
 import { isSupabaseReady } from '../../lib/supabase';
-import { alunoMatriculaEncerrada, rotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
+import { alunoMatriculaEncerrada, rotuloD, rotuloDAnoTodo, tituloRotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
@@ -159,7 +159,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   useEffect(() => {
     let active = true;
     async function loadConsolidacao() {
-      if (!disciplinaSelecionada) return;
       setIsLoadingConsolidacao(true);
       setConsolidacaoError(null);
       const res = await fetchConsolidacaoAcademica(turma.id, turma.escolaId);
@@ -349,9 +348,22 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                       {[...(consolidacao?.parametro.divisoes ?? divisoes)].sort((a, b) => a.ordem - b.ordem).flatMap((div) => {
                         const d = cons?.divisoes.find((x) => x.divisaoId === div.id);
                         const cls = 'px-2 py-2 border border-slate-200 text-center sirede-numero';
-                        const rot = rotuloD({ nota: d?.notaTotal, media: div.valorDivisao * 0.6, recuperacaoFinal: div.recuperacaoFinal });
+                        // Coluna da recuperação final: D do ano todo nesta matéria.
+                        const divisoesCons = cons?.divisoes ?? [];
+                        const regulares = divisoesCons.filter((x) => !(consolidacao?.parametro.divisoes.find((pd) => pd.id === x.divisaoId)?.recuperacaoFinal));
+                        const rot = div.recuperacaoFinal
+                          ? rotuloDAnoTodo({
+                              somaOriginal: regulares.length > 0 && regulares.every((x) => x.notaTotal !== null)
+                                ? regulares.reduce((acc, x) => acc + (x.notaTotal ?? 0), 0)
+                                : cons?.mediaAnual,
+                              notaRecuperacao: d?.notaTotal,
+                              mediaAnual: regulares.reduce((acc, x) => acc + x.valorDivisao, 0) * 0.6 || null,
+                              faltasAno: regulares.reduce((acc, x) => acc + (x.faltas ?? 0), 0),
+                              aulasDadasAno: regulares.reduce((acc, x) => acc + (x.aulasDadas ?? 0), 0),
+                            })
+                          : rotuloD({ nota: d?.notaTotal, media: div.valorDivisao * 0.6, faltas: d?.faltas, aulasDadas: d?.aulasDadas, recuperacaoFinal: div.recuperacaoFinal });
                         return [
-                          <td key={`${div.id}-d`} className={cls}><span className={classeRotuloD[rot]}>{rot}</span></td>,
+                          <td key={`${div.id}-d`} className={cls}><span className={classeRotuloD[rot]} title={tituloRotuloD[rot]}>{rot}</span></td>,
                           <td key={`${div.id}-n`} className={`${cls}${notaAbaixoMedia(d?.notaTotal, div.valorDivisao * 0.6) ? ' sirede-numero-vermelho' : ''}`}>{formatNum(d?.notaTotal ?? null)}</td>,
                           <td key={`${div.id}-f`} className={cls}>{d?.faltas === null || d?.faltas === undefined ? '-' : d.faltas}</td>,
                         ];
@@ -416,10 +428,25 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                         const falta = getFalta(st.id, disc.turmaDisciplinaId);
                         const isSecretaria = total?.origem === 'manual_secretaria';
                         const dadasDisc = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
-                        const d = rotuloD({ nota: total?.total, media: divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null, faltas: falta, aulasDadas: dadasDisc, recuperacaoFinal: divisaoAtual?.recuperacaoFinal });
+                        // Recuperação final selecionada: D do ano todo por matéria.
+                        const consDisc = divisaoAtual?.recuperacaoFinal
+                          ? consolidacao?.disciplinas.find((x) => x.alunoId === st.id && x.turmaDisciplinaId === disc.turmaDisciplinaId)
+                          : null;
+                        const regularesDisc = (consDisc?.divisoes ?? []).filter((x) => !(consolidacao?.parametro.divisoes.find((pd) => pd.id === x.divisaoId)?.recuperacaoFinal));
+                        const d = divisaoAtual?.recuperacaoFinal
+                          ? rotuloDAnoTodo({
+                              somaOriginal: regularesDisc.length > 0 && regularesDisc.every((x) => x.notaTotal !== null)
+                                ? regularesDisc.reduce((acc, x) => acc + (x.notaTotal ?? 0), 0)
+                                : consDisc?.mediaAnual,
+                              notaRecuperacao: total?.total,
+                              mediaAnual: regularesDisc.reduce((acc, x) => acc + x.valorDivisao, 0) * 0.6 || null,
+                              faltasAno: regularesDisc.reduce((acc, x) => acc + (x.faltas ?? 0), 0),
+                              aulasDadasAno: regularesDisc.reduce((acc, x) => acc + (x.aulasDadas ?? 0), 0),
+                            })
+                          : rotuloD({ nota: total?.total, media: divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null, faltas: falta, aulasDadas: dadasDisc, recuperacaoFinal: divisaoAtual?.recuperacaoFinal });
                         const cls = `px-2 py-2 border border-slate-200 text-center sirede-numero${isSecretaria ? ' bg-amber-50' : ''}`;
                         return [
-                          <td key={`${disc.turmaDisciplinaId}-d`} className={cls} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}><span className={classeRotuloD[d]}>{d}</span></td>,
+                          <td key={`${disc.turmaDisciplinaId}-d`} className={cls} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}><span className={classeRotuloD[d]} title={tituloRotuloD[d]}>{d}</span></td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={`${cls}${notaAbaixoMedia(total?.total, divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null) ? ' sirede-numero-vermelho' : ''}`}>{formatNum(total?.total ?? null)}</td>,
                           <td key={`${disc.turmaDisciplinaId}-f`} className={`${cls}${faltaAcimaLimite(falta, dadasDisc) ? ' sirede-numero-vermelho' : ''}`}>{falta === null ? '-' : falta}</td>,
                         ];

@@ -40,6 +40,7 @@ import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { TurmasCardsSeletor } from '../ui/TurmaCardQuadrado';
 import { CardMensagem } from '../ui/ToastPadrao';
+import { alunoMatriculaEncerrada } from '../../lib/resultadosApi';
 
 interface RegistrarAulasFaltasProps {
   activeSchool: School;
@@ -261,6 +262,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
   const handleFaltaChange = (alunoId: string, raw: string) => {
     if (!podeEditar) return;
+    const aluno = alunos.find((a) => a.id === alunoId);
+    if (aluno && alunoMatriculaEncerrada(aluno)) return;
     setFaltas((prev) => ({ ...prev, [alunoId]: raw }));
     setError(null);
   };
@@ -275,7 +278,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     setSelecionadas(todasSelecionadas ? [] : aulas.map((a) => a.id));
   };
 
-  const alunosIds = useMemo(() => alunos.map((a) => a.id), [alunos]);
+  // Presença automática ao marcar aula dada não toca aluno encerrado.
+  const alunosIds = useMemo(() => alunos.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id), [alunos]);
 
   const marcarLote = useCallback(
     async (ids: string[], dada: boolean) => {
@@ -335,6 +339,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
     const faltasEnviar: Record<string, number> = {};
     for (const aluno of alunos) {
+      if (alunoMatriculaEncerrada(aluno)) continue;
       const raw = (faltas[aluno.id] ?? '').trim();
       if (raw === '') continue;
       const n = parseInteiro(raw);
@@ -355,7 +360,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     const res = await salvarFaltasSimplificadas({
       turmaDisciplinaId: disciplinaAtual.turmaDisciplinaId,
       divisao: divisaoAtual,
-      alunos: alunos.map((a) => a.id),
+      alunos: alunos.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id),
       faltasPorAluno: faltasEnviar,
     });
     setIsSaving(false);

@@ -13,3 +13,37 @@ export async function fetchAlunosEncerrados(escolaId: string): Promise<Set<strin
   if (error || !data) return new Set();
   return new Set((data as any[]).map((r) => String(r.aluno_id)).filter(Boolean));
 }
+
+/** Encerrados de uma turma (para bloquear nota/frequência). */
+export async function fetchAlunosEncerradosDaTurma(turmaId: string): Promise<Set<string>> {
+  const client = getSupabaseClient();
+  if (!client || !turmaId) return new Set();
+  const { data, error } = await client
+    .from('encerramentos_ano_letivo')
+    .select('aluno_id')
+    .eq('turma_id', turmaId);
+  if (error || !data) return new Set();
+  return new Set((data as any[]).map((r) => String(r.aluno_id)).filter(Boolean));
+}
+
+/** Encerrados a partir de turma_disciplina(s): resolve a(s) turma(s). */
+export async function fetchAlunosEncerradosDasTurmaDisciplinas(
+  turmaDisciplinaIds: string[]
+): Promise<Set<string>> {
+  const client = getSupabaseClient();
+  const ids = [...new Set((turmaDisciplinaIds || []).filter(Boolean).map(String))];
+  if (!client || ids.length === 0) return new Set();
+  const { data: tds, error } = await client
+    .from('turma_disciplinas')
+    .select('turma_id')
+    .in('id', ids);
+  if (error || !tds) return new Set();
+  const turmaIds = [...new Set((tds as any[]).map((r) => String(r.turma_id)).filter(Boolean))];
+  if (turmaIds.length === 0) return new Set();
+  const { data, error: erroEnc } = await client
+    .from('encerramentos_ano_letivo')
+    .select('aluno_id')
+    .in('turma_id', turmaIds);
+  if (erroEnc || !data) return new Set();
+  return new Set((data as any[]).map((r) => String(r.aluno_id)).filter(Boolean));
+}

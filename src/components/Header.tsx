@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Building2, ChevronDown, Bell, HelpCircle, Lock, User, LogOut, ShieldCheck } from 'lucide-react';
+import { Menu, Building2, ChevronDown, Bell, HelpCircle, User, LogOut, ShieldCheck } from 'lucide-react';
 import { School, SiproUser } from '../types/student';
 import { SiproLogo } from './SiproLogo';
 
@@ -85,7 +85,9 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Right section: Active School Switcher & User Profile Badge */}
           <div className="flex items-center space-x-2 sm:space-x-4">
 
-            {/* Active School Switcher */}
+            {/* Seletor de escola só quando há mais de uma; sem card
+                "Escola do Login (Exclusiva)" no cabeçalho. */}
+            {!isSchoolLocked && (
             <div className="relative">
               <button
                 onClick={() => {
@@ -102,14 +104,10 @@ export const Header: React.FC<HeaderProps> = ({
                 id="btn-school-switcher"
                 title={isSchoolLocked ? 'Sua escola está associada diretamente ao seu login' : 'Alternar escola'}
               >
-                {isSchoolLocked ? (
-                  <Lock className="h-4 w-4 text-emerald-600 shrink-0" />
-                ) : (
-                  <Building2 className="h-4 w-4 text-sky-600 shrink-0" />
-                )}
+                <Building2 className="h-4 w-4 text-sky-600 shrink-0" />
                 <div className="max-w-[120px] sm:max-w-[180px] truncate">
                   <span className="block text-[10px] text-sky-700 font-bold uppercase flex items-center gap-1">
-                    Escola do Login {isSchoolLocked && <span className="text-emerald-700 font-bold">(Exclusiva)</span>}
+                    Escola
                   </span>
                   <span className="font-bold text-sky-950 truncate block">{activeSchool.name}</span>
                 </div>
@@ -144,6 +142,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
             </div>
+            )}
 
             {/* Quick Actions */}
             <div className="hidden sm:flex items-center space-x-1 border-l border-sky-200 pl-3">

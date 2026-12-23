@@ -765,12 +765,13 @@ body { overscroll-behavior-y: auto; }
 .overflow-x-auto { overscroll-behavior-x: contain; overscroll-behavior-y: auto; touch-action: pan-x pan-y; }
 .overflow-auto, .overflow-y-auto { overscroll-behavior-y: auto; touch-action: pan-x pan-y; }
 /* D igual Sit. L: fonte e fundo bonitos */
-.sirede-d { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 0.375rem;
+.sirede-d { display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2rem; height: 1.5rem; padding: 0 0.375rem; border-radius: 0.25rem;
   font-size: 11px; font-weight: 900; letter-spacing: 0.04em; font-family: var(--font-sans); }
 .sirede-d-ap { background: #d1fae5; color: #065f46; }
-.sirede-d-rc { background: #fef3c7; color: #92400e; }
-.sirede-d-rf { background: #ffedd5; color: #9a3412; }
-.sirede-d-rp { background: #fee2e2; color: #991b1b; }
+.sirede-d-rc { background: #facc15; color: #713f12; }
+.sirede-d-rf { background: #f97316; color: #fff7ed; }
+.sirede-d-rp { background: #dc2626; color: #ffffff; }
 .sirede-d-nd { background: transparent; color: #94a3b8; }
 .sirede-numero-vermelho { color: #dc2626 !important; }
 /* Campo nota/falta: numero inteiro cabe, fonte um pouco menor */

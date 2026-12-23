@@ -25,6 +25,7 @@ import {
   salvarChamadaAula,
 } from '../../lib/chamadaAulasApi';
 import { useDirty } from '../../hooks/useDirty';
+import { alunoMatriculaEncerrada } from '../../lib/resultadosApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
 
@@ -147,7 +148,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
     setPresencasIniciais(mapa);
   }, [aulaAtual?.id, frequencia, alunos]);
 
-  const totalFaltasAula = alunos.filter((a) => presencas[a.id] === false).length;
+  const totalFaltasAula = alunos.filter((a) => !alunoMatriculaEncerrada(a) && presencas[a.id] === false).length;
   const { dirty: chamadaAlterada } = useDirty(presencas, presencasIniciais);
 
   const handleSalvar = useCallback(async () => {
@@ -161,7 +162,8 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
     const res = await salvarChamadaAula({
       aulaId: aulaAtual.id,
       turmaDisciplinaId: disciplinaAtual.turmaDisciplinaId,
-      registros: alunos.map((aluno) => ({ alunoId: aluno.id, presente: presencas[aluno.id] !== false })),
+      // Encerrado não entra: frequência dele não muda.
+      registros: alunos.filter((a) => !alunoMatriculaEncerrada(a)).map((aluno) => ({ alunoId: aluno.id, presente: presencas[aluno.id] !== false })),
     });
     setIsSaving(false);
 
@@ -344,19 +346,20 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {alunos.map((aluno) => {
                         const presente = presencas[aluno.id] !== false;
+                        const encerrado = alunoMatriculaEncerrada(aluno);
                         return (
-                          <tr key={aluno.id} className="hover:bg-sky-50/40">
+                          <tr key={aluno.id} className={encerrado ? 'bg-slate-100 text-slate-500' : 'hover:bg-sky-50/40'}>
                             <td className="py-2 px-3">
                               <div className="text-[10px] font-mono text-sky-800 font-bold">
                                 {aluno.codigo_simade || 'SIMADE-N/A'}
                               </div>
-                              <div className="text-xs font-bold text-slate-900">{aluno.nome_completo}</div>
+                              <div className="text-xs font-bold text-slate-900">{aluno.nome_completo}{encerrado && <span title="Matrícula encerrada" className="ml-2 px-2 py-0.5 rounded text-[10px] font-black bg-slate-300 text-slate-700">ENCERRADO</span>}</div>
                             </td>
                             <td className="py-2 px-3 text-center">
                               <div className="inline-flex rounded-full border border-slate-300 overflow-hidden">
                                 <button
                                   type="button"
-                                  disabled={!podeMarcar}
+                                  disabled={!podeMarcar || encerrado}
                                   onClick={() =>
                                     setPresencas((prev) => ({ ...prev, [aluno.id]: true }))
                                   }
@@ -368,7 +371,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={!podeMarcar}
+                                  disabled={!podeMarcar || encerrado}
                                   onClick={() =>
                                     setPresencas((prev) => ({ ...prev, [aluno.id]: false }))
                                   }

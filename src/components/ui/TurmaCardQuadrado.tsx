@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, Eye, FileText, LayoutGrid, List, Pencil, School, X } from 'lucide-react';
+import { BookOpen, Eye, FileText, LayoutGrid, List, Pencil, School, Trash2, X } from 'lucide-react';
 
 /**
  * Card de turma aprovado: literalmente quadrado, nome e código, etapa,
@@ -30,7 +30,9 @@ export const TurmaCardQuadrado: React.FC<{
   onVisualizar?: () => void;
   /** Card maior, sem espaço sobrando (Fechar Divisão). */
   grande?: boolean;
-}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao, apenasCard = false, onVisualizar, grande = false }) => {
+  /** Lixeira (Encerramento): entrar e remover encerramentos da turma. */
+  onLixeira?: () => void;
+}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao, apenasCard = false, onVisualizar, grande = false, onLixeira }) => {
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [enturmadosAberto, setEnturmadosAberto] = useState(false);
   const linhas: Array<[string, string]> = [
@@ -74,6 +76,13 @@ export const TurmaCardQuadrado: React.FC<{
                 className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer">
                 <Pencil className="w-5 h-5" />
               </button>
+              {onLixeira && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); onLixeira(); }} title="Remover encerramentos"
+                  aria-label={`Remover encerramentos de ${nome}`}
+                  className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-100 cursor-pointer">
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              )}
               {onDisciplinas && (
                 <button type="button" onClick={(e) => { e.stopPropagation(); onDisciplinas(); }} title="Disciplinas da turma"
                   aria-label={`Disciplinas de ${nome}`}

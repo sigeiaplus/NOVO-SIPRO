@@ -36,6 +36,8 @@ export interface GridAluno {
   codigo_inep?: string;
   data_nascimento?: string;
   situacao_final?: string;
+  /** Matrícula encerrada (encerramentos_ano_letivo): não edita nota/falta. */
+  encerrado?: boolean;
   turma_id?: string;
   escola_id?: string;
   exclusivo_sala_recursos?: boolean;
@@ -365,7 +367,19 @@ export async function fetchAlunosDaTurmaGrid(
     .order('nome_completo', { ascending: true });
 
   if (error) return { data: [], error: schemaError('consultar alunos da turma', error.message) };
-  return { data: (data ?? []) as GridAluno[], error: null };
+  // Encerrado vem de encerramentos_ano_letivo, não de situacao_final
+  // (lá só há Ativo/Ativa). Sem isso o bloqueio de nota/falta não pegava.
+  const { data: encs } = await client
+    .from('encerramentos_ano_letivo')
+    .select('aluno_id')
+    .eq('turma_id', turmaId)
+    .eq('escola_id', escolaId);
+  const encerrados = new Set(((encs ?? []) as any[]).map((r) => String(r.aluno_id)));
+  const alunos = ((data ?? []) as GridAluno[]).map((a) => ({
+    ...a,
+    encerrado: encerrados.has(String(a.id)),
+  }));
+  return { data: alunos, error: null };
 }
 
 // ─────────────────────────────────────────────

@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  Trash2,
   Users,
   Wrench,
   X,
@@ -33,6 +34,7 @@ import {
   encerrarAlunos,
   fetchEncerramentosEscola,
   fetchTurmasAtivasEncerramento,
+  removerEncerramentoAluno,
   rotuloResultadoFinalAlterado,
 } from '../../lib/encerramentoAnoLetivoApi';
 import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
@@ -175,6 +177,9 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [pendenciasRecuperacao, setPendenciasRecuperacao] = useState<PendenciaEstruturadaEncerramento[]>([]);
   const [erroRecuperacao, setErroRecuperacao] = useState<string | null>(null);
   const [carregandoRecuperacao, setCarregandoRecuperacao] = useState<boolean>(false);
+  // Lixeira da turma: remover encerramento e justificativa do aluno.
+  const [turmaLixeira, setTurmaLixeira] = useState<TurmaAtivaEncerramento | null>(null);
+  const [removendoId, setRemovendoId] = useState<string>('');
 
   useEffect(() => {
     if (!alunoOlho) return;
@@ -618,6 +623,36 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     await analisarTurma(turmaSelecionada);
   };
 
+  const encerramentosDaTurma = (turma: TurmaAtivaEncerramento) =>
+    encerramentos.filter(
+      (e) => e.turmaId === turma.id &&
+        (!turma.periodoLetivoId || e.periodoLetivoId === turma.periodoLetivoId)
+    );
+
+  const removerEncerramento = async (registro: EncerramentoRegistro) => {
+    if (removendoId) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja remover o encerramento de ${registro.alunoNome || registro.alunoId}?`,
+      detalhes: [
+        `Resultado registrado: ${registro.resultadoFinalAlterado?.rotulo || registro.situacaoFinal}.`,
+        'O encerramento e a justificativa serão removidos. O aluno volta a ficar ativo e nota/frequência voltam a poder ser alteradas.',
+      ],
+      rotuloConfirmar: 'Remover encerramento',
+      variante: 'vermelho',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
+    setRemovendoId(registro.id);
+    const res = await removerEncerramentoAluno({ escolaId, encerramentoId: registro.id });
+    setRemovendoId('');
+    if (!res.success) {
+      onShowToast(res.error || 'Não foi possível remover o encerramento.', 'warning');
+      return;
+    }
+    onShowToast(`Encerramento de ${registro.alunoNome || registro.alunoId} removido, junto da justificativa.`, 'success');
+    await carregarEncerramentos();
+  };
+
   // ─────────────────────────────────────────────
   // Lista de turmas ativas
   // ─────────────────────────────────────────────
@@ -698,24 +733,81 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             </div>
           ) : (
             <div className="p-4 space-y-3"><FiltroTurmas filtro={filtroTurmas} /><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
-              {turmasFiltradas.map((t) => (
+              {turmasFiltradas.map((t) => {
+                const daTurma = encerramentosDaTurma(t);
+                const encerradosUnicos = new Set(daTurma.map((e) => e.alunoId)).size;
+                return (
                 <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} turno={t.turno}
                   etapa={t.etapa || t.periodoNome || undefined}
-                  detalhe={t.anoLetivo || t.ano ? `Ano ${t.anoLetivo ?? t.ano}` : undefined}
+                  detalhe={`${encerradosUnicos} de ${t.totalAlunos} alunos encerrados`}
                   relatorio={[
                     ['Período letivo', t.periodoNome || '-'],
                     ['Ano', String(t.anoLetivo ?? t.ano ?? '-')],
+                    ['Alunos encerrados', `${encerradosUnicos} de ${t.totalAlunos}`],
                   ]}
                   tituloVisualizacao="Alunos encerrados"
-                  enturmados={encerramentos
-                    .filter((e) => e.turmaId === t.id || e.turmaNome === t.nome)
+                  enturmados={daTurma
                     .map((e) => `${e.alunoNome || e.alunoId} — ${formatarDataHora(e.encerradoEm)}`)}
+                  onLixeira={() => setTurmaLixeira(t)}
                   onEditar={() => abrirTurma(t)} tituloEditar="Encerrar turma" />
-              ))}
+                );
+              })}
             </div></div>
           )}
         </div>
 
+        {turmaLixeira && createPortal(
+          <div className="fixed inset-0 z-[9997] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm"
+            onClick={() => setTurmaLixeira(null)} role="dialog" aria-modal="true" aria-label={`Remover encerramentos de ${turmaLixeira.nome}`}>
+            <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto bg-white rounded-2xl shadow-2xl"
+              onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#0c326f] text-white sticky top-0">
+                <h3 className="text-sm font-extrabold min-w-0 break-words">
+                  Remover encerramentos — {turmaLixeira.nome} ({new Set(encerramentosDaTurma(turmaLixeira).map((e) => e.alunoId)).size} de {turmaLixeira.totalAlunos} alunos encerrados)
+                </h3>
+                <button type="button" onClick={() => setTurmaLixeira(null)} aria-label="Fechar"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/15 cursor-pointer shrink-0">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              {encerramentosDaTurma(turmaLixeira).length === 0 ? (
+                <p className="p-6 text-center text-sm text-slate-500">Nenhum aluno encerrado nesta turma.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {[...encerramentosDaTurma(turmaLixeira)]
+                    .sort((a, b) => String(a.alunoNome || '').localeCompare(String(b.alunoNome || ''), 'pt-BR'))
+                    .map((registro) => (
+                    <li key={registro.id} className="px-4 py-3 space-y-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-extrabold text-slate-900 break-words">{registro.alunoNome || registro.alunoId}</p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            {registro.resultadoFinalAlterado?.rotulo || registro.situacaoFinal} · encerrado em {formatarDataHora(registro.encerradoEm)}
+                          </p>
+                        </div>
+                        <button type="button" disabled={!!removendoId}
+                          onClick={() => removerEncerramento(registro)}
+                          title="Remover encerramento e justificativa"
+                          aria-label={`Remover encerramento de ${registro.alunoNome || registro.alunoId}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 text-rose-700 text-[11px] font-extrabold hover:bg-rose-100 disabled:opacity-50 cursor-pointer shrink-0">
+                          {removendoId === registro.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                          Remover
+                        </button>
+                      </div>
+                      {registro.justificativa && (
+                        <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                          <span className="font-extrabold text-slate-700">Justificativa: </span>
+                          <JustificativaFormatada valor={registro.justificativa} />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
       </div>
     );
   }

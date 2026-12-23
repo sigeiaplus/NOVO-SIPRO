@@ -40,8 +40,10 @@ export function situacaoSL(matricula: { situacao?: string | null }): SituacaoSL 
 
 /** SL ENCERRADA: matrícula encerrada por transferência ou encerramento do
  *  ano letivo. Não edita nada do aluno. */
-export function alunoMatriculaEncerrada(aluno: { situacao_final?: string | null }): boolean {
-  return situacaoSL({ situacao: aluno.situacao_final }) === 'ENCERRADA';
+export function alunoMatriculaEncerrada(aluno: { situacao_final?: string | null; encerrado?: boolean }): boolean {
+  // Encerramento do ano letivo fica em encerramentos_ano_letivo (flag
+  // `encerrado` vinda da grade); situacao_final sozinha não basta.
+  return aluno.encerrado === true || situacaoSL({ situacao: aluno.situacao_final }) === 'ENCERRADA';
 }
 
 /** Rótulo curto do D na planilha (pedido do Henrique): AP verde, RC amarelo,
@@ -58,6 +60,32 @@ export function rotuloD(params: {
   if (nota >= media) return 'AP';
   return recuperacaoFinal ? 'RP' : 'RC';
 }
+/** D do ano todo na recuperação final, por matéria: soma das divisões
+ *  normais contra a média anual, maior nota com a recuperação e
+ *  frequência do ano. Quadrado amarelo RC = pendência de recuperação;
+ *  RF = pendência de reclassificação (frequência); RP vermelho =
+ *  recuperação feita e abaixo da média; AP verde = aprovado no ano. */
+export function rotuloDAnoTodo(params: {
+  somaOriginal: number | null | undefined;
+  notaRecuperacao: number | null | undefined;
+  mediaAnual: number | null | undefined;
+  faltasAno?: number | null;
+  aulasDadasAno?: number | null;
+}): RotuloD {
+  const { somaOriginal, notaRecuperacao, mediaAnual, faltasAno, aulasDadasAno } = params;
+  if (somaOriginal === null || somaOriginal === undefined || !Number.isFinite(somaOriginal) || !mediaAnual) return '-';
+  if (faltaAcimaLimite(faltasAno, aulasDadasAno)) return 'RF';
+  if (somaOriginal >= mediaAnual) return 'AP';
+  if (notaRecuperacao === null || notaRecuperacao === undefined || !Number.isFinite(notaRecuperacao)) return 'RC';
+  return Math.max(somaOriginal, notaRecuperacao) >= mediaAnual ? 'AP' : 'RP';
+}
+export const tituloRotuloD: Record<RotuloD, string> = {
+  AP: 'Aprovado no ano',
+  RC: 'Pendência de recuperação nesta matéria',
+  RF: 'Pendência de reclassificação nesta matéria (frequência do ano)',
+  RP: 'Reprovado: recuperação abaixo da média anual',
+  '-': 'Sem nota do ano',
+};
 export const classeRotuloD: Record<RotuloD, string> = {
   AP: 'sirede-d sirede-d-ap', RC: 'sirede-d sirede-d-rc',
   RF: 'sirede-d sirede-d-rf', RP: 'sirede-d sirede-d-rp', '-': 'sirede-d sirede-d-nd',

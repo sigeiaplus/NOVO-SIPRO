@@ -27,7 +27,7 @@ import {
 } from '../../lib/recuperacoesApi';
 import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
-import { alunoMatriculaEncerrada, rotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
+import { alunoMatriculaEncerrada, rotuloD, rotuloDAnoTodo, tituloRotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
@@ -90,6 +90,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [dbNotasIniciais, setDbNotasIniciais] = useState<Record<string, number | null>>({});
   const [dbRecuperacoes, setDbRecuperacoes] = useState<Record<string, Recuperacao>>({});
   const [dbSomaOriginal, setDbSomaOriginal] = useState<Record<string, number>>({});
+  // Frequência do ano todo (divisões normais) para o D da recuperação final.
+  const [dbFaltasAno, setDbFaltasAno] = useState<Record<string, number>>({});
+  const [dbDadasAno, setDbDadasAno] = useState<Record<string, number>>({});
   const [mediaMinimaAnual, setMediaMinimaAnual] = useState<number | null>(null);
   const [justificativas, setJustificativas] = useState<Record<string, string>>({});
   // Inclusão manual na recuperação final (fluxo SIDEGE): aluno fora da
@@ -142,8 +145,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (dbRecuperacoes[key] || incluidosRecCelula.includes(key)) return true;
     const soma = dbSomaOriginal[key];
     if (soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual) return true;
-    const dadas = dbAulasInfo.aulasDadasMap[tdId] ?? 0;
-    return faltaAcimaLimite(cells[key]?.falta ?? dbFaltas[key], dadas);
+    return faltaAcimaLimite(dbFaltasAno[key], dbDadasAno[tdId]);
   };
   // Fechamento é registro administrativo: não bloqueia a edição de notas/faltas.
   const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
@@ -215,7 +217,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
       const tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
 
-      const [resTotais, resFaltas, resFech, resRecFinal] = await Promise.all([
+      const divisoesNormais = (parametro?.divisoes ?? divisoes).filter((d) => !d.recuperacaoFinal);
+      const [resTotais, resFaltas, resFech, resRecFinal, resFaltasAno] = await Promise.all([
         fetchTotaisDaDivisao(tdIds, divisaoAtual),
         fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual),
         fetchFechamentosAtivos(tdIds, [divisaoAtual.ordem]),
@@ -227,6 +230,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               parametroId: divisaoAtual.parametroId,
             })
           : Promise.resolve(null),
+        divisaoAtual.recuperacaoFinal
+          ? Promise.all(divisoesNormais.map((d) => fetchFaltasEAulasGrid(tdIds, turma.id, d)))
+          : Promise.resolve([]),
       ]);
 
       if (!active) return;
@@ -272,6 +278,19 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         });
       });
 
+      // Faltas/aulas dadas do ano todo (só divisões normais).
+      const faltasAno: Record<string, number> = {};
+      const dadasAno: Record<string, number> = {};
+      for (const resAno of resFaltasAno) {
+        Object.entries(resAno.faltasMap).forEach(([key, qtd]) => {
+          faltasAno[key] = (faltasAno[key] ?? 0) + Number(qtd ?? 0);
+        });
+        Object.entries(resAno.aulasInfo.aulasDadasMap).forEach(([tdId, qtd]) => {
+          dadasAno[tdId] = (dadasAno[tdId] ?? 0) + Number(qtd ?? 0);
+        });
+      }
+      setDbFaltasAno(faltasAno);
+      setDbDadasAno(dadasAno);
       setDbNotasIniciais(notasIniciais);
       setDbRecuperacoes(resRecFinal?.registros ?? {});
       setDbSomaOriginal(resRecFinal?.somaOriginal ?? {});
@@ -307,9 +326,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       if (dbRecuperacoes[key]) return true;
       const soma = dbSomaOriginal[key];
       if (soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual) return true;
-      const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
-      const falta = cells[key]?.falta ?? dbFaltas[key];
-      return faltaAcimaLimite(falta, dadas);
+      return faltaAcimaLimite(dbFaltasAno[key], dbDadasAno[disc.turmaDisciplinaId]);
     });
   const alunosPlanilha = ehRecuperacaoFinal
     ? displayStudents.filter((st) => elegivelRecuperacao(st.id) || incluidosRec.includes(st.id))
@@ -340,6 +357,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     aulasDadas: number
   ) => {
     if (!podeEditarTotais || !divisaoAtual) return;
+    // Aluno encerrado: nenhuma alteração de nota/frequência.
+    const alunoCelula = displayStudents.find((a) => a.id === alunoId);
+    if (alunoCelula && alunoMatriculaEncerrada(alunoCelula)) return;
     // Mini tela edita nota e falta. Na recuperação final valem as regras
     // dela; na divisão comum, alterar nota existente exclui a recuperação
     // final registrada ao salvar (aviso na confirmação e no resultado).
@@ -479,7 +499,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       const resFaltas = await salvarFaltasSimplificadas({
         turmaDisciplinaId: tdId,
         divisao: divisaoAtual,
-        alunos: displayStudents.map((a) => a.id),
+        alunos: displayStudents.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id),
         faltasPorAluno,
       });
       if (!resFaltas.success) {
@@ -888,12 +908,21 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                         const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
                         const key = cellKey(st.id, disc.turmaDisciplinaId);
                         const mediaDiv = divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null;
-                        const d = rotuloD({ nota: cell.nota, media: mediaDiv, faltas: cell.falta, aulasDadas: dadas, recuperacaoFinal: ehRecuperacaoFinal });
+                        // Na recuperação final o D é do ano todo, por matéria.
+                        const d = ehRecuperacaoFinal
+                          ? rotuloDAnoTodo({
+                              somaOriginal: dbSomaOriginal[key],
+                              notaRecuperacao: temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) ? cell.nota : null,
+                              mediaAnual: mediaMinimaAnual,
+                              faltasAno: dbFaltasAno[key],
+                              aulasDadasAno: dbDadasAno[disc.turmaDisciplinaId],
+                            })
+                          : rotuloD({ nota: cell.nota, media: mediaDiv, faltas: cell.falta, aulasDadas: dadas, recuperacaoFinal: ehRecuperacaoFinal });
                         const tdCls = `px-1.5 py-1.5 border border-slate-200 text-center${isSecretaria ? ' bg-amber-50' : ''}`;
                         const inputCls = 'sirede-campo-numero w-[4.75rem] px-1 py-1 text-center border border-slate-300 rounded-lg bg-white font-extrabold text-[13px] text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
                         return [
                           <td key={`${disc.turmaDisciplinaId}-d`} className={`${tdCls} font-mono font-extrabold text-slate-600`} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}>
-                            <span className={classeRotuloD[d]}>{d}</span>{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
+                            <span className={classeRotuloD[d]} title={tituloRotuloD[d]}>{d}</span>{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
                           </td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={tdCls}>
                             <input type="number" step="0.1" min="0"
@@ -906,7 +935,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                             {ehRecuperacaoFinal && (
                               <span className="block mt-1 text-[9px] font-bold text-slate-500">Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}</span>
                             )}
-                            {podeEditarNotaRecuperacao && temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
+                            {podeEditarNotaRecuperacao && !alunoMatriculaEncerrada(st) && temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
                               <div className="mt-1 w-44">
                                 <EditorJustificativa compacto value={justificativas[key] ?? ''}
                                   onChange={(valor) => setJustificativas((prev) => ({ ...prev, [key]: valor }))}

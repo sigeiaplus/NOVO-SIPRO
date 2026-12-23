@@ -112,6 +112,7 @@ export interface TurmaAtivaEncerramento {
   periodoLetivoId: string | null;
   periodoNome: string | null;
   anoLetivo: number | null;
+  totalAlunos: number;
 }
 
 export interface DivisaoEncerramento {
@@ -343,6 +344,16 @@ export async function fetchTurmasAtivasEncerramento(
     (periodos ?? []).forEach((p: any) => periodosPorId.set(String(p.id), p));
   }
 
+  const { data: alunosTurmas } = await client
+    .from('alunos')
+    .select('id,turma_id')
+    .eq('escola_id', escolaId)
+    .in('turma_id', ativas.map((t) => t.id));
+  const totalPorTurma = new Map<string, number>();
+  (alunosTurmas ?? []).forEach((a: any) =>
+    totalPorTurma.set(String(a.turma_id), (totalPorTurma.get(String(a.turma_id)) ?? 0) + 1)
+  );
+
   const turmas: TurmaAtivaEncerramento[] = ativas.map((t) => {
     const periodo = t.periodo_letivo_id ? periodosPorId.get(String(t.periodo_letivo_id)) : null;
     return {
@@ -360,6 +371,7 @@ export async function fetchTurmasAtivasEncerramento(
         periodo?.ano_administrativo === null || periodo?.ano_administrativo === undefined
           ? null
           : Number(periodo.ano_administrativo),
+      totalAlunos: totalPorTurma.get(String(t.id)) ?? 0,
     };
   });
 
@@ -504,6 +516,7 @@ export async function analisarTurmaEncerramento(
       periodo?.ano_administrativo === null || periodo?.ano_administrativo === undefined
         ? null
         : Number(periodo.ano_administrativo),
+    totalAlunos: 0,
   };
 
   // Parâmetro pedagógico da turma (matriz curricular)
@@ -1346,4 +1359,35 @@ export async function encerrarAlunos(params: {
     error: null,
     data: ((data ?? []) as any[]).map(mapEncerramentoRow),
   };
+}
+
+// ─────────────────────────────────────────────
+// 5. Remover encerramento (lixeira)
+// ─────────────────────────────────────────────
+
+/** Remove o encerramento do aluno e, com ele, a justificativa gravada
+ *  (a justificativa mora na própria linha de encerramentos_ano_letivo).
+ *  Só secretaria/admin/diretor da escola, conferido no servidor. */
+export async function removerEncerramentoAluno(params: {
+  escolaId: string;
+  encerramentoId: string;
+}): Promise<{ success: boolean; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return { success: false, error: 'Supabase não conectado.' };
+  }
+  if (!params.encerramentoId) return { success: false, error: 'Encerramento não informado.' };
+  const acesso = await validarAcessoSecretaria(params.escolaId);
+  if (!acesso.ok) return { success: false, error: acesso.erro || 'Usuário sem acesso autorizado ao SIREDE.' };
+  const { data, error } = await client
+    .from('encerramentos_ano_letivo')
+    .delete()
+    .eq('id', params.encerramentoId)
+    .eq('escola_id', params.escolaId)
+    .select('id');
+  if (error) return { success: false, error: `Erro ao remover o encerramento: ${error.message}` };
+  if (!data || data.length === 0) {
+    return { success: false, error: 'Encerramento não encontrado ou sem permissão para remover. Nada foi apagado.' };
+  }
+  return { success: true, error: null };
 }

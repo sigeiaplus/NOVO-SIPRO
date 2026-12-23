@@ -15,6 +15,7 @@ import {
   atribuirDivisaoPorData,
   DivisaoAcademica,
 } from './siproGridApi';
+import { fetchAlunosEncerradosDasTurmaDisciplinas } from './encerradosApi';
 
 /** Status que NÃO representam aula efetivamente dada. */
 export const STATUS_NAO_DADA = ['CANCELADA', 'FUTURA', 'PENDENTE'];
@@ -205,7 +206,10 @@ export async function salvarChamadaAula(params: {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return falhaChamada('Sistema indisponível no momento. Tente novamente.');
   if (!params.aulaId) return falhaChamada('Selecione a aula.');
-  if (params.registros.length === 0) return falhaChamada('Nenhum aluno para registrar.');
+  // Aluno encerrado não entra na chamada: frequência dele não muda.
+  const encerrados = await fetchAlunosEncerradosDasTurmaDisciplinas([params.turmaDisciplinaId]);
+  params = { ...params, registros: params.registros.filter((r) => !encerrados.has(String(r.alunoId))) };
+  if (params.registros.length === 0) return falhaChamada('Nenhum aluno ativo para registrar.');
 
   // A aula precisa existir e pertencer à disciplina da turma informada.
   const { data: aula, error: aulaError } = await client

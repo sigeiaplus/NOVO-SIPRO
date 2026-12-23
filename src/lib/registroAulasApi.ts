@@ -23,6 +23,7 @@ import {
   atribuirDivisaoPorData,
   DivisaoAcademica,
 } from './siproGridApi';
+import { fetchAlunosEncerradosDasTurmaDisciplinas } from './encerradosApi';
 
 /** Status que NÃO representam aula efetivamente dada. */
 export const STATUS_NAO_DADA = ['CANCELADA', 'FUTURA', 'PENDENTE'];
@@ -359,7 +360,11 @@ export async function marcarAulasDadas(
 
   let chamadasCriadas = 0;
   if (dada && alunos.length > 0) {
-    const presencas = await garantirPresencas(ids.map((id) => String(id)), alunos);
+    // Aluno encerrado não ganha presença nova: frequência dele não muda.
+    const tdIds = [...new Set((aulas ?? []).map((a: any) => String(a.turma_disciplina_id ?? '')).filter(Boolean))];
+    const encerrados = await fetchAlunosEncerradosDasTurmaDisciplinas(tdIds);
+    const alunosAtivos = alunos.filter((id) => !encerrados.has(String(id)));
+    const presencas = await garantirPresencas(ids.map((id) => String(id)), alunosAtivos);
     if (presencas.error) {
       return { success: false, error: presencas.error, atualizadas: ids.length, chamadasCriadas: 0 };
     }
@@ -430,6 +435,18 @@ export async function salvarFaltasSimplificadas(
   if (!entrada.turmaDisciplinaId) return falhaFaltas('Selecione a disciplina da turma.');
   if (!entrada.divisao?.id) return falhaFaltas('Selecione a divisão.');
   if (entrada.alunos.length === 0) return falhaFaltas('A turma não possui alunos vinculados.');
+
+  // Aluno encerrado: qualquer alteração de frequência é descartada aqui,
+  // mesmo se alguma tela mandar.
+  const encerrados = await fetchAlunosEncerradosDasTurmaDisciplinas([entrada.turmaDisciplinaId]);
+  entrada = {
+    ...entrada,
+    alunos: entrada.alunos.filter((id) => !encerrados.has(String(id))),
+    faltasPorAluno: Object.fromEntries(
+      Object.entries(entrada.faltasPorAluno).filter(([id]) => !encerrados.has(String(id)))
+    ),
+  };
+  if (entrada.alunos.length === 0) return falhaFaltas('A turma não possui alunos ativos vinculados.');
 
   for (const [alunoId, valor] of Object.entries(entrada.faltasPorAluno)) {
     const faltas = Number(valor);
