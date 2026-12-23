@@ -34,7 +34,6 @@ export function cleanString(str?: string): string {
   return str.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().trim();
 }
 
-import { INITIAL_TURMAS } from '../data/mockAvaliacao';
 
 export interface SchoolTurmaOption {
   id: string;
@@ -45,80 +44,19 @@ export interface SchoolTurmaOption {
 /**
  * Fetch list of available turmas for the given school
  */
-export async function fetchTurmasDaEscola(escolaId: string, allStudents: Student[] = []): Promise<SchoolTurmaOption[]> {
-  const turmasMap = new Map<string, SchoolTurmaOption>();
-
-  // 1. Include ALL INITIAL_TURMAS for fast lookup
-  INITIAL_TURMAS.forEach((t) => {
-    turmasMap.set(t.id, { id: t.id, nome: t.nome, serie: t.etapa });
-  });
-
-  // 2. Query Supabase turmas table if connected
+export async function fetchTurmasDaEscola(escolaId: string, _allStudents: Student[] = []): Promise<SchoolTurmaOption[]> {
+  // Só turmas reais da escola conectada. Sem turma simulada/padrão.
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      const { data } = await client
-        .from('turmas')
-        .select('id, nome, etapa, escola_id');
-
-      if (data && data.length > 0) {
-        data.forEach((t: any) => {
-          if (t.nome) {
-            turmasMap.set(t.id, {
-              id: t.id,
-              nome: t.nome,
-              serie: t.etapa,
-            });
-            turmasMap.set(`t-${t.nome}`, {
-              id: t.id,
-              nome: t.nome,
-              serie: t.etapa,
-            });
-          }
-        });
-      }
-    } catch (e) {
-      console.warn('Erro ao carregar turmas da escola:', e);
-    }
-  }
-
-  // 3. Check student list for active assigned classes
-  allStudents.forEach((s) => {
-    if (s.matricula?.turma || s.matricula?.turmaId) {
-      const tName = s.matricula.turma;
-      const tId = s.matricula.turmaId || `t-${tName}`;
-      if (tName && !turmasMap.has(tId)) {
-        turmasMap.set(tId, {
-          id: tId,
-          nome: tName,
-          serie: s.matricula.anoSeriePretendida || s.matricula.etapaModalidade,
-        });
-      }
-    }
-  });
-
-  // 4. Default fallback standard classes
-  const padrao = [
-    { id: 'turma-101', nome: '1º Ano A - Matutino', serie: '1º Ano - Ensino Fundamental I' },
-    { id: 'turma-201', nome: '2º Ano A - Matutino', serie: '2º Ano - Ensino Fundamental I' },
-    { id: 'turma-301', nome: '3º Ano A - Matutino', serie: '3º Ano - Ensino Fundamental I' },
-    { id: 'turma-401', nome: '4º Ano A - Matutino', serie: '4º Ano - Ensino Fundamental I' },
-    { id: 'turma-501', nome: '5º Ano A - Matutino', serie: '5º Ano - Ensino Fundamental I' },
-    { id: 'turma-601', nome: '6º Ano A - Matutino', serie: '6º Ano - Ensino Fundamental II' },
-    { id: 'turma-701', nome: '7º Ano A - Vespertino', serie: '7º Ano - Ensino Fundamental II' },
-    { id: 'turma-801', nome: '8º Ano A - Vespertino', serie: '8º Ano - Ensino Fundamental II' },
-    { id: 'turma-901', nome: '9º Ano A - Vespertino', serie: '9º Ano - Ensino Fundamental II' },
-    { id: 'turma-em1', nome: '1º Ano EM A - Integral', serie: '1º Ano - Ensino Médio' },
-    { id: 'turma-em2', nome: '2º Ano EM A - Integral', serie: '2º Ano - Ensino Médio' },
-    { id: 'turma-em3', nome: '3º Ano EM A - Integral', serie: '3º Ano - Ensino Médio' },
-    { id: 'turma-302', nome: '3º Ano EF I - Turma 302', serie: '3º Ano - Ensino Fundamental I' },
-    { id: 'turma-601-tir', nome: '6º Ano EF II - Turma 601', serie: '6º Ano - Ensino Fundamental II' },
-  ];
-  padrao.forEach((t) => {
-    if (!turmasMap.has(t.id)) turmasMap.set(t.id, t);
-  });
-
-  return Array.from(turmasMap.values());
+  if (!client || !escolaId) return [];
+  const { data, error } = await client
+    .from('turmas')
+    .select('id, nome, etapa, escola_id')
+    .eq('escola_id', escolaId)
+    .order('nome');
+  if (error || !data) return [];
+  const seen = new Set<string>();
+  return data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))
+    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.etapa || undefined }));
 }
 
 /**
@@ -328,63 +266,50 @@ export async function saveMatricula(
   escolaId: string,
   existingMatriculas: Matricula[] = []
 ): Promise<{ success: boolean; data?: Matricula; error: string | null }> {
-  // Check active enrollment rule if saving as 'Ativa'
   if (matricula.situacao === 'Ativa') {
-    const ruleCheck = checkActiveEnrollmentRule(
-      matricula.alunoId,
-      matricula.anoLetivo,
-      matricula.id,
-      existingMatriculas
-    );
-    if (!ruleCheck.isValid) {
-      return { success: false, error: ruleCheck.conflictMessage || 'Conflito de matrícula ativa.' };
-    }
+    const ruleCheck = checkActiveEnrollmentRule(matricula.alunoId, matricula.anoLetivo, matricula.id, existingMatriculas);
+    if (!ruleCheck.isValid) return { success: false, error: ruleCheck.conflictMessage || 'Conflito de matrícula ativa.' };
   }
-
-  // Local storage update
-  const localMatriculas = getLocal<Matricula[]>(STORAGE_KEYS.MATRICULAS, INITIAL_MATRICULAS);
-  const idx = localMatriculas.findIndex((m) => m.id === matricula.id);
-  const updatedMatricula: Matricula = {
-    ...matricula,
-    alunoEscolaId: escolaId,
-    atualizadoEm: new Date().toISOString(),
-  };
-
-  if (idx >= 0) {
-    localMatriculas[idx] = updatedMatricula;
-  } else {
-    localMatriculas.unshift(updatedMatricula);
-  }
-  setLocal(STORAGE_KEYS.MATRICULAS, localMatriculas);
-
-  // Supabase update if configured
   const client = getSupabaseClient();
-  if (client) {
-    try {
-      const row = {
-        id: updatedMatricula.id,
-        aluno_id: updatedMatricula.alunoId,
-        ano_letivo: updatedMatricula.anoLetivo,
-        turma_id: updatedMatricula.turmaId || null,
-        serie: updatedMatricula.serie,
-        situacao: updatedMatricula.situacao,
-        data_matricula: updatedMatricula.dataMatricula,
-        tipo_matricula: updatedMatricula.tipoMatricula,
-        status: updatedMatricula.status,
-        escola_origem: updatedMatricula.escolaOrigem || null,
-        observacoes: updatedMatricula.observacoes || null,
-        atualizado_em: new Date().toISOString(),
-      };
-
-      const { error } = await client.from('matriculas').upsert(row);
-      if (error) {
-        console.error('Erro ao salvar matrícula no Supabase:', error.message);
-      }
-    } catch (e) {
-      console.warn('Erro ao sincronizar matrícula no Supabase:', e);
-    }
+  if (!client) return { success: false, error: 'Sistema indisponível. Matrícula não foi salva.' };
+  const isUuid = (v?: string) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  if (!isUuid(matricula.alunoId)) return { success: false, error: 'Aluno ainda não foi salvo no banco. Matrícula não foi salva.' };
+  let turmaId: string | null = null;
+  if (matricula.turmaId) {
+    const reais = await fetchTurmasDaEscola(escolaId);
+    const turma = reais.find((t) => t.id === matricula.turmaId);
+    if (!turma) return { success: false, error: 'Turma não pertence a esta escola. Matrícula não foi salva.' };
+    turmaId = turma.id;
+    matricula = { ...matricula, turmaNome: turma.nome, serie: matricula.serie || turma.serie || '' };
   }
-
+  const row: any = {
+    aluno_id: matricula.alunoId,
+    ano_letivo: matricula.anoLetivo,
+    turma_id: turmaId,
+    serie: matricula.serie || null,
+    situacao: matricula.situacao,
+    data_matricula: matricula.dataMatricula,
+    tipo_matricula: matricula.tipoMatricula,
+    status: matricula.status,
+    escola_origem: matricula.escolaOrigem || null,
+    observacoes: matricula.observacoes || null,
+    atualizado_em: new Date().toISOString(),
+  };
+  let savedId = matricula.id;
+  if (isUuid(matricula.id)) {
+    row.id = matricula.id;
+    const { error } = await client.from('matriculas').upsert(row);
+    if (error) return { success: false, error: `Não foi possível salvar a matrícula: ${error.message}` };
+  } else {
+    const { data, error } = await client.from('matriculas').insert(row).select('id').single();
+    if (error) return { success: false, error: `Não foi possível salvar a matrícula: ${error.message}` };
+    savedId = data.id;
+  }
+  const updatedMatricula: Matricula = { ...matricula, id: savedId, turmaId: turmaId || '', alunoEscolaId: escolaId, atualizadoEm: new Date().toISOString() };
+  const localMatriculas = getLocal<Matricula[]>(STORAGE_KEYS.MATRICULAS, INITIAL_MATRICULAS);
+  const idx = localMatriculas.findIndex((m) => m.id === savedId);
+  if (idx >= 0) localMatriculas[idx] = updatedMatricula; else localMatriculas.unshift(updatedMatricula);
+  setLocal(STORAGE_KEYS.MATRICULAS, localMatriculas);
   return { success: true, data: updatedMatricula, error: null };
 }
 
@@ -587,7 +512,7 @@ export async function saveMatriculasLote(
           const alunoUpdates: any = {};
           if (updates.situacao !== undefined) alunoUpdates.situacao_final = updates.situacao;
           if (updates.turmaId !== undefined || updates.turmaNome !== undefined) {
-            alunoUpdates.turma_id = target.turmaId || target.turmaNome || null;
+            alunoUpdates.turma_id = /^[0-9a-f-]{36}$/i.test(target.turmaId || '') ? target.turmaId : null;
           }
           if (updates.serie !== undefined) {
             alunoUpdates.etapa = updates.serie;
@@ -603,7 +528,7 @@ export async function saveMatriculasLote(
           const dbRow: any = {
             aluno_id: target.alunoId,
             ano_letivo: target.anoLetivo,
-            turma_id: target.turmaId || target.turmaNome || null,
+            turma_id: /^[0-9a-f-]{36}$/i.test(target.turmaId || '') ? target.turmaId : null,
             serie: target.serie,
             situacao: target.situacao,
             atualizado_em: new Date().toISOString(),

@@ -428,10 +428,17 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          {turmas.length > 1 ? (
           <div className="md:col-span-full">
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Turma</label>
             <TurmasCardsSeletor turmas={turmas} turmaId={turmaId} onSelecionar={setTurmaId} />
           </div>
+          ) : (
+          <div className="md:col-span-full flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-black text-[#08234d]">{turmas[0]?.nome}</p>
+            <button type="button" onClick={onBack} className="px-4 py-2 rounded-full border border-[#0c326f] text-[#0c326f] text-xs font-extrabold cursor-pointer">Trocar de turma</button>
+          </div>
+          )}
 
           <div>
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Disciplina</label>

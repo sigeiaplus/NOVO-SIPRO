@@ -76,7 +76,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
 
     // Create new student globally if requested
     if (newStudentData && onSaveStudentGlobal) {
-      const realStudentId = `std-${Date.now()}`;
+      const realStudentId = crypto.randomUUID();
       studentId = realStudentId;
 
       const fullStudent: Student = {
@@ -104,7 +104,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
     }
 
     const fullMatricula: Matricula = {
-      id: matriculaData.id || `mat-${Date.now()}`,
+      id: matriculaData.id || crypto.randomUUID(),
       alunoId: studentId,
       anoLetivo: matriculaData.anoLetivo || 2026,
       turmaId: matriculaData.turmaId || '',
@@ -166,7 +166,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
 
       // If new student, create student first
       if (item.isNovoAluno && onSaveStudentGlobal) {
-        alunoId = `std-imp-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        alunoId = crypto.randomUUID();
         const newStud: Student = {
           id: alunoId,
           codigoSimade: `SIM-${Date.now().toString().slice(-6)}`,
@@ -193,11 +193,11 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
 
       if (alunoId) {
         const mat: Matricula = {
-          id: `mat-imp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          id: crypto.randomUUID(),
           alunoId,
           anoLetivo: item.row.anoLetivo || 2026,
           turmaNome: item.row.turmaNome || '',
-          serie: item.row.serie || '1º Ano - Ensino Fundamental I',
+          serie: item.row.serie || '',
           situacao: 'Ativa',
           dataMatricula: new Date().toISOString().split('T')[0],
           tipoMatricula: item.row.tipoMatricula || 'Regular',

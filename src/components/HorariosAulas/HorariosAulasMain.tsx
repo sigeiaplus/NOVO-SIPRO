@@ -173,7 +173,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       if (tRes.error) onShowToast(tRes.error, 'warning');
       setTurmas(tRes.data);
       setDivisoes(dRes.data);
-      setTurmaId((prev) => (prev && tRes.data.some((t) => t.id === prev) ? prev : tRes.data[0]?.id || ''));
+      setTurmaId((prev) => (prev && tRes.data.some((t) => t.id === prev) ? prev : ''));
     }
     carregar();
     return () => {
@@ -693,6 +693,19 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     );
   }
 
+  if (!turmaId) {
+    return (
+      <div className="space-y-4 sirede-aulas-selecionar">
+        <div>
+          <h1 className="text-2xl font-black text-[#08234d]">Distribuição Semanal</h1>
+          <p className="text-xs font-semibold text-slate-600 mt-1">1. Selecione a turma. Depois você vai direto para a distribuição dela.</p>
+        </div>
+        <TurmasCardsSeletor turmas={turmas} turmaId={turmaId}
+          onSelecionar={(id) => { setSlotForm(null); setTurmaId(id); }} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Cabeçalho */}
@@ -708,14 +721,14 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
           </div>
           <h1 className="text-xl font-black tracking-tight text-white">Distribuição Semanal</h1>
           <p className="text-xs text-sky-200 max-w-2xl">
-            Defina quantas aulas cada disciplina tem por dia e monte a grade semanal da turma.
+            Defina quantas aulas cada disciplina tem por dia, em cards por dia da semana.
           </p>
         </div>
 
-        <div className="w-full">
-          <label className="block text-[10px] font-black uppercase tracking-widest text-sky-300 mb-1.5">Turma</label>
-          <TurmasCardsSeletor turmas={turmas} turmaId={turmaId}
-            onSelecionar={(id) => { setSlotForm(null); setTurmaId(id); }} />
+        <div className="shrink-0 text-right space-y-2">
+          <p className="text-sm font-extrabold text-white">{turma?.nome || ''}</p>
+          <button type="button" onClick={() => { setSlotForm(null); setTurmaId(''); }}
+            className="px-4 py-2 rounded-full bg-white text-[#0c326f] text-xs font-extrabold cursor-pointer">Trocar de turma</button>
         </div>
       </div>
 
@@ -790,7 +803,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                   )}
 
                   <span className="px-2 py-1 rounded-lg bg-slate-200/70 text-slate-600">
-                    Na grade: {aulasCadastradasConfig}
+                    Nos horários: {aulasCadastradasConfig}
                   </span>
                 </div>
 
@@ -819,7 +832,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
             <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-sky-700" /> 2. Grade semanal da turma
+                  <CalendarDays className="w-4 h-4 text-sky-700" /> 2. Horários por dia
                 </h2>
                 <p className="text-[10px] font-semibold text-slate-500">
                   Máximo de {maxSlots} chamada(s) por dia · {horarios.length} horário(s) cadastrado(s)
@@ -836,103 +849,62 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
             </div>
 
             {loadingTurma ? (
-              <CarregandoPadrao tela="grade semanal" />
+              <CarregandoPadrao tela="horários por dia" />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[960px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50">
-                      <th className="w-[112px] px-3 py-2 text-left text-[10px] font-black uppercase tracking-widest text-slate-500 border-b border-slate-200">
-                        Slot
-                      </th>
-                      {DIAS_SEMANA.map((dia) => (
-                        <th key={dia.id} className="px-2 py-2 border-b border-l border-slate-200 text-center">
-                          <span className="block text-[10px] font-black uppercase tracking-widest text-slate-700">
-                            {dia.nome}
-                          </span>
-                          <span className="block text-[10px] font-semibold text-slate-400">
-                            {posicoesPorDia[dia.id] || 0} posição(ões)
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from({ length: maxSlots }).map((_, idx) => {
-                      const posicao = idx + 1;
-                      const cores = SLOT_CORES[idx % SLOT_CORES.length];
-                      return (
-                        <tr key={posicao} className="align-top">
-                          <td className="px-3 py-2 border-b border-slate-100">
-                            <span className={`inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-black ${cores.badge}`}>
-                              Slot {posicao}
-                            </span>
-                            <span className="block mt-1 text-[10px] font-semibold text-slate-400">
-                              {posicao}ª chamada
-                            </span>
-                          </td>
-
-                          {DIAS_SEMANA.map((dia) => {
-                            const lista = horariosPorDia[dia.id] || [];
-                            const horario = lista[posicao - 1];
-                            const ativo = posicao <= (posicoesPorDia[dia.id] || 0);
-                            const semVinculo = horario && disciplinasSemVinculo.some((s) => s.id === horario.id);
-
-                            return (
-                              <td key={dia.id} className="px-2 py-2 border-b border-l border-slate-100">
-                                {horario ? (
-                                  <div className={`rounded-xl border px-2.5 py-2 space-y-1 ${cores.card}`}>
-                                    <p className="text-[11px] font-black text-slate-900 whitespace-nowrap">
-                                      {horario.horaInicio}–{horario.horaFim}
-                                    </p>
-                                    <p
-                                      className="text-[10px] font-bold text-slate-700 truncate"
-                                      title={semVinculo ? 'Disciplina não vinculada à turma' : horario.disciplina}
-                                    >
-                                      {horario.disciplina}
-                                      {semVinculo && <span className="text-amber-700"> •</span>}
-                                    </p>
-                                    <p className="text-[10px] font-semibold text-slate-500 truncate">
-                                      {nomeProfessor(horario.professorId) || 'Sem professor'}
-                                    </p>
-                                    <div className="flex items-center gap-1 pt-0.5">
-                                      <button
-                                        onClick={() => abrirEdicao(dia.id, posicao, horario)}
-                                        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-white/80 border border-slate-200 text-[10px] font-bold text-slate-700 hover:bg-white transition-colors cursor-pointer"
-                                      >
-                                        <Pencil className="w-3 h-3" /> Editar
-                                      </button>
-                                      <button
-                                        onClick={() => handleExcluirHorario(horario.id)}
-                                        title="Excluir horário"
-                                        className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-white/80 border border-slate-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                      >
-                                        <X className="w-3 h-3" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                ) : ativo ? (
-                                  <button
-                                    onClick={() => abrirNovoSlot(dia.id, posicao)}
-                                    title={`Adicionar ${posicao}ª chamada em ${dia.nome}`}
-                                    className="w-full min-h-[76px] rounded-xl border-2 border-dashed border-slate-200 text-slate-400 hover:border-sky-400 hover:text-sky-600 hover:bg-sky-50/60 transition-all cursor-pointer flex items-center justify-center"
-                                  >
-                                    <Plus className="w-4 h-4" />
-                                  </button>
-                                ) : (
-                                  <div className="w-full min-h-[76px] rounded-xl border border-dashed border-slate-100 bg-slate-50/40" />
-                                )}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                {DIAS_SEMANA.map((dia) => {
+                  const lista = horariosPorDia[dia.id] || [];
+                  const posicoes = posicoesPorDia[dia.id] || 0;
+                  return (
+                    <section key={dia.id} className="sirede-dia-card">
+                      <header className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-black text-[#08234d]">{dia.nome}</h3>
+                        <span className="text-[10px] font-bold text-slate-500">{lista.length} horário(s)</span>
+                      </header>
+                      <div className="mt-3 space-y-2">
+                        {Array.from({ length: Math.max(posicoes, lista.length) }).map((_, idx) => {
+                          const posicao = idx + 1;
+                          const horario = lista[idx];
+                          const cores = SLOT_CORES[idx % SLOT_CORES.length];
+                          const semVinculo = horario && disciplinasSemVinculo.some((x) => x.id === horario.id);
+                          return horario ? (
+                            <div key={posicao} className={`rounded-xl border px-3 py-2 space-y-1 ${cores.card}`}>
+                              <p className="text-[11px] font-black text-slate-900">{posicao}ª chamada · {horario.horaInicio}–{horario.horaFim}</p>
+                              <p className="text-xs font-bold text-slate-700" title={semVinculo ? 'Disciplina não vinculada à turma' : horario.disciplina}>
+                                {horario.disciplina}{semVinculo && <span className="text-amber-700"> •</span>}
+                              </p>
+                              <p className="text-[10px] font-semibold text-slate-500">{nomeProfessor(horario.professorId) || 'Sem professor'}</p>
+                              <div className="flex items-center gap-1 pt-0.5">
+                                <button onClick={() => abrirEdicao(dia.id, posicao, horario)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/80 border border-slate-200 text-[10px] font-bold text-slate-700 cursor-pointer">
+                                  <Pencil className="w-3 h-3" /> Editar
+                                </button>
+                                <button onClick={() => handleExcluirHorario(horario.id)} title="Excluir horário"
+                                  className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-white/80 border border-slate-200 text-rose-600 cursor-pointer">
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button key={posicao} onClick={() => abrirNovoSlot(dia.id, posicao)}
+                              title={`Adicionar ${posicao}ª chamada em ${dia.nome}`}
+                              className="w-full min-h-[64px] rounded-xl border border-dashed border-slate-300 text-slate-400 hover:border-[#12a437] hover:text-[#12a437] cursor-pointer flex items-center justify-center gap-1 text-xs font-bold">
+                              <Plus className="w-4 h-4" /> {posicao}ª chamada
+                            </button>
+                          );
+                        })}
+                        {posicoes === 0 && lista.length === 0 && (
+                          <button onClick={() => abrirNovoSlot(dia.id, 1)}
+                            className="w-full min-h-[64px] rounded-xl border border-dashed border-slate-300 text-slate-400 hover:border-[#12a437] hover:text-[#12a437] cursor-pointer flex items-center justify-center gap-1 text-xs font-bold">
+                            <Plus className="w-4 h-4" /> Adicionar horário
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             )}
-
             <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold text-slate-500">
               <span>Dias sem aulas são permitidos.</span>
               <span className="text-slate-300">•</span>

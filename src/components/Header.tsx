@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="bg-white/95 backdrop-blur text-slate-800 shadow-xs border-b-2 border-[#12a437] sticky top-0 z-40">
+    <header className="bg-white text-slate-800 border-b border-[#12a437] sticky top-0 z-50">
       <div className="mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           
@@ -65,7 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center space-x-4">
             <button
               onClick={onToggleSidebar}
-              className="p-2 rounded-lg text-sky-800 hover:text-sky-950 hover:bg-sky-200/80 focus:outline-none focus:ring-2 focus:ring-sky-400 transition-colors"
+              className="p-2 rounded-lg text-sky-800 hover:text-sky-950 hover:bg-sky-200/80 focus:outline-none transition-colors"
               title="Alternar Menu Lateral"
               id="btn-toggle-sidebar"
             >
@@ -76,8 +76,8 @@ export const Header: React.FC<HeaderProps> = ({
               <SiproLogo size="sm" theme="light" />
               <div className="hidden md:block h-5 w-px bg-sky-300" />
               <div className="hidden md:block">
-                <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">Você está em</span>
-                <span className="text-sm font-extrabold text-sky-950">{pageTitle}</span>
+                <span className="text-[10px] text-sky-700 uppercase tracking-wider block font-bold">Você está conectado na</span>
+                <span className="text-sm font-extrabold text-sky-950 truncate block max-w-[320px]">{activeSchool.name}</span>
               </div>
             </div>
           </div>

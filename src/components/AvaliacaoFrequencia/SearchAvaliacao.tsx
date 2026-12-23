@@ -45,9 +45,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   const [filtroTurno, setFiltroTurno] = useState('');
   const [turmaLivrinho, setTurmaLivrinho] = useState<Turma | null>(null);
 
-  const [modoAluno, setModoAluno] = useState<'simples' | 'complexo'>('simples');
   const [alunoNome, setAlunoNome] = useState('');
-  const [alunoTurmaId, setAlunoTurmaId] = useState('');
   const [alunoMatricula, setAlunoMatricula] = useState('');
   const [alunoInep, setAlunoInep] = useState('');
   const [alunoNascimento, setAlunoNascimento] = useState('');
@@ -64,12 +62,12 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
   const turmaDoAluno = (s: Student) => turmas.find((t) => (t.alunosIds || []).includes(s.id));
 
-  const alunosFiltrados = useMemo(() => alunosDaEscola.filter((s) => {
+  // LGPD: filtro complexo obrigatório, sem pesquisar por turma.
+  // Só busca com INEP ou matrícula sozinho, ou 2+ campos (nome, nascimento, filiação).
+  const camposAluno = [alunoNome.trim().length >= 2, alunoNascimento.trim() !== '', alunoFiliacao.trim().length >= 2].filter(Boolean).length;
+  const podeBuscarAluno = alunoMatricula.trim() !== '' || alunoInep.trim() !== '' || camposAluno >= 2;
+  const alunosFiltrados = useMemo(() => !podeBuscarAluno ? [] : alunosDaEscola.filter((s) => {
     if (!nomeCorresponde(s.nomeCompleto, alunoNome)) return false;
-    if (modoAluno === 'simples') {
-      if (alunoTurmaId && !(turmas.find((t) => t.id === alunoTurmaId)?.alunosIds || []).includes(s.id)) return false;
-      return true;
-    }
     if (alunoMatricula.trim() && !norm(s.codigoSimade).includes(norm(alunoMatricula))) return false;
     if (alunoInep.trim() && !norm(s.codigoInep).includes(norm(alunoInep))) return false;
     if (alunoNascimento.trim()) {
@@ -80,7 +78,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
     }
     if (alunoFiliacao.trim() && !(s.filiacao || []).some((f) => nomeCorresponde(f.nome, alunoFiliacao))) return false;
     return true;
-  }), [alunosDaEscola, alunoNome, alunoTurmaId, alunoMatricula, alunoInep, alunoNascimento, alunoFiliacao, modoAluno, turmas]);
+  }), [alunosDaEscola, alunoNome, alunoMatricula, alunoInep, alunoNascimento, alunoFiliacao, podeBuscarAluno]);
 
   const turmasFiltradas = useMemo(() => turmas.filter((t) => {
     if (filtroTurno && norm(t.turno) !== norm(filtroTurno)) return false;
@@ -97,7 +95,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   };
 
   const limparAluno = () => {
-    setAlunoNome(''); setAlunoTurmaId(''); setAlunoMatricula('');
+    setAlunoNome(''); setAlunoMatricula('');
     setAlunoInep(''); setAlunoNascimento(''); setAlunoFiliacao('');
   };
 
@@ -198,33 +196,11 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
         <div className="bg-white rounded-2xl border border-sky-200 overflow-hidden w-full">
           <div className="p-4 border-b border-sky-100 space-y-3">
             <div className="flex flex-wrap gap-2 items-center justify-between">
-              <div className="flex gap-1 bg-sky-50 border border-sky-200 rounded-xl p-1">
-                {(['simples', 'complexo'] as const).map((modo) => (
-                  <button key={modo} onClick={() => setModoAluno(modo)}
-                    className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase cursor-pointer ${modoAluno === modo ? 'bg-sky-600 text-white' : 'text-sky-900'}`}>
-                    Filtro {modo}
-                  </button>
-                ))}
-              </div>
-              <button onClick={limparAluno} className="px-4 py-2 text-xs font-extrabold text-sky-800 border-2 border-sky-600 rounded-full flex items-center gap-1.5 cursor-pointer uppercase">
+              <p className="text-xs font-semibold text-slate-600">Pesquisar aluno: preencha mais de um campo (ex.: nome + nascimento, nome + filiação). Só INEP ou matrícula busca sozinho.</p>
+              <button onClick={limparAluno} className="px-4 py-2 text-xs font-extrabold text-sky-800 border border-sky-600 rounded-full flex items-center gap-1.5 cursor-pointer uppercase">
                 Limpar <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
-            {modoAluno === 'simples' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-                <div className="min-w-0">
-                  <label className={rotulo}>Nome do aluno</label>
-                  <input value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} placeholder="Primeiro e segundo nome, ou nome completo" className={campo} />
-                </div>
-                <div className="min-w-0">
-                  <label className={rotulo}>Turma</label>
-                  <select value={alunoTurmaId} onChange={(e) => setAlunoTurmaId(e.target.value)} className={campo}>
-                    <option value="">Todas as turmas</option>
-                    {turmas.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-                  </select>
-                </div>
-              </div>
-            ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
                 <div className="min-w-0"><label className={rotulo}>Nome do aluno</label>
                   <input value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} placeholder="Nome completo" className={campo} /></div>
@@ -237,7 +213,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                 <div className="min-w-0"><label className={rotulo}>Filiação</label>
                   <input value={alunoFiliacao} onChange={(e) => setAlunoFiliacao(e.target.value)} placeholder="Nome da mãe/pai/responsável" className={campo} /></div>
               </div>
-            )}
           </div>
           <div className="overflow-x-auto">
             <table className="sirede-table-wide text-left border-collapse text-xs">
@@ -247,7 +222,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
               </tr></thead>
               <tbody className="divide-y divide-slate-200 bg-white">
                 {alunosFiltrados.length === 0 ? (
-                  <tr><td colSpan={4} className="py-12 text-center text-slate-500">Nenhum aluno encontrado nesta escola para esse filtro.</td></tr>
+                  <tr><td colSpan={4} className="py-12 text-center text-slate-500">{podeBuscarAluno ? 'Nenhum aluno encontrado nesta escola para esse filtro.' : 'Preencha mais de um campo para pesquisar. Só INEP ou matrícula busca sozinho.'}</td></tr>
                 ) : alunosFiltrados.slice(0, 100).map((s) => (
                   <tr key={s.id} className="hover:bg-sky-50/50">
                     <td className="py-3 px-4 font-bold text-slate-900">{s.nomeCompleto}</td>
@@ -264,7 +239,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
             </table>
           </div>
           <p className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">
-            {alunosFiltrados.length} aluno(s) nesta escola{alunosFiltrados.length > 100 ? ' (mostrando os 100 primeiros, refine o filtro)' : ''}
+            {podeBuscarAluno ? `${alunosFiltrados.length} aluno(s) encontrado(s)` : 'Nenhum aluno listado sem filtro.'}
           </p>
         </div>
       )}
@@ -290,10 +265,6 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                       className="sirede-mini-card text-left cursor-pointer hover:border-[#12a437] hover:bg-emerald-50/50">
                       <BookOpen className="w-5 h-5 text-[#12a437]" />
                       <h4 className="mt-2">{disciplina.nome}</h4>
-                      <span className="sirede-mini-numeros">
-                        <span>Previstas<strong>{disciplina.aulasPrevistas ?? '-'}</strong></span>
-                        <span>Dadas<strong>{disciplina.aulasDadas ?? '-'}</strong></span>
-                      </span>
                     </button>
                   ))}
                 </div>

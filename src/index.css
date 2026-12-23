@@ -673,3 +673,36 @@ div:has(> .sirede-data-wrap) { border: 0 !important; padding: 0 !important; back
    quem desenha é o campo de nota/falta dentro dela. */
 .sirede-grid-table th, .sirede-grid-table td { border-right: 0 !important; }
 .sirede-grid-table tbody td { border-bottom: 1px solid #eef2f7; }
+
+/* ---------- Pacote 23/12: uma borda só, identidade por módulo ---------- */
+.border-2, .border-4, .border-8 { border-width: 1px !important; }
+table th, table td { border-right: 0 !important; }
+div:has(> input), div:has(> textarea) {
+  border: 0 !important; box-shadow: none !important; background: transparent !important;
+}
+input:focus, select:focus, textarea:focus, button:focus-visible {
+  box-shadow: none !important; outline: 2px solid rgb(18 164 55 / 0.35); outline-offset: 1px;
+}
+main.sirede-entrada { animation: none; }
+header { position: sticky; top: 0; z-index: 50; }
+.sirede-dia-card {
+  background: #fbfdff; border: 1px solid #dbe7f5; border-radius: 1.1rem; padding: 0.9rem;
+  border-top: 4px solid #12a437;
+}
+.sirede-dia-card:nth-child(2n) { border-top-color: #0c326f; }
+.sirede-servico-card {
+  border: 1px solid #dbe7f5; border-radius: 1.25rem; transition: transform .15s ease, border-color .15s ease;
+}
+.sirede-servico-card:hover { border-color: #12a437; transform: translateY(-2px); }
+.sirede-servico-icone { border-radius: 1rem; background: #eef4fb; color: #0c326f; width: fit-content; }
+/* Cada módulo com a sua cara, sem virar outro sistema */
+.modulo-matriz .sirede-servico-card { border-radius: 0.6rem; border-left: 5px solid #0c326f; }
+.modulo-matriz .sirede-servico-icone { border-radius: 0.4rem; background: #dbe7f5; }
+.modulo-alunos .sirede-servico-card { border-radius: 1.75rem; background: linear-gradient(180deg,#fff,#f0fdf4); }
+.modulo-alunos .sirede-servico-icone { border-radius: 9999px; background: #dcfce7; color: #0e8a2e; }
+.modulo-aulas .sirede-servico-card { border-radius: 1rem 1rem 1rem 0.25rem; border-bottom: 4px solid #12a437; }
+.modulo-aulas .sirede-servico-icone { background: #0c326f; color: #fff; }
+.modulo-escola .sirede-servico-card { border-radius: 2rem 0.75rem 2rem 0.75rem; background: #fbfdff; }
+.modulo-escola .sirede-servico-icone { background: #e0f2fe; }
+.modulo-secretaria .sirede-servico-card { border-radius: 0.35rem; box-shadow: inset 0 0 0 1px #eef4fb; }
+.modulo-secretaria .sirede-servico-icone { border-radius: 0.35rem; background: #08234d; color: #fff; }

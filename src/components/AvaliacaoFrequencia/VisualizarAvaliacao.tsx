@@ -257,61 +257,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         </div>
       </div>
 
-      {/* BLOCO 1: Dados da Turma */}
-      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
-        <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
-          <BookOpen className="w-4 h-4 text-sky-700" />
-          <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Dados da Turma
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div className="md:col-span-3 bg-sky-50/80 p-3 rounded-xl border border-sky-200">
-            <span className="text-[11px] font-extrabold text-sky-800 uppercase block mb-0.5">
-              Nome da Turma - Endereço
-            </span>
-            <span className="font-extrabold text-sky-950 text-sm">
-              {turma.nome}{turma.enderecoEscola ? ` — ${turma.enderecoEscola}` : ''}
-            </span>
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano Administrativo</span>
-            <span className="font-mono font-bold text-slate-800">{turma.anoAdministrativo || '—'}</span>
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Período Letivo</span>
-            <span className="font-bold text-slate-800">{turma.periodoLetivo || '—'}</span>
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Nível de Ensino</span>
-            <span className="font-bold text-slate-800">{turma.nivel || '—'}</span>
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano / Série / Etapa</span>
-            <span className="font-bold text-slate-800">{turma.etapa || '—'}</span>
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Turno</span>
-            <span className="font-bold text-slate-800">{turma.turno || '—'}</span>
-          </div>
-
-          <div className="md:col-span-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Parâmetro Pedagógico Aplicado</span>
-            <span className="font-semibold text-slate-800">
-              {parametro
-                ? `${parametro.descricao} (${parametro.tipoDivisao || 'tipo não informado'}) • ${parametro.divisoes.length} divisão(ões) • ${parametro.quantidadeCasasDecimais} casa(s) decimal(is)`
-                : '—'}
-            </span>
-          </div>
-        </div>
-      </div>
-
       {parametroError && (
         <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
@@ -424,11 +369,10 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                       <div key={disc.turmaDisciplinaId} className={`sirede-mini-card${isSecretaria ? ' bg-amber-50' : ''}`}>
                         <h4>{disc.nome}</h4>
                         <span className="sirede-mini-numeros">
-                          <span>D<strong>-</strong></span>
+                          <span>D<strong>{total?.total == null || !divisaoAtual ? '-' : total.total >= divisaoAtual.valorDivisao * 0.6 ? 'APV' : 'REC'}</strong></span>
                           <span>Nota<strong>{formatNum(total?.total ?? null)}</strong></span>
                           <span>Falta<strong>{falta === null ? '-' : falta}</strong></span>
                         </span>
-                        <p className="mt-1 text-[10px] font-semibold text-slate-400">Prev: {previstas} · Dadas: {dadas} · Pend: {pendentes}</p>
                         {isSecretaria && (
                           <span title="Total definido e bloqueado pela Secretaria"
                             className="mt-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-black bg-amber-100 text-amber-900 rounded-full">
@@ -486,13 +430,10 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                           <div key={div.id} className="sirede-mini-card">
                             <h4>{div.nome}</h4>
                             <span className="sirede-mini-numeros">
-                              <span>D<strong>-</strong></span>
+                              <span>D<strong>{d?.notaTotal == null ? '-' : d.notaTotal >= div.valorDivisao * 0.6 ? 'APV' : 'REC'}</strong></span>
                               <span>Nota<strong>{formatNum(d?.notaTotal ?? null)}</strong></span>
                               <span>Falta<strong>{d?.faltas === null || d?.faltas === undefined ? '-' : d.faltas}</strong></span>
                             </span>
-                            <p className="mt-1 text-[10px] font-semibold text-slate-400">
-                              Prev: {d ? d.aulasPrevistas : '-'} · Dadas: {d ? d.aulasDadas : '-'} · Pend: {d ? d.aulasPendentes : '-'}
-                            </p>
                           </div>
                         );
                       })}
@@ -534,24 +475,6 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           </div>
         </div>
       )}
-
-      {/* BLOCO 4: Optativa */}
-      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-3">
-        <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-          Componente Curricular Optativo
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-600 font-semibold">
-            O contrato atual não possui tabela de componente optativo. Nenhum valor é exibido para não
-            apresentar dado fictício.
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-around font-extrabold text-slate-800">
-            <span>Nota: <strong className="text-slate-500 font-mono">—</strong></span>
-            <span>Frequência: <strong className="text-slate-500 font-mono">—</strong></span>
-          </div>
-        </div>
-      </div>
 
       {/* Footer Back Button */}
       <div className="flex justify-end pt-2">

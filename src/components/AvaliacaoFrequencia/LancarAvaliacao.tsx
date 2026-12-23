@@ -858,25 +858,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         )}
       </div>
 
-      {/* BLOCO 4: Componente Optativo */}
-      <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-3">
-        <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-          Componente Curricular Optativo
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-slate-600 font-semibold">
-            O contrato atual não possui tabela de componente optativo. Nenhum valor é exibido para não
-            apresentar dado fictício.
-          </div>
-
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-around font-extrabold text-slate-800">
-            <span>Nota Optativa: <strong className="text-slate-500 font-mono">—</strong></span>
-            <span>Frequência Optativa: <strong className="text-slate-500 font-mono">—</strong></span>
-          </div>
-        </div>
-      </div>
-
-      {/* Action Buttons Footer */}
       <div className="flex items-center justify-between pt-2">
         <button
           type="button"

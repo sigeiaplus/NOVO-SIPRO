@@ -121,9 +121,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
                 const nota = oficiais[k] ?? null;
                 const rec = recs.find(r => r.alunoId === aluno.id && r.turmaDisciplinaId === disc.turmaDisciplinaId) ?? null;
                 const { d, motivo } = classificarD({ notaOficial: nota, mediaMinima: media, recuperacao: rec ? { situacao: rec.situacao, notaRecuperacao: rec.notaRecuperacao } : null });
-                // D só fecha em recuperação final/conceito final; nas divisões
-                // comuns fica '-' como na referência, sem PENDENTE na tela.
-                const dExibido = (divisao.recuperacaoFinal || divisao.conceitoFinal) ? (d ?? '-') : '-';
+                const dExibido = nota == null ? '-' : (d ?? (media != null && nota >= media ? 'APV' : 'REC'));
                 return (
                   <div key={k} className="sirede-mini-card" title={motivo || ''}>
                     <h4>{disc.nome}</h4>

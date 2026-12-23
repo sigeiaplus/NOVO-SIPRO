@@ -6,6 +6,7 @@ import { fetchTurmasFromSupabase, isSupabaseReady } from '../../lib/supabase';
 import { GerarAulasDistribuicaoSemanal } from '../AvaliacaoFrequencia/GerarAulasDistribuicaoSemanal';
 import { RegistrarAulasFaltas } from '../AvaliacaoFrequencia/RegistrarAulasFaltas';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { TurmasCardsSeletor } from '../ui/TurmaCardQuadrado';
 
 /**
  * Módulo Aulas: lançamento de aulas e aulas dadas.
@@ -35,6 +36,7 @@ export const AulasMain: React.FC<AulasMainProps> = ({
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
   const [isLoadingDb, setIsLoadingDb] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [turmaSelecionada, setTurmaSelecionada] = useState<Turma | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -62,7 +64,7 @@ export const AulasMain: React.FC<AulasMainProps> = ({
     };
   }, [activeSchool.id]);
 
-  const voltar = () => onNavigate('modulo-aulas');
+  const voltar = () => setTurmaSelecionada(null);
 
   if (isLoadingDb) {
     return (
@@ -104,11 +106,24 @@ export const AulasMain: React.FC<AulasMainProps> = ({
     );
   }
 
+  if (!turmaSelecionada) {
+    return (
+      <div className="space-y-4 sirede-aulas-selecionar">
+        <div>
+          <h1 className="text-2xl font-black text-[#08234d]">{modo === 'lancamento' ? 'Lançamento de Aulas' : 'Aulas Dadas'}</h1>
+          <p className="text-xs font-semibold text-slate-600 mt-1">1. Selecione a turma. Depois você vai direto para a tela dela.</p>
+        </div>
+        <TurmasCardsSeletor turmas={dbTurmas} turmaId=""
+          onSelecionar={(id) => setTurmaSelecionada(dbTurmas.find((t) => t.id === id) || null)} />
+      </div>
+    );
+  }
+
   if (modo === 'lancamento') {
     return (
       <GerarAulasDistribuicaoSemanal
         activeSchool={activeSchool}
-        turmas={dbTurmas}
+        turmas={[turmaSelecionada]}
         onShowToast={onShowToast}
         onBack={voltar}
       />
@@ -118,7 +133,7 @@ export const AulasMain: React.FC<AulasMainProps> = ({
   return (
     <RegistrarAulasFaltas
       activeSchool={activeSchool}
-      turmas={dbTurmas}
+      turmas={[turmaSelecionada]}
       currentUser={currentUser}
       onShowToast={onShowToast}
       onBack={voltar}

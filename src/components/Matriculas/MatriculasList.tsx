@@ -77,12 +77,14 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const [applyTurma, setApplyTurma] = useState<boolean>(true);
   const [batchTurma, setBatchTurma] = useState<string>('');
   const [applySerie, setApplySerie] = useState<boolean>(false);
-  const [batchSerie, setBatchSerie] = useState<string>('1º Ano - Ensino Fundamental I');
+  const [batchSerie, setBatchSerie] = useState<string>('');
   const [applyAno, setApplyAno] = useState<boolean>(false);
   const [batchAno, setBatchAno] = useState<string>('2026');
 
   // Multiselect state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [filtroNascimento, setFiltroNascimento] = useState('');
+  const [filtroFiliacao, setFiltroFiliacao] = useState('');
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filteredMatriculas.length && filteredMatriculas.length > 0) {
@@ -117,59 +119,36 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     return Array.from(setAnos).sort().reverse();
   }, [matriculas]);
 
-  const turmasDisponiveis = useMemo(() => {
-    const setTurmas = new Set<string>();
-    matriculas.forEach((m) => {
-      const name = resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas);
-      if (name) setTurmas.add(name);
-    });
-    dbTurmas.forEach((t) => {
-      if (t.nome) setTurmas.add(t.nome);
-    });
-    allStudents.forEach((s) => {
-      if (s.escolaAtualId === activeSchool.id && (s.matricula?.turma || s.matricula?.turmaId)) {
-        const name = resolveTurmaName(s.matricula.turma, s.matricula.turmaId, dbTurmas);
-        if (name) setTurmas.add(name);
-      }
-    });
-    return Array.from(setTurmas).filter((t) => t && !isTurmaId(t)).sort();
-  }, [matriculas, dbTurmas, allStudents, activeSchool.id]);
+  const turmasDisponiveis = useMemo(
+    () => [...new Set(dbTurmas.map((t) => t.nome).filter(Boolean))].sort(),
+    [dbTurmas],
+  );
 
   const seriesDisponiveis = useMemo(() => {
     const setSeries = new Set<string>();
     matriculas.forEach((m) => {
       if (m.serie) setSeries.add(m.serie);
     });
-    const padrao = [
-      '1º Ano - Ensino Fundamental I',
-      '2º Ano - Ensino Fundamental I',
-      '3º Ano - Ensino Fundamental I',
-      '4º Ano - Ensino Fundamental I',
-      '5º Ano - Ensino Fundamental I',
-      '6º Ano - Ensino Fundamental II',
-      '7º Ano - Ensino Fundamental II',
-      '8º Ano - Ensino Fundamental II',
-      '9º Ano - Ensino Fundamental II',
-      '1º Ano - Ensino Médio',
-      '2º Ano - Ensino Médio',
-      '3º Ano - Ensino Médio',
-    ];
-    padrao.forEach((p) => setSeries.add(p));
+    dbTurmas.forEach((t) => { if (t.serie) setSeries.add(t.serie); });
     return Array.from(setSeries);
   }, [matriculas]);
 
   // Filtered matrículas
+  const camposAluno = [filters.nomeAluno.trim().length >= 2, filtroNascimento.trim() !== '', filtroFiliacao.trim().length >= 2].filter(Boolean).length;
+  const podeBuscarAluno = filters.simade.trim() !== '' || filters.inep.trim() !== '' || camposAluno >= 2;
   const filteredMatriculas = useMemo(() => {
+    if (!podeBuscarAluno) return [];
     return matriculas.filter((m) => {
+      const aluno = allStudents.find((a) => a.id === m.alunoId);
+      if (filtroNascimento.trim()) {
+        const nasc = (aluno?.dataNascimento || '').replace(/\D/g, '');
+        const busca = filtroNascimento.replace(/\D/g, '');
+        const invertida = busca.length === 8 ? busca.slice(4) + busca.slice(2, 4) + busca.slice(0, 2) : busca;
+        if (!nasc.includes(busca) && !nasc.includes(invertida)) return false;
+      }
+      if (filtroFiliacao.trim() && !(aluno?.filiacao || []).some((f) => f.nome.toLowerCase().includes(filtroFiliacao.trim().toLowerCase()))) return false;
       if (filters.anoLetivo !== 'TODOS' && String(m.anoLetivo) !== filters.anoLetivo) {
         return false;
-      }
-      if (filters.turma !== 'TODAS') {
-        if (filters.turma === 'SEM_TURMA') {
-          if (m.turmaNome && m.turmaNome.trim() !== '') return false;
-        } else if (m.turmaNome !== filters.turma) {
-          return false;
-        }
       }
       if (filters.serie !== 'TODAS' && m.serie !== filters.serie) {
         return false;
@@ -199,7 +178,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
       return true;
     });
-  }, [matriculas, filters]);
+  }, [matriculas, filters, podeBuscarAluno, filtroNascimento, filtroFiliacao, allStudents]);
 
   // Paginated matrículas
   const totalPages = Math.ceil(filteredMatriculas.length / itemsPerPage) || 1;
@@ -219,6 +198,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       cpf: '',
       inep: '',
     });
+    setFiltroNascimento(''); setFiltroFiliacao('');
     setCurrentPage(1);
   };
 
@@ -294,7 +274,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center space-x-2 text-xs font-black text-slate-800 uppercase tracking-wider">
             <Filter className="w-4 h-4 text-sky-600" />
-            <span>Filtros de Pesquisa de Matrícula</span>
+            <span>Pesquisar aluno</span><span className="normal-case font-semibold text-slate-500">Preencha mais de um campo. Só INEP ou matrícula busca sozinho.</span>
           </div>
 
           <button
@@ -374,25 +354,10 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
             ]}
           />
 
-          {/* Turma */}
-          <CustomSelect
-            label="Turma"
-            value={filters.turma}
-            onChange={(val) => {
-              setFilters({ ...filters, turma: val });
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: 'TODAS', label: 'Todas as Turmas' },
-              { value: 'SEM_TURMA', label: '-- Não Enturmados --' },
-              ...turmasDisponiveis.map((t) => ({ value: t, label: t })),
-            ]}
-          />
-
           {/* SIMADE */}
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Código SIMADE
+              Código de matrícula
             </label>
             <input
               type="text"
@@ -423,6 +388,18 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
             />
           </div>
 
+          <div>
+            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Data de nascimento</label>
+            <input type="text" placeholder="DD/MM/AAAA" value={filtroNascimento}
+              onChange={(e) => { setFiltroNascimento(e.target.value); setCurrentPage(1); }}
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
+          </div>
+          <div>
+            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Filiação</label>
+            <input type="text" placeholder="Nome da mãe/pai/responsável" value={filtroFiliacao}
+              onChange={(e) => { setFiltroFiliacao(e.target.value); setCurrentPage(1); }}
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
+          </div>
           {/* CPF */}
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
@@ -494,7 +471,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               <GraduationCap className="w-6 h-6" />
             </div>
             <p className="text-sm font-bold text-slate-800">
-              Nenhuma matrícula encontrada com os filtros selecionados.
+              {podeBuscarAluno ? 'Nenhuma matrícula encontrada com os filtros selecionados.' : 'Preencha mais de um campo para pesquisar. Nenhum aluno é listado sem filtro.'}
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               Tente redefinir os filtros ou clique em "Nova Matrícula" para registrar um aluno nesta escola.

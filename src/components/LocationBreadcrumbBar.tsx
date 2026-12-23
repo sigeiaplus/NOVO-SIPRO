@@ -159,7 +159,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   };
 
   return (
-    <div className="relative z-40 bg-white/80 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5 animate-in fade-in">
+    <div className="relative z-30 bg-white border border-slate-200/90 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-4 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
 
       {/* Caminho: Início › Módulo › Tela. O balão azul é clicável. */}
       <div className="flex items-center space-x-1.5 text-xs text-slate-600 font-medium min-w-0 flex-1">
@@ -187,7 +187,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
                   {menuAberto && (
                     <div
                       role="menu"
-                      className="absolute left-0 top-full mt-2 z-50 w-64 max-w-[85vw] bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 animate-in fade-in"
+                      className="absolute left-0 top-full mt-2 z-50 w-64 max-w-[85vw] bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5"
                     >
                       <p className="px-3 pt-2 pb-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400">
                         {balaoNaTela ? `Outras telas de ${crumbs[1]}` : 'Módulos'}

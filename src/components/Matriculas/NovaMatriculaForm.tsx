@@ -44,7 +44,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
 }) => {
   // Toggle between selecting existing student or creating new
   const [isNewStudentMode, setIsNewStudentMode] = useState<boolean>(!initialEditMatricula && false);
-  const [studentSearchQuery, setStudentSearchQuery] = useState<string>('');
+  const [buscaAluno, setBuscaAluno] = useState({ nome: '', matricula: '', inep: '', nascimento: '', filiacao: '' });
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(() => {
     if (initialEditMatricula) {
       return allStudents.find((s) => s.id === initialEditMatricula.alunoId) || null;
@@ -84,7 +84,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
     } catch {}
     return {
       anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : '2026',
-      serie: initialEditMatricula?.serie || '5º Ano - Ensino Fundamental I',
+      serie: initialEditMatricula?.serie || '',
       turmaId: initialEditMatricula?.turmaId || '',
       turmaNome: initialEditMatricula?.turmaNome || '',
       tipoMatricula: (initialEditMatricula?.tipoMatricula as TipoMatricula) || 'Regular',
@@ -123,15 +123,22 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
     });
   }, [activeSchool.id, allStudents]);
 
-  // Filter students for live search
-  const filteredSearchStudents = allStudents.filter((s) => {
-    if (!studentSearchQuery.trim()) return false;
-    const q = studentSearchQuery.toLowerCase();
-    const nome = s.nomeCompleto.toLowerCase();
-    const simade = (s.codigoSimade || '').trim().toLowerCase();
-    const cpf = (s.documentos?.cpf || '').replace(/\D/g, '');
-    const inep = (s.codigoInep || '').trim();
-    return nome.includes(q) || simade.includes(q) || cpf.includes(q.replace(/\D/g, '')) || inep.includes(q);
+  // LGPD: filtro complexo obrigatório. Só INEP/matrícula sozinho, ou 2+ campos.
+  const camposBusca = [buscaAluno.nome.trim().length >= 2, buscaAluno.nascimento.trim() !== '', buscaAluno.filiacao.trim().length >= 2].filter(Boolean).length;
+  const podeBuscarAluno = buscaAluno.matricula.trim() !== '' || buscaAluno.inep.trim() !== '' || camposBusca >= 2;
+  const filteredSearchStudents = !podeBuscarAluno ? [] : allStudents.filter((s) => {
+    const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    if (buscaAluno.nome.trim() && !norm(s.nomeCompleto).includes(norm(buscaAluno.nome))) return false;
+    if (buscaAluno.matricula.trim() && !norm(s.codigoSimade).includes(norm(buscaAluno.matricula))) return false;
+    if (buscaAluno.inep.trim() && !norm(s.codigoInep).includes(norm(buscaAluno.inep))) return false;
+    if (buscaAluno.nascimento.trim()) {
+      const nasc = (s.dataNascimento || '').replace(/\D/g, '');
+      const busca = buscaAluno.nascimento.replace(/\D/g, '');
+      const invertida = busca.length === 8 ? busca.slice(4) + busca.slice(2, 4) + busca.slice(0, 2) : busca;
+      if (!nasc.includes(busca) && !nasc.includes(invertida)) return false;
+    }
+    if (buscaAluno.filiacao.trim() && !(s.filiacao || []).some((f) => norm(f.nome).includes(norm(buscaAluno.filiacao)))) return false;
+    return true;
   }).slice(0, 5);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -153,7 +160,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
 
     const anoLetivoNum = Number(matriculaForm.anoLetivo) || 2026;
     const targetStudentId = isNewStudentMode
-      ? `temp-std-${Date.now()}`
+      ? crypto.randomUUID()
       : selectedStudent?.id || initialEditMatricula?.alunoId;
 
     if (!targetStudentId) {
@@ -179,7 +186,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
     setSaving(true);
     try {
       const matriculaPayload: Partial<Matricula> = {
-        id: initialEditMatricula?.id || `mat-${anoLetivoNum}-${Date.now()}`,
+        id: initialEditMatricula?.id || crypto.randomUUID(),
         alunoId: targetStudentId,
         anoLetivo: anoLetivoNum,
         serie: matriculaForm.serie,
@@ -331,29 +338,30 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
             {!isNewStudentMode ? (
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold text-slate-700">
-                  Pesquisar Aluno Cadastrado (Nome, CPF ou INEP)
+                  Pesquisar aluno
                 </label>
-
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="Digite o nome, SIMADE, INEP ou CPF do aluno..."
-                    value={studentSearchQuery}
-                    onChange={(e) => setStudentSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium"
-                  />
-                  <Search className="w-4.5 h-4.5 text-slate-400 absolute left-3.5 top-3" />
+                <p className="text-[11px] font-semibold text-slate-500">Preencha mais de um campo (ex.: nome + nascimento). Só INEP ou matrícula busca sozinho.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {([
+                    ['nome', 'Nome completo'], ['matricula', 'Código de matrícula'], ['inep', 'INEP'],
+                    ['nascimento', 'Nascimento DD/MM/AAAA'], ['filiacao', 'Filiação'],
+                  ] as const).map(([campo, rotulo]) => (
+                    <input key={campo} type="text" placeholder={rotulo} aria-label={rotulo}
+                      value={buscaAluno[campo]}
+                      onChange={(e) => setBuscaAluno({ ...buscaAluno, [campo]: e.target.value })}
+                      className="w-full px-3 py-2.5 text-xs border border-slate-300 rounded-xl font-medium" />
+                  ))}
                 </div>
 
                 {/* Dropdown Live Results */}
-                {studentSearchQuery.trim() && filteredSearchStudents.length > 0 && (
+                {podeBuscarAluno && filteredSearchStudents.length > 0 && (
                   <div className="border border-slate-200 rounded-2xl bg-white shadow-lg divide-y divide-slate-100 overflow-hidden max-h-48 overflow-y-auto">
                     {filteredSearchStudents.map((s) => (
                       <div
                         key={s.id}
                         onClick={() => {
                           setSelectedStudent(s);
-                          setStudentSearchQuery('');
+                          setBuscaAluno({ nome: '', matricula: '', inep: '', nascimento: '', filiacao: '' });
                         }}
                         className="p-3 hover:bg-sky-50 cursor-pointer transition-all flex items-center justify-between text-xs"
                       >
@@ -582,20 +590,21 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
             {/* Turma */}
             <CustomSelect
               label="Turma de Enturmação"
-              value={matriculaForm.turmaNome}
+              value={matriculaForm.turmaId}
               onChange={(val) => {
-                const matchedTurma = schoolTurmas.find((t) => t.nome === val);
+                const matchedTurma = schoolTurmas.find((t) => t.id === val);
                 setMatriculaForm({
                   ...matriculaForm,
-                  turmaNome: val,
-                  turmaId: matchedTurma?.id || (val ? `TURMA-${val.substring(0, 3)}` : '')
+                  turmaNome: matchedTurma?.nome || '',
+                  turmaId: matchedTurma?.id || '',
+                  serie: matchedTurma?.serie || matriculaForm.serie,
                 });
               }}
               searchable
-              placeholder="-- Aguardando Enturmação --"
+              placeholder={schoolTurmas.length ? "-- Aguardando Enturmação --" : "Sem turmas reais nesta escola"}
               options={[
                 { value: '', label: '-- Aguardando Enturmação --' },
-                ...schoolTurmas.map((t) => ({ value: t.nome, label: t.nome, description: t.serie })),
+                ...schoolTurmas.map((t) => ({ value: t.id, label: t.nome, description: t.serie })),
               ]}
             />
 

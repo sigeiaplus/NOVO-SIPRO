@@ -64,10 +64,8 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     nomeFiliacao: '',
   });
 
-  const [modoFiltro, setModoFiltro] = useState<'simples' | 'complexo'>('simples');
-  const [filtroTurma, setFiltroTurma] = useState('');
-  // Lista direta: só alunos reais da escola ativa, filtro opcional.
-  const [hasSearched, setHasSearched] = useState<boolean>(true);
+  // LGPD: filtro complexo obrigatório, sem pesquisar por turma, sem listar todos.
+  const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [searchResults, setSearchResults] = useState<Student[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   
@@ -100,24 +98,15 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     () => students.filter((aluno) => aluno.escolaAtualId === activeSchool.id),
     [students, activeSchool.id],
   );
-  const turmasDisponiveis = useMemo(
-    () => [...new Set(alunosDaEscola.map((a) => a.matricula?.turma).filter(Boolean) as string[])].sort(),
-    [alunosDaEscola],
-  );
-  useEffect(() => { setSearchResults(alunosDaEscola); setHasSearched(true); }, [alunosDaEscola]);
-
-  const isSearchValid = true;
+  const isSearchValid = checkCanSearch();
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setHasSearched(true);
     setCurrentPage(1);
+    if (!checkCanSearch()) { setSearchResults([]); setHasSearched(false); return; }
     const filtered = alunosDaEscola.filter((aluno) => {
       if (!nomeCorrespondeAluno(aluno.nomeCompleto, filters.nomeAluno)) return false;
-      if (modoFiltro === 'simples') {
-        if (filtroTurma && aluno.matricula?.turma !== filtroTurma) return false;
-        return true;
-      }
       if (filters.codigoSimade.trim() && !normAluno(aluno.codigoSimade).includes(normAluno(filters.codigoSimade))) return false;
       if (filters.codigoInep.trim() && !normAluno(aluno.codigoInep).includes(normAluno(filters.codigoInep))) return false;
       if (filters.dataNascimento.trim()) {
@@ -141,9 +130,8 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
       dataNascimento: '',
       nomeFiliacao: '',
     });
-    setFiltroTurma('');
-    setHasSearched(true);
-    setSearchResults(alunosDaEscola);
+    setHasSearched(false);
+    setSearchResults([]);
     setCurrentPage(1);
   };
 
@@ -262,30 +250,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
         </div>
 
         <form onSubmit={handleSearch} className="space-y-3 w-full">
-          <div className="flex gap-1 bg-sky-50 border border-sky-200 rounded-xl p-1 w-fit max-w-full">
-            {(['simples', 'complexo'] as const).map((modo) => (
-              <button key={modo} type="button" onClick={() => setModoFiltro(modo)}
-                className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase cursor-pointer ${modoFiltro === modo ? 'bg-sky-600 text-white' : 'text-sky-900'}`}>
-                Filtro {modo}
-              </button>
-            ))}
-          </div>
-          {modoFiltro === 'simples' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end w-full">
-              <div className="min-w-0">
-                <label className="block text-xs font-extrabold text-sky-900 mb-1">Nome do aluno</label>
-                <input type="text" placeholder="Primeiro e segundo nome, ou nome completo" value={filters.nomeAluno}
-                  onChange={(e) => setFilters({ ...filters, nomeAluno: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" />
-              </div>
-              <div className="min-w-0">
-                <label className="block text-xs font-extrabold text-sky-900 mb-1">Turma</label>
-                <select value={filtroTurma} onChange={(e) => setFiltroTurma(e.target.value)} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800">
-                  <option value="">Todas as turmas</option>
-                  {turmasDisponiveis.map((turma) => <option key={turma} value={turma}>{turma}</option>)}
-                </select>
-              </div>
-            </div>
-          ) : (
+          <p className="text-xs font-semibold text-slate-600">Preencha mais de um campo (ex.: nome + nascimento, nome + filiação). Só INEP ou matrícula busca sozinho.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-end w-full">
               <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Nome do aluno</label>
                 <input type="text" placeholder="Nome completo" value={filters.nomeAluno}
@@ -303,14 +268,13 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 <input type="text" placeholder="Nome da mãe/pai/responsável" value={filters.nomeFiliacao}
                   onChange={(e) => setFilters({ ...filters, nomeFiliacao: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
             </div>
-          )}
           <div className="flex items-center gap-3 justify-end w-full">
             <button type="button" onClick={handleClear}
               className="rounded-full px-6 py-2.5 text-xs font-extrabold text-sky-700 border-2 border-sky-600 hover:bg-sky-50 uppercase tracking-wider cursor-pointer flex items-center gap-2">
               Limpar <RotateCcw className="w-3.5 h-3.5" />
             </button>
-            <button type="submit"
-              className="rounded-full px-8 py-2.5 text-xs font-extrabold uppercase tracking-wider bg-sky-600 hover:bg-sky-700 text-white cursor-pointer flex items-center gap-2">
+            <button type="submit" disabled={!isSearchValid}
+              className="rounded-full px-8 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-extrabold uppercase tracking-wider bg-sky-600 hover:bg-sky-700 text-white cursor-pointer flex items-center gap-2">
               Filtrar <Search className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -349,10 +313,10 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                         <ShieldAlert className="w-6 h-6" />
                       </div>
                       <p className="font-bold text-slate-800 text-sm">
-                        Nenhum aluno nesta escola
+                        Pesquise para ver alunos
                       </p>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                        Nenhum aluno real da escola ativa para esse filtro.
+                        Preencha mais de um campo. Só INEP ou matrícula busca sozinho.
                       </p>
                     </div>
                   </td>

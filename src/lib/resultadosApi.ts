@@ -20,9 +20,9 @@ export function classificarD(params: {
   const nota = params.notaOficial;
   if (nota >= media) return { d: 'APV', notaConsiderada: nota };
   const rec = params.recuperacao;
-  if (!rec) return { d: null, notaConsiderada: nota, motivo: 'abaixo da média sem recuperação prevista: decisão pedagógica pendente' };
+  if (!rec) return { d: 'REC', notaConsiderada: nota, motivo: 'abaixo da média: em recuperação' };
   if (rec.situacao === 'pendente' || rec.situacao === 'em_andamento') return { d: 'REC', notaConsiderada: nota };
-  if (rec.situacao === 'cancelada') return { d: null, notaConsiderada: nota, motivo: 'recuperação cancelada' };
+  if (rec.situacao === 'cancelada') return { d: 'REC', notaConsiderada: nota, motivo: 'abaixo da média: em recuperação' };
   if (rec.situacao === 'concluida') {
     if (rec.notaRecuperacao === null || rec.notaRecuperacao === undefined) {
       return { d: null, notaConsiderada: nota, motivo: 'recuperação concluída sem nota válida' };

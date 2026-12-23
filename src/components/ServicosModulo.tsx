@@ -84,7 +84,7 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Pesquisar Aluno',
-        descricao: 'Ache um aluno pelo nome ou matrícula.',
+        descricao: 'Ache um aluno com filtro completo, sem listar todos.',
         view: 'pesquisar-aluno',
         icon: Search,
       },
@@ -191,7 +191,7 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
   if (!info) return null;
 
   return (
-    <div className="space-y-5 pb-12 animate-fade-in">
+    <div className={`space-y-5 pb-12 sirede-modulo ${modulo}`}>
       <div className="space-y-1">
         <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2">
           <Building2 className="w-6 h-6 text-[#12a437] shrink-0" />
@@ -210,10 +210,10 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
               key={servico.view}
               type="button"
               onClick={() => onNavigate(servico.view)}
-              className="text-left bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-orange-300 hover:bg-orange-50/60 active:scale-[0.99] transition-all cursor-pointer space-y-3"
+              className="sirede-servico-card text-left bg-white p-5 cursor-pointer space-y-3"
             >
               <div className="flex items-start justify-between gap-2">
-                <div className="p-3 rounded-2xl bg-orange-100 text-[#0c326f]">
+                <div className="sirede-servico-icone p-3">
                   <Icon className="w-6 h-6" />
                 </div>
                 {servico.emBreve && (
