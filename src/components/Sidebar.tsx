@@ -54,8 +54,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentView,
   onNavigate,
 }) => {
-  if (!isOpen) return null;
-
   const moduloAtivo = moduloDaView(currentView);
 
   const handleClick = (id: string) => {
@@ -69,11 +67,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       {/* Backdrop for mobile overlays */}
       <div
-        className="fixed inset-0 bg-orange-950/40 backdrop-blur-xs z-40 lg:hidden"
+        className={`fixed inset-0 bg-orange-950/40 backdrop-blur-xs z-40 lg:hidden transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={onClose}
+        aria-hidden="true"
       />
 
-      <aside className="fixed top-16 left-0 bottom-0 w-64 max-w-[85vw] bg-white text-black border-r border-orange-100 z-50 flex flex-col shadow-xl transition-all duration-300">
+      <aside aria-hidden={!isOpen} className={`fixed top-16 left-0 bottom-0 w-64 max-w-[85vw] bg-white text-black border-r border-orange-100 z-50 flex flex-col shadow-xl transition-transform duration-300 ease-in-out ${isOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'}`}>
         <div className="p-3.5 border-b border-orange-200 bg-orange-100/80 flex items-center justify-between">
           <span className="text-xs font-extrabold uppercase tracking-wider text-[#0c326f]">Menu</span>
           <button

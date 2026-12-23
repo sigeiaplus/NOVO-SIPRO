@@ -676,7 +676,7 @@ export default function App() {
         />
 
         {/* Primary Content Container */}
-        <main className={`sirede-entrada flex-1 p-3 sm:p-4 w-full min-w-0 bg-[#eef4fb] ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
+        <main className={`sirede-entrada flex-1 p-3 sm:p-4 w-full min-w-0 bg-[#eef4fb] transition-[padding] duration-300 ease-in-out ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
           
           {/* Location / Path indicator bar */}
           <LocationBreadcrumbBar
