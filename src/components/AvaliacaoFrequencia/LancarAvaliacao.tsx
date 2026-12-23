@@ -129,12 +129,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     .reduce((acc, d) => acc + d.valorDivisao, 0);
   const notaMaximaRecuperacao =
     somaMaximaAnual > 0 ? somaMaximaAnual : divisaoAtual?.valorDivisao ?? 100;
-  // Elegível automática: nota anual oficial abaixo da média anual
-  // configurada. Fora disso é inclusão manual, com justificativa.
+  // Justificativa é só da inclusão manual: aluno incluído pelo card
+  // nesta sessão ou recuperação já registrada com justificativa.
+  // Elegível automática (abaixo da média OU frequência estourada) e
+  // disciplina sem recuperação não mostram campo de justificativa.
   const precisaJustificativa = (alunoId: string, tdId: string) => {
     if (!ehRecuperacaoFinal) return false;
-    const soma = dbSomaOriginal[cellKey(alunoId, tdId)];
-    return !(soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual);
+    const key = cellKey(alunoId, tdId);
+    return incluidosRecCelula.includes(key) || !!dbRecuperacoes[key]?.justificativa;
   };
   // Recuperação naquela disciplina: abaixo da média, frequência estourada,
   // já registrada ou incluído manualmente. Sem isso, sem campo de
@@ -618,7 +620,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     // Erro: não recarrega, para não apagar o que foi digitado; o botão
     // continua habilitado (dirty) para tentar salvar de novo.
     if (!houveErro) setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, incluidosRecCelula, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
 
 
   return (
