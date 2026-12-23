@@ -48,6 +48,24 @@ export const MODULOS: Record<string, ModuloInfo> = {
     titulo: 'Matriz Curricular',
     servicos: [
       {
+        titulo: 'Período Letivo',
+        descricao: 'Anos letivos, datas de início e término.',
+        view: 'matriz-periodo',
+        icon: CalendarDays,
+      },
+      {
+        titulo: 'Divisões',
+        descricao: 'Trimestres e demais divisões do ano letivo.',
+        view: 'matriz-divisao',
+        icon: ListChecks,
+      },
+      {
+        titulo: 'Parâmetros',
+        descricao: 'Regras da matriz: média, frequência mínima e afins.',
+        view: 'matriz-parametro',
+        icon: ClipboardList,
+      },
+      {
         titulo: 'Matriz Curricular',
         descricao: 'As matrizes da escola, organizadas por etapa e ano.',
         view: 'matriz-matriz',
@@ -58,24 +76,6 @@ export const MODULOS: Record<string, ModuloInfo> = {
         descricao: 'Disciplinas de cada matriz, com carga horária.',
         view: 'matriz-componentes',
         icon: BookOpen,
-      },
-      {
-        titulo: 'Parâmetros',
-        descricao: 'Regras da matriz: média, frequência mínima e afins.',
-        view: 'matriz-parametro',
-        icon: ClipboardList,
-      },
-      {
-        titulo: 'Divisões',
-        descricao: 'Trimestres e demais divisões do ano letivo.',
-        view: 'matriz-divisao',
-        icon: ListChecks,
-      },
-      {
-        titulo: 'Período Letivo',
-        descricao: 'Anos letivos, datas de início e término.',
-        view: 'matriz-periodo',
-        icon: CalendarDays,
       },
     ],
   },
