@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, RefreshCw, School as SchoolIcon } from 'lucide-react';
+import { AlertTriangle, School as SchoolIcon } from 'lucide-react';
 import { School, SiproUser } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
 import { fetchTurmasFromSupabase, isSupabaseReady } from '../../lib/supabase';
 import { GerarAulasDistribuicaoSemanal } from '../AvaliacaoFrequencia/GerarAulasDistribuicaoSemanal';
 import { RegistrarAulasFaltas } from '../AvaliacaoFrequencia/RegistrarAulasFaltas';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 /**
  * Módulo Aulas: lançamento de aulas e aulas dadas.
@@ -65,15 +66,7 @@ export const AulasMain: React.FC<AulasMainProps> = ({
 
   if (isLoadingDb) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6">
-        <div className="relative flex items-center justify-center">
-          <div className="w-12 h-12 border-4 border-orange-200 border-t-[#12a437] rounded-full animate-spin"></div>
-          <RefreshCw className="w-5 h-5 text-[#0e8a2e] absolute animate-pulse" />
-        </div>
-        <p className="text-xs font-black text-slate-800 uppercase tracking-widest">
-          Carregando informações...
-        </p>
-      </div>
+      <CarregandoPadrao tela="turmas" className="my-6" />
     );
   }
 

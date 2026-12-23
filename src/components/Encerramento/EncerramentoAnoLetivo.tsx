@@ -8,13 +8,18 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
+  Eye,
   FileWarning,
   Info,
   Loader2,
   Lock,
+  MessageSquare,
   RefreshCw,
+  Send,
   ShieldAlert,
   Users,
+  Wrench,
+  X,
   XCircle,
 } from 'lucide-react';
 import { School, SiproUser } from '../../types/student';
@@ -22,20 +27,82 @@ import {
   AnaliseAluno,
   AnaliseTurmaEncerramento,
   EncerramentoRegistro,
+  OpcaoResultadoFinalAlterado,
+  PendenciaEstruturadaEncerramento,
   SQL_ENCERRAMENTO_ARQUIVO,
   TurmaAtivaEncerramento,
   analisarTurmaEncerramento,
   encerrarAlunos,
   fetchEncerramentosEscola,
   fetchTurmasAtivasEncerramento,
+  rotuloResultadoFinalAlterado,
 } from '../../lib/encerramentoAnoLetivoApi';
 import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
 import { fetchRecuperacoes, recuperacoesPendentes } from '../../lib/recuperacoesApi';
+
+export interface ContextoPendenciaEncerramento {
+  tipo: string;
+  view: string;
+  escolaId: string;
+  turmaId: string | null;
+  turmaNome: string | null;
+  alunoId: string | null;
+  disciplinaId: string | null;
+  turmaDisciplinaId: string | null;
+  divisaoId: string | null;
+}
 
 interface EncerramentoAnoLetivoProps {
   activeSchool: School;
   currentUser: SiproUser | null;
   onShowToast: (message: string, type?: 'success' | 'info' | 'warning') => void;
+  /** Navegação existente do App (handleNavigateView). */
+  onNavigate?: (viewId: string) => void;
+  /** Se informado, recebe o clique da coluna Ação das pendências no lugar
+   *  da navegação simples, com o contexto completo da pendência. */
+  onResolverPendencia?: (tipo: string, contexto: ContextoPendenciaEncerramento) => void;
+}
+
+// ── Observação extra por aluno ("chat") ──────────────────────────────
+// NÃO há tabela/campo existente confirmado para observação livre por aluno
+// no encerramento. Até o SQL criar essa estrutura, o histórico fica no
+// localStorage deste navegador (por escola+turma+aluno), declarado na tela.
+interface ObservacaoAluno {
+  id: string;
+  texto: string;
+  autor: string;
+  dataHora: string;
+}
+
+function chaveObservacoes(escolaId: string, turmaId: string, alunoId: string): string {
+  return `sirede:encerramento:observacoes:${escolaId}:${turmaId}:${alunoId}`;
+}
+
+function lerObservacoes(escolaId: string, turmaId: string, alunoId: string): ObservacaoAluno[] {
+  try {
+    const bruto = localStorage.getItem(chaveObservacoes(escolaId, turmaId, alunoId));
+    const lista = bruto ? JSON.parse(bruto) : [];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+function badgeResultadoAlterado(rotulo: string, opcao: OpcaoResultadoFinalAlterado) {
+  const aprovado = opcao.startsWith('aprovado');
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border ${
+        aprovado
+          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          : 'bg-rose-50 text-rose-800 border-rose-200'
+      }`}
+      title="Resultado final alterado manualmente"
+    >
+      {aprovado ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
+      {rotulo}
+    </span>
+  );
 }
 
 function formatarNota(valor: number | null | undefined): string {
@@ -79,6 +146,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   activeSchool,
   currentUser,
   onShowToast,
+  onNavigate,
+  onResolverPendencia,
 }) => {
   const escolaId = activeSchool?.id ?? '';
 
@@ -103,11 +172,26 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [salvando, setSalvando] = useState<boolean>(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [pendenciasValidacao, setPendenciasValidacao] = useState<PendenciaEncerramento[]>([]);
+  // Alteração manual do resultado final por aluno: valor = opção ou
+  // "aprovado-recuperacao-final:<divisaoId>". Vazio = resultado calculado.
+  const [alteracoes, setAlteracoes] = useState<Record<string, string>>({});
+  const [confirmouAlteracao, setConfirmouAlteracao] = useState<boolean>(false);
+  // Olho (notas/faltas/situação) + observações do aluno.
+  const [alunoOlho, setAlunoOlho] = useState<AnaliseAluno | null>(null);
+  const [abaOlho, setAbaOlho] = useState<'notas' | 'observacoes'>('notas');
+  const [textoObservacao, setTextoObservacao] = useState<string>('');
+  const [observacoesVersao, setObservacoesVersao] = useState<number>(0);
+  // Recuperações pendentes entram na tabela de pendências (e no bloqueio).
+  const [pendenciasRecuperacao, setPendenciasRecuperacao] = useState<PendenciaEstruturadaEncerramento[]>([]);
+  const [erroRecuperacao, setErroRecuperacao] = useState<string | null>(null);
+  const [carregandoRecuperacao, setCarregandoRecuperacao] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!mostrarConfirmacao) return;
+    if (!mostrarConfirmacao && !alunoOlho) return;
     const aoTeclar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !salvando) setMostrarConfirmacao(false);
+      if (e.key !== 'Escape') return;
+      if (alunoOlho) setAlunoOlho(null);
+      else if (!salvando) setMostrarConfirmacao(false);
     };
     document.addEventListener('keydown', aoTeclar);
     const overflowAnterior = document.body.style.overflow;
@@ -116,7 +200,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       document.removeEventListener('keydown', aoTeclar);
       document.body.style.overflow = overflowAnterior;
     };
-  }, [mostrarConfirmacao, salvando]);
+  }, [mostrarConfirmacao, salvando, alunoOlho]);
 
   const carregarEncerramentos = useCallback(async () => {
     if (!escolaId) return;
@@ -142,6 +226,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     setSelecionados(new Set());
     setJustificativa('');
     setErroAcao(null);
+    setAlteracoes({});
+    setAlunoOlho(null);
     carregarTurmas();
     carregarEncerramentos();
   }, [escolaId, carregarTurmas, carregarEncerramentos]);
@@ -153,6 +239,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       setAnalise(null);
       setSelecionados(new Set());
       setErroAcao(null);
+      setAlteracoes({});
+      setConfirmouAlteracao(false);
       const res = await analisarTurmaEncerramento(turma.id, escolaId);
       setLoadingAnalise(false);
       if (res.error || !res.data) {
@@ -251,16 +339,206 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     });
   };
 
+  // Recuperações pendentes: mesma fonte da validação de confirmação,
+  // agora também na tabela de pendências (antes de liberar o encerramento).
+  const carregarPendenciasRecuperacao = useCallback(async () => {
+    if (!analise) {
+      setPendenciasRecuperacao([]);
+      setErroRecuperacao(null);
+      setCarregandoRecuperacao(false);
+      return;
+    }
+    setCarregandoRecuperacao(true);
+    const tdIds = analise.disciplinas.map((d) => d.turmaDisciplinaId);
+    const res = await fetchRecuperacoes({ turmaDisciplinaIds: tdIds });
+    setCarregandoRecuperacao(false);
+    if (res.error) {
+      setErroRecuperacao(res.error);
+      setPendenciasRecuperacao([]);
+      return;
+    }
+    setErroRecuperacao(null);
+    const nomeAluno = new Map(analise.alunos.map((a) => [a.alunoId, a.nome]));
+    const discPorTd = new Map(analise.disciplinas.map((d) => [d.turmaDisciplinaId, d]));
+    setPendenciasRecuperacao(
+      recuperacoesPendentes(res.data).map((r) => ({
+        id: `recuperacao|${r.id}`,
+        tipo: 'recuperacao',
+        componenteCurricular: discPorTd.get(r.turmaDisciplinaId)?.disciplinaNome ?? '—',
+        pendencia: `Recuperação pendente ou sem nota válida de ${nomeAluno.get(r.alunoId) ?? r.alunoId} (situação: ${r.situacao}).`,
+        acaoLabel: 'Lançar recuperação',
+        view: 'avaliacao-frequencia',
+        alunoId: r.alunoId,
+        alunoNome: nomeAluno.get(r.alunoId) ?? null,
+        disciplinaId: discPorTd.get(r.turmaDisciplinaId)?.disciplinaId ?? null,
+        turmaDisciplinaId: r.turmaDisciplinaId,
+        divisaoId: r.divisaoId,
+      }))
+    );
+  }, [analise]);
+
+  useEffect(() => {
+    carregarPendenciasRecuperacao();
+  }, [carregarPendenciasRecuperacao]);
+
+  // Tabela de pendências: análise + recuperações. Pendência só de aluno já
+  // encerrado não bloqueia os demais.
+  const pendenciasTabela = useMemo<PendenciaEstruturadaEncerramento[]>(() => {
+    if (!analise) return [];
+    const linhas: PendenciaEstruturadaEncerramento[] = [];
+    for (const pend of [...analise.pendenciasEstruturadas, ...pendenciasRecuperacao]) {
+      if (pend.alunos && pend.alunos.length > 0) {
+        const restantes = pend.alunos.filter((a) => !encerradosPorAluno.has(a.id));
+        if (restantes.length === 0) continue;
+        if (restantes.length !== pend.alunos.length) {
+          const prefixo = pend.pendencia.split(/ \d+ aluno\(s\):/)[0];
+          linhas.push({
+            ...pend,
+            alunos: restantes,
+            alunoId: restantes.length === 1 ? restantes[0].id : null,
+            alunoNome: restantes.length === 1 ? restantes[0].nome : null,
+            pendencia: `${prefixo} ${restantes.length} aluno(s): ${restantes.map((a) => a.nome).join(', ')}.`,
+          });
+          continue;
+        }
+        linhas.push(pend);
+      } else if (pend.alunoId && encerradosPorAluno.has(pend.alunoId)) {
+        continue;
+      } else {
+        linhas.push(pend);
+      }
+    }
+    if (erroRecuperacao) {
+      linhas.push({
+        id: 'recuperacao-consulta',
+        tipo: 'recuperacao-consulta',
+        componenteCurricular: '— (recuperação)',
+        pendencia: `Não foi possível consultar as recuperações pendentes: ${erroRecuperacao}`,
+        acaoLabel: 'Tentar de novo',
+        view: 'encerramento-ano-letivo',
+      });
+    }
+    return linhas;
+  }, [analise, pendenciasRecuperacao, erroRecuperacao, encerradosPorAluno]);
+
+  const temPendencias = pendenciasTabela.length > 0;
+  // A tela de encerrar (seleção/confirmar) só aparece sem nenhuma pendência.
+  const mostrarTelaEncerrar = !!analise && !temPendencias && !carregandoRecuperacao;
+
+  const resolverPendencia = (pend: PendenciaEstruturadaEncerramento) => {
+    if (pend.tipo === 'recuperacao-consulta') {
+      carregarPendenciasRecuperacao();
+      return;
+    }
+    const contexto: ContextoPendenciaEncerramento = {
+      tipo: pend.tipo,
+      view: pend.view,
+      escolaId,
+      turmaId: turmaSelecionada?.id ?? null,
+      turmaNome: turmaSelecionada?.nome ?? null,
+      alunoId: pend.alunoId ?? null,
+      disciplinaId: pend.disciplinaId ?? null,
+      turmaDisciplinaId: pend.turmaDisciplinaId ?? null,
+      divisaoId: pend.divisaoId ?? null,
+    };
+    // Contexto guardado para a tela de destino poder pré-selecionar
+    // turma/componente/aluno quando passar a lê-lo.
+    try {
+      sessionStorage.setItem('sirede:encerramento:contexto-pendencia', JSON.stringify(contexto));
+    } catch { /* sem sessionStorage, segue só a navegação */ }
+    if (onResolverPendencia) onResolverPendencia(pend.tipo, contexto);
+    else if (onNavigate) onNavigate(pend.view);
+    else {
+      window.dispatchEvent(new CustomEvent('sirede:navegar', { detail: contexto }));
+      onShowToast('Navegação não ligada nesta tela; evento sirede:navegar disparado.', 'info');
+    }
+  };
+
+  // Opções de alteração do resultado final (só as 5 permitidas).
+  const divisoesRecuperacaoFinal = analise?.parametro.divisoes.filter((d) => d.recuperacaoFinal) ?? [];
+  const opcoesAlteracao: { value: string; label: string; disabled?: boolean }[] = [
+    { value: 'aprovado-conselho', label: rotuloResultadoFinalAlterado('aprovado-conselho') },
+    ...(divisoesRecuperacaoFinal.length > 0
+      ? divisoesRecuperacaoFinal.map((d) => ({
+          value: `aprovado-recuperacao-final:${d.id}`,
+          label: rotuloResultadoFinalAlterado('aprovado-recuperacao-final', d.nome),
+        }))
+      : [{
+          value: 'aprovado-recuperacao-final',
+          label: 'Aprovado através da recuperação final (nenhuma divisão de recuperação final cadastrada)',
+          disabled: true,
+        }]),
+    { value: 'reprovado-faltas', label: rotuloResultadoFinalAlterado('reprovado-faltas') },
+    { value: 'reprovado-mandato-judicial', label: rotuloResultadoFinalAlterado('reprovado-mandato-judicial') },
+    { value: 'reprovado-conselho', label: rotuloResultadoFinalAlterado('reprovado-conselho') },
+  ];
+
+  const alteracaoDe = (alunoId: string) => {
+    const valor = alteracoes[alunoId];
+    if (!valor) return null;
+    const [opcao, divisaoId] = valor.split(':');
+    const divisao = divisoesRecuperacaoFinal.find((d) => d.id === divisaoId);
+    return {
+      opcao: opcao as OpcaoResultadoFinalAlterado,
+      divisaoRecuperacaoFinalId: divisaoId ?? null,
+      rotulo: rotuloResultadoFinalAlterado(opcao as OpcaoResultadoFinalAlterado, divisao?.nome),
+    };
+  };
+  const alteracoesSelecionadas = alunos
+    .filter((a) => selecionados.has(a.alunoId))
+    .map((a) => ({ aluno: a, alteracao: alteracaoDe(a.alunoId) }))
+    .filter((x) => x.alteracao !== null);
+
+  const observacoesDoAluno = (alunoId: string): ObservacaoAluno[] =>
+    turmaSelecionada ? lerObservacoes(escolaId, turmaSelecionada.id, alunoId) : [];
+
+  const abrirOlho = (aluno: AnaliseAluno, aba: 'notas' | 'observacoes') => {
+    setAlunoOlho(aluno);
+    setAbaOlho(aba);
+    setTextoObservacao('');
+  };
+
+  const adicionarObservacao = () => {
+    if (!alunoOlho || !turmaSelecionada) return;
+    const texto = textoObservacao.trim();
+    if (!texto) return;
+    const nova: ObservacaoAluno = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      texto,
+      autor: currentUser?.nome || currentUser?.login || 'Usuário',
+      dataHora: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(
+        chaveObservacoes(escolaId, turmaSelecionada.id, alunoOlho.alunoId),
+        JSON.stringify([...observacoesDoAluno(alunoOlho.alunoId), nova])
+      );
+    } catch {
+      onShowToast('Não foi possível guardar a observação neste navegador.', 'warning');
+      return;
+    }
+    setTextoObservacao('');
+    setObservacoesVersao((v) => v + 1);
+  };
+
   const justificativaTrim = justificativa.trim();
   const podeConfirmar =
     tabelaExiste &&
+    mostrarTelaEncerrar &&
     selecionados.size > 0 &&
     justificativaTrim.length > 0 &&
     !salvando &&
     !!turmaSelecionada;
+  // Alteração de resultado final exige confirmação nomeando o(s) aluno(s).
+  const podeGravar =
+    podeConfirmar && (alteracoesSelecionadas.length === 0 || confirmouAlteracao);
+  const abrirConfirmacao = () => {
+    setConfirmouAlteracao(false);
+    setMostrarConfirmacao(true);
+  };
 
   const confirmarEncerramento = async () => {
-    if (!turmaSelecionada || !podeConfirmar) return;
+    if (!turmaSelecionada || !podeGravar) return;
     setSalvando(true);
     setErroAcao(null);
     setPendenciasValidacao([]);
@@ -287,11 +565,21 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       onShowToast(msg, 'warning');
       return;
     }
+    const alteracoesResultadoFinal: Record<string, { opcao: OpcaoResultadoFinalAlterado; divisaoRecuperacaoFinalId?: string | null }> = {};
+    for (const { aluno, alteracao } of alteracoesSelecionadas) {
+      if (alteracao) {
+        alteracoesResultadoFinal[aluno.alunoId] = {
+          opcao: alteracao.opcao,
+          divisaoRecuperacaoFinalId: alteracao.divisaoRecuperacaoFinalId,
+        };
+      }
+    }
     const res = await encerrarAlunos({
       escolaId,
       turmaId: turmaSelecionada.id,
       alunoIds: [...selecionados],
       justificativa,
+      alteracoesResultadoFinal,
       usuario: currentUser
         ? {
             id: currentUser.id,
@@ -315,6 +603,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     );
     setSelecionados(new Set());
     setJustificativa('');
+    setAlteracoes({});
+    setConfirmouAlteracao(false);
     await carregarEncerramentos();
     await analisarTurma(turmaSelecionada);
   };
@@ -478,7 +768,9 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                       <td className="px-4 py-2.5 text-slate-600">
                         {e.periodoLetivoNome || e.periodoLetivoId} ({e.anoLetivo})
                       </td>
-                      <td className="px-4 py-2.5">{badgeSituacao(e.situacaoFinal)}</td>
+                      <td className="px-4 py-2.5">{e.resultadoFinalAlterado
+                            ? badgeResultadoAlterado(e.resultadoFinalAlterado.rotulo, e.resultadoFinalAlterado.opcao)
+                            : badgeSituacao(e.situacaoFinal)}</td>
                       <td className="px-4 py-2.5 text-slate-600">{formatarDataHora(e.encerradoEm)}</td>
                       <td className="px-4 py-2.5 text-slate-600">
                         {e.usuarioResponsavelNome || e.usuarioResponsavelLogin || e.usuarioResponsavelId}
@@ -556,6 +848,109 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
         </div>
       ) : analise ? (
         <>
+          {carregandoRecuperacao && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 flex items-center justify-center gap-2 text-xs font-bold text-slate-600">
+              <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
+              Verificando recuperações pendentes da turma...
+            </div>
+          )}
+
+          {!carregandoRecuperacao && temPendencias && (
+            <>
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-900 space-y-1">
+                  <p className="font-extrabold">
+                    Esta turma tem {pendenciasTabela.length} pendência(s) para resolver.
+                  </p>
+                  <p>
+                    A tela de encerramento (seleção de alunos e confirmação) só aparece depois de
+                    resolver <strong>todas</strong> as pendências abaixo. Use o botão da coluna
+                    Ação para ir direto à função que resolve cada uma, resolva e clique em
+                    Reanalisar.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center gap-2 text-slate-800">
+                  <FileWarning className="w-4 h-4 text-amber-600" />
+                  <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                    Pendências para encerrar a turma
+                  </h2>
+                  <span className="text-[11px] font-bold text-slate-500">
+                    {pendenciasTabela.length} pendência(s)
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs min-w-[640px]">
+                    <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="text-left px-4 py-2.5 font-extrabold">Componente Curricular</th>
+                        <th className="text-left px-4 py-2.5 font-extrabold">Pendência</th>
+                        <th className="text-right px-4 py-2.5 font-extrabold">Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pendenciasTabela.map((pend) => {
+                        const alunoPend = pend.alunoId
+                          ? alunos.find((a) => a.alunoId === pend.alunoId)
+                          : undefined;
+                        return (
+                          <tr key={pend.id} className="hover:bg-amber-50/40 align-top">
+                            <td className="px-4 py-3 font-extrabold text-slate-800 whitespace-nowrap">
+                              {pend.componenteCurricular}
+                            </td>
+                            <td className="px-4 py-3 text-slate-700 font-semibold">{pend.pendencia}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                {alunoPend && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirOlho(alunoPend, 'notas')}
+                                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                      title={`Ver notas, faltas e situação de ${alunoPend.nome}`}
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => abrirOlho(alunoPend, 'observacoes')}
+                                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                      title={`Observações de ${alunoPend.nome}`}
+                                    >
+                                      <MessageSquare className="w-4 h-4" />
+                                      {observacoesDoAluno(alunoPend.alunoId).length > 0 && (
+                                        <span className="text-[10px] font-black text-sky-700">
+                                          {observacoesDoAluno(alunoPend.alunoId).length}
+                                        </span>
+                                      )}
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => resolverPendencia(pend)}
+                                  className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-sky-600 text-white hover:bg-sky-700 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Wrench className="w-3.5 h-3.5" />
+                                  {pend.acaoLabel}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+
+          {mostrarTelaEncerrar && (
+          <>
           {/* Parâmetro e avisos */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-2">
             <div className="flex items-center gap-2 text-slate-800 flex-wrap">
@@ -597,26 +992,6 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               Análise gerada em {formatarDataHora(analise.geradoEm)}
             </p>
           </div>
-
-          {/* Pendências da turma */}
-          {analise.pendenciasTurma.length > 0 && (
-            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4">
-              <div className="flex items-center gap-2 text-amber-900 mb-2">
-                <AlertTriangle className="w-4 h-4" />
-                <h2 className="text-xs font-extrabold uppercase tracking-wider">
-                  Pendências da turma ({analise.pendenciasTurma.length})
-                </h2>
-              </div>
-              <ul className="list-disc pl-5 space-y-1 text-[11px] text-amber-900 font-semibold">
-                {analise.pendenciasTurma.map((p, i) => (
-                  <li key={i}>{p}</li>
-                ))}
-              </ul>
-              <p className="text-[11px] text-amber-800 font-bold mt-2">
-                Enquanto houver pendência da turma, nenhum aluno desta turma pode ser encerrado.
-              </p>
-            </div>
-          )}
 
           {/* Contadores */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -678,7 +1053,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 {!tabelaExiste ? ' O registro está bloqueado até aplicar o SQL proposto.' : ''}
               </p>
               <button
-                onClick={() => setMostrarConfirmacao(true)}
+                onClick={abrirConfirmacao}
                 disabled={!podeConfirmar}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -747,6 +1122,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                   const encerrado = !!registro;
                   const aberto = expandidos.has(aluno.alunoId);
                   const podeMarcar = aluno.apto && !encerrado;
+                  const alteracaoAluno = alteracaoDe(aluno.alunoId);
                   return (
                     <div key={aluno.alunoId} className={encerrado ? 'bg-sky-50/40' : aluno.apto ? 'bg-white' : 'bg-amber-50/30'}>
                       <div className="px-4 py-3 flex items-start gap-3 flex-wrap">
@@ -778,7 +1154,9 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                                   <Lock className="w-3 h-3" />
                                   Já encerrado
                                 </span>
-                                {badgeSituacao(registro.situacaoFinal)}
+                                {registro.resultadoFinalAlterado
+                                  ? badgeResultadoAlterado(registro.resultadoFinalAlterado.rotulo, registro.resultadoFinalAlterado.opcao)
+                                  : badgeSituacao(registro.situacaoFinal)}
                               </>
                             ) : aluno.apto ? (
                               <>
@@ -786,7 +1164,16 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                                   <CheckCircle2 className="w-3 h-3" />
                                   Apto
                                 </span>
-                                {badgeSituacao(aluno.resultado)}
+                                {alteracaoAluno ? (
+                                  <>
+                                    {badgeResultadoAlterado(alteracaoAluno.rotulo, alteracaoAluno.opcao)}
+                                    <span className="text-[10px] font-bold text-slate-400">
+                                      calculado: {aluno.resultado}
+                                    </span>
+                                  </>
+                                ) : (
+                                  badgeSituacao(aluno.resultado)
+                                )}
                               </>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
@@ -813,6 +1200,69 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                               Situação cadastral: {aluno.situacaoCadastro}
                             </p>
                           )}
+                          {aluno.necessidadeEspecial.possui && (
+                            <p className="text-[10px] font-semibold mt-1 flex items-center gap-1.5 flex-wrap">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-violet-50 text-violet-800 border border-violet-200">
+                                Necessidade especial / flexibilização
+                              </span>
+                              {aluno.necessidadeEspecial.descricao && (
+                                <span className="text-slate-500">{aluno.necessidadeEspecial.descricao}</span>
+                              )}
+                            </p>
+                          )}
+                          {podeMarcar && (
+                            <div className="mt-2 max-w-lg">
+                              <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                                Alterar resultado final (opcional)
+                              </label>
+                              <select
+                                value={alteracoes[aluno.alunoId] ?? ''}
+                                onChange={(e) => {
+                                  const valor = e.target.value;
+                                  setAlteracoes((prev) => ({ ...prev, [aluno.alunoId]: valor }));
+                                  if (valor) {
+                                    setSelecionados((prev) => new Set(prev).add(aluno.alunoId));
+                                  }
+                                }}
+                                className="w-full min-h-11 text-xs font-semibold rounded-xl border border-slate-300 px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-400 cursor-pointer"
+                              >
+                                <option value="">Manter resultado calculado ({aluno.resultado ?? '—'})</option>
+                                {opcoesAlteracao.map((o) => (
+                                  <option key={o.value} value={o.value} disabled={o.disabled}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                              </select>
+                              {alteracaoAluno && (
+                                <p className="text-[10px] text-amber-700 font-bold mt-1">
+                                  Na confirmação será pedida a confirmação da alteração com o nome de {aluno.nome}.
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => abrirOlho(aluno, 'notas')}
+                            className="min-h-11 inline-flex items-center px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            title={`Ver notas, faltas e situação final de ${aluno.nome}`}
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => abrirOlho(aluno, 'observacoes')}
+                            className="min-h-11 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            title={`Observações de ${aluno.nome}`}
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                            {observacoesDoAluno(aluno.alunoId).length > 0 && (
+                              <span className="text-[10px] font-black text-sky-700">
+                                {observacoesDoAluno(aluno.alunoId).length}
+                              </span>
+                            )}
+                          </button>
                         </div>
                         <button
                           onClick={() => toggleExpandido(aluno.alunoId)}
@@ -843,6 +1293,12 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                               <p className="text-[11px] font-extrabold text-sky-900">
                                 Registro do encerramento
                               </p>
+                              {registro.resultadoFinalAlterado && (
+                                <p className="text-[11px] text-sky-900 font-semibold">
+                                  Resultado final alterado: <strong>{registro.resultadoFinalAlterado.rotulo}</strong>
+                                  {' '}(calculado: {registro.resultadoFinalAlterado.resultadoCalculado ?? '—'})
+                                </p>
+                              )}
                               <p className="text-[11px] text-sky-900 font-semibold">
                                 Situação final: <strong>{registro.situacaoFinal}</strong> · Média mínima anual:{' '}
                                 {formatarNota(registro.mediaMinimaAnual)}
@@ -963,7 +1419,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => setMostrarConfirmacao(true)}
+              onClick={abrirConfirmacao}
               disabled={!podeConfirmar}
               className="min-h-11 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
@@ -992,7 +1448,9 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                       <div className="px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-extrabold text-slate-800">{e.alunoNome || e.alunoId}</span>
-                          {badgeSituacao(e.situacaoFinal)}
+                          {e.resultadoFinalAlterado
+                            ? badgeResultadoAlterado(e.resultadoFinalAlterado.rotulo, e.resultadoFinalAlterado.opcao)
+                            : badgeSituacao(e.situacaoFinal)}
                           <span className="text-[10px] text-slate-500 font-semibold inline-flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {formatarDataHora(e.encerradoEm)}
@@ -1054,8 +1512,241 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               </div>
             </div>
           )}
+          </>
+          )}
         </>
       ) : null}
+
+      {/* Olho: notas, faltas, situação final e observações do aluno */}
+      {alunoOlho && turmaSelecionada && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={() => setAlunoOlho(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Notas, faltas e situação de ${alunoOlho.nome}`}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-3xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden animate-in fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 p-5 pb-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-slate-800 truncate">{alunoOlho.nome}</h3>
+                <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
+                  {turmaSelecionada.nome}
+                  {alunoOlho.codigoSimade ? ` · SIMADE ${alunoOlho.codigoSimade}` : ''}
+                  {alunoOlho.situacaoCadastro ? ` · ${alunoOlho.situacaoCadastro}` : ''}
+                </p>
+                <div className="flex items-center gap-2 flex-wrap mt-2">
+                  {(() => {
+                    const registro = encerradosPorAluno.get(alunoOlho.alunoId);
+                    const alt = alteracaoDe(alunoOlho.alunoId);
+                    if (registro?.resultadoFinalAlterado) {
+                      return badgeResultadoAlterado(registro.resultadoFinalAlterado.rotulo, registro.resultadoFinalAlterado.opcao);
+                    }
+                    if (registro) return badgeSituacao(registro.situacaoFinal);
+                    if (alt) return badgeResultadoAlterado(alt.rotulo, alt.opcao);
+                    if (alunoOlho.resultado) return badgeSituacao(alunoOlho.resultado);
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border bg-amber-50 text-amber-800 border-amber-300">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Com pendências ({alunoOlho.pendencias.length})
+                      </span>
+                    );
+                  })()}
+                  <span className="text-[11px] font-bold text-slate-600">
+                    Faltas: {alunoOlho.totalFaltas}
+                    {alunoOlho.frequenciaPercentual !== null
+                      ? ` · Frequência: ${alunoOlho.frequenciaPercentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% (mínimo ${alunoOlho.frequenciaMinima}%)`
+                      : ' · Frequência sem dados'}
+                  </span>
+                </div>
+                {alunoOlho.necessidadeEspecial.possui && (
+                  <p className="text-[11px] font-semibold mt-2 flex items-center gap-1.5 flex-wrap">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-violet-50 text-violet-800 border border-violet-200">
+                      Necessidade especial / flexibilização
+                    </span>
+                    {alunoOlho.necessidadeEspecial.descricao && (
+                      <span className="text-slate-500">{alunoOlho.necessidadeEspecial.descricao}</span>
+                    )}
+                  </p>
+                )}
+                {!alunoOlho.necessidadeEspecial.verificado && (
+                  <p className="text-[10px] text-slate-400 font-semibold mt-1">
+                    Necessidade especial/flexibilização não verificada nesta análise.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setAlunoOlho(null)}
+                className="p-2 rounded-xl bg-white border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 px-5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAbaOlho('notas')}
+                className={`min-h-11 px-3 py-2 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                  abaOlho === 'notas'
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Notas e faltas
+              </button>
+              <button
+                type="button"
+                onClick={() => setAbaOlho('observacoes')}
+                className={`min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold border cursor-pointer ${
+                  abaOlho === 'observacoes'
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                Observações ({observacoesDoAluno(alunoOlho.alunoId).length})
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-3">
+              {abaOlho === 'notas' ? (
+                <>
+                  {alunoOlho.pendencias.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                      <p className="text-[11px] font-extrabold text-amber-900 mb-1">
+                        Pendências deste aluno
+                      </p>
+                      <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-900 font-semibold">
+                        {alunoOlho.pendencias.map((pend, i) => (
+                          <li key={i}>{pend}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-[11px] min-w-[560px]">
+                      <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider">
+                        <tr>
+                          <th className="text-left px-3 py-2 font-extrabold">Componente Curricular</th>
+                          {(analise?.parametro.divisoes ?? [])
+                            .filter((d) => !d.recuperacaoFinal)
+                            .map((d) => (
+                              <th key={d.id} className="text-center px-2 py-2 font-extrabold">{d.nome}</th>
+                            ))}
+                          <th className="text-center px-2 py-2 font-extrabold">Soma</th>
+                          {(analise?.parametro.divisoes ?? [])
+                            .filter((d) => d.recuperacaoFinal)
+                            .map((d) => (
+                              <th key={d.id} className="text-center px-2 py-2 font-extrabold">{d.nome}</th>
+                            ))}
+                          <th className="text-center px-2 py-2 font-extrabold">Resultado final</th>
+                          <th className="text-center px-2 py-2 font-extrabold">Faltas</th>
+                          <th className="text-center px-2 py-2 font-extrabold">Situação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {alunoOlho.disciplinas.map((disc) => (
+                          <tr key={disc.turmaDisciplinaId}>
+                            <td className="px-3 py-2 font-bold text-slate-800">{disc.disciplinaNome}</td>
+                            {(analise?.parametro.divisoes ?? [])
+                              .filter((d) => !d.recuperacaoFinal)
+                              .map((d) => {
+                                const n = disc.divisoesNormais.find((x) => x.divisaoId === d.id);
+                                return (
+                                  <td key={d.id} className="px-2 py-2 text-center text-slate-700 font-semibold">
+                                    {n ? formatarNota(n.notaFinal) : '—'}
+                                  </td>
+                                );
+                              })}
+                            <td className="px-2 py-2 text-center font-extrabold text-slate-800">
+                              {formatarNota(disc.somaDivisoesNormais)}
+                            </td>
+                            {(analise?.parametro.divisoes ?? [])
+                              .filter((d) => d.recuperacaoFinal)
+                              .map((d) => {
+                                const r = disc.recuperacoes.find((x) => x.divisaoId === d.id);
+                                return (
+                                  <td key={d.id} className="px-2 py-2 text-center text-slate-700 font-semibold" title={r?.observacao || ''}>
+                                    {r && r.notaFinal !== null ? formatarNota(r.notaFinal) : '—'}
+                                    {r?.aplicada ? ' ✓' : ''}
+                                  </td>
+                                );
+                              })}
+                            <td className="px-2 py-2 text-center font-extrabold text-sky-800">
+                              {formatarNota(disc.resultadoFinal)}
+                            </td>
+                            <td className="px-2 py-2 text-center font-bold text-slate-700">{disc.faltas}</td>
+                            <td className="px-2 py-2 text-center">
+                              {disc.aprovado === null
+                                ? '—'
+                                : disc.aprovado
+                                ? badgeSituacao('Aprovado')
+                                : badgeSituacao('Reprovado')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[10px] text-slate-400 font-semibold">
+                    Notas oficiais (notas_confirmadas) e faltas das aulas lecionadas com chamada,
+                    nos dados já carregados da análise da turma.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 font-semibold">
+                    Observação extra guardada <strong>só neste aparelho/navegador</strong> por
+                    enquanto: ainda não há tabela no banco para isso (pendente de SQL). Não aparece
+                    em outro aparelho nem para outro usuário.
+                  </div>
+                  <div key={observacoesVersao} className="space-y-2">
+                    {observacoesDoAluno(alunoOlho.alunoId).length === 0 ? (
+                      <p className="text-xs text-slate-500 font-semibold text-center py-4">
+                        Nenhuma observação registrada para {alunoOlho.nome} nesta turma.
+                      </p>
+                    ) : (
+                      observacoesDoAluno(alunoOlho.alunoId).map((obs) => (
+                        <div key={obs.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                          <p className="text-xs text-slate-800 font-semibold whitespace-pre-wrap">{obs.texto}</p>
+                          <p className="text-[10px] text-slate-500 font-bold mt-1">
+                            {obs.autor} · {formatarDataHora(obs.dataHora)}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <textarea
+                      value={textoObservacao}
+                      onChange={(e) => setTextoObservacao(e.target.value)}
+                      rows={2}
+                      placeholder={`Escrever observação sobre ${alunoOlho.nome}...`}
+                      className="flex-1 text-xs rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300 focus:border-sky-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={adicionarObservacao}
+                      disabled={!textoObservacao.trim()}
+                      className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Adicionar
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
 
       {/* Modal de confirmação */}
       {mostrarConfirmacao && turmaSelecionada && createPortal(
@@ -1088,12 +1779,17 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               <ul className="text-[11px] font-semibold text-slate-700 space-y-1">
                 {alunos
                   .filter((a) => selecionados.has(a.alunoId))
-                  .map((a) => (
-                    <li key={a.alunoId} className="flex items-center justify-between gap-2">
-                      <span>{a.nome}</span>
-                      {badgeSituacao(a.resultado)}
-                    </li>
-                  ))}
+                  .map((a) => {
+                    const alt = alteracaoDe(a.alunoId);
+                    return (
+                      <li key={a.alunoId} className="flex items-center justify-between gap-2 flex-wrap">
+                        <span>{a.nome}</span>
+                        {alt
+                          ? badgeResultadoAlterado(alt.rotulo, alt.opcao)
+                          : badgeSituacao(a.resultado)}
+                      </li>
+                    );
+                  })}
               </ul>
             </div>
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
@@ -1102,6 +1798,30 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               </p>
               <p className="text-[11px] text-slate-700 font-semibold whitespace-pre-wrap">{justificativaTrim}</p>
             </div>
+            {alteracoesSelecionadas.length > 0 && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
+                  Alteração de resultado final
+                </p>
+                {alteracoesSelecionadas.map(({ aluno, alteracao }) => (
+                  <p key={aluno.alunoId} className="text-[11px] font-bold text-amber-900">
+                    {aluno.nome}: {alteracao?.rotulo} (calculado: {aluno.resultado ?? '—'})
+                  </p>
+                ))}
+                <label className="flex items-start gap-2 text-[11px] font-extrabold text-amber-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmouAlteracao}
+                    onChange={(e) => setConfirmouAlteracao(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-amber-600 cursor-pointer"
+                  />
+                  <span>
+                    Confirmo a alteração do resultado final de{' '}
+                    {alteracoesSelecionadas.map(({ aluno }) => aluno.nome).join(', ')}.
+                  </span>
+                </label>
+              </div>
+            )}
             {pendenciasValidacao.length > 0 && (
               <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-1">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">Validação de encerramento — pendências</p>
@@ -1121,7 +1841,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               </button>
               <button
                 onClick={confirmarEncerramento}
-                disabled={salvando || !podeConfirmar}
+                disabled={salvando || !podeGravar}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
               >
                 {salvando ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}

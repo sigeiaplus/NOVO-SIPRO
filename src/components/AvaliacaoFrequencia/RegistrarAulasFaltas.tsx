@@ -4,7 +4,6 @@ import {
   Save,
   Loader2,
   Lock,
-  AlertTriangle,
   BookOpen,
   Layers,
   RotateCcw,
@@ -37,6 +36,9 @@ import {
 import { fetchFechamentoAtivo } from '../../lib/fechamentoDivisaoApi';
 import { isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
+import { useDirty } from '../../hooks/useDirty';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { CardMensagem } from '../ui/ToastPadrao';
 
 interface RegistrarAulasFaltasProps {
   activeSchool: School;
@@ -88,6 +90,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
   const [situacao, setSituacao] = useState<SituacaoAulasDivisao | null>(null);
   const [faltas, setFaltas] = useState<MapaFaltas>({});
+  const [faltasIniciais, setFaltasIniciais] = useState<MapaFaltas>({});
 
   const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
   const [isLoadingDados, setIsLoadingDados] = useState<boolean>(false);
@@ -204,6 +207,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     if (!turmaDisciplinaId || !divisaoAtual || !isSupabaseReady()) {
       setSituacao(null);
       setFaltas({});
+      setFaltasIniciais({});
       return;
     }
 
@@ -225,6 +229,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
       setSituacao(res.data);
       setFaltas(mapa);
+      setFaltasIniciais(mapa);
       setIsLoadingDados(false);
     }
 
@@ -233,6 +238,16 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       active = false;
     };
   }, [turmaDisciplinaId, divisaoAtual?.id, reloadToken]);
+
+  const normalizarFaltas = useCallback(
+    (mapa: MapaFaltas) =>
+      Object.fromEntries(alunos.map((a) => [a.id, parseInteiro(mapa[a.id] ?? '') ?? 0])),
+    [alunos]
+  );
+  const { dirty: faltasAlteradas } = useDirty(
+    useMemo(() => normalizarFaltas(faltas), [normalizarFaltas, faltas]),
+    useMemo(() => normalizarFaltas(faltasIniciais), [normalizarFaltas, faltasIniciais])
+  );
 
   const totalFaltas = useMemo(
     () =>
@@ -377,7 +392,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         <button
           type="button"
           onClick={handleSalvar}
-          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar}
+          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar || !faltasAlteradas}
           className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -401,12 +416,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         </div>
       )}
 
-      {error && (
-        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
-          <span className="font-semibold leading-relaxed">{error}</span>
-        </div>
-      )}
+      {error && <CardMensagem tipo="error" mensagem={error} className="mx-0" />}
 
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
@@ -524,10 +534,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         </div>
 
         {isLoadingBase || isLoadingDados ? (
-          <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
-            <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-            <p className="text-sm font-bold text-sky-900">Carregando aulas...</p>
-          </div>
+          <CarregandoPadrao tela="aulas" className="my-6" />
         ) : aulas.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600 space-y-1">
             <p>Nenhuma aula cadastrada para esta disciplina e divisão.</p>
@@ -637,7 +644,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         </div>
 
         {isLoadingBase || isLoadingDados ? (
-          <div className="p-10 text-center text-xs font-bold text-sky-900">Carregando...</div>
+          <CarregandoPadrao tela="alunos e faltas" />
         ) : alunos.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600">
             Não há alunos enturmados nesta turma.
@@ -701,7 +708,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         <button
           type="button"
           onClick={handleSalvar}
-          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar}
+          disabled={isSaving || !podeEditar || isLoadingDados || !podeSalvar || !faltasAlteradas}
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}

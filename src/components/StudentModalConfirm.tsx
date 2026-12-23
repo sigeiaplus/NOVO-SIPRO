@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Trash2, CheckCircle2, Info, X } from 'lucide-react';
 import { Student } from '../types/student';
+import { CardMensagem } from './ui/ToastPadrao';
 
 interface DeleteModalProps {
   student: Student;
@@ -108,32 +109,13 @@ export const AlertAttentionModal: React.FC<AlertModalProps> = ({
 
 interface ToastNotificationProps {
   message: string;
-  type?: 'success' | 'info' | 'warning';
+  type?: 'success' | 'info' | 'warning' | 'error';
   onClose: () => void;
 }
 
-export const ToastNotification: React.FC<ToastNotificationProps> = ({
-  message,
-  type = 'success',
-  onClose,
-}) => {
-  return (
-    <div className="fixed bottom-6 right-6 z-50 max-w-sm w-full animate-bounce-short">
-      <div
-        className={`p-4 rounded-xl shadow-2xl border flex items-start space-x-3 ${
-          type === 'success'
-            ? 'bg-emerald-950 text-emerald-100 border-emerald-700'
-            : type === 'warning'
-            ? 'bg-amber-950 text-amber-100 border-amber-700'
-            : 'bg-slate-900 text-slate-100 border-slate-700'
-        }`}
-      >
-        <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
-        <div className="flex-1 text-xs font-medium leading-snug">{message}</div>
-        <button onClick={onClose} className="text-slate-400 hover:text-white">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
-};
+/** Compatibilidade: o visual é o card padrão do sistema (ui/ToastPadrao). */
+export const ToastNotification: React.FC<ToastNotificationProps> = ({ message, type = 'success', onClose }) => (
+  <div className="fixed bottom-6 right-6 z-50 max-w-sm w-full">
+    <CardMensagem mensagem={message} tipo={type} onClose={onClose} />
+  </div>
+);

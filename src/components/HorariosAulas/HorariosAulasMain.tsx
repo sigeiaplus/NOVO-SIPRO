@@ -11,7 +11,6 @@ import {
   LayoutGrid,
   Pencil,
   Plus,
-  RefreshCw,
   Save,
   Sparkles,
   Trash2,
@@ -56,6 +55,7 @@ import {
   salvarDistribuicaoSemanal,
   salvarHorario,
 } from '../../lib/horariosAulasApi';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
   activeSchool: School;
@@ -676,13 +676,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
   // ── Render ─────────────────────────────────────────────────
   if (loadingTurmas) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6">
-        <div className="relative flex items-center justify-center">
-          <div className="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
-          <RefreshCw className="w-5 h-5 text-sky-600 absolute animate-pulse" />
-        </div>
-        <p className="text-xs font-black text-slate-800 uppercase tracking-widest">Carregando distribuição semanal...</p>
-      </div>
+      <CarregandoPadrao tela="distribuição semanal" className="my-6" />
     );
   }
 
@@ -854,7 +848,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
             </div>
 
             {loadingTurma ? (
-              <div className="p-8 text-center text-xs font-bold text-slate-500">Carregando grade semanal...</div>
+              <CarregandoPadrao tela="grade semanal" />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[960px] border-collapse">

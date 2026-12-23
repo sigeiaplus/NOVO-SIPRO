@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Loader2, AlertTriangle, History } from 'lucide-react';
+import { AlertTriangle, History } from 'lucide-react';
 import type { Turma } from '../../types/avaliacao';
 import type { GridAluno, GridDisciplina, DivisaoAcademica } from '../../lib/siproGridApi';
 import { fetchConfiguracaoParaEscola, configuracaoValida } from '../../lib/configuracoesApi';
@@ -8,6 +8,7 @@ import { fetchRecuperacoes, recuperacoesPendentes, type Recuperacao } from '../.
 import { classificarD, situacaoSL } from '../../lib/resultadosApi';
 import { fetchFrequenciaTurma, type Frequencia } from '../../lib/frequenciaApi';
 import { fetchAnosHistorico, fetchAuditoriaHistorico, type AnoHistorico, type RegistroAuditoriaHistorico } from '../../lib/historicoAcademicoApi';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
   turma: Turma;
@@ -86,7 +87,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
         Média mínima: {media ?? 'pendente de configuração'} · Frequência mínima: {minimo != null ? `${minimo}%` : 'pendente de configuração'}
         {' '}· Recuperações pendentes: {pendRec} · Notas oficiais pendentes: {pendOficiais}
       </p>
-      {loading && <p className="text-xs font-bold text-slate-600 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Carregando resultados oficiais…</p>}
+      {loading && <CarregandoPadrao tela="resultados oficiais" compacto />}
       {erros.map((e, i) => (
         <p key={i} className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" /> {e}

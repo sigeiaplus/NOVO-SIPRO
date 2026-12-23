@@ -11,6 +11,7 @@ import {
   X,
   Sparkles,
 } from 'lucide-react';
+import { mostrarAtencao } from '../../lib/toastGlobal';
 
 interface Step2Props {
   formData: Student;
@@ -139,7 +140,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
 
     // Check if already linked
     if (existingIrmaos.some((i) => i.id === candidate.id)) {
-      alert('Este irmão já está vinculado ao aluno.');
+      mostrarAtencao('Este irmão já está vinculado ao aluno.');
       return;
     }
 

@@ -18,6 +18,7 @@ import { NovaMatriculaForm } from './NovaMatriculaForm';
 import { ImportadorMatriculasXlsx } from './ImportadorMatriculasXlsx';
 import { HistoricoMatriculas } from './HistoricoMatriculas';
 import { MatriculaDetailModal } from './MatriculaDetailModal';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface MatriculasMainProps {
   activeSchool: School;
@@ -305,20 +306,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
 
       {/* View Content Rendering */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6 backdrop-blur-xs">
-          <div className="relative flex items-center justify-center">
-            <div className="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
-            <RefreshCw className="w-5 h-5 text-sky-600 absolute animate-pulse" />
-          </div>
-          <div className="text-center space-y-1">
-            <p className="text-xs font-black text-slate-800 uppercase tracking-widest">
-              Carregando informações...
-            </p>
-            <p className="text-[11px] font-semibold text-slate-500">
-              Aguarde um momento enquanto o sistema processa os dados.
-            </p>
-          </div>
-        </div>
+        <CarregandoPadrao tela="matrículas" className="my-6" />
       ) : activeTab === 'ativas' && !editingMatricula ? (
         <MatriculasList
           matriculas={matriculas}

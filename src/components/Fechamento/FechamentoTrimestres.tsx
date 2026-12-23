@@ -30,6 +30,7 @@ import {
   fetchTurmasDisciplinas,
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
   activeSchool: School;
@@ -324,10 +325,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
 
   if (loading) {
     return (
-      <div className="bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs p-16 my-6 flex flex-col items-center justify-center text-slate-600 space-y-3">
-        <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-        <p className="text-xs font-black uppercase tracking-widest">Carregando fechamentos...</p>
-      </div>
+      <CarregandoPadrao tela="fechamentos" className="my-6" />
     );
   }
 
@@ -437,10 +435,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                   {expandida && (
                     <div className="border-t border-sky-100 bg-sky-50/40 p-4 space-y-4">
                       {carregandoIndicadores && (
-                        <div className="flex items-center gap-2 text-[11px] font-bold text-sky-800">
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Carregando indicadores de aulas e notas...
-                        </div>
+                        <CarregandoPadrao tela="indicadores de aulas e notas" compacto />
                       )}
 
                       {disciplinas.length === 0 ? (

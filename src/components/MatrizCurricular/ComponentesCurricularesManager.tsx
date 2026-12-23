@@ -35,6 +35,7 @@ import {
   diagnosticarVinculosDisciplinas,
   DiagnosticoVinculosDisciplinas,
 } from '../../lib/matrizCurricularApi';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
   matrizes: MatrizCurricular[];
@@ -873,9 +874,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
       {/* Componentes List Table */}
       <div className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
         {loading ? (
-          <div className="p-8 text-center text-slate-500 font-bold text-xs">
-            Carregando componentes curriculares...
-          </div>
+          <CarregandoPadrao tela="componentes curriculares" />
         ) : filteredComponentes.length === 0 ? (
           <div className="p-10 text-center space-y-3">
             <FileSpreadsheet className="w-10 h-10 text-slate-300 mx-auto" />

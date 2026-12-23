@@ -3,6 +3,7 @@ import { fetchRedes, criarRede, fetchEscolasVinculo, vincularEscolaRede, escolas
 import { fetchConfiguracao, salvarConfiguracao, duplicarConfiguracao, configuracaoValida } from '../../lib/configuracoesApi';
 import { fetchRecuperacoesRecentes, recuperacoesPendentes, type Recuperacao } from '../../lib/recuperacoesApi';
 import { validarEncerramento } from '../../lib/encerramentoValidacaoApi';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 export function RedesConfiguracoesMain({ onShowToast }: { onShowToast?: (m: string) => void }) {
   const [redes, setRedes] = useState<RedeEnsino[]>([]);
@@ -39,7 +40,7 @@ export function RedesConfiguracoesMain({ onShowToast }: { onShowToast?: (m: stri
   return <div className="space-y-6">
     <h2 className="text-xl font-black">Redes e Configurações Acadêmicas</h2>
     <p className="text-sm text-slate-600">Nenhuma rede ou vínculo é criado automaticamente. Média e frequência só valem após preenchimento autorizado; sem configuração, resultados e frequência ficam pendentes.</p>
-    {carregando && <p className="text-sm font-bold text-slate-600">Carregando redes, escolas e recuperações…</p>}
+    {carregando && <CarregandoPadrao tela="redes e escolas" />}
     {erro && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-sm">{erro}</div>}
     {msg && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-sm">{msg}</div>}
     <section className="bg-white rounded-2xl border p-4 space-y-3">

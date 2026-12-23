@@ -149,6 +149,10 @@ export interface RecuperacaoResultado {
 }
 
 export interface ResultadoDisciplinaAluno {
+  /** Faltas/presenças apuradas nas aulas lecionadas das divisões normais. */
+  faltas: number;
+  presencas: number;
+  frequenciaPercentual: number | null;
   turmaDisciplinaId: string;
   disciplinaId: string;
   disciplinaNome: string;
@@ -173,7 +177,73 @@ export interface AnaliseAluno {
   frequenciaMinima: number;
   /** Abaixo da frequência mínima: reclassificação (LDB), não aprovação comum. */
   reclassificacao: boolean;
+  totalFaltas: number;
+  totalPresencas: number;
+  /** Necessidade especial/flexibilização: lido dos campos EXISTENTES de
+   *  `alunos` (necessidades_especiais, necessidade_especial_opcao,
+   *  observacoes_necessidades). Não há campo próprio de "flexibilização"
+   *  no cadastro; `verificado=false` quando a consulta desses campos falha. */
+  necessidadeEspecial: { verificado: boolean; possui: boolean; descricao: string | null };
   disciplinas: ResultadoDisciplinaAluno[];
+}
+
+/** Pendência estruturada para a tabela Componente Curricular | Pendência | Ação.
+ *  `view` é a tela do SIREDE onde a pendência se resolve. */
+export interface PendenciaEstruturadaEncerramento {
+  id: string;
+  tipo: string;
+  componenteCurricular: string;
+  pendencia: string;
+  acaoLabel: string;
+  view: string;
+  alunoId?: string | null;
+  alunoNome?: string | null;
+  /** Alunos agrupados (ex.: nota pendente de vários alunos no mesmo componente). */
+  alunos?: { id: string; nome: string }[];
+  disciplinaId?: string | null;
+  turmaDisciplinaId?: string | null;
+  divisaoId?: string | null;
+  divisaoNome?: string | null;
+}
+
+/** Únicas opções para ALTERAR o resultado final (decisão de Henrique,
+ *  2026-12-23). "Aprovado"/"Reprovado" puros não são opção de alteração:
+ *  sem alteração, vale o resultado calculado. */
+export type OpcaoResultadoFinalAlterado =
+  | 'aprovado-conselho'
+  | 'aprovado-recuperacao-final'
+  | 'reprovado-faltas'
+  | 'reprovado-mandato-judicial'
+  | 'reprovado-conselho';
+
+export interface ResultadoFinalAlterado {
+  opcao: OpcaoResultadoFinalAlterado;
+  rotulo: string;
+  divisaoRecuperacaoFinalId: string | null;
+  divisaoRecuperacaoFinalNome: string | null;
+  resultadoCalculado: 'Aprovado' | 'Reprovado' | 'Reclassificação' | null;
+}
+
+export function rotuloResultadoFinalAlterado(
+  opcao: OpcaoResultadoFinalAlterado,
+  divisaoRecuperacaoFinalNome?: string | null
+): string {
+  switch (opcao) {
+    case 'aprovado-conselho': return 'Aprovado por conselho de classe';
+    case 'aprovado-recuperacao-final':
+      return divisaoRecuperacaoFinalNome
+        ? `Aprovado através da recuperação final — ${divisaoRecuperacaoFinalNome}`
+        : 'Aprovado através da recuperação final';
+    case 'reprovado-faltas': return 'Reprovado por faltas';
+    case 'reprovado-mandato-judicial': return 'Reprovado por mandato judicial';
+    case 'reprovado-conselho': return 'Reprovado por conselho de classe';
+  }
+}
+
+export function situacaoBaseResultadoAlterado(
+  opcao: OpcaoResultadoFinalAlterado
+): 'Aprovado' | 'Reprovado' {
+  return opcao.startsWith('aprovado') ? 'Aprovado' : 'Reprovado';
 }
 
 export interface ParametroEncerramento {
@@ -194,6 +264,7 @@ export interface AnaliseTurmaEncerramento {
   disciplinas: DisciplinaTurmaEncerramento[];
   alunos: AnaliseAluno[];
   pendenciasTurma: string[];
+  pendenciasEstruturadas: PendenciaEstruturadaEncerramento[];
   avisos: string[];
   geradoEm: string;
 }
@@ -210,6 +281,11 @@ export interface EncerramentoRegistro {
   alunoId: string;
   alunoNome: string | null;
   situacaoFinal: 'Aprovado' | 'Reprovado' | 'Reclassificação';
+  /** Alteração manual do resultado final, quando houve. Gravada na estrutura
+   *  existente `resultado_utilizado` (JSON) + justificativa, porque não há
+   *  coluna própria confirmada para o rótulo completo; `situacao_final`
+   *  guarda a base Aprovado/Reprovado. */
+  resultadoFinalAlterado: ResultadoFinalAlterado | null;
   justificativa: string;
   resultadoUtilizado: any;
   mediaMinimaAnual: number | null;
@@ -303,6 +379,7 @@ function mapEncerramentoRow(row: any): EncerramentoRegistro {
     alunoId: String(row.aluno_id),
     alunoNome: row.aluno_nome ?? null,
     situacaoFinal: row.situacao_final === 'Reprovado' ? 'Reprovado' : row.situacao_final === 'Reclassificação' ? 'Reclassificação' : 'Aprovado',
+    resultadoFinalAlterado: row.resultado_utilizado?.resultadoFinalAlterado ?? null,
     justificativa: String(row.justificativa ?? ''),
     resultadoUtilizado: row.resultado_utilizado ?? null,
     mediaMinimaAnual: numeroValido(row.media_minima_anual),
@@ -469,19 +546,35 @@ export async function analisarTurmaEncerramento(
 
   const pendenciasTurmaSet = new Set<string>();
   const avisos: string[] = [];
+  // Pendências estruturadas (tabela Componente | Pendência | Ação). As
+  // strings de pendenciasTurma/aluno.pendencias seguem existindo para
+  // compatibilidade; a tabela usa esta lista.
+  const pendenciasEstruturadas: PendenciaEstruturadaEncerramento[] = [];
+  const registrarPendencia = (pend: PendenciaEstruturadaEncerramento) => {
+    if (!pendenciasEstruturadas.some((x) => x.id === pend.id)) pendenciasEstruturadas.push(pend);
+  };
 
   if (!turma.periodoLetivoId || !turma.anoLetivo) {
     pendenciasTurmaSet.add(
       'A turma não tem período letivo/ano letivo vinculado. Vincule o período letivo na turma antes de encerrar.'
     );
+    registrarPendencia({ id: 'periodo-letivo', tipo: 'periodo-letivo', componenteCurricular: '— (turma)',
+      pendencia: 'Turma sem período letivo/ano letivo vinculado.',
+      acaoLabel: 'Vincular período letivo', view: 'matriz-periodo' });
   }
   if (divisoesNormais.length === 0) {
     pendenciasTurmaSet.add('Nenhuma divisão normal está configurada no parâmetro pedagógico da turma.');
+    registrarPendencia({ id: 'sem-divisao-normal', tipo: 'divisao', componenteCurricular: '— (parâmetro)',
+      pendencia: 'Nenhuma divisão normal configurada no parâmetro pedagógico da turma.',
+      acaoLabel: 'Configurar divisões', view: 'matriz-divisao' });
   }
   if (mediaMinimaAnual === null) {
     pendenciasTurmaSet.add(
       'Média mínima anual não configurada em parametros.media_minima_anual; a situação final não pode ser calculada.'
     );
+    registrarPendencia({ id: 'media-minima', tipo: 'parametro', componenteCurricular: '— (parâmetro)',
+      pendencia: 'Média mínima anual não configurada; a situação final não pode ser calculada.',
+      acaoLabel: 'Configurar parâmetro', view: 'matriz-parametro' });
   }
   if (divisoesRecuperacao.length > 0) {
     avisos.push(
@@ -499,6 +592,9 @@ export async function analisarTurmaEncerramento(
   const tdList = (tdRows ?? []) as any[];
   if (tdList.length === 0) {
     pendenciasTurmaSet.add('A turma não possui disciplinas vinculadas em turma_disciplinas.');
+    registrarPendencia({ id: 'sem-componentes', tipo: 'componentes', componenteCurricular: '— (turma)',
+      pendencia: 'Turma sem componentes curriculares vinculados.',
+      acaoLabel: 'Vincular componentes', view: 'matriz-componentes' });
   }
 
   const disciplinaIds = [...new Set(tdList.map((td) => td.disciplina_id).filter(Boolean).map(String))];
@@ -541,6 +637,11 @@ export async function analisarTurmaEncerramento(
       pendenciasTurmaSet.add(
         `Componente curricular ${disc.disciplinaNome} sem professor associado à turma.`
       );
+      registrarPendencia({ id: `professor|${disc.turmaDisciplinaId}`, tipo: 'professor',
+        componenteCurricular: disc.disciplinaNome,
+        pendencia: 'Componente curricular sem professor associado à turma.',
+        acaoLabel: 'Associar professor', view: 'matriz-componentes',
+        disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId });
     }
   }
 
@@ -553,6 +654,44 @@ export async function analisarTurmaEncerramento(
     .order('nome_completo', { ascending: true });
   if (alunosError) return { data: null, error: `Erro ao consultar alunos da turma: ${alunosError.message}` };
   const alunosLista = (alunosRows ?? []) as any[];
+
+  // Necessidade especial/flexibilização: campos existentes em `alunos`,
+  // em consulta separada para não derrubar a análise se algum não existir.
+  const necessidadePorAluno = new Map<string, AnaliseAluno['necessidadeEspecial']>();
+  {
+    const { data: neRows, error: neError } = await client
+      .from('alunos')
+      .select('id,necessidades_especiais,necessidade_especial_opcao,observacoes_necessidades')
+      .eq('turma_id', turmaId)
+      .eq('escola_id', escolaId);
+    if (neError) {
+      avisos.push('Necessidade especial/flexibilização dos alunos não pôde ser consultada nesta análise (campos de alunos indisponíveis).');
+    } else {
+      for (const row of (neRows ?? []) as any[]) {
+        let ne: any = {};
+        try {
+          ne = typeof row.necessidades_especiais === 'string'
+            ? JSON.parse(row.necessidades_especiais || '{}')
+            : row.necessidades_especiais ?? {};
+        } catch { ne = {}; }
+        const partes = [
+          row.necessidade_especial_opcao && row.necessidade_especial_opcao !== 'Não possui'
+            ? String(row.necessidade_especial_opcao) : null,
+          Array.isArray(ne.deficiencias) && ne.deficiencias.length ? ne.deficiencias.join(', ') : null,
+          ne.observacoesAee ? String(ne.observacoesAee) : null,
+          row.observacoes_necessidades ? String(row.observacoes_necessidades) : null,
+        ].filter(Boolean) as string[];
+        const possui = Boolean(
+          ne.possuiNecessidades || partes.length > 0 || ne.exclusivoSalaRecursos || ne.exclusivoCertificacao
+        );
+        necessidadePorAluno.set(String(row.id), {
+          verificado: true,
+          possui,
+          descricao: partes.length ? partes.join(' · ') : possui ? 'Registrada no cadastro do aluno.' : null,
+        });
+      }
+    }
+  }
 
   // Fechamentos oficiais
   const tdIds = disciplinas.map((d) => d.turmaDisciplinaId);
@@ -617,12 +756,24 @@ export async function analisarTurmaEncerramento(
         pendenciasTurmaSet.add(
           `Aulas lecionadas em ${div.nome} (${disc.disciplinaNome}): ${ind.aulasLecionadas} de ${ind.aulasPrevistas} cadastradas.`
         );
+        registrarPendencia({ id: `aulas|${disc.turmaDisciplinaId}|${div.id}`, tipo: 'aulas',
+          componenteCurricular: disc.disciplinaNome,
+          pendencia: `Aulas lecionadas em ${div.nome}: ${ind.aulasLecionadas} de ${ind.aulasPrevistas} cadastradas.`,
+          acaoLabel: 'Marcar aulas dadas', view: 'aulas-dadas',
+          disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
+          divisaoId: div.id, divisaoNome: div.nome });
       }
 
       if (ind && ind.exigeNota && ind.notasEsperadas <= 0) {
         pendenciasTurmaSet.add(
           `Valor da divisão não configurado em parametro_divisoes.valor_divisao (${div.nome}, ${disc.disciplinaNome}).`
         );
+        registrarPendencia({ id: `valor-divisao|${disc.turmaDisciplinaId}|${div.id}`, tipo: 'valor-divisao',
+          componenteCurricular: disc.disciplinaNome,
+          pendencia: `Valor da divisão ${div.nome} não configurado no parâmetro.`,
+          acaoLabel: 'Configurar divisão', view: 'matriz-divisao',
+          disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
+          divisaoId: div.id, divisaoNome: div.nome });
       }
 
       // Os pontos lançados em avaliacoes/notas (visão do Fechamento de Divisão)
@@ -633,6 +784,12 @@ export async function analisarTurmaEncerramento(
         pendenciasTurmaSet.add(
           `Divisão ${div.nome} não está fechada para ${disc.disciplinaNome} (trimestres_fechados).`
         );
+        registrarPendencia({ id: `fechamento|${disc.turmaDisciplinaId}|${div.id}`, tipo: 'fechamento',
+          componenteCurricular: disc.disciplinaNome,
+          pendencia: `Divisão ${div.nome} ainda não foi fechada.`,
+          acaoLabel: 'Fechar divisão', view: 'fechamento-trimestres',
+          disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
+          divisaoId: div.id, divisaoNome: div.nome });
       }
     }
   }
@@ -655,6 +812,7 @@ export async function analisarTurmaEncerramento(
     }
   }
   const freqPorAluno = new Map<string, { presencas: number; faltas: number }>();
+  const freqPorAlunoTd = new Map<string, { presencas: number; faltas: number }>();
   const freqResultados = await Promise.all(divisoesNormais.map(async (div) => ({
     div,
     freqRes: await fetchFrequenciaTurma({
@@ -672,6 +830,11 @@ export async function analisarTurmaEncerramento(
       atual.presencas += freq.presencas;
       atual.faltas += freq.faltas;
       freqPorAluno.set(alunoIdFreq, atual);
+      const tdFreq = chave.split('_').slice(1).join('_');
+      const atualTd = freqPorAlunoTd.get(`${alunoIdFreq}|${tdFreq}`) ?? { presencas: 0, faltas: 0 };
+      atualTd.presencas += freq.presencas;
+      atualTd.faltas += freq.faltas;
+      freqPorAlunoTd.set(`${alunoIdFreq}|${tdFreq}`, atualTd);
     }
   }
 
@@ -687,6 +850,10 @@ export async function analisarTurmaEncerramento(
       pendenciasSet.add(
         `Situação atual do aluno é "${situacaoCadastro}". Movimentações de matrícula devem ser tratadas em Matrículas.`
       );
+      registrarPendencia({ id: `situacao-cadastro|${alunoId}`, tipo: 'situacao-cadastro',
+        componenteCurricular: '— (matrícula)',
+        pendencia: `Situação atual de ${nome} é "${situacaoCadastro}"; movimentação de matrícula pendente.`,
+        acaoLabel: 'Abrir Matrículas', view: 'matriculas', alunoId, alunoNome: nome });
     }
 
     const disciplinasResultado: ResultadoDisciplinaAluno[] = [];
@@ -707,6 +874,15 @@ export async function analisarTurmaEncerramento(
               ? `Nota oficial em branco/inválida em ${div.nome} (${disc.disciplinaNome}).`
               : `Nota oficial pendente em ${div.nome} (${disc.disciplinaNome}).`
           );
+          registrarPendencia({ id: `nota|${disc.turmaDisciplinaId}|${div.id}|${alunoId}`, tipo: 'nota-oficial',
+            componenteCurricular: disc.disciplinaNome,
+            pendencia: row
+              ? `Nota oficial em branco/inválida em ${div.nome}.`
+              : `Nota oficial pendente em ${div.nome}.`,
+            acaoLabel: 'Lançar notas', view: 'avaliacao-frequencia',
+            alunoId, alunoNome: nome, alunos: [{ id: alunoId, nome }],
+            disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
+            divisaoId: div.id, divisaoNome: div.nome });
         } else {
           notasNormais.push({
             divisaoId: div.id,
@@ -752,6 +928,12 @@ export async function analisarTurmaEncerramento(
             pendenciasSet.add(
               `Divisão de recuperação "${divRec.nome}" está marcada como conceito final e não possui regra numérica configurada (${disc.disciplinaNome}).`
             );
+            registrarPendencia({ id: `recuperacao-conceito|${disc.turmaDisciplinaId}|${divRec.id}`, tipo: 'recuperacao-conceito',
+              componenteCurricular: disc.disciplinaNome,
+              pendencia: `Divisão de recuperação "${divRec.nome}" é conceito final sem regra numérica configurada.`,
+              acaoLabel: 'Configurar divisão', view: 'matriz-divisao',
+              disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
+              divisaoId: divRec.id, divisaoNome: divRec.nome });
             recuperacoesResultado.push({
               divisaoId: divRec.id,
               divisaoNome: divRec.nome,
@@ -784,7 +966,14 @@ export async function analisarTurmaEncerramento(
           ? resultadoFinal >= mediaMinimaAnual
           : null;
 
+      const freqDisc = freqPorAlunoTd.get(`${alunoId}|${disc.turmaDisciplinaId}`);
+      const totalFreqDisc = freqDisc ? freqDisc.presencas + freqDisc.faltas : 0;
       disciplinasResultado.push({
+        faltas: freqDisc?.faltas ?? 0,
+        presencas: freqDisc?.presencas ?? 0,
+        frequenciaPercentual: totalFreqDisc > 0
+          ? roundTo(((freqDisc?.presencas ?? 0) / totalFreqDisc) * 100, 2)
+          : null,
         turmaDisciplinaId: disc.turmaDisciplinaId,
         disciplinaId: disc.disciplinaId,
         disciplinaNome: disc.disciplinaNome,
@@ -824,9 +1013,34 @@ export async function analisarTurmaEncerramento(
       frequenciaPercentual,
       frequenciaMinima,
       reclassificacao,
+      totalFaltas: freqAluno?.faltas ?? 0,
+      totalPresencas: freqAluno?.presencas ?? 0,
+      necessidadeEspecial: necessidadePorAluno.get(alunoId) ?? { verificado: false, possui: false, descricao: null },
       disciplinas: disciplinasResultado,
     };
   });
+
+  // Agrupa nota oficial pendente do mesmo componente+divisão numa linha só
+  // da tabela (com a lista de alunos), para a tabela não virar centenas de linhas.
+  const pendenciasAgrupadas: PendenciaEstruturadaEncerramento[] = [];
+  const grupoNotaPorChave = new Map<string, PendenciaEstruturadaEncerramento>();
+  for (const pend of pendenciasEstruturadas) {
+    if (pend.tipo !== 'nota-oficial') { pendenciasAgrupadas.push(pend); continue; }
+    const chave = `${pend.turmaDisciplinaId}|${pend.divisaoId}|${pend.pendencia}`;
+    const grupo = grupoNotaPorChave.get(chave);
+    if (grupo) {
+      grupo.alunos = [...(grupo.alunos ?? []), ...(pend.alunos ?? [])];
+    } else {
+      const novo = { ...pend, id: `nota|${pend.turmaDisciplinaId}|${pend.divisaoId}` };
+      grupoNotaPorChave.set(chave, novo);
+      pendenciasAgrupadas.push(novo);
+    }
+  }
+  for (const grupo of grupoNotaPorChave.values()) {
+    const nomes = (grupo.alunos ?? []).map((a) => a.nome);
+    grupo.pendencia = `${grupo.pendencia} ${nomes.length} aluno(s): ${nomes.join(', ')}.`;
+    if (nomes.length !== 1) { grupo.alunoId = null; grupo.alunoNome = null; }
+  }
 
   return {
     data: {
@@ -835,6 +1049,7 @@ export async function analisarTurmaEncerramento(
       disciplinas,
       alunos,
       pendenciasTurma,
+      pendenciasEstruturadas: pendenciasAgrupadas,
       avisos,
       geradoEm: new Date().toISOString(),
     },
@@ -851,6 +1066,12 @@ export async function encerrarAlunos(params: {
   turmaId: string;
   alunoIds: string[];
   justificativa: string;
+  /** Alteração manual do resultado final por aluno (só as 5 opções
+   *  permitidas). Sem entrada para o aluno, vale o resultado calculado. */
+  alteracoesResultadoFinal?: Record<string, {
+    opcao: OpcaoResultadoFinalAlterado;
+    divisaoRecuperacaoFinalId?: string | null;
+  }>;
   usuario: UsuarioResponsavelEncerramento | null | undefined;
   escolaNome?: string | null;
 }): Promise<{ success: boolean; error: string | null; data: EncerramentoRegistro[] }> {
@@ -1004,10 +1225,45 @@ export async function encerrarAlunos(params: {
   }
 
   const recuperacoes = analise.parametro.divisoes.filter((d) => d.recuperacaoFinal);
+
+  // Valida as alterações de resultado final antes de gravar qualquer linha.
+  const OPCOES_ALTERACAO: OpcaoResultadoFinalAlterado[] = [
+    'aprovado-conselho', 'aprovado-recuperacao-final', 'reprovado-faltas',
+    'reprovado-mandato-judicial', 'reprovado-conselho',
+  ];
+  const alteracaoPorAluno = new Map<string, ResultadoFinalAlterado>();
+  for (const [alunoIdAlt, alt] of Object.entries(params.alteracoesResultadoFinal ?? {})) {
+    if (!alunoIds.includes(alunoIdAlt) || !alt?.opcao) continue;
+    if (!OPCOES_ALTERACAO.includes(alt.opcao)) {
+      return { success: false, error: 'Opção de alteração do resultado final não permitida.', data: [] };
+    }
+    let divisaoRec: DivisaoEncerramento | null = null;
+    if (alt.opcao === 'aprovado-recuperacao-final') {
+      divisaoRec = recuperacoes.find((d) => d.id === alt.divisaoRecuperacaoFinalId)
+        ?? (recuperacoes.length === 1 ? recuperacoes[0] : null);
+      if (!divisaoRec) {
+        return {
+          success: false,
+          error: 'Não há divisão de recuperação final cadastrada (ou ela não foi indicada) para aprovar através da recuperação final.',
+          data: [],
+        };
+      }
+    }
+    const alunoAlt = analise.alunos.find((a) => a.alunoId === alunoIdAlt);
+    alteracaoPorAluno.set(alunoIdAlt, {
+      opcao: alt.opcao,
+      rotulo: rotuloResultadoFinalAlterado(alt.opcao, divisaoRec?.nome),
+      divisaoRecuperacaoFinalId: divisaoRec?.id ?? null,
+      divisaoRecuperacaoFinalNome: divisaoRec?.nome ?? null,
+      resultadoCalculado: alunoAlt?.resultado ?? null,
+    });
+  }
+
   const agora = new Date().toISOString();
 
   const rows = analisesSelecionadas.map((item) => {
     const aluno = item.aluno!;
+    const alteracao = alteracaoPorAluno.get(aluno.alunoId) ?? null;
     return {
       escola_id: params.escolaId,
       escola_nome: params.escolaNome ?? null,
@@ -1018,8 +1274,13 @@ export async function encerrarAlunos(params: {
       turma_nome: analise.turma.nome,
       aluno_id: aluno.alunoId,
       aluno_nome: aluno.nome,
-      situacao_final: aluno.resultado,
-      justificativa,
+      // situacao_final guarda a base (Aprovado/Reprovado/Reclassificação);
+      // o rótulo completo da alteração vai em resultado_utilizado +
+      // justificativa, sem inventar coluna nova.
+      situacao_final: alteracao ? situacaoBaseResultadoAlterado(alteracao.opcao) : aluno.resultado,
+      justificativa: alteracao
+        ? `${justificativa}\n[Resultado final alterado de ${aluno.nome}: ${alteracao.rotulo}. Resultado calculado: ${alteracao.resultadoCalculado ?? '—'}.]`
+        : justificativa,
       media_minima_anual: analise.parametro.mediaMinimaAnual,
       resultado_utilizado: {
         regraClassificacao: 'nota final por disciplina >= parametros.media_minima_anual',
@@ -1032,6 +1293,9 @@ export async function encerrarAlunos(params: {
         parametroDescricao: analise.parametro.descricao,
         mediaMinimaAnual: analise.parametro.mediaMinimaAnual,
         quantidadeCasasDecimais: analise.parametro.quantidadeCasasDecimais,
+        resultadoFinalAlterado: alteracao,
+        necessidadeEspecial: aluno.necessidadeEspecial,
+        totalFaltas: aluno.totalFaltas,
         frequenciaPercentual: aluno.frequenciaPercentual,
         frequenciaMinima: aluno.frequenciaMinima,
         reclassificacaoFrequencia: aluno.reclassificacao,

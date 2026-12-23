@@ -25,10 +25,15 @@ export function SelectProprioGlobal() {
       const wrap = sel.parentElement;
       const botao = wrap?.querySelector<HTMLButtonElement>(':scope > .sirede-select-botao');
       if (!botao) return;
+      // CONGELAMENTO (corrigido): escrever no DOM sem conferir se mudou
+      // realimentava o MutationObserver abaixo — textContent novo gera
+      // mutação, que chamava varrer(), que escrevia de novo, em loop de
+      // microtarefas que travava a tela inteira. Só escreve se diferente.
+      const rot = rotulo(sel);
       const texto = botao.querySelector('.sirede-select-texto');
-      if (texto) texto.textContent = rotulo(sel);
-      botao.disabled = sel.disabled;
-      botao.title = rotulo(sel);
+      if (texto && texto.textContent !== rot) texto.textContent = rot;
+      if (botao.disabled !== sel.disabled) botao.disabled = sel.disabled;
+      if (botao.title !== rot) botao.title = rot;
     };
 
     const escolher = (sel: HTMLSelectElement, valor: string) => {
@@ -107,10 +112,42 @@ export function SelectProprioGlobal() {
       sincronizar(sel);
     };
 
-    const varrer = () => document.querySelectorAll<HTMLSelectElement>('select').forEach(melhorar);
+    // Varredura sem se realimentar: o observador é desligado enquanto a
+    // própria varredura mexe no DOM (wrap/botão/rótulo) e religado depois;
+    // mutações em sequência são juntadas num quadro só (requestAnimationFrame)
+    // e só interessam se envolvem um <select> (novo ou disabled alterado).
+    let varrendo = false;
+    let quadroAgendado = 0;
+    const opcoesObs: MutationObserverInit = {
+      childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'],
+    };
+    const varrer = () => {
+      if (varrendo) return;
+      varrendo = true;
+      obs.disconnect();
+      try {
+        document.querySelectorAll<HTMLSelectElement>('select').forEach(melhorar);
+      } finally {
+        varrendo = false;
+        obs.observe(document.body, opcoesObs);
+      }
+    };
+    const agendarVarrer = () => {
+      if (quadroAgendado) return;
+      quadroAgendado = requestAnimationFrame(() => { quadroAgendado = 0; varrer(); });
+    };
+    const envolveSelect = (m: MutationRecord): boolean => {
+      // disabled alterado ou opções trocadas dentro do próprio select
+      if (m.target instanceof HTMLSelectElement) return true;
+      const temSelect = (n: Node) =>
+        n instanceof HTMLSelectElement ||
+        (n instanceof Element && n.querySelector('select') !== null);
+      return Array.from(m.addedNodes).some(temSelect);
+    };
+    const obs = new MutationObserver((mutacoes) => {
+      if (mutacoes.some(envolveSelect)) agendarVarrer();
+    });
     varrer();
-    const obs = new MutationObserver(() => { varrer(); });
-    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
 
     const aoClicarFora = (e: MouseEvent) => {
       if (aberto && !aberto.lista.contains(e.target as Node) && !aberto.wrap.contains(e.target as Node)) fechar();
@@ -131,6 +168,7 @@ export function SelectProprioGlobal() {
     window.addEventListener('resize', aoRolar);
     window.addEventListener('scroll', aoRolar, true);
     return () => {
+      if (quadroAgendado) cancelAnimationFrame(quadroAgendado);
       obs.disconnect(); fechar();
       document.removeEventListener('mousedown', aoClicarFora);
       document.removeEventListener('keydown', aoTeclar);

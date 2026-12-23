@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
@@ -8,7 +8,6 @@ import {
   X,
   Save,
   Info,
-  AlertTriangle,
   RotateCcw,
   Trash2,
   MousePointerClick,
@@ -39,6 +38,8 @@ import {
   proximaDataLetiva,
 } from '../../lib/calendarioLetivoApi';
 import { isSupabaseReady } from '../../lib/supabase';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { CardMensagem } from '../ui/ToastPadrao';
 
 interface GerarAulasDistribuicaoSemanalProps {
   activeSchool: School;
@@ -205,11 +206,16 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     };
   }, [turmaId, turmaDisciplinaId]);
 
-  // Aulas já cadastradas no período.
+  // Aulas já cadastradas no período. Trocar a data no campo dispara uma
+  // consulta por tecla/mudança: espera 350ms parado (debounce) e descarta
+  // resposta de consulta antiga que chegue depois da nova.
+  const consultaExistentesRef = useRef(0);
   const carregarExistentes = useCallback(async () => {
     if (!turmaDisciplinaId) return;
+    const minhaConsulta = ++consultaExistentesRef.current;
     setIsLoadingExistentes(true);
     const res = await fetchAulasExistentesPorData(turmaDisciplinaId, periodoInicio, periodoFim);
+    if (consultaExistentesRef.current !== minhaConsulta) return;
     setIsLoadingExistentes(false);
     if (res.error) {
       setError(res.error);
@@ -219,7 +225,8 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   }, [turmaDisciplinaId, periodoInicio, periodoFim]);
 
   useEffect(() => {
-    carregarExistentes();
+    const timer = setTimeout(() => { void carregarExistentes(); }, 350);
+    return () => clearTimeout(timer);
   }, [carregarExistentes]);
 
   /** Lê as aulas já cadastradas de uma data fora do período consultado. */
@@ -276,10 +283,21 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
   }, [sugeridas, selecao, distribuicao, calendario]);
 
   const totalSelecionado = Object.keys(selecao).length;
-  const totalACriar = (Object.entries(selecao) as [string, number][]).reduce(
-    (acc: number, [data, qtd]) => acc + Math.max(0, Number(qtd) - (existentes[data] ?? 0)),
-    0
+  const totalACriar = useMemo(
+    () =>
+      (Object.entries(selecao) as [string, number][]).reduce(
+        (acc: number, [data, qtd]) => acc + Math.max(0, Number(qtd) - (existentes[data] ?? 0)),
+        0
+      ),
+    [selecao, existentes]
   );
+
+  // Período longo = centenas de linhas com input: renderiza em lotes de
+  // 120 para a tela não travar no celular; selecionar/gerar usa a lista
+  // inteira (linhas), não só a parte visível.
+  const [limiteLinhas, setLimiteLinhas] = useState(120);
+  useEffect(() => { setLimiteLinhas(120); }, [turmaDisciplinaId, periodoInicio, periodoFim]);
+  const linhasVisiveis = useMemo(() => linhas.slice(0, limiteLinhas), [linhas, limiteLinhas]);
 
   /**
    * Quantidade padrão de uma data: a quantidade configurada na distribuição
@@ -547,12 +565,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
         </button>
       </div>
 
-      {error && (
-        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
-          <span className="font-semibold leading-relaxed">{error}</span>
-        </div>
-      )}
+      {error && <CardMensagem tipo="error" mensagem={error} />}
 
       {/* Seletores e período */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
@@ -613,9 +626,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
 
         {/* Distribuição semanal da disciplina */}
         {isLoadingDist ? (
-          <div className="flex items-center gap-2 text-xs font-bold text-sky-800">
-            <Loader2 className="w-4 h-4 animate-spin" /> Lendo a distribuição semanal...
-          </div>
+          <CarregandoPadrao tela="distribuição semanal" compacto />
         ) : distribuicao ? (
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 space-y-2">
             <p className="text-xs font-extrabold text-sky-950 flex items-center gap-2">
@@ -654,9 +665,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
       {/* Calendário letivo real (calendario_escolar + periodos_letivos) */}
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-4 space-y-2 text-xs">
         {isLoadingCalendario ? (
-          <p className="flex items-center gap-2 font-bold text-sky-800">
-            <Loader2 className="w-4 h-4 animate-spin" /> Lendo o calendário escolar...
-          </p>
+          <CarregandoPadrao tela="calendário escolar" compacto />
         ) : (
           <>
             <p className="font-extrabold text-sky-950 flex items-center gap-2">
@@ -801,10 +810,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
         </div>
 
         {isLoadingBase ? (
-          <div className="p-12 text-center flex flex-col items-center gap-3">
-            <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-            <p className="text-sm font-bold text-sky-900">Carregando disciplinas...</p>
-          </div>
+          <CarregandoPadrao tela="disciplinas" className="border-0 rounded-none" />
         ) : linhas.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600">
             {distribuicao
@@ -828,7 +834,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {linhas.map((linha) => {
+                {linhasVisiveis.map((linha) => {
                   const selecionada = selecao[linha.data] !== undefined;
                   const qtd = selecao[linha.data] ?? 0;
                   const jaTem = existentes[linha.data] ?? 0;
@@ -922,6 +928,17 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
                 })}
               </tbody>
             </table>
+            {linhas.length > linhasVisiveis.length && (
+              <div className="p-3 text-center border-t border-sky-100">
+                <button
+                  type="button"
+                  onClick={() => setLimiteLinhas((n) => n + 120)}
+                  className="px-4 py-2 text-[11px] font-extrabold uppercase tracking-wider bg-sky-700 hover:bg-sky-800 text-white rounded-full cursor-pointer"
+                >
+                  Mostrar mais datas ({linhasVisiveis.length} de {linhas.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

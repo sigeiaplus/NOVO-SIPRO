@@ -28,6 +28,7 @@ import {
   FileText
 } from 'lucide-react';
 import { Student, SearchFilters, School, SchoolHistoryRecord } from '../types/student';
+import { CarregandoPadrao } from './ui/CarregandoPadrao';
 
 interface StudentSearchProps {
   students: Student[];
@@ -400,12 +401,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
               {isSearching ? (
                 <tr>
                   <td colSpan={6} className="py-16 text-center text-slate-600 bg-slate-50/50">
-                    <div className="flex flex-col items-center justify-center space-y-3">
-                      <RefreshCw className="w-8 h-8 animate-spin text-sky-600" />
-                      <p className="text-xs font-black text-sky-950 uppercase tracking-wider">
-                        Carregando informações do aluno no sistema...
-                      </p>
-                    </div>
+                    <CarregandoPadrao tela="alunos" className="my-6" />
                   </td>
                 </tr>
               ) : !hasSearched ? (

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, BookOpen, User, Layers, Info, Loader2, Lock, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, BookOpen, User, Layers, Info, Lock, AlertTriangle } from 'lucide-react';
 import { Student, SiproUser } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
 import {
@@ -20,6 +20,7 @@ import {
 } from '../../lib/siproGridApi';
 import { isSupabaseReady } from '../../lib/supabase';
 import { ResultadosDSlFrequencia } from './ResultadosDSlFrequencia';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface VisualizarAvaliacaoProps {
   turma: Turma;
@@ -364,11 +365,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
 
       {/* BLOCO 3: Grid Principal */}
       {isLoadingGrid ? (
-        <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-12 text-center flex flex-col items-center justify-center space-y-3">
-          <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-          <p className="text-sm font-bold text-sky-900">Carregando dados de alunos, notas e frequência...</p>
-          <p className="text-xs text-sky-600">Consultando alunos, disciplinas, notas e frequência.</p>
-        </div>
+        <CarregandoPadrao tela="notas e frequência" className="my-6" />
       ) : viewMode === 'MATRIZ' ? (
         /* FORMATO 1: Matriz completa (Alunos nas LINHAS x Disciplinas nas COLUNAS) */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden space-y-3">
@@ -531,10 +528,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           )}
 
           {isLoadingConsolidacao ? (
-            <div className="p-10 text-center flex flex-col items-center space-y-2">
-              <Loader2 className="w-7 h-7 text-sky-600 animate-spin" />
-              <p className="text-xs font-bold text-sky-900">Consolidando médias e frequência...</p>
-            </div>
+            <CarregandoPadrao tela="médias e frequência" className="my-6" />
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
               <table className="w-full text-left border-collapse text-xs">

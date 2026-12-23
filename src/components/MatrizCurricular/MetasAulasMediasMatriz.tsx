@@ -19,6 +19,7 @@ import {
   saveMediasParametro,
   saveMetasAulasMatriz,
 } from '../../lib/matrizCurricularApi';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
   matrizes: MatrizCurricular[];
@@ -413,10 +414,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center space-x-2 py-16 text-sky-800">
-            <RefreshCw className="w-4 h-4 animate-spin" />
-            <span className="text-xs font-bold">Carregando metas da matriz...</span>
-          </div>
+          <CarregandoPadrao tela="metas da matriz" className="my-6" />
         ) : componentes.length === 0 ? (
           <div className="p-8 text-center space-y-2">
             <p className="text-xs font-bold text-slate-700">

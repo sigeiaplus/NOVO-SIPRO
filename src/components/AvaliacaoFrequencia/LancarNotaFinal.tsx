@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  Loader2,
   Lock,
-  AlertTriangle,
   CheckCircle2,
   Circle,
   BookOpen,
@@ -24,6 +22,8 @@ import {
   ParametroAcademico,
 } from '../../lib/siproGridApi';
 import { isSupabaseReady } from '../../lib/supabase';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { CardMensagem } from '../ui/ToastPadrao';
 
 interface LancarNotaFinalProps {
   activeSchool: School;
@@ -194,12 +194,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
         </div>
       </div>
 
-      {error && (
-        <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
-          <span className="font-semibold leading-relaxed">{error}</span>
-        </div>
-      )}
+      {error && <CardMensagem tipo="error" mensagem={error} className="mx-0" />}
 
       <div className="bg-white rounded-2xl shadow-xs border border-sky-200 p-5 space-y-4">
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
@@ -297,10 +292,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
         </div>
 
         {isLoadingBase || isLoadingNotas ? (
-          <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
-            <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-            <p className="text-sm font-bold text-sky-900">Carregando alunos e notas finais...</p>
-          </div>
+          <CarregandoPadrao tela="alunos e notas finais" className="my-6" />
         ) : alunos.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600">
             Não há alunos enturmados nesta turma.

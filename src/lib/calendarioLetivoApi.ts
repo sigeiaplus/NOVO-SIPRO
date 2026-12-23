@@ -177,9 +177,16 @@ export async function fetchCalendarioLetivo(params: {
 }
 
 /** Mapa data → motivo, com os intervalos do calendário expandidos dia a dia. */
+// Cache por objeto de calendário: motivoNaoLetivo() é chamado uma vez por
+// data sugerida (centenas) e reconstruir o mapa expandindo cada intervalo
+// dia a dia a cada chamada era custo quadrático na tela de distribuição.
+const cacheMapaBloqueios = new WeakMap<CalendarioLetivo, Map<string, string>>();
+
 export function mapaDeBloqueios(calendario: CalendarioLetivo | null | undefined): Map<string, string> {
+  if (!calendario) return new Map<string, string>();
+  const emCache = cacheMapaBloqueios.get(calendario);
+  if (emCache) return emCache;
   const mapa = new Map<string, string>();
-  if (!calendario) return mapa;
 
   for (const b of calendario.bloqueios) {
     if (!tipoSuspendeAula(b.tipo)) continue;
@@ -201,6 +208,7 @@ export function mapaDeBloqueios(calendario: CalendarioLetivo | null | undefined)
       guarda += 1;
     }
   }
+  cacheMapaBloqueios.set(calendario, mapa);
   return mapa;
 }
 

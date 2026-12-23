@@ -17,11 +17,9 @@ import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMai
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
 import { AulasMain } from './components/Aulas/AulasMain';
-import {
-  DeleteConfirmModal,
-  AlertAttentionModal,
-  ToastNotification,
-} from './components/StudentModalConfirm';
+import { DeleteConfirmModal } from './components/StudentModalConfirm';
+import { ToastGlobalHost } from './components/ui/ToastPadrao';
+import { mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
 import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from './data/mockData';
 import { Student, School, FormMode, SiproUser } from './types/student';
@@ -36,8 +34,8 @@ import {
   isSupabaseReady,
   garantirSessaoAuth,
 } from './lib/supabase';
-import { RefreshCw } from 'lucide-react';
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
+import { CarregandoPadrao } from './components/ui/CarregandoPadrao';
 
 // Route Helper utilities
 const parseHashRoute = (hash: string) => {
@@ -308,14 +306,16 @@ export default function App() {
 
   // Modals & Notifications
   const [deleteCandidate, setDeleteCandidate] = useState<Student | null>(null);
-  const [alertModal, setAlertModal] = useState<{ title: string; message: string } | null>(null);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'warning' } | null>(null);
-
-  const showToast = (message: string, type: 'success' | 'info' | 'warning' = 'success') => {
-    setToast({ message: limparMensagemTecnica(message), type });
-    setTimeout(() => {
-      setToast(null);
-    }, 4500);
+  // Mensagem padrão do sistema inteiro: card sucesso/erro/atenção/informação
+  // (ui/ToastPadrao + lib/toastGlobal). As telas continuam chamando
+  // onShowToast(msg, tipo); 'warning' de erro de verdade vira card de erro.
+  const showToast = (message: string, type: TipoToast = 'success') => {
+    const texto = limparMensagemTecnica(message);
+    const tipoFinal: TipoToast =
+      type === 'warning' && /erro|falha|não foi possível|nao foi possivel|inválid|invalid/i.test(texto)
+        ? 'error'
+        : type;
+    mostrarToast(texto, tipoFinal);
   };
 
   // Align active school to logged-in user's school constraint
@@ -550,15 +550,9 @@ export default function App() {
     if (actionName === 'Averbar Nome') {
       handleOpenForm('ASSOCIAR', student);
     } else if (actionName === 'Emitir Declaração') {
-      setAlertModal({
-        title: 'Declaração de Matrícula Gerada',
-        message: `A Declaração de Frequência e Vínculo Escolar do aluno ${student.nomeCompleto} (Código SIMADE: ${student.codigoSimade}) foi gerada para a unidade ${activeSchool.name}.`,
-      });
+      mostrarToast(`A Declaração de Frequência e Vínculo Escolar do aluno ${student.nomeCompleto} (Código SIMADE: ${student.codigoSimade}) foi gerada para a unidade ${activeSchool.name}.`, 'info', 'Declaração de Matrícula Gerada');
     } else if (actionName === 'Ficha de Saúde') {
-      setAlertModal({
-        title: 'Ficha de Saúde & AEE',
-        message: `Relatório de saúde e laudos AEE do aluno ${student.nomeCompleto} consolidados no sistema SIREDE.`,
-      });
+      mostrarToast(`Relatório de saúde e laudos AEE do aluno ${student.nomeCompleto} consolidados no sistema SIREDE.`, 'info', 'Ficha de Saúde & AEE');
     }
   };
 
@@ -578,8 +572,7 @@ export default function App() {
       <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] font-sans antialiased">
         <div className="text-center">
           <img src="/sipro_logo.svg" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
-          <p className="mt-4 text-base font-bold text-[#0c326f]">Acessando o SIREDE…</p>
-          <div className="mx-auto mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-[#b9d0ea]"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#12a437]" /></div>
+          <CarregandoPadrao tela="SIREDE" className="mt-4 border-0 bg-transparent" />
         </div>
       </div>
     );
@@ -591,14 +584,7 @@ export default function App() {
         <SelectProprioGlobal />
         <LandingPage />
 
-        {/* Toast Notification */}
-        {toast && (
-          <ToastNotification
-            message={toast.message}
-            type={toast.type}
-            onClose={() => setToast(null)}
-          />
-        )}
+        <ToastGlobalHost />
       </div>
     );
   }
@@ -647,20 +633,7 @@ export default function App() {
           />
 
           {false ? (
-            <div className="flex flex-col items-center justify-center py-24 text-slate-600 space-y-4 bg-white/60 rounded-3xl border border-slate-200/80 shadow-xs my-6 backdrop-blur-xs">
-              <div className="relative flex items-center justify-center">
-                <div className="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
-                <RefreshCw className="w-5 h-5 text-sky-600 absolute animate-pulse" />
-              </div>
-              <div className="text-center space-y-1">
-                <p className="text-xs font-black text-slate-800 uppercase tracking-widest">
-                  Carregando informações...
-                </p>
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Aguarde um momento enquanto o sistema processa os dados.
-                </p>
-              </div>
-            </div>
+            <CarregandoPadrao tela={getPageTitle()} className="my-6" />
           ) : currentView === 'inicio' || currentView === 'dashboard' ? (
             <InicioDashboard
               activeSchool={activeSchool}
@@ -733,6 +706,7 @@ export default function App() {
               activeSchool={activeSchool}
               currentUser={currentUser}
               onShowToast={showToast}
+              onNavigate={handleNavigateView}
             />
           ) : currentView === 'redes-configuracoes' ? (
             <RedesConfiguracoesMain onShowToast={showToast} />
@@ -778,23 +752,7 @@ export default function App() {
         />
       )}
 
-      {/* Attention / Alert Modal */}
-      {alertModal && (
-        <AlertAttentionModal
-          title={alertModal.title}
-          message={alertModal.message}
-          onClose={() => setAlertModal(null)}
-        />
-      )}
-
-      {/* Toast Notification */}
-      {toast && (
-        <ToastNotification
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      )}
+      <ToastGlobalHost />
 
     </div>
   );

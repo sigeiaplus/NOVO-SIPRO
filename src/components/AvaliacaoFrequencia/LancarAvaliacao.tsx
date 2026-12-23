@@ -26,6 +26,9 @@ import {
 } from '../../lib/recuperacoesApi';
 import { isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
+import { useDirty } from '../../hooks/useDirty';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { CardMensagem } from '../ui/ToastPadrao';
 
 interface LancarAvaliacaoProps {
   turma: Turma;
@@ -72,7 +75,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
   // Edições locais ainda não gravadas
   const [cells, setCells] = useState<Record<string, CelulaEdicao>>({});
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState<boolean>(false);
+  // Linha de base do botão salvar: o que veio do banco. Sem diferença,
+  // salvar fica inabilitado; desfazer a alteração inabilita de novo.
+  const [cellsIniciais, setCellsIniciais] = useState<Record<string, CelulaEdicao>>({});
+  const [justificativasIniciais, setJustificativasIniciais] = useState<Record<string, string>>({});
 
   // Recuperação final (divisão com recuperacao_final=true): a secretaria
   // também lança a nota, pelas mesmas regras do SIDEGE. Nas demais
@@ -94,6 +100,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const divisaoAtual = divisoes.find((d) => d.id === selectedDivisaoId) || null;
   const ehRecuperacaoFinal = divisaoAtual?.recuperacaoFinal === true;
   const podeEditarNotaRecuperacao = podeEditarTotais && ehRecuperacaoFinal;
+  const { dirty: hasUnsavedChanges } = useDirty(
+    { cells, justificativas },
+    { cells: cellsIniciais, justificativas: justificativasIniciais }
+  );
   // Teto da nota da recuperação: soma dos valores das divisões normais
   // (escala anual); sem elas, o valor da própria divisão.
   const somaMaximaAnual = divisoes
@@ -237,14 +247,19 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       setDbRecuperacoes(resRecFinal?.registros ?? {});
       setDbSomaOriginal(resRecFinal?.somaOriginal ?? {});
       setMediaMinimaAnual(resRecFinal?.mediaMinimaAnual ?? null);
-      setJustificativas({});
+      const justIniciais: Record<string, string> = {};
+      Object.entries(resRecFinal?.registros ?? {}).forEach(([key, rec]) => {
+        if (rec.justificativa) justIniciais[key] = rec.justificativa;
+      });
+      setJustificativas(justIniciais);
+      setJustificativasIniciais(justIniciais);
       setDbStudents(resAlunos.data);
       setDbDisciplinas(resDisc.data);
       setDbAulasInfo(aulasInfo);
       setDbTotais(totaisMap);
       setDbFaltas(faltasMap);
       setCells(initialCells);
-      setHasUnsavedChanges(false);
+      setCellsIniciais(initialCells);
       setIsLoadingGrid(false);
     }
 
@@ -271,7 +286,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     // Nota só é editável na divisão de recuperação final (secretaria,
     // mesmas regras do SIDEGE). Nas demais divisões é somente leitura.
     if (field === 'nota' && !podeEditarNotaRecuperacao) return;
-    setHasUnsavedChanges(true);
 
     let parsedVal: number | null = null;
     if (rawVal.trim() !== '') {
@@ -434,7 +448,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
     setIsSaving(false);
     setIsConfirmModalOpen(false);
-    setHasUnsavedChanges(falhasRecuperacao.length > 0);
 
     if (houveErro) {
       onShowToast(mensagens.join(' | '), 'warning');
@@ -442,7 +455,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       onShowToast(mensagens.join(' '), 'success');
     }
 
-    setReloadToken((n) => n + 1);
+    // Erro: não recarrega, para não apagar o que foi digitado; o botão
+    // continua habilitado (dirty) para tentar salvar de novo.
+    if (!houveErro) setReloadToken((n) => n + 1);
   }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, ehRecuperacaoFinal, podeEditarNotaRecuperacao, notaMaximaRecuperacao]);
 
 
@@ -472,7 +487,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <button
             type="button"
             onClick={handleRequestSave}
-            disabled={isSaving || !podeEditarTotais || !!parametroError}
+            disabled={isSaving || !podeEditarTotais || !!parametroError || !hasUnsavedChanges}
             className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
@@ -654,9 +669,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             </p>
           ) : (
             <p className="font-semibold text-amber-900">
-              • O valor exibido é o total consolidado. Se você alterar e salvar, o total manual{' '}
-              <strong>SUBSTITUIRÁ</strong> o total calculado e <strong>BLOQUEARÁ</strong> novos lançamentos do
-              professor para aquele aluno, disciplina e divisão.
+              • O valor exibido é o total consolidado e é <strong>somente leitura</strong> nesta divisão.
+              Se a nota de uma divisão for alterada, o registro de <strong>recuperação final</strong> já
+              lançado daquele aluno e disciplina é <strong>excluído automaticamente</strong>, com aviso,
+              porque ele foi calculado sobre a nota antiga.
             </p>
           )}
           <p className="font-semibold text-amber-900">
@@ -687,18 +703,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           )}
         </div>
 
-        {gridError && (
-          <div className="mx-4 mt-2 bg-rose-50 border border-rose-300 rounded-xl p-3 text-xs text-rose-900 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <span className="font-semibold">{gridError}</span>
-          </div>
-        )}
+        {gridError && <CardMensagem tipo="error" mensagem={gridError} className="mx-0" />}
 
         {isLoadingGrid ? (
-          <div className="p-12 text-center flex flex-col items-center justify-center space-y-3">
-            <Loader2 className="w-8 h-8 text-sky-600 animate-spin" />
-            <p className="text-sm font-bold text-sky-900">Carregando totais consolidados e frequência...</p>
-          </div>
+          <CarregandoPadrao tela="totais e frequência" className="my-6" />
         ) : (
           <div className="sirede-grid-scroll max-h-[600px] relative border-t border-sky-200">
             <table className="sirede-grid-table text-left text-xs">
@@ -835,13 +843,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                   precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
                                     <input
                                       type="text"
-                                      value={
-                                        justificativas[cellKey(st.id, disc.turmaDisciplinaId)] ??
-                                        dbRecuperacoes[cellKey(st.id, disc.turmaDisciplinaId)]?.justificativa ??
-                                        ''
-                                      }
+                                      value={justificativas[cellKey(st.id, disc.turmaDisciplinaId)] ?? ''}
                                       onChange={(e) => {
-                                        setHasUnsavedChanges(true);
                                         setJustificativas((prev) => ({
                                           ...prev,
                                           [cellKey(st.id, disc.turmaDisciplinaId)]: e.target.value,
@@ -914,7 +917,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <button
           type="button"
           onClick={handleRequestSave}
-          disabled={isSaving || !podeEditarTotais || !!parametroError}
+          disabled={isSaving || !podeEditarTotais || !!parametroError || !hasUnsavedChanges}
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
           <Save className="w-4 h-4" />

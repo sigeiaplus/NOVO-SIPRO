@@ -275,3 +275,94 @@ export async function registrarRecuperacaoFinalSecretaria(params: {
   const considerada = Number(data.nota_considerada);
   return { error: null, notaConsiderada: Number.isFinite(considerada) ? considerada : null };
 }
+
+export interface ResultadoExclusaoRecuperacaoFinal {
+  /** true quando havia registro e ele foi excluído no servidor. */
+  excluida: boolean;
+  quantidade: number;
+  error: string | null;
+}
+
+/**
+ * Alterar a nota de uma divisão normal invalida a recuperação final já
+ * registrada daquele aluno/disciplina: o registro (divisão com
+ * recuperacao_final=true, tipo 'anual') é excluído automaticamente e o
+ * usuário é avisado por quem chamou.
+ *
+ * Fluxo real no SIREDE: a nota da divisão é somente leitura aqui (quem
+ * grava é o SIDEGE); esta função é o caminho oficial para o momento em
+ * que uma nota de divisão for alterada e gravada. Só chama o servidor
+ * quando a nota realmente muda (valor igual ou os dois vazios = nada).
+ *
+ * A tabela recuperacoes é fechada (RLS sem policy): NENHUMA exclusão
+ * direta daqui e nenhuma policy improvisada. A exclusão é pedida à Edge
+ * Function existente registrar-recuperacao-final, ação
+ * "excluir-por-alteracao-nota", que precisa validar sessão/papel/escola,
+ * apagar o registro anual do aluno/disciplina e reconsolidar
+ * notas_confirmadas da divisão final sem a nota considerada, devolvendo
+ * { ok: true, excluidas: n }. Enquanto a ação não existir no servidor,
+ * esta função devolve erro explícito — nunca finge que excluiu — e a
+ * tela deve avisar que a recuperação final pode estar desatualizada.
+ */
+export async function excluirRecuperacaoFinalPorAlteracaoDeNota(params: {
+  alunoId: string;
+  turmaDisciplinaId: string;
+  /** Divisão normal cuja nota mudou (nunca a divisão de recuperação final). */
+  divisaoId?: string | null;
+  notaAnterior: number | null;
+  notaNova: number | null;
+}): Promise<ResultadoExclusaoRecuperacaoFinal> {
+  const anterior = params.notaAnterior;
+  const nova = params.notaNova;
+  const mudou =
+    (anterior === null) !== (nova === null) ||
+    (anterior !== null && nova !== null && Math.abs(anterior - nova) > 0.0005);
+  if (!mudou) return { excluida: false, quantidade: 0, error: null };
+
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return {
+      excluida: false,
+      quantidade: 0,
+      error: 'A nota mudou, mas não foi possível excluir a recuperação final registrada. Ela pode estar desatualizada.',
+    };
+  }
+  const sessao = await garantirSessaoAuth();
+  if (!sessao) {
+    return {
+      excluida: false,
+      quantidade: 0,
+      error: 'A nota mudou, mas a sessão não permitiu excluir a recuperação final registrada. Ela pode estar desatualizada.',
+    };
+  }
+  const { data, error } = await client.functions.invoke('registrar-recuperacao-final', {
+    body: {
+      acao: 'excluir-por-alteracao-nota',
+      aluno_id: params.alunoId,
+      turma_disciplina_id: params.turmaDisciplinaId,
+      divisao_id: params.divisaoId ?? null,
+      nota_anterior: anterior,
+      nota_nova: nova,
+    },
+  });
+  if (error || !data?.ok) {
+    let mensagem = data?.erro as string | undefined;
+    if (!mensagem && error && typeof (error as any).context?.json === 'function') {
+      try {
+        mensagem = (await (error as any).context.json())?.erro;
+      } catch {
+        mensagem = undefined;
+      }
+    }
+    return {
+      excluida: false,
+      quantidade: 0,
+      error:
+        mensagem ||
+        'A nota mudou, mas não foi possível excluir a recuperação final registrada. Ela pode estar desatualizada.',
+    };
+  }
+  const quantidade = Number(data.excluidas ?? data.quantidade ?? 0);
+  const total = Number.isFinite(quantidade) ? quantidade : 0;
+  return { excluida: total > 0, quantidade: total, error: null };
+}

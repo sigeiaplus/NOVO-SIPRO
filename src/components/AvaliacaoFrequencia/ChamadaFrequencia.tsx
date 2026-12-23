@@ -24,6 +24,9 @@ import {
   FrequenciaDaDivisao,
   salvarChamadaAula,
 } from '../../lib/chamadaAulasApi';
+import { useDirty } from '../../hooks/useDirty';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { CardMensagem } from '../ui/ToastPadrao';
 
 interface ChamadaFrequenciaProps {
   turma: Turma;
@@ -63,6 +66,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
   const [frequencia, setFrequencia] = useState<FrequenciaDaDivisao | null>(null);
   const [aulaId, setAulaId] = useState<string>('');
   const [presencas, setPresencas] = useState<Presencas>({});
+  const [presencasIniciais, setPresencasIniciais] = useState<Presencas>({});
   const [isLoadingBase, setIsLoadingBase] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -130,6 +134,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
   useEffect(() => {
     if (!aulaAtual || !frequencia) {
       setPresencas({});
+      setPresencasIniciais({});
       return;
     }
     const mapa: Presencas = {};
@@ -139,9 +144,11 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
       mapa[aluno.id] = registro ? registro.presente : true;
     });
     setPresencas(mapa);
+    setPresencasIniciais(mapa);
   }, [aulaAtual?.id, frequencia, alunos]);
 
   const totalFaltasAula = alunos.filter((a) => presencas[a.id] === false).length;
+  const { dirty: chamadaAlterada } = useDirty(presencas, presencasIniciais);
 
   const handleSalvar = useCallback(async () => {
     if (!aulaAtual || !disciplinaAtual) return;
@@ -234,19 +241,11 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
           </div>
         )}
 
-        {error && (
-          <div className="bg-rose-50 border border-rose-300 rounded-xl p-3 text-xs text-rose-900 flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <span className="font-semibold">{error}</span>
-          </div>
-        )}
+        {error && <CardMensagem tipo="error" mensagem={error} className="mx-0" />}
       </div>
 
       {isLoading || isLoadingBase ? (
-        <div className="bg-white rounded-2xl border border-sky-200 p-10 text-center flex flex-col items-center space-y-2">
-          <Loader2 className="w-7 h-7 text-sky-600 animate-spin" />
-          <p className="text-xs font-bold text-sky-900">Carregando aulas e chamadas...</p>
-        </div>
+        <CarregandoPadrao tela="aulas e chamadas" className="my-6" />
       ) : totalAulas === 0 ? (
         <div className="bg-white rounded-2xl border border-sky-200 p-8 text-center space-y-2">
           <CalendarDays className="w-8 h-8 text-sky-400 mx-auto" />
@@ -395,7 +394,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
                   <button
                     type="button"
                     onClick={handleSalvar}
-                    disabled={!podeMarcar || isSaving}
+                    disabled={!podeMarcar || isSaving || !chamadaAlterada}
                     className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider rounded-full shadow-xs flex items-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}

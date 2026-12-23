@@ -196,7 +196,7 @@ export async function fetchAulasExistentesPorData(
   if (!client || !isSupabaseReady()) return { data: {}, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (!turmaDisciplinaId) return { data: {}, error: null };
 
-  let query = client.from('aulas').select('id,data').eq('turma_disciplina_id', turmaDisciplinaId);
+  let query = client.from('aulas').select('data').eq('turma_disciplina_id', turmaDisciplinaId);
   if (/^\d{4}-\d{2}-\d{2}$/.test(inicio)) query = query.gte('data', inicio);
   if (/^\d{4}-\d{2}-\d{2}$/.test(fim)) query = query.lte('data', fim);
 
