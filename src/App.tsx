@@ -641,7 +641,7 @@ export default function App() {
         />
 
         {/* Primary Content Container */}
-        <main key={currentView} className={`sirede-entrada flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full transition-all duration-300 ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
+        <main key={currentView} className={`sirede-entrada flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
           
           {/* Location / Path indicator bar */}
           <LocationBreadcrumbBar

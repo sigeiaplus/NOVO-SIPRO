@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -245,6 +246,15 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     setDataOficial('');
     setConfirmacao('REABRIR');
   };
+
+  useEffect(() => {
+    if (!confirmacao) return;
+    const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape' && !executando) { setConfirmacao(null); setSelecaoModal(null); } };
+    document.addEventListener('keydown', aoTeclar);
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', aoTeclar); document.body.style.overflow = overflowAnterior; };
+  }, [confirmacao, executando]);
 
   const fecharModal = () => {
     if (executando) return;
@@ -672,9 +682,9 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       </div>
 
       {/* Modal de confirmação */}
-      {confirmacao && selecaoModal && (
-        <div className="fixed inset-0 bg-sky-950/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 border border-sky-200 shadow-2xl space-y-4">
+      {confirmacao && selecaoModal && createPortal(
+        <div className="fixed inset-0 bg-sky-950/50 z-[9999] flex items-center justify-center p-4" onClick={fecharModal}>
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 border border-sky-200 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center space-x-3">
                 {confirmacao === 'FECHAR' ? (
@@ -804,7 +814,8 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

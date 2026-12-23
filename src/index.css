@@ -442,7 +442,7 @@ select:disabled {
 
 /* Fluidez: entrada suave de tela/cards, sem travar o celular */
 @keyframes sirede-entrada { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.sirede-entrada { animation: sirede-entrada .28s ease-out both; }
+.sirede-entrada { animation: sirede-entrada .28s ease-out backwards; }
 button, a, [role="button"] { transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .12s ease, box-shadow .18s ease; }
 button:active, [role="button"]:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) {
@@ -489,7 +489,7 @@ button:active, [role="button"]:active { transform: scale(.985); }
   display: flex; align-items: flex-start; gap: 0.7rem;
   padding: 0.85rem 1rem; border-radius: 1rem; border: 1.5px solid;
   background: #fff; box-shadow: 0 16px 36px rgb(8 35 77 / 0.18);
-  animation: sirede-entrada 0.28s ease-out both;
+  animation: sirede-entrada 0.28s ease-out backwards;
 }
 .sirede-toast-icone { width: 1.35rem; height: 1.35rem; flex: 0 0 auto; margin-top: 0.05rem; }
 .sirede-toast-texto { flex: 1 1 auto; min-width: 0; }
