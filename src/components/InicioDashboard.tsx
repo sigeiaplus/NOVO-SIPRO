@@ -16,6 +16,7 @@ import {
 import { School as SchoolType, SiproUser, Student } from '../types/student';
 import { fetchTurmasFromSupabase, isSupabaseReady } from '../lib/supabase';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from '../lib/pendenciasInicioApi';
+import { CarregandoPadrao } from './ui/CarregandoPadrao';
 
 interface InicioDashboardProps {
   activeSchool: SchoolType;
@@ -48,12 +49,15 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   // o card mostra "--".
   const [totalTurmas, setTotalTurmas] = useState<number | null>(null);
   const [pendEnc, setPendEnc] = useState<PendenciasEncerramentoInicio | null>(null);
+  const [pendCarregando, setPendCarregando] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
+    setPendCarregando(true);
     fetchPendenciasEncerramentoInicio(activeSchool.id)
       .then((res) => { if (isMounted) setPendEnc(res); })
-      .catch(() => { if (isMounted) setPendEnc(null); });
+      .catch(() => { if (isMounted) setPendEnc(null); })
+      .finally(() => { if (isMounted) setPendCarregando(false); });
     return () => { isMounted = false; };
   }, [activeSchool.id]);
   const [turmasCarregando, setTurmasCarregando] = useState<boolean>(true);
@@ -204,8 +208,12 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
     },
   ];
 
+  if (turmasCarregando || pendCarregando) {
+    return <CarregandoPadrao tela="Início" className="my-6" />;
+  }
+
   return (
-    <div className="space-y-6 pb-12 animate-fade-in">
+    <div className="space-y-4 pb-12 animate-fade-in w-full min-w-0">
       {/* 1. CARD DE BOAS-VINDAS */}
       <div className="relative overflow-hidden bg-gradient-to-br from-sky-900 via-sky-850 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-sky-800/50">
         <div className="absolute -right-12 -bottom-12 w-64 h-64 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />

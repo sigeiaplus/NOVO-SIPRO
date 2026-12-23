@@ -35,11 +35,11 @@ import {
   enturmarAlunosLote,
 } from '../../lib/enturmacaoApi';
 import { fetchTurmasFromSupabase, saveTurmaToSupabase, getSupabaseClient } from '../../lib/supabase';
-import { INITIAL_TURMAS } from '../../data/mockAvaliacao';
 import { EnturmarModal } from './EnturmarModal';
 import { RemanejarModal } from './RemanejarModal';
 import { CancelarModal } from './CancelarModal';
 import { HistoricoModal } from './HistoricoModal';
+import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
 
 interface EnturmacaoMainProps {
   activeSchool: SchoolType;
@@ -101,13 +101,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     setLoading(true);
     try {
       const { data: supaTurmas } = await fetchTurmasFromSupabase(activeSchool.id);
-      let loadedTurmas: Turma[] = [];
-      if (supaTurmas && supaTurmas.length > 0) {
-        loadedTurmas = supaTurmas;
-      } else {
-        const filteredMock = INITIAL_TURMAS.filter((t) => t.escolaId === activeSchool.id);
-        loadedTurmas = filteredMock.length > 0 ? filteredMock : INITIAL_TURMAS;
-      }
+      const loadedTurmas: Turma[] = supaTurmas || [];
 
       setTurmas(loadedTurmas);
 
@@ -573,7 +567,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   className="flex-1 py-2.5 bg-[#12a437] hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <Search className="w-4 h-4" />
-                  <span>PESQUISAR</span>
+                  <span>FILTRAR</span>
                 </button>
 
                 <button
@@ -589,78 +583,27 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
           </div>
 
-          {/* Results Table of Turmas */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#0c326f] text-white uppercase text-[11px] font-bold tracking-wider">
-                  <tr>
-                    <th className="p-3 border-r border-sky-800">CÓDIGO SIMADE</th>
-                    <th className="p-3 border-r border-sky-800">NOME DA TURMA</th>
-                    <th className="p-3 border-r border-sky-800 text-center">PERÍODO LETIVO</th>
-                    <th className="p-3 border-r border-sky-800">TIPO DE ENSINO</th>
-                    <th className="p-3 border-r border-sky-800">NÍVEL</th>
-                    <th className="p-3 border-r border-sky-800 text-center">ETAPA</th>
-                    <th className="p-3 border-r border-sky-800 text-center">TURNO</th>
-                    <th className="p-3 border-r border-sky-800">ENDEREÇO</th>
-                    <th className="p-3 text-center">AÇÕES</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 font-medium text-slate-800 text-[11px]">
-                  {filteredTurmas.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="p-8 text-center text-slate-500">
-                        Nenhuma turma encontrada com os filtros informados.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredTurmas.map((turma) => (
-                      <tr
-                        key={turma.id}
-                        className="hover:bg-sky-50/60 transition-colors cursor-pointer"
-                        onClick={() => setSelectedTurma(turma)}
-                      >
-                        <td className="p-3 border-r border-slate-200 font-bold text-slate-900">{turma.codigo}</td>
-                        <td className="p-3 border-r border-slate-200 font-bold text-[#0c326f]">{turma.nome}</td>
-                        <td className="p-3 border-r border-slate-200 text-center">2026</td>
-                        <td className="p-3 border-r border-slate-200 uppercase">{turma.tipoEnsino || 'ENSINO REGULAR'}</td>
-                        <td className="p-3 border-r border-slate-200 uppercase">{turma.nivel || 'ENSINO MÉDIO'}</td>
-                        <td className="p-3 border-r border-slate-200 text-center font-semibold">{turma.etapa || '1º'}</td>
-                        <td className="p-3 border-r border-slate-200 text-center uppercase font-bold text-sky-800">{turma.turno}</td>
-                        <td className="p-3 border-r border-slate-200 text-slate-600 truncate max-w-xs">
-                          {turma.enderecoEscola || `${activeSchool.name} - BELO HORIZONTE`}
-                        </td>
-                        <td className="p-3 text-center">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedTurma(turma);
-                            }}
-                            className="p-1.5 text-[#0c326f] hover:text-blue-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer"
-                            title="Gerenciar Alunos da Turma"
-                          >
-                            <FileText className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination Footer */}
-            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600 font-medium">
-              <span>Mostrando 1-{filteredTurmas.length} de {filteredTurmas.length}</span>
-              <div className="flex items-center space-x-2">
-                <span>Linhas por página:</span>
-                <select className="border border-slate-300 bg-white rounded px-2 py-1 text-xs">
-                  <option>10</option>
-                  <option>25</option>
-                  <option>50</option>
-                </select>
+          <div className="w-full">
+            {filteredTurmas.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500 font-semibold">
+                Nenhuma turma encontrada nesta escola para esse filtro.
               </div>
-            </div>
+            ) : (
+              <div className="sirede-turmas-grid">
+                {filteredTurmas.map((turma) => (
+                  <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo}
+                    etapa={turma.etapa} turno={turma.turno}
+                    detalhe={`${turma.alunosIds?.length || 0} aluno(s)`}
+                    relatorio={[
+                      ['Tipo de ensino', turma.tipoEnsino || '-'],
+                      ['Nível', turma.nivel || '-'],
+                      ['Alunos', String(turma.alunosIds?.length || 0)],
+                    ]}
+                    onEditar={() => setSelectedTurma(turma)} tituloEditar="Gerenciar alunos da turma" />
+                ))}
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-600 font-medium">{filteredTurmas.length} turma(s) nesta escola</p>
           </div>
 
         </div>
@@ -677,7 +620,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
               className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#0c326f] hover:text-blue-900 bg-white hover:bg-sky-50 px-3.5 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>Voltar para Pesquisa de Turmas</span>
+              <span>Voltar para Turmas</span>
             </button>
           </div>
 

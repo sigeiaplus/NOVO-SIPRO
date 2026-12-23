@@ -40,6 +40,8 @@ import {
 import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
 import { fetchRecuperacoes, recuperacoesPendentes } from '../../lib/recuperacoesApi';
 import { garantirSessaoAuth, getSupabaseClient } from '../../lib/supabase';
+import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 export interface ContextoPendenciaEncerramento {
   tipo: string;
@@ -694,10 +696,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
           </div>
 
           {loadingTurmas ? (
-            <div className="p-8 flex items-center justify-center gap-2 text-xs font-bold text-slate-600">
-              <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
-              Carregando turmas ativas...
-            </div>
+<CarregandoPadrao tela="turmas" className="m-4" />
           ) : erroTurmas ? (
             <div className="p-4 text-xs text-rose-700 font-semibold">{erroTurmas}</div>
           ) : turmas.length === 0 ? (
@@ -705,48 +704,17 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               Nenhuma turma ativa encontrada para esta escola.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider">
-                  <tr>
-                    <th className="text-left px-4 py-2.5 font-extrabold">Turma</th>
-                    <th className="text-left px-4 py-2.5 font-extrabold">Período letivo</th>
-                    <th className="text-left px-4 py-2.5 font-extrabold">Ano</th>
-                    <th className="text-left px-4 py-2.5 font-extrabold">Turno</th>
-                    <th className="text-right px-4 py-2.5 font-extrabold">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {turmas.map((t) => (
-                    <tr key={t.id} className="hover:bg-sky-50/40">
-                      <td className="px-4 py-3 font-extrabold text-slate-800">
-                        {t.nome}
-                        {t.codigo ? (
-                          <span className="ml-2 text-[10px] font-bold text-slate-400">
-                            {t.codigo}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 font-semibold">
-                        {t.periodoNome || '—'}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 font-semibold">
-                        {t.anoLetivo ?? t.ano ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 font-semibold">{t.turno || '—'}</td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => abrirTurma(t)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-sky-600 text-white hover:bg-sky-700 cursor-pointer"
-                        >
-                          Analisar turma
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="p-4 sirede-turmas-grid">
+              {turmas.map((t) => (
+                <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} turno={t.turno}
+                  etapa={t.periodoNome || undefined}
+                  detalhe={t.anoLetivo || t.ano ? `Ano ${t.anoLetivo ?? t.ano}` : undefined}
+                  relatorio={[
+                    ['Período letivo', t.periodoNome || '-'],
+                    ['Ano', String(t.anoLetivo ?? t.ano ?? '-')],
+                  ]}
+                  onEditar={() => abrirTurma(t)} tituloEditar="Analisar encerramento da turma" />
+              ))}
             </div>
           )}
         </div>

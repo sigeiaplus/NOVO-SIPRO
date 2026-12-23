@@ -32,6 +32,7 @@ import {
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
 
 interface Props {
   activeSchool: School;
@@ -401,7 +402,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
             Nenhuma turma ativa encontrada nesta escola.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="sirede-turmas-grid">
             {turmas.map((turma) => {
               const expandida = expandidaTurmaId === turma.id;
               const disciplinas = tds
@@ -411,39 +412,18 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 );
 
               return (
-                <div
-                  key={turma.id}
-                  className="bg-white rounded-2xl border border-sky-200 shadow-xs overflow-hidden"
-                >
-                  <div className="p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 shrink-0">
-                        <SchoolIcon className="w-5 h-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-extrabold text-sky-950 truncate">
-                          {turma.nome}
-                          {turma.codigo ? ` (${turma.codigo})` : ''}
-                        </h3>
-                        <p className="text-[11px] font-semibold text-slate-500">
-                          {disciplinas.length} disciplina(s)
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setExpandidaTurmaId(expandida ? null : turma.id)}
-                      aria-expanded={expandida}
-                      title={expandida ? 'Recolher gerenciamento da turma' : 'Gerenciar fechamento desta turma'}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-800 text-white hover:bg-sky-900 transition-all cursor-pointer shrink-0"
-                    >
-                      <Lock className="w-4 h-4" />
-                      {expandida ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </button>
-                  </div>
-
+                <React.Fragment key={turma.id}>
+                  <TurmaCardQuadrado nome={turma.nome} codigo={turma.codigo}
+                    detalhe={`${disciplinas.length} disciplina(s)`}
+                    selecionada={expandida}
+                    relatorio={[
+                      ['Disciplinas', String(disciplinas.length)],
+                      ['Fechamentos ativos', String(fechamentos.filter((f) => f.turmaId === turma.id).length)],
+                    ]}
+                    onEditar={() => setExpandidaTurmaId(expandida ? null : turma.id)}
+                    tituloEditar="Gerenciar fechamento desta turma" />
                   {expandida && (
-                    <div className="border-t border-sky-100 bg-sky-50/40 p-4 space-y-4">
+                    <div className="border border-sky-200 rounded-2xl bg-sky-50/40 p-4 space-y-4" style={{ gridColumn: '1 / -1' }}>
                       {carregandoIndicadores && (
                         <CarregandoPadrao tela="indicadores de aulas e notas" compacto />
                       )}
@@ -601,7 +581,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                       )}
                     </div>
                   )}
-                </div>
+                </React.Fragment>
               );
             })}
           </div>

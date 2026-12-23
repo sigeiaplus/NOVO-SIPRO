@@ -38,6 +38,7 @@ import { isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { TurmasCardsSeletor } from '../ui/TurmaCardQuadrado';
 import { CardMensagem } from '../ui/ToastPadrao';
 
 interface RegistrarAulasFaltasProps {
@@ -427,20 +428,9 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-          <div>
+          <div className="md:col-span-full">
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Turma</label>
-            <select
-              value={turmaId}
-              onChange={(e) => setTurmaId(e.target.value)}
-              className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
-            >
-              {turmas.length === 0 && <option value="">Sem turmas cadastradas</option>}
-              {turmas.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nome}
-                </option>
-              ))}
-            </select>
+            <TurmasCardsSeletor turmas={turmas} turmaId={turmaId} onSelecionar={setTurmaId} />
           </div>
 
           <div>

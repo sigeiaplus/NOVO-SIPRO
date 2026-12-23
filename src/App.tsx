@@ -611,7 +611,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col text-slate-800 font-sans antialiased">
+    <div className="min-h-screen bg-[#eef4fb] flex flex-col text-slate-800 font-sans antialiased">
       <SelectProprioGlobal />
       
       {/* Top Header */}
@@ -641,7 +641,7 @@ export default function App() {
         />
 
         {/* Primary Content Container */}
-        <main key={currentView} className={`sirede-entrada flex-1 p-3 sm:p-6 max-w-7xl mx-auto w-full ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
+        <main key={currentView} className={`sirede-entrada flex-1 p-3 sm:p-4 w-full min-w-0 bg-[#eef4fb] ${isSidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
           
           {/* Location / Path indicator bar */}
           <LocationBreadcrumbBar

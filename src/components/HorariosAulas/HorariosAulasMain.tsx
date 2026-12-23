@@ -56,6 +56,7 @@ import {
   salvarHorario,
 } from '../../lib/horariosAulasApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { TurmasCardsSeletor } from '../ui/TurmaCardQuadrado';
 
 interface Props {
   activeSchool: School;
@@ -711,23 +712,10 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 md:items-end">
-          <label className="text-[10px] font-black uppercase tracking-widest text-sky-300">Turma</label>
-          <select
-            value={turmaId}
-            onChange={(e) => {
-              setSlotForm(null);
-              setTurmaId(e.target.value);
-            }}
-            className="min-w-[230px] px-3 py-2 rounded-xl bg-sky-900/80 border border-sky-600/60 text-xs font-extrabold text-white outline-none focus:ring-2 focus:ring-sky-400"
-          >
-            {turmas.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.nome}
-                {t.turno ? ` — ${t.turno}` : ''}
-              </option>
-            ))}
-          </select>
+        <div className="w-full">
+          <label className="block text-[10px] font-black uppercase tracking-widest text-sky-300 mb-1.5">Turma</label>
+          <TurmasCardsSeletor turmas={turmas} turmaId={turmaId}
+            onSelecionar={(id) => { setSlotForm(null); setTurmaId(id); }} />
         </div>
       </div>
 

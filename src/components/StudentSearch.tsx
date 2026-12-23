@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   generateSimadeCode,
   generateInepCode,
@@ -30,6 +30,15 @@ import {
 import { Student, SearchFilters, School, SchoolHistoryRecord } from '../types/student';
 import { CarregandoPadrao } from './ui/CarregandoPadrao';
 
+const normAluno = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const nomeCorrespondeAluno = (nome: string, busca: string) => {
+  const palavras = normAluno(nome).split(/\s+/).filter(Boolean);
+  const termos = normAluno(busca).split(/\s+/).filter(Boolean);
+  if (!termos.length) return true;
+  const alvo = termos.length >= 3 ? palavras : palavras.slice(0, 2);
+  return termos.every((t) => alvo.some((palavra) => palavra.startsWith(t)));
+};
+
 interface StudentSearchProps {
   students: Student[];
   activeSchool: School;
@@ -55,8 +64,10 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     nomeFiliacao: '',
   });
 
-  // PRIVACY MANDATE: Initial state is hasSearched = false & searchResults = []
-  const [hasSearched, setHasSearched] = useState<boolean>(false);
+  const [modoFiltro, setModoFiltro] = useState<'simples' | 'complexo'>('simples');
+  const [filtroTurma, setFiltroTurma] = useState('');
+  // Lista direta: só alunos reais da escola ativa, filtro opcional.
+  const [hasSearched, setHasSearched] = useState<boolean>(true);
   const [searchResults, setSearchResults] = useState<Student[]>([]);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   
@@ -85,47 +96,41 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     return filledCombinedCount >= 2;
   };
 
-  const isSearchValid = checkCanSearch();
+  const alunosDaEscola = useMemo(
+    () => students.filter((aluno) => aluno.escolaAtualId === activeSchool.id),
+    [students, activeSchool.id],
+  );
+  const turmasDisponiveis = useMemo(
+    () => [...new Set(alunosDaEscola.map((a) => a.matricula?.turma).filter(Boolean) as string[])].sort(),
+    [alunosDaEscola],
+  );
+  useEffect(() => { setSearchResults(alunosDaEscola); setHasSearched(true); }, [alunosDaEscola]);
+
+  const isSearchValid = true;
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!isSearchValid) return;
-
-    setIsSearching(true);
     setHasSearched(true);
     setCurrentPage(1);
-
-    setTimeout(() => {
-      const filtered = students.filter((s) => {
-        // Exact / contains check
-        if (filters.codigoSimade.trim() !== '') {
-          return s.codigoSimade.toLowerCase().includes(filters.codigoSimade.trim().toLowerCase());
-        }
-        if (filters.codigoInep.trim() !== '') {
-          return s.codigoInep.toLowerCase().includes(filters.codigoInep.trim().toLowerCase());
-        }
-
-        // Combined fields match
-        let matches = true;
-        if (filters.nomeAluno.trim() !== '') {
-          matches = matches && s.nomeCompleto.toLowerCase().includes(filters.nomeAluno.trim().toLowerCase());
-        }
-        if (filters.dataNascimento.trim() !== '') {
-          matches = matches && s.dataNascimento === filters.dataNascimento;
-        }
-        if (filters.nomeFiliacao.trim() !== '') {
-          const filiacaoMatch = s.filiacao?.some((f) =>
-            f.nome.toLowerCase().includes(filters.nomeFiliacao.trim().toLowerCase())
-          );
-          matches = matches && filiacaoMatch;
-        }
-
-        return matches;
-      });
-
-      setSearchResults(filtered);
-      setIsSearching(false);
-    }, 200);
+    const filtered = alunosDaEscola.filter((aluno) => {
+      if (!nomeCorrespondeAluno(aluno.nomeCompleto, filters.nomeAluno)) return false;
+      if (modoFiltro === 'simples') {
+        if (filtroTurma && aluno.matricula?.turma !== filtroTurma) return false;
+        return true;
+      }
+      if (filters.codigoSimade.trim() && !normAluno(aluno.codigoSimade).includes(normAluno(filters.codigoSimade))) return false;
+      if (filters.codigoInep.trim() && !normAluno(aluno.codigoInep).includes(normAluno(filters.codigoInep))) return false;
+      if (filters.dataNascimento.trim()) {
+        const nasc = (aluno.dataNascimento || '').replace(/\D/g, '');
+        const busca = filters.dataNascimento.replace(/\D/g, '');
+        const invertida = busca.length === 8 ? busca.slice(4) + busca.slice(2, 4) + busca.slice(0, 2) : busca;
+        if (!nasc.includes(busca) && !nasc.includes(invertida)) return false;
+      }
+      if (filters.nomeFiliacao.trim() && !(aluno.filiacao || []).some((f) => nomeCorrespondeAluno(f.nome, filters.nomeFiliacao))) return false;
+      return true;
+    });
+    setSearchResults(filtered);
+    setIsSearching(false);
   };
 
   const handleClear = () => {
@@ -136,8 +141,9 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
       dataNascimento: '',
       nomeFiliacao: '',
     });
-    setHasSearched(false);
-    setSearchResults([]);
+    setFiltroTurma('');
+    setHasSearched(true);
+    setSearchResults(alunosDaEscola);
     setCurrentPage(1);
   };
 
@@ -213,42 +219,11 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     setActiveOverflowMenu(null);
   };
 
-  // Default history records if none exist
-  const getStudentHistory = (student: Student): SchoolHistoryRecord[] => {
-    if (student.historicoVinculos && student.historicoVinculos.length > 0) {
-      return student.historicoVinculos;
-    }
-    return [
-      {
-        id: `hist-${student.id}-current`,
-        escolaId: student.escolaAtualId || activeSchool.id,
-        nomeEscola: activeSchool.name,
-        inepEscola: activeSchool.codeInep,
-        anoLetivo: student.matricula?.anoLetivo || '2026',
-        etapaTurma: `${student.matricula?.etapaModalidade || 'Ensino Fundamental'} - ${student.matricula?.anoSeriePretendida || 'Ano Regular'}`,
-        turno: student.matricula?.turnoPreferencial || 'Matutino',
-        periodoLetivo: `${student.matricula?.anoLetivo || '2026'} - 1º Semestre (Período Letivo Ativo)`,
-        situacao: 'Ativo',
-        dataInicio: student.dataCriacao || '2026-02-01',
-      },
-      {
-        id: `hist-${student.id}-prev`,
-        escolaId: 'sch-002',
-        nomeEscola: 'Escola Estadual Tiradentes',
-        inepEscola: '31045892',
-        anoLetivo: '2025',
-        etapaTurma: 'Ensino Fundamental - Série Anterior',
-        turno: 'Vespertino',
-        periodoLetivo: '2025 - Anual',
-        situacao: 'Transferido',
-        dataInicio: '2025-02-01',
-        dataFim: '2025-12-15',
-      },
-    ];
-  };
+  const getStudentHistory = (student: Student): SchoolHistoryRecord[] =>
+    student.historicoVinculos && student.historicoVinculos.length > 0 ? student.historicoVinculos : [];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-4 w-full min-w-0">
       
       {/* Top Filter Card styled according to SIMADE layout */}
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 space-y-5">
@@ -257,10 +232,10 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-extrabold text-sky-900 tracking-tight flex items-center gap-2">
-              <span>Pesquisar Aluno</span>
+              <span>Alunos</span>
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Informe os filtros para pesquisar o cadastro do estudante na rede.
+              Alunos da sua escola, direto na tela. Filtro simples ou complexo, opcional.
             </p>
           </div>
 
@@ -286,99 +261,60 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
           </div>
         </div>
 
-        {/* Inputs Form */}
-        <form onSubmit={handleSearch} className="space-y-5">
-          
-          {/* Row 1: SIMADE & INEP */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <input
-                type="text"
-                placeholder="Código SIMADE"
-                value={filters.codigoSimade}
-                onChange={(e) => setFilters({ ...filters, codigoSimade: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#12a437] focus:border-[#12a437] text-slate-800 placeholder:text-slate-400 font-medium"
-              />
-            </div>
-
-            <div>
-              <input
-                type="text"
-                placeholder="Código INEP"
-                value={filters.codigoInep}
-                onChange={(e) => setFilters({ ...filters, codigoInep: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#12a437] focus:border-[#12a437] text-slate-800 placeholder:text-slate-400 font-medium"
-              />
-            </div>
-          </div>
-
-          {/* Row 2: Nome do Aluno & Data de Nascimento */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="md:col-span-2">
-              <input
-                type="text"
-                placeholder="Nome do Aluno"
-                value={filters.nomeAluno}
-                onChange={(e) => setFilters({ ...filters, nomeAluno: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-[#12a437] focus:border-[#12a437] text-slate-800 placeholder:text-slate-400 font-medium"
-              />
-            </div>
-
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Data de Nascimento (DD/MM/AAAA)"
-                maxLength={10}
-                value={filters.dataNascimento}
-                onChange={(e) => {
-                  const masked = formatMaskedDate(e.target.value);
-                  setFilters({ ...filters, dataNascimento: masked });
-                }}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-slate-800 placeholder:text-slate-400 font-medium pl-10 font-mono"
-              />
-              <Calendar className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Row 3: Nome da Filiação & Action Buttons */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
-            <div className="md:col-span-2">
-              <input
-                type="text"
-                placeholder="Nome da Filiação"
-                value={filters.nomeFiliacao}
-                onChange={(e) => setFilters({ ...filters, nomeFiliacao: e.target.value })}
-                className="w-full px-5 py-2.5 text-xs border border-slate-300 rounded-full bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-slate-800 placeholder:text-slate-400 font-medium"
-              />
-            </div>
-
-            <div className="flex items-center gap-3 justify-end">
-              <button
-                type="submit"
-                disabled={!isSearchValid}
-                className={`rounded-full px-8 py-2.5 text-xs font-extrabold uppercase tracking-wider transition-all shadow-sm flex items-center justify-center gap-2 ${
-                  isSearchValid
-                    ? 'bg-sky-600 hover:bg-sky-700 text-white cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300'
-                }`}
-              >
-                <span>PESQUISAR</span>
-                <Search className="w-3.5 h-3.5 stroke-[3]" />
+        <form onSubmit={handleSearch} className="space-y-3 w-full">
+          <div className="flex gap-1 bg-sky-50 border border-sky-200 rounded-xl p-1 w-fit max-w-full">
+            {(['simples', 'complexo'] as const).map((modo) => (
+              <button key={modo} type="button" onClick={() => setModoFiltro(modo)}
+                className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase cursor-pointer ${modoFiltro === modo ? 'bg-sky-600 text-white' : 'text-sky-900'}`}>
+                Filtro {modo}
               </button>
-
-              <button
-                type="button"
-                onClick={handleClear}
-                className="rounded-full px-8 py-2.5 text-xs font-extrabold text-sky-700 border-2 border-sky-600 hover:bg-sky-50 uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>LIMPAR</span>
-                <RotateCcw className="w-3.5 h-3.5 stroke-[3]" />
-              </button>
-            </div>
+            ))}
           </div>
-
+          {modoFiltro === 'simples' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end w-full">
+              <div className="min-w-0">
+                <label className="block text-xs font-extrabold text-sky-900 mb-1">Nome do aluno</label>
+                <input type="text" placeholder="Primeiro e segundo nome, ou nome completo" value={filters.nomeAluno}
+                  onChange={(e) => setFilters({ ...filters, nomeAluno: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" />
+              </div>
+              <div className="min-w-0">
+                <label className="block text-xs font-extrabold text-sky-900 mb-1">Turma</label>
+                <select value={filtroTurma} onChange={(e) => setFiltroTurma(e.target.value)} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800">
+                  <option value="">Todas as turmas</option>
+                  {turmasDisponiveis.map((turma) => <option key={turma} value={turma}>{turma}</option>)}
+                </select>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-end w-full">
+              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Nome do aluno</label>
+                <input type="text" placeholder="Nome completo" value={filters.nomeAluno}
+                  onChange={(e) => setFilters({ ...filters, nomeAluno: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
+              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Código de matrícula</label>
+                <input type="text" placeholder="Código de matrícula" value={filters.codigoSimade}
+                  onChange={(e) => setFilters({ ...filters, codigoSimade: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
+              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">INEP</label>
+                <input type="text" placeholder="Código INEP" value={filters.codigoInep}
+                  onChange={(e) => setFilters({ ...filters, codigoInep: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
+              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Data de nascimento</label>
+                <input type="text" placeholder="DD/MM/AAAA" maxLength={10} value={filters.dataNascimento}
+                  onChange={(e) => setFilters({ ...filters, dataNascimento: formatMaskedDate(e.target.value) })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
+              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Filiação</label>
+                <input type="text" placeholder="Nome da mãe/pai/responsável" value={filters.nomeFiliacao}
+                  onChange={(e) => setFilters({ ...filters, nomeFiliacao: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
+            </div>
+          )}
+          <div className="flex items-center gap-3 justify-end w-full">
+            <button type="button" onClick={handleClear}
+              className="rounded-full px-6 py-2.5 text-xs font-extrabold text-sky-700 border-2 border-sky-600 hover:bg-sky-50 uppercase tracking-wider cursor-pointer flex items-center gap-2">
+              Limpar <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button type="submit"
+              className="rounded-full px-8 py-2.5 text-xs font-extrabold uppercase tracking-wider bg-sky-600 hover:bg-sky-700 text-white cursor-pointer flex items-center gap-2">
+              Filtrar <Search className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </form>
-
       </div>
 
       {/* Results Table Card with Light Blue Header */}
@@ -413,10 +349,10 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                         <ShieldAlert className="w-6 h-6" />
                       </div>
                       <p className="font-bold text-slate-800 text-sm">
-                        Proteção de Privacidade & LGPD Escolar
+                        Nenhum aluno nesta escola
                       </p>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                        A listagem inicial de estudantes é mantida em sigilo. Preencha os campos de pesquisa acima para localizar um aluno específico na rede.
+                        Nenhum aluno real da escola ativa para esse filtro.
                       </p>
                     </div>
                   </td>
