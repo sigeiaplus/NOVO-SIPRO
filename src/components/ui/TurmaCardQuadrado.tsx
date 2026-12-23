@@ -26,7 +26,11 @@ export const TurmaCardQuadrado: React.FC<{
   tituloVisualizacao?: string;
   /** Só o card: clicar nele entra, sem olho/lápis/livrinho. */
   apenasCard?: boolean;
-}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao, apenasCard = false }) => {
+  /** Olho entra na tela só visualizando (Avaliações), em vez do relatório. */
+  onVisualizar?: () => void;
+  /** Card maior, sem espaço sobrando (Fechar Divisão). */
+  grande?: boolean;
+}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao, apenasCard = false, onVisualizar, grande = false }) => {
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [enturmadosAberto, setEnturmadosAberto] = useState(false);
   const linhas: Array<[string, string]> = [
@@ -38,7 +42,7 @@ export const TurmaCardQuadrado: React.FC<{
   ];
   return (
     <>
-      <div className={`sirede-turma-card${selecionada ? ' sirede-turma-card-selecionada' : ''}${apenasCard ? ' sirede-turma-card-clicavel' : ''}`} onClick={onSelecionar} role={onSelecionar ? 'button' : undefined} aria-pressed={onSelecionar ? selecionada : undefined} title={apenasCard ? `Entrar em ${nome}` : undefined}>
+      <div className={`sirede-turma-card${selecionada ? ' sirede-turma-card-selecionada' : ''}${apenasCard ? ' sirede-turma-card-clicavel' : ''}${grande ? ' sirede-turma-card-grande' : ''}`} onClick={onSelecionar} role={onSelecionar ? 'button' : undefined} aria-pressed={onSelecionar ? selecionada : undefined} title={apenasCard ? `Entrar em ${nome}` : undefined}>
         <div className="min-w-0">
           <span className="inline-flex p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-800">
             <School className="w-5 h-5" />
@@ -51,7 +55,7 @@ export const TurmaCardQuadrado: React.FC<{
           {detalhe && <p className="mt-1 text-[11px] font-semibold text-slate-500">{detalhe}</p>}
         </div>
         {!apenasCard && (<div className="flex items-center gap-2 pt-3 mt-auto shrink-0">
-          <button type="button" onClick={(e) => { e.stopPropagation(); (onEnturmar || tituloVisualizacao) ? setEnturmadosAberto(true) : setRelatorioAberto(true); }}
+          <button type="button" onClick={(e) => { e.stopPropagation(); if (onVisualizar) onVisualizar(); else if (onEnturmar || tituloVisualizacao) setEnturmadosAberto(true); else setRelatorioAberto(true); }}
             title={tituloVisualizacao || (onEnturmar ? 'Visualizar alunos enturmados' : 'Relatório geral da turma')}
             aria-label={onEnturmar ? `Visualizar enturmados de ${nome}` : `Relatório geral de ${nome}`}
             className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-sky-300 text-sky-800 hover:bg-sky-100 cursor-pointer">
@@ -177,7 +181,7 @@ export const FiltroTurmas: React.FC<{ filtro: ReturnType<typeof useFiltroTurmas>
         <div className="min-w-0"><label className={rotulo}>Nível de ensino</label>{sel(filtro.nivel, filtro.setNivel, filtro.opcoes.niveis, 'Todos')}</div>
         <div className="min-w-0"><label className={rotulo}>Turno</label>{sel(filtro.turno, filtro.setTurno, filtro.opcoes.turnos, 'Todos')}</div>
         <button type="button" onClick={filtro.limpar}
-          className="py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer">Limpar</button>
+          className="h-11 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider rounded-full cursor-pointer">Limpar</button>
       </div>
     </div>
   );

@@ -43,3 +43,29 @@ export function situacaoSL(matricula: { situacao?: string | null }): SituacaoSL 
 export function alunoMatriculaEncerrada(aluno: { situacao_final?: string | null }): boolean {
   return situacaoSL({ situacao: aluno.situacao_final }) === 'ENCERRADA';
 }
+
+/** Rótulo curto do D na planilha (pedido do Henrique): AP verde, RC amarelo,
+ *  RF laranja (reprovado por faltas: frequência abaixo de 75%), RP vermelho
+ *  (reprovado: recuperação final abaixo da média). Sem nota: '-'. */
+export type RotuloD = 'AP' | 'RC' | 'RF' | 'RP' | '-';
+export function rotuloD(params: {
+  nota: number | null | undefined; media: number | null | undefined;
+  faltas?: number | null; aulasDadas?: number | null; recuperacaoFinal?: boolean;
+}): RotuloD {
+  const { nota, media, faltas, aulasDadas, recuperacaoFinal } = params;
+  if (nota === null || nota === undefined || !Number.isFinite(nota) || !media) return '-';
+  if (faltas != null && aulasDadas != null && aulasDadas > 0 && faltas > aulasDadas * 0.25) return 'RF';
+  if (nota >= media) return 'AP';
+  return recuperacaoFinal ? 'RP' : 'RC';
+}
+export const classeRotuloD: Record<RotuloD, string> = {
+  AP: 'sirede-d sirede-d-ap', RC: 'sirede-d sirede-d-rc',
+  RF: 'sirede-d sirede-d-rf', RP: 'sirede-d sirede-d-rp', '-': 'sirede-d sirede-d-nd',
+};
+/** Nota abaixo da média e falta acima do limite (25% das aulas dadas) em vermelho. */
+export function notaAbaixoMedia(nota: number | null | undefined, media: number | null | undefined): boolean {
+  return nota != null && Number.isFinite(nota) && !!media && nota < media;
+}
+export function faltaAcimaLimite(faltas: number | null | undefined, aulasDadas: number | null | undefined): boolean {
+  return faltas != null && aulasDadas != null && aulasDadas > 0 && faltas > aulasDadas * 0.25;
+}

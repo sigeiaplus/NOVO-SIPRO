@@ -25,6 +25,8 @@ import { Student, School } from '../../types/student';
 import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates } from '../../lib/matriculasApi';
 import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
+import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
+import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
 
 interface MatriculasListProps {
   matriculas: Matricula[];
@@ -111,6 +113,15 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     fetchTurmasDaEscola(activeSchool.id, allStudents).then((t) => setDbTurmas(t));
   }, [activeSchool.id, allStudents]);
 
+  // Turmas da escola em Matrículas: filtro código/etapa/nível/turno, card clicável
+  const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
+  const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(dbTurmas);
+  const [turmaSelecionadaId, setTurmaSelecionadaId] = useState('');
+  const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    fetchAlunosEncerrados(activeSchool.id).then(setAlunosEncerrados);
+  }, [activeSchool.id]);
+
   // Extract unique filter options dynamically from records and school turmas
   const anosLetivosDisponiveis = useMemo(() => {
     const setAnos = new Set(matriculas.map((m) => String(m.anoLetivo)));
@@ -135,10 +146,12 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
   // Filtered matrículas
   const camposAluno = [filters.nomeAluno.trim().length >= 2, filtroNascimento.trim() !== '', filtroFiliacao.trim().length >= 2].filter(Boolean).length;
-  const podeBuscarAluno = filters.simade.trim() !== '' || filters.inep.trim() !== '' || camposAluno >= 2;
+  const podeBuscarAluno = filters.simade.trim() !== '' || filters.inep.trim() !== '' || camposAluno >= 2 || turmaSelecionadaId !== '';
   const filteredMatriculas = useMemo(() => {
     if (!podeBuscarAluno) return [];
     return matriculas.filter((m) => {
+      if (turmaSelecionadaId && m.turmaId !== turmaSelecionadaId &&
+          resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas) !== dbTurmas.find((t) => t.id === turmaSelecionadaId)?.nome) return false;
       const aluno = allStudents.find((a) => a.id === m.alunoId);
       if (filtroNascimento.trim()) {
         const nasc = (aluno?.dataNascimento || '').replace(/\D/g, '');
@@ -178,7 +191,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
       return true;
     });
-  }, [matriculas, filters, podeBuscarAluno, filtroNascimento, filtroFiliacao, allStudents]);
+  }, [matriculas, filters, podeBuscarAluno, filtroNascimento, filtroFiliacao, allStudents, turmaSelecionadaId, dbTurmas]);
 
   // Paginated matrículas
   const totalPages = Math.ceil(filteredMatriculas.length / itemsPerPage) || 1;
@@ -267,6 +280,31 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
           <GraduationCap className="w-4.5 h-4.5" />
           <span>Nova Matrícula</span>
         </button>
+      </div>
+
+      {/* Turmas da escola */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Turmas da escola ({dbTurmas.length})</h3>
+          <TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} />
+        </div>
+        <FiltroTurmas filtro={filtroTurmas} />
+        {turmasFiltradas.length === 0 ? (
+          <p className="text-xs font-semibold text-slate-500">Nenhuma turma encontrada para esse filtro.</p>
+        ) : (
+          <div className={classeLayoutTurmas(layoutTurmas)}>
+            {turmasFiltradas.map((t) => (
+              <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} etapa={t.etapa} turno={t.turno}
+                detalhe={`${matriculas.filter((m) => m.turmaId === t.id).length} matrícula(s)`}
+                apenasCard selecionada={turmaSelecionadaId === t.id}
+                onSelecionar={() => { setTurmaSelecionadaId(turmaSelecionadaId === t.id ? '' : t.id); setCurrentPage(1); }}
+                onEditar={() => setTurmaSelecionadaId(t.id)} />
+            ))}
+          </div>
+        )}
+        {turmaSelecionadaId && (
+          <p className="text-[11px] font-bold text-sky-800">Mostrando matrículas de {dbTurmas.find((t) => t.id === turmaSelecionadaId)?.nome}. Clique no card de novo para limpar.</p>
+        )}
       </div>
 
       {/* FILTROS DE BUSCA */}
@@ -601,7 +639,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                     {/* Situação */}
                     <td className="py-3.5 px-3 text-center">
                       <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        m.situacao === 'Ativa'
+                        alunosEncerrados.has(m.alunoId)
+                          ? 'bg-slate-300 text-slate-700 border border-slate-400'
+                          : m.situacao === 'Ativa'
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                           : m.situacao === 'Pendente'
                           ? 'bg-amber-100 text-amber-800 border border-amber-300'
@@ -609,7 +649,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                           ? 'bg-purple-100 text-purple-800 border border-purple-300'
                           : 'bg-slate-200 text-slate-700'
                       }`}>
-                        {m.situacao}
+                        {alunosEncerrados.has(m.alunoId) ? 'ENCERRADO' : m.situacao}
                       </span>
                     </td>
 

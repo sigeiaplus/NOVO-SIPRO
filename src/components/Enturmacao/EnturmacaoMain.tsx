@@ -41,6 +41,7 @@ import { CancelarModal } from './CancelarModal';
 import { HistoricoModal } from './HistoricoModal';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
 
 interface EnturmacaoMainProps {
   activeSchool: SchoolType;
@@ -60,6 +61,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   // State for Turmas & Data
   const [turmas, setTurmas] = useState<Turma[]>([]);
   const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
+  const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
+  useEffect(() => { fetchAlunosEncerrados(activeSchool.id).then(setAlunosEncerrados); }, [activeSchool.id]);
   const [enturmacoes, setEnturmacoes] = useState<EnturmacaoRecord[]>([]);
   const [historyLogs, setHistoryLogs] = useState<EnturmacaoAuditLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -594,9 +597,11 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                             />
                           </td>
                           <td className="p-2.5 border-r border-slate-200 text-center">
-                            <span className="px-2 py-0.5 bg-emerald-500 text-white text-[10px] font-bold rounded">
-                              Ativo
-                            </span>
+                            {alunosEncerrados.has(student.id) ? (
+                              <span className="px-2 py-0.5 bg-slate-300 text-slate-700 text-[10px] font-bold rounded">ENCERRADO</span>
+                            ) : (
+                              <span className="px-2 py-0.5 bg-emerald-500 text-white text-[10px] font-bold rounded">Ativo</span>
+                            )}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900">
                             {student.codigoSimade || '12087494'}

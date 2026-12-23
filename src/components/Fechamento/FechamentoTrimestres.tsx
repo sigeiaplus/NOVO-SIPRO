@@ -416,12 +416,10 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               return (
                 <React.Fragment key={turma.id}>
                   <TurmaCardQuadrado nome={turma.nome} codigo={turma.codigo} etapa={turma.etapa} turno={turma.turno}
-                    detalhe={`${disciplinas.length} disciplina(s)`}
+                    detalhe={`${disciplinas.length} disciplina(s) · ${fechamentos.filter((f) => f.turmaId === turma.id).length} fechamento(s) ativo(s)`}
                     selecionada={expandida}
-                    relatorio={[
-                      ['Disciplinas', String(disciplinas.length)],
-                      ['Fechamentos ativos', String(fechamentos.filter((f) => f.turmaId === turma.id).length)],
-                    ]}
+                    apenasCard grande
+                    onSelecionar={() => setExpandidaTurmaId(expandida ? null : turma.id)}
                     onEditar={() => setExpandidaTurmaId(expandida ? null : turma.id)}
                     tituloEditar="Gerenciar fechamento desta turma" />
                   {expandida && (

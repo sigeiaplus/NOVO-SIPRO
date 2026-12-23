@@ -27,7 +27,7 @@ import {
 } from '../../lib/recuperacoesApi';
 import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
-import { alunoMatriculaEncerrada, situacaoSL } from '../../lib/resultadosApi';
+import { alunoMatriculaEncerrada, rotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
@@ -93,6 +93,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [dbSomaOriginal, setDbSomaOriginal] = useState<Record<string, number>>({});
   const [mediaMinimaAnual, setMediaMinimaAnual] = useState<number | null>(null);
   const [justificativas, setJustificativas] = useState<Record<string, string>>({});
+  // Inclusão manual na recuperação final (fluxo SIDEGE): aluno fora da
+  // elegibilidade só entra selecionando abaixo, com justificativa.
+  const [incluidosRec, setIncluidosRec] = useState<string[]>([]);
+  const [alunoIncluirRec, setAlunoIncluirRec] = useState<string>('');
+  const [justificativaInclusao, setJustificativaInclusao] = useState<string>('');
 
   // Permissão: somente Secretaria/Direção/Admin podem editar frequência e,
   // na divisão de recuperação final, a nota da recuperação.
@@ -275,6 +280,26 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   }, [turma.id, turma.escolaId, divisaoAtual?.id, reloadToken]);
 
   const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
+  // Recuperação final (fluxo SIDEGE): a planilha mostra só quem está
+  // abaixo da média anual ou da frequência, quem já tem recuperação
+  // registrada e quem foi incluído manualmente com justificativa.
+  const disciplinasVisiveisRec = disciplinaSelecionada ? dbDisciplinas.filter((d) => d.nome === disciplinaSelecionada.nome) : dbDisciplinas;
+  const elegivelRecuperacao = (alunoId: string) =>
+    disciplinasVisiveisRec.some((disc) => {
+      const key = cellKey(alunoId, disc.turmaDisciplinaId);
+      if (dbRecuperacoes[key]) return true;
+      const soma = dbSomaOriginal[key];
+      if (soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual) return true;
+      const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
+      const falta = cells[key]?.falta ?? dbFaltas[key];
+      return faltaAcimaLimite(falta, dadas);
+    });
+  const alunosPlanilha = ehRecuperacaoFinal
+    ? displayStudents.filter((st) => elegivelRecuperacao(st.id) || incluidosRec.includes(st.id))
+    : displayStudents;
+  const alunosParaIncluirRec = ehRecuperacaoFinal
+    ? displayStudents.filter((st) => !elegivelRecuperacao(st.id) && !incluidosRec.includes(st.id) && !alunoMatriculaEncerrada(st))
+    : [];
   const normNome = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const disciplinasVisiveis = disciplinaSelecionada
     ? dbDisciplinas.filter((d) => d.id === disciplinaSelecionada.id || d.turmaDisciplinaId === disciplinaSelecionada.id || normNome(d.nome) === normNome(disciplinaSelecionada.nome))
@@ -786,15 +811,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <CarregandoPadrao tela="totais e frequência" className="my-6" />
         ) : (
           <div className="overflow-x-auto" onKeyDown={enterParaBaixo}>
-            {displayStudents.length === 0 ? (
-              <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>
+            {alunosPlanilha.length === 0 ? (
+              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média ou da frequência nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
             ) : (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-sky-100 text-sky-950">
                     <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
-                    <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">SL</th>
                     {disciplinasVisiveis.map((disc) => (
                       <th key={disc.turmaDisciplinaId} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">
                         {disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}
@@ -810,28 +834,28 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {displayStudents.map((st) => (
+                  {alunosPlanilha.map((st) => (
                     <tr key={st.id} className={alunoMatriculaEncerrada(st) ? 'bg-slate-100 text-slate-500' : 'hover:bg-sky-50/50'}>
                       <td className="px-3 py-2 border border-slate-200 sticky left-0 bg-white">
                         <span className="font-mono text-[11px] text-sky-800 font-bold">{st.codigo_simade || '-'}</span>{' '}
                         <span className="font-black text-slate-900">{st.nome_completo}</span>
                         <span className="block text-[10px] text-slate-400">INEP: {st.codigo_inep || '-'}</span>
                       </td>
-                      <td className="px-2 py-2 border border-slate-200 text-center"><span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">L</span></td>
-                      <td className="px-2 py-2 border border-slate-200 text-center font-bold">{alunoMatriculaEncerrada(st)
-                        ? <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-600">Matrícula encerrada</span>
-                        : situacaoSL({ situacao: st.situacao_final })}</td>
+                      <td className="px-2 py-2 border border-slate-200 text-center">{alunoMatriculaEncerrada(st)
+                        ? <span title="Matrícula encerrada" className="px-2 py-0.5 rounded text-[11px] font-black bg-slate-300 text-slate-700">E</span>
+                        : <span title="Ativa" className="px-2 py-0.5 rounded text-[11px] font-black bg-emerald-100 text-emerald-800">A</span>}</td>
                       {disciplinasVisiveis.flatMap((disc) => {
                         const cell = getCell(st.id, disc.turmaDisciplinaId);
                         const dadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
                         const isSecretaria = isDefinedBySecretaria(st.id, disc.turmaDisciplinaId);
                         const key = cellKey(st.id, disc.turmaDisciplinaId);
-                        const d = cell.nota === null || !divisaoAtual ? '-' : cell.nota >= divisaoAtual.valorDivisao * 0.6 ? 'APV' : 'REC';
+                        const mediaDiv = divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null;
+                        const d = rotuloD({ nota: cell.nota, media: mediaDiv, faltas: cell.falta, aulasDadas: dadas, recuperacaoFinal: ehRecuperacaoFinal });
                         const tdCls = `px-1.5 py-1.5 border border-slate-200 text-center${isSecretaria ? ' bg-amber-50' : ''}`;
-                        const inputCls = 'w-16 px-1 py-1.5 text-center border border-slate-300 rounded-lg bg-white font-mono font-extrabold text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
+                        const inputCls = 'sirede-campo-numero w-[4.75rem] px-1 py-1 text-center border border-slate-300 rounded-lg bg-white font-mono font-extrabold text-[13px] text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
                         return [
                           <td key={`${disc.turmaDisciplinaId}-d`} className={`${tdCls} font-mono font-extrabold text-slate-600`} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}>
-                            {d}{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
+                            <span className={classeRotuloD[d]}>{d}</span>{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
                           </td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={tdCls}>
                             <input type="number" step="0.1" min="0"
@@ -839,7 +863,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                               value={cell.nota === null ? '' : String(cell.nota)}
                               disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
-                              placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={inputCls} />
+                              placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${notaAbaixoMedia(cell.nota, mediaDiv) ? ' sirede-numero-vermelho' : ''}`} />
                             {ehRecuperacaoFinal && (
                               <span className="block mt-1 text-[9px] font-bold text-slate-500">Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}</span>
                             )}
@@ -855,7 +879,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                               value={cell.falta === null ? '' : String(cell.falta)}
                               disabled={!podeEditarTotais || dadas === 0 || alunoMatriculaEncerrada(st)}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)}
-                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`} className={inputCls} />
+                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${faltaAcimaLimite(cell.falta, dadas) ? ' sirede-numero-vermelho' : ''}`} />
                           </td>,
                         ];
                       })}
@@ -867,6 +891,31 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           </div>
         )}
       </div>
+
+      {ehRecuperacaoFinal && podeEditarNotaRecuperacao && (
+        <div className="bg-white rounded-2xl border border-sky-200 p-4 space-y-3">
+          <h3 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">Incluir aluno na recuperação final</h3>
+          <p className="text-[11px] text-slate-500">Acima aparecem só os alunos abaixo da média ou da frequência. Para incluir outro aluno, selecione, informe a justificativa e clique em Incluir.</p>
+          <div className="flex flex-wrap gap-2 items-center">
+            <select value={alunoIncluirRec} onChange={(e) => setAlunoIncluirRec(e.target.value)} className="px-3 py-2 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 min-w-[220px]">
+              <option value="">Selecione o aluno…</option>
+              {alunosParaIncluirRec.map((st) => (<option key={st.id} value={st.id}>{st.nome_completo}</option>))}
+            </select>
+            <input type="text" value={justificativaInclusao} onChange={(e) => setJustificativaInclusao(e.target.value)} placeholder="Justificativa da inclusão" className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-amber-400 rounded-xl bg-amber-50 text-slate-800" />
+            <button type="button" disabled={!alunoIncluirRec || !justificativaInclusao.trim()}
+              onClick={() => {
+                setIncluidosRec((prev) => [...prev, alunoIncluirRec]);
+                setJustificativas((prev) => {
+                  const next = { ...prev };
+                  disciplinasVisiveis.forEach((disc) => { next[cellKey(alunoIncluirRec, disc.turmaDisciplinaId)] = justificativaInclusao.trim(); });
+                  return next;
+                });
+                setAlunoIncluirRec(''); setJustificativaInclusao('');
+              }}
+              className="px-5 py-2 bg-sky-900 hover:bg-sky-800 text-white font-extrabold rounded-full text-xs uppercase tracking-wider disabled:opacity-50 cursor-pointer">Incluir</button>
+          </div>
+        </div>
+      )}
 
       <div className="flex items-center justify-between pt-2">
         <button

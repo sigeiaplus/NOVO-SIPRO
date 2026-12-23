@@ -191,8 +191,8 @@ export async function fetchTurmasDisciplinas(
   const profIds = [...new Set(tds.map((td: any) => td.professor_id).filter(Boolean).map(String))];
   const profPorId = new Map<string, string>();
   for (const lote of chunks(profIds, LOTE_IDS)) {
-    const { data: profs } = await client.from('users').select('id,nome,login').in('id', lote);
-    (profs ?? []).forEach((u: any) => profPorId.set(String(u.id), String(u.nome || u.login || u.id)));
+    const { data: profs } = await client.from('professores').select('id,nome').in('id', lote);
+    (profs ?? []).forEach((u: any) => profPorId.set(String(u.id), String(u.nome || u.id)));
   }
 
   const data: TurmaDisciplinaEscola[] = tds.map((td: any) => {

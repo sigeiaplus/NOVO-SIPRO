@@ -618,11 +618,11 @@ export async function analisarTurmaEncerramento(
   const professorNomePorId = new Map<string, string>();
   for (const lote of chunks(professorIds, LOTE_IDS)) {
     const { data: profRows, error: profError } = await client
-      .from('users')
-      .select('id,nome,login')
+      .from('professores')
+      .select('id,nome')
       .in('id', lote);
     if (profError) return { data: null, error: `Erro ao consultar professores: ${profError.message}` };
-    (profRows ?? []).forEach((p: any) => professorNomePorId.set(String(p.id), String(p.nome || p.login || p.id)));
+    (profRows ?? []).forEach((p: any) => professorNomePorId.set(String(p.id), String(p.nome || p.id)));
   }
 
   const disciplinas: DisciplinaTurmaEncerramento[] = tdList.map((td) => {

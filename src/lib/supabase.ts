@@ -975,8 +975,8 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     const profIds = [...new Set(tdRows.map((td) => td.professor_id).filter(Boolean))];
     const profNomeMap = new Map<string, string>();
     if (profIds.length > 0) {
-      const { data: profData } = await client.from('users').select('id,nome,login').in('id', profIds);
-      (profData ?? []).forEach((u: any) => profNomeMap.set(u.id, u.nome || u.login || u.id));
+      const { data: profData } = await client.from('professores').select('id,nome').in('id', profIds);
+      (profData ?? []).forEach((u: any) => profNomeMap.set(u.id, u.nome || u.id));
     }
     const discPorTurma = new Map<string, Disciplina[]>();
     tdRows.forEach((td) => {

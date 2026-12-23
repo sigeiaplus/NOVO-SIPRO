@@ -39,6 +39,10 @@ export interface SchoolTurmaOption {
   id: string;
   nome: string;
   serie?: string;
+  codigo?: string | null;
+  etapa?: string | null;
+  nivel?: string | null;
+  turno?: string | null;
 }
 
 /**
@@ -50,13 +54,13 @@ export async function fetchTurmasDaEscola(escolaId: string, _allStudents: Studen
   if (!client || !escolaId) return [];
   const { data, error } = await client
     .from('turmas')
-    .select('id, nome, etapa, escola_id')
+    .select('id, nome, codigo, etapa, etapa_ensino, ano_serie, nivel, turno, escola_id')
     .eq('escola_id', escolaId)
     .order('nome');
   if (error || !data) return [];
   const seen = new Set<string>();
   return data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))
-    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.etapa || undefined }));
+    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.ano_serie || t.etapa_ensino || t.etapa || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: t.ano_serie || t.etapa_ensino || t.etapa || null, nivel: t.nivel || null, turno: t.turno || null }));
 }
 
 /**

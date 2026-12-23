@@ -405,8 +405,8 @@ export async function fetchDisciplinasDaTurmaGrid(
   const profIds = [...new Set(tdData.map((r: any) => r.professor_id).filter(Boolean))];
   const profMap = new Map<string, string>();
   if (profIds.length > 0) {
-    const { data: profData } = await client.from('users').select('id,nome,login').in('id', profIds);
-    (profData ?? []).forEach((u: any) => profMap.set(u.id, u.nome || u.login || u.id));
+    const { data: profData } = await client.from('professores').select('id,nome').in('id', profIds);
+    (profData ?? []).forEach((u: any) => profMap.set(u.id, u.nome || u.id));
   }
 
   const result: GridDisciplina[] = tdData.map((td: any) => ({

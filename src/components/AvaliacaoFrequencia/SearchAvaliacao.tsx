@@ -161,7 +161,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                       ['Período letivo', turma.periodoLetivo || '-'],
                       ['Nível', turma.nivel || '-'],
                     ]}
-                    onEditar={() => onOpenEdit(turma)} tituloEditar="Lançar avaliação/frequência"
+                    onEditar={() => onOpenEdit(turma)} tituloEditar="Lançar avaliação/frequência" onVisualizar={() => onOpenView(turma)}
                     onDisciplinas={() => setTurmaLivrinho(turma)} />
                 ))}
               </div></>
