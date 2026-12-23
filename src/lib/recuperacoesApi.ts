@@ -289,20 +289,25 @@ export interface ResultadoExclusaoRecuperacaoFinal {
  * recuperacao_final=true, tipo 'anual') é excluído automaticamente e o
  * usuário é avisado por quem chamou.
  *
- * Fluxo real no SIREDE: a nota da divisão é somente leitura aqui (quem
- * grava é o SIDEGE); esta função é o caminho oficial para o momento em
- * que uma nota de divisão for alterada e gravada. Só chama o servidor
- * quando a nota realmente muda (valor igual ou os dois vazios = nada).
+ * Fluxo real: quem grava nota de divisão é o SIDEGE (avaliacoes.js), e é
+ * lá que a exclusão é disparada ao salvar nota alterada, com aviso ao
+ * usuário. No SIREDE a nota da divisão é somente leitura (a única nota
+ * gravada aqui é a da própria recuperação final, pela secretaria); esta
+ * função fica como caminho oficial caso uma nota de divisão passe a ser
+ * alterada e gravada aqui. Só alteração de nota EXISTENTE exclui:
+ * primeiro lançamento (sem nota anterior) e valor igual não chamam o
+ * servidor.
  *
  * A tabela recuperacoes é fechada (RLS sem policy): NENHUMA exclusão
  * direta daqui e nenhuma policy improvisada. A exclusão é pedida à Edge
- * Function existente registrar-recuperacao-final, ação
- * "excluir-por-alteracao-nota", que precisa validar sessão/papel/escola,
- * apagar o registro anual do aluno/disciplina e reconsolidar
- * notas_confirmadas da divisão final sem a nota considerada, devolvendo
- * { ok: true, excluidas: n }. Enquanto a ação não existir no servidor,
- * esta função devolve erro explícito — nunca finge que excluiu — e a
- * tela deve avisar que a recuperação final pode estar desatualizada.
+ * Function registrar-recuperacao-final, ação
+ * "excluir-por-alteracao-nota" (fonte no repo do SIDEGE,
+ * supabase/functions/registrar-recuperacao-final/index.ts), que valida
+ * sessão/papel/escola, apaga só o registro anual do aluno/disciplina,
+ * desfaz a consolidação em notas_confirmadas da divisão final e devolve
+ * { ok: true, excluidas: n }. Até a função ser publicada com a ação
+ * nova, esta chamada devolve erro explícito — nunca finge que excluiu —
+ * e a tela deve avisar que a recuperação final pode estar desatualizada.
  */
 export async function excluirRecuperacaoFinalPorAlteracaoDeNota(params: {
   alunoId: string;
@@ -314,9 +319,10 @@ export async function excluirRecuperacaoFinalPorAlteracaoDeNota(params: {
 }): Promise<ResultadoExclusaoRecuperacaoFinal> {
   const anterior = params.notaAnterior;
   const nova = params.notaNova;
+  // Sem nota anterior é primeiro lançamento: não exclui.
   const mudou =
-    (anterior === null) !== (nova === null) ||
-    (anterior !== null && nova !== null && Math.abs(anterior - nova) > 0.0005);
+    anterior !== null &&
+    (nova === null || Math.abs(anterior - nova) > 0.0005);
   if (!mudou) return { excluida: false, quantidade: 0, error: null };
 
   const client = getSupabaseClient();
