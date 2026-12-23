@@ -217,7 +217,7 @@ table tbody tr:hover {
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: #84a9d4 transparent;
+  scrollbar-color: #12a437 transparent;
 }
 
 /* ---------- Responsividade ---------- */
@@ -515,20 +515,35 @@ button:active, [role="button"]:active { transform: scale(.985); }
   .sirede-toast-pilha { left: 1rem; right: 1rem; width: auto; }
 }
 
-/* Barra de rolagem padrão SIREDE: fina, verde #12A437 sobre azul claro */
-html { scrollbar-width: thin; scrollbar-color: #12a437 #dbe7f5; }
-* { scrollbar-width: thin; scrollbar-color: #12a437 transparent; }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: #eef4fb; }
-::-webkit-scrollbar-thumb { background: #12a437; border-radius: 9999px; border: 2px solid #eef4fb; }
+/* Barra de rolagem padrão SIREDE: só a barrinha fina verde #12A437,
+   sem setinhas e sem fundo/trilho cinza ou azul claro atrás. */
+html, * { scrollbar-width: thin; scrollbar-color: #12a437 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-track-piece { background: transparent; border: 0; }
+::-webkit-scrollbar-thumb { background: #12a437; border-radius: 9999px; border: 0; }
 ::-webkit-scrollbar-thumb:hover { background: #0c326f; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
 
 /* ---------- Tudo reto/rente, sem borda branca lateral ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { margin: 0; padding: 0; width: 100%; max-width: 100%; background: #eef4fb; }
 body { overflow-x: hidden; }
 main { width: 100%; max-width: none; margin: 0; }
+/* Margem lateral adaptável ao zoom/tela: rente, mas com respiro que
+   nunca some nem corta o conteúdo (ex.: "Indicadores" inteiro).
+   Com o menu lateral aberto (16rem), o respiro soma depois dele. */
+main.sirede-entrada {
+  padding-left: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding-right: clamp(0.75rem, 2.5vw, 1.5rem);
+}
+@media (min-width: 1024px) {
+  main.sirede-entrada[class*="lg:pl-64"] {
+    padding-left: calc(16rem + clamp(0.75rem, 2.5vw, 1.5rem));
+  }
+}
 main > * { width: 100%; max-width: 100%; min-width: 0; }
+img, svg, video, canvas { max-width: 100%; }
 .grid > *, .flex > * { min-width: 0; }
 input, select, textarea { max-width: 100%; }
 /* Lista suspensa: UMA borda só (a do campo), rente e alinhada.
