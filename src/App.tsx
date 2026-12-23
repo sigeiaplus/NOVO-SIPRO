@@ -21,7 +21,6 @@ import { DeleteConfirmModal } from './components/StudentModalConfirm';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
 import { mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
-import { INITIAL_SCHOOLS, INITIAL_STUDENTS } from './data/mockData';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
   getSupabaseClient,
@@ -158,8 +157,9 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
 };
 
 export default function App() {
-  const [schools, setSchools] = useState<School[]>(INITIAL_SCHOOLS);
-  const [activeSchool, setActiveSchool] = useState<School>(INITIAL_SCHOOLS[0]);
+  // Sem escola inventada: começa vazio e só mostra dado real do banco.
+  const [schools, setSchools] = useState<School[]>([]);
+  const [activeSchool, setActiveSchool] = useState<School | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
 
   // User Authentication state
@@ -186,6 +186,15 @@ export default function App() {
   const [dbLoading, setDbLoading] = useState<boolean>(true);
   const [handoffPendente, setHandoffPendente] = useState<boolean>(() => { try { return Boolean(new URLSearchParams(window.location.search).get('handoff')); } catch { return false; } });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
+  // Endereço do SIREDE sempre abre a landing; sistema só depois do login
+  // (que cai no Início). Rota interna com hash/recarregar mantém a tela.
+  const [mostrarLanding, setMostrarLanding] = useState<boolean>(() => {
+    try {
+      const h = window.location.hash;
+      const temHandoff = Boolean(new URLSearchParams(window.location.search).get('handoff'));
+      return !temHandoff && (!h || h === '#');
+    } catch { return true; }
+  });
 
   // App Navigation & Form View State with Hash & LocalStorage persistence
   const [currentView, setCurrentView] = useState<string>(() => {
@@ -321,16 +330,15 @@ export default function App() {
   // Align active school to logged-in user's school constraint
   const updateSchoolFromUser = useCallback((user: SiproUser | null, availableSchools: School[]) => {
     if (!user) return;
-    if (user.escolaId) {
-      const matched = availableSchools.find((s) => s.id === user.escolaId);
-      if (matched) {
-        setActiveSchool(matched);
-      }
-    }
+    const matched = user.escolaId
+      ? availableSchools.find((s) => s.id === user.escolaId)
+      : undefined;
+    setActiveSchool(matched || availableSchools[0] || null);
   }, []);
 
   // Handle User Login
   const handleLoginSuccess = (user: SiproUser, avisarSucesso = true) => {
+    setMostrarLanding(false);
     setCurrentUser(user);
     localStorage.setItem('sipro_user', JSON.stringify(user));
     sessionStorage.removeItem('sipro_user');
@@ -440,9 +448,9 @@ export default function App() {
 
     const configured = isSupabaseReady();
     if (!configured) {
-      setStudents(INITIAL_STUDENTS);
-      setSchools(INITIAL_SCHOOLS);
-      updateSchoolFromUser(currentUser, INITIAL_SCHOOLS);
+      setStudents([]);
+      setSchools([]);
+      setActiveSchool(null);
       setDbLoading(false);
       return;
     }
@@ -452,21 +460,10 @@ export default function App() {
       fetchSchoolsFromSupabase(),
       fetchStudentsFromSupabase(),
     ]);
-    let currentSchoolList = INITIAL_SCHOOLS;
-    if (schoolRes.data && schoolRes.data.length > 0) {
-      currentSchoolList = schoolRes.data;
-      setSchools(schoolRes.data);
-    }
+    const currentSchoolList = schoolRes.data || [];
+    setSchools(currentSchoolList);
     updateSchoolFromUser(currentUser, currentSchoolList);
-    if (studentRes.error) {
-      setStudents(INITIAL_STUDENTS);
-    } else {
-      if (studentRes.data.length === 0) {
-        setStudents(INITIAL_STUDENTS);
-      } else {
-        setStudents(studentRes.data);
-      }
-    }
+    setStudents(studentRes.error ? [] : studentRes.data || []);
 
     setDbLoading(false);
   // Só recarrega quando muda a pessoa/escola, não a cada objeto novo.
@@ -578,12 +575,36 @@ export default function App() {
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser || mostrarLanding) {
     return (
       <div className="min-h-screen bg-slate-900 font-sans antialiased">
         <SelectProprioGlobal />
         <LandingPage />
 
+        <ToastGlobalHost />
+      </div>
+    );
+  }
+
+  if (dbLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] font-sans antialiased">
+        <CarregandoPadrao tela="Início" className="border-0 bg-transparent" />
+      </div>
+    );
+  }
+
+  if (!activeSchool) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] p-4 font-sans antialiased">
+        <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
+          <p className="text-base font-black text-slate-900">Não foi possível carregar a escola</p>
+          <p className="mt-2 text-sm text-slate-600">Nenhuma escola real foi encontrada para o seu acesso. Tente de novo ou saia e entre pelo SIGEIA-AUTH.</p>
+          <div className="mt-5 flex justify-center gap-3">
+            <button type="button" onClick={() => loadSupabaseData()} className="rounded-xl bg-[#12A437] px-4 py-2 text-sm font-bold text-white">Tentar de novo</button>
+            <button type="button" onClick={handleLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">Sair</button>
+          </div>
+        </div>
         <ToastGlobalHost />
       </div>
     );
