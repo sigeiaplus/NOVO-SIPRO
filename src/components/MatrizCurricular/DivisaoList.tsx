@@ -1,26 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, AlertCircle, Lock, Clock, ArrowLeft, Save, X, Calendar } from 'lucide-react';
 import { Divisao, TipoDivisao } from '../../types/matrizCurricular';
 import { School, SiproUser } from '../../types/student';
 import { saveDivisao, deleteDivisao } from '../../lib/matrizCurricularApi';
-import {
-  ResumoFechamentoDivisao,
-  fetchResumosFechamento,
-} from '../../lib/fechamentoDivisaoApi';
-
-// Data real gravada em `trimestres_fechados.fechado_em`. Sem registro, mostra '—'.
-const formatarDataFechamento = (valor?: string | null) => {
-  if (!valor) return '—';
-  const data = new Date(valor);
-  if (Number.isNaN(data.getTime())) return String(valor);
-  return data.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
 
 interface Props {
   divisoes: Divisao[];
@@ -31,29 +13,6 @@ interface Props {
 }
 
 export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool }) => {
-  // Resumo do fechamento oficial: `trimestres_fechados` (SIDED+).
-  const [resumos, setResumos] = useState<Record<string, ResumoFechamentoDivisao>>({});
-  const [resumoErro, setResumoErro] = useState<string | null>(null);
-
-  const carregarResumos = useCallback(async () => {
-    const res = await fetchResumosFechamento(
-      divisoes.map((d) => ({ id: d.id, ordem: d.ordem })),
-      activeSchool?.id
-    );
-    if (res.error) {
-      setResumoErro(res.error);
-      setResumos({});
-      return;
-    }
-    setResumoErro(null);
-    setResumos(res.data);
-  }, [divisoes, activeSchool?.id]);
-
-  useEffect(() => {
-    carregarResumos();
-  }, [carregarResumos]);
-
-  const estaFechada = (d: Divisao) => !!resumos[d.id]?.fechada;
   const [filterNome, setFilterNome] = useState('');
   const [filterTipo, setFilterTipo] = useState('TODOS');
   const [filterSituacao, setFilterSituacao] = useState('TODOS');
@@ -76,12 +35,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const filtered = divisoes.filter((d) => {
     const matchNome = d.nome.toLowerCase().includes(filterNome.toLowerCase());
     const matchTipo = filterTipo === 'TODOS' ? true : d.tipo === filterTipo;
-    const matchSit =
-      filterSituacao === 'TODOS'
-        ? true
-        : filterSituacao === 'FECHADA'
-        ? !!resumos[d.id]?.fechada
-        : !resumos[d.id]?.fechada;
+    const matchSit = filterSituacao === 'TODOS' ? true : d.situacao === filterSituacao;
     return matchNome && matchTipo && matchSit;
   });
 
@@ -426,8 +380,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             <div className="p-4 bg-sky-50 rounded-xl border border-sky-200 text-xs text-sky-900 space-y-2">
               <p className="font-extrabold uppercase text-[11px] tracking-wider text-sky-950">Histórico do Registro:</p>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                <div>Situação: <span className="font-bold">{estaFechada(selectedItem) ? 'FECHADA' : 'ABERTA'}</span></div>
-                <div>Fechada em: <span className="font-mono">{formatarDataFechamento(resumos[selectedItem.id]?.fechadoEm)}</span></div>
+                <div>Situação: <span className="font-bold">{selectedItem.situacao}</span></div>
                 <div>Criado em: <span className="font-mono">{selectedItem.criadoEm || 'N/A'}</span></div>
               </div>
             </div>
@@ -518,23 +471,11 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
               className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
             >
               <option value="TODOS">Todas as Situações</option>
-              <option value="ABERTA">ABERTA</option>
-              <option value="FECHADA">FECHADA</option>
+              <option value="Ativo">Ativo</option>
+              <option value="Inativo">Inativo</option>
             </select>
           </div>
         </div>
-      </div>
-
-      {resumoErro && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold p-3 rounded-xl">
-          Não foi possível ler o fechamento das divisões: {resumoErro}
-        </div>
-      )}
-
-      <div className="bg-sky-50 border border-sky-200 text-sky-950 text-xs font-semibold p-3 rounded-xl">
-        O fechamento e a reabertura são feitos por turma, disciplina e divisão em{' '}
-        <strong>Secretaria → Fechamento de Divisão</strong>. Esta tela mostra apenas o resumo
-        das divisões; nenhuma outra disciplina é fechada automaticamente.
       </div>
 
       {/* Batch Actions Bar */}
@@ -586,7 +527,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 <th className="py-2.5 px-3 text-center">Rec. Final</th>
                 <th className="py-2.5 px-3 text-center">Conceito Final</th>
                 <th className="py-2.5 px-3 text-center">Maior Nota</th>
-                <th className="py-2.5 px-3 text-center">Fechamento (Data/Hora)</th>
                 <th className="py-2.5 px-3 text-center">Situação</th>
                 <th className="py-2.5 px-3 text-center">Ações</th>
               </tr>
@@ -648,26 +588,16 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                         {item.considerarMaiorNota ? 'Sim' : 'Não'}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-center text-[11px]">
-                      {estaFechada(item) ? (
-                        <span className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200 font-bold">
-                          <Clock className="w-3 h-3 text-rose-700 shrink-0" />
-                          <span>{formatarDataFechamento(resumos[item.id]?.fechadoEm)}</span>
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 font-normal italic text-[11px]">—</span>
-                      )}
-                    </td>
                     <td className="py-2.5 px-3 text-center">
                       <span
                         className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          !estaFechada(item)
+                          item.situacao === 'Ativo'
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                             : 'bg-rose-100 text-rose-800 border border-rose-300'
                         }`}
                       >
-                        {!estaFechada(item) ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Lock className="w-3 h-3 text-rose-600" />}
-                        <span>{estaFechada(item) ? 'FECHADA' : 'ABERTA'}</span>
+                        {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <Lock className="w-3 h-3 text-rose-600" />}
+                        <span>{item.situacao}</span>
                       </span>
                     </td>
                     <td className="py-2.5 px-3">
