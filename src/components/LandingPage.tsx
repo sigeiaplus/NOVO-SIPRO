@@ -116,7 +116,7 @@ export const LandingPage: React.FC = () => (
 
     {/* Cabeçalho */}
     <header className="sticky top-0 z-40 border-b border-[#b9d0ea] bg-white shadow-[0_2px_12px_rgba(154,52,18,0.08)]">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:gap-4 sm:px-6 lg:px-8">
         <a href="#inicio" className="flex min-w-0 items-center gap-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-xl">
           <img
             src="/sipro_logo.svg"
@@ -127,8 +127,8 @@ export const LandingPage: React.FC = () => (
             <span className="block text-2xl font-black tracking-tight text-[#12a437]">
               SIREDE
             </span>
-            <span className="block truncate text-xs font-semibold uppercase tracking-wider text-slate-600">
-              Secretaria &amp; Administração Escolar
+            <span className="block text-[11px] font-semibold uppercase leading-snug tracking-wide text-slate-600 sm:text-xs sm:tracking-wider">
+              Registro Estudantil e Dados Escolares
             </span>
           </span>
         </a>
@@ -145,7 +145,7 @@ export const LandingPage: React.FC = () => (
           </a>
         </nav>
 
-        <BotaoAcesso className="shrink-0 px-4 py-3 sm:px-6" />
+        <BotaoAcesso className="shrink-0 px-3 py-2.5 text-xs sm:px-6 sm:py-3 sm:text-sm" />
       </div>
       <div className="h-1 bg-gradient-to-r from-[#08234d] via-[#12a437] to-[#84a9d4]" aria-hidden="true" />
     </header>
@@ -160,8 +160,8 @@ export const LandingPage: React.FC = () => (
               Gestão da rede escolar
             </span>
 
-            <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-[#061a3a] sm:text-5xl lg:text-6xl">
-              SIREDE — Sistema de Gestão e Secretaria Escolar
+            <h1 className="mt-6 text-3xl font-black leading-[1.12] sm:text-4xl tracking-tight text-[#061a3a] sm:text-5xl lg:text-6xl">
+              SIREDE — Sistema Inteligente de Registro Estudantil e Dados Escolares
             </h1>
 
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-700">
@@ -359,7 +359,7 @@ export const LandingPage: React.FC = () => (
                 SIREDE
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[#b9d0ea]">
-                Sistema de Gestão e Secretaria Escolar
+                Sistema Inteligente de Registro Estudantil e Dados Escolares
               </p>
             </div>
           </div>

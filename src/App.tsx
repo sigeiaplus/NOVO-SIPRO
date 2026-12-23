@@ -177,6 +177,7 @@ export default function App() {
 
   // Backend Database Loading State
   const [dbLoading, setDbLoading] = useState<boolean>(true);
+  const [handoffPendente, setHandoffPendente] = useState<boolean>(() => { try { return Boolean(new URLSearchParams(window.location.search).get('handoff')); } catch { return false; } });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
 
   // App Navigation & Form View State with Hash & LocalStorage persistence
@@ -260,7 +261,7 @@ export default function App() {
   const syncRouteToWindow = useCallback((view: string, formOpen: boolean, mode: FormMode) => {
     const hash = buildHashRoute(view, formOpen, mode);
     if (window.location.hash !== hash) {
-      window.history.replaceState(null, '', hash);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + hash);
     }
     try {
       localStorage.setItem(
@@ -342,7 +343,9 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const codigo = params.get('handoff');
-    if (!codigo) return;
+    if (!codigo) { setHandoffPendente(false); return; }
+    if ((window as any).__siredeHandoffCodigo === codigo) return;
+    (window as any).__siredeHandoffCodigo = codigo;
     (async () => {
       try {
         const res = await fetch(`${DEFAULT_SUPABASE_URL}/functions/v1/handoff-sessao`, {
@@ -367,6 +370,7 @@ export default function App() {
       } catch {
         showToast('Acesso expirado. Entre novamente pelo SIGEIA-AUTH.', 'warning');
       } finally {
+        setHandoffPendente(false);
         params.delete('handoff');
         const q = params.toString();
         window.history.replaceState({}, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash);
@@ -525,6 +529,18 @@ export default function App() {
   useEffect(() => {
     document.title = currentUser ? `${getPageTitle()} | SIREDE` : 'SIREDE | SIGEIA+';
   }, [currentView, isFormOpen, formMode, currentUser]);
+
+  if (!currentUser && handoffPendente) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] font-sans antialiased">
+        <div className="text-center">
+          <img src="/sipro_logo.svg" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
+          <p className="mt-4 text-base font-bold text-[#0c326f]">Acessando o SIREDE…</p>
+          <div className="mx-auto mt-4 h-1.5 w-48 overflow-hidden rounded-full bg-[#b9d0ea]"><div className="h-full w-1/2 animate-pulse rounded-full bg-[#12a437]" /></div>
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return (
