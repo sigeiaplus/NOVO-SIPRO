@@ -216,8 +216,6 @@ table tbody tr:hover {
 /* Rolagem suave nas áreas de tabela em telas pequenas */
 .overflow-x-auto {
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: #12a437 transparent;
 }
 
 /* ---------- Responsividade ---------- */
@@ -226,7 +224,7 @@ img, svg, video {
   max-width: 100%;
 }
 
-html, body { overflow-x: hidden; max-width: 100vw; }
+html, body { overflow-x: hidden; overflow-x: clip; max-width: 100vw; }
 /* Tabela larga NÃO é espremida na largura da tela: rola no contêiner. */
 [role="dialog"], .modal { max-width: calc(100vw - 1.5rem); }
 
@@ -517,18 +515,35 @@ button:active, [role="button"]:active { transform: scale(.985); }
 
 /* Barra de rolagem padrão SIREDE: só a barrinha fina verde #12A437,
    sem setinhas e sem fundo/trilho cinza ou azul claro atrás. */
-html, * { scrollbar-width: thin; scrollbar-color: #12a437 transparent; }
-::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-track-piece { background: transparent; border: 0; }
-::-webkit-scrollbar-thumb { background: #12a437; border-radius: 9999px; border: 0; }
+/* Firefox (sem ::-webkit-scrollbar): barrinha verde fina, trilho transparente.
+   No Chrome/Edge as propriedades padrao scrollbar-width/color fazem o
+   navegador IGNORAR o estilo ::-webkit-scrollbar e voltar a barra do
+   sistema, com setinhas e fundo azul claro da pagina. Por isso elas
+   ficam so aqui dentro, onde o webkit nao existe. */
+@supports not selector(::-webkit-scrollbar) {
+  html, * { scrollbar-width: thin; scrollbar-color: #12a437 transparent; }
+}
+/* Chrome/Edge/Safari: so a barrinha verde arredondada sobre fundo branco,
+   sem setinhas, sem trilho cinza/azul claro e sem borda. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: #fff; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-track-piece { background: #fff; border: 0; box-shadow: none; }
+::-webkit-scrollbar-thumb { background: #12a437; border-radius: 9999px; border: 0; box-shadow: none; }
 ::-webkit-scrollbar-thumb:hover { background: #0c326f; }
-::-webkit-scrollbar-button { display: none; width: 0; height: 0; background: transparent; }
-::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button, ::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:start, ::-webkit-scrollbar-button:end,
+::-webkit-scrollbar-button:vertical:start:decrement,
+::-webkit-scrollbar-button:vertical:end:increment,
+::-webkit-scrollbar-button:horizontal:start:decrement,
+::-webkit-scrollbar-button:horizontal:end:increment {
+  display: none !important; width: 0 !important; height: 0 !important;
+  -webkit-appearance: none; background: transparent; border: 0;
+}
+::-webkit-scrollbar-corner { background: #fff; border: 0; }
 
 /* ---------- Tudo reto/rente, sem borda branca lateral ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { margin: 0; padding: 0; width: 100%; max-width: 100%; background: #eef4fb; }
-body { overflow-x: hidden; }
+body { overflow-x: hidden; overflow-x: clip; }
 main { width: 100%; max-width: none; margin: 0; }
 /* Margem lateral adaptável ao zoom/tela: rente, mas com respiro que
    nunca some nem corta o conteúdo (ex.: "Indicadores" inteiro).
