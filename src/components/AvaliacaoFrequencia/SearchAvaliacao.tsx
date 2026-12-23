@@ -42,8 +42,9 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // Filtros opcionais (as listas já aparecem direto, sem tela de pesquisa)
-  const [filtroTurma, setFiltroTurma] = useState('');
-  const [filtroTurno, setFiltroTurno] = useState('');
+  const [filtroCodigo, setFiltroCodigo] = useState('');
+  const [filtroEtapa, setFiltroEtapa] = useState('');
+  const [filtroNivel, setFiltroNivel] = useState('');
   const [turmaLivrinho, setTurmaLivrinho] = useState<Turma | null>(null);
 
   const [alunoNome, setAlunoNome] = useState('');
@@ -82,12 +83,11 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   }), [alunosDaEscola, alunoNome, alunoMatricula, alunoInep, alunoNascimento, alunoFiliacao, podeBuscarAluno]);
 
   const turmasFiltradas = useMemo(() => turmas.filter((t) => {
-    if (filtroTurno && norm(t.turno) !== norm(filtroTurno)) return false;
-    if (!filtroTurma.trim()) return true;
-    const alvo = norm(`${t.codigo} ${t.nome} ${t.etapa} ${t.turno} ${t.nivel}`);
-    return norm(filtroTurma).split(/\s+/).every((termo) => alvo.includes(termo));
-  }), [turmas, filtroTurma, filtroTurno]);
-
+    if (filtroCodigo.trim() && !norm(t.codigo).includes(norm(filtroCodigo))) return false;
+    if (filtroEtapa && norm(t.etapa) !== norm(filtroEtapa)) return false;
+    if (filtroNivel && norm(t.nivel) !== norm(filtroNivel)) return false;
+    return true;
+  }), [turmas, filtroCodigo, filtroEtapa, filtroNivel]);
 
   const abrirAluno = (s: Student) => {
     setModalStudent(s);
@@ -153,20 +153,19 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
       {activeTab === 'turma' && (
         <div className="bg-white rounded-2xl border border-sky-200 overflow-hidden w-full">
-          <div className="p-4 border-b border-sky-100 grid grid-cols-1 md:grid-cols-[1fr_220px] gap-3 items-end">
-            <div className="min-w-0">
-              <label className={rotulo}>Filtrar turmas (opcional)</label>
-              <input value={filtroTurma} onChange={(e) => setFiltroTurma(e.target.value)} placeholder="Nome, código, etapa..." className={campo} />
-            </div>
-            <div className="min-w-0">
-              <label className={rotulo}>Turno</label>
-              <select value={filtroTurno} onChange={(e) => setFiltroTurno(e.target.value)} className={campo}>
-                <option value="">Todos os turnos</option>
-                {[...new Set(turmas.map((t) => t.turno).filter(Boolean))].map((turno) => (
-                  <option key={turno} value={turno}>{turno}</option>
-                ))}
-              </select>
-            </div>
+          <div className="p-4 border-b border-sky-100 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div className="min-w-0"><label className={rotulo}>Código da turma</label>
+              <input value={filtroCodigo} onChange={(e) => setFiltroCodigo(e.target.value)} placeholder="Código..." className={campo} /></div>
+            <div className="min-w-0"><label className={rotulo}>Etapa</label>
+              <select value={filtroEtapa} onChange={(e) => setFiltroEtapa(e.target.value)} className={campo}>
+                <option value="">Todas</option>
+                {[...new Set(turmas.map((t) => t.etapa).filter(Boolean))].map((v) => <option key={v} value={v}>{v}</option>)}
+              </select></div>
+            <div className="min-w-0"><label className={rotulo}>Nível de ensino</label>
+              <select value={filtroNivel} onChange={(e) => setFiltroNivel(e.target.value)} className={campo}>
+                <option value="">Todos</option>
+                {[...new Set(turmas.map((t) => t.nivel).filter(Boolean))].map((v) => <option key={v} value={v}>{v}</option>)}
+              </select></div>
           </div>
           <div className="p-4">
             {turmasFiltradas.length === 0 ? (

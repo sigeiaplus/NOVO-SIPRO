@@ -69,14 +69,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
   // Search Filters for Turmas (Phase 1)
   const [filterCodigoTurma, setFilterCodigoTurma] = useState<string>('');
-  const [filterNomeTurma, setFilterNomeTurma] = useState<string>('');
-  const [filterAnoAdmin, setFilterAnoAdmin] = useState<string>('2026');
-  const [filterPeriodoLetivo, setFilterPeriodoLetivo] = useState<string>('2026');
-  const [filterTipoEnsino, setFilterTipoEnsino] = useState<string>('ENSINO REGULAR');
   const [filterNivelEnsino, setFilterNivelEnsino] = useState<string>('');
   const [filterEtapa, setFilterEtapa] = useState<string>('');
-  const [filterTurno, setFilterTurno] = useState<string>('');
-  const [filterEndereco, setFilterEndereco] = useState<string>('');
 
   // Selection states
   const [selectedSemEnturmacaoIds, setSelectedSemEnturmacaoIds] = useState<string[]>([]);
@@ -160,49 +154,12 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   }, [allStudents, activeSchool.id, turmas]);
 
   // Filtered turmas list for Phase 1 search
-  const filteredTurmas = useMemo(() => {
-    return turmas.filter((t) => {
-      if (filterCodigoTurma.trim() && !t.codigo.toLowerCase().includes(filterCodigoTurma.toLowerCase().trim())) {
-        return false;
-      }
-      if (filterNomeTurma.trim() && !t.nome.toLowerCase().includes(filterNomeTurma.toLowerCase().trim())) {
-        return false;
-      }
-      if (filterAnoAdmin && t.anoAdministrativo && t.anoAdministrativo !== filterAnoAdmin) {
-        return false;
-      }
-      if (filterPeriodoLetivo && t.periodoLetivo && !t.periodoLetivo.includes(filterPeriodoLetivo)) {
-        return false;
-      }
-      if (filterTipoEnsino && t.tipoEnsino && t.tipoEnsino.toUpperCase() !== filterTipoEnsino.toUpperCase()) {
-        return false;
-      }
-      if (filterNivelEnsino && t.nivel && t.nivel.toUpperCase() !== filterNivelEnsino.toUpperCase()) {
-        return false;
-      }
-      if (filterEtapa && t.etapa && !t.etapa.toLowerCase().includes(filterEtapa.toLowerCase())) {
-        return false;
-      }
-      if (filterTurno && t.turno && t.turno.toUpperCase() !== filterTurno.toUpperCase()) {
-        return false;
-      }
-      if (filterEndereco.trim() && t.enderecoEscola && !t.enderecoEscola.toLowerCase().includes(filterEndereco.toLowerCase().trim())) {
-        return false;
-      }
-      return true;
-    });
-  }, [
-    turmas,
-    filterCodigoTurma,
-    filterNomeTurma,
-    filterAnoAdmin,
-    filterPeriodoLetivo,
-    filterTipoEnsino,
-    filterNivelEnsino,
-    filterEtapa,
-    filterTurno,
-    filterEndereco,
-  ]);
+  const filteredTurmas = useMemo(() => turmas.filter((t) => {
+    if (filterCodigoTurma.trim() && !(t.codigo || '').toLowerCase().includes(filterCodigoTurma.toLowerCase().trim())) return false;
+    if (filterNivelEnsino && t.nivel && t.nivel.toUpperCase() !== filterNivelEnsino.toUpperCase()) return false;
+    if (filterEtapa && t.etapa && !t.etapa.toLowerCase().includes(filterEtapa.toLowerCase())) return false;
+    return true;
+  }), [turmas, filterCodigoTurma, filterNivelEnsino, filterEtapa]);
 
   // Students for currently selected Turma (Phase 2)
   const alunosEnturmados = useMemo(() => {
@@ -396,15 +353,9 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
   const clearFilters = () => {
     setFilterCodigoTurma('');
-    setFilterNomeTurma('');
-    setFilterAnoAdmin('');
-    setFilterPeriodoLetivo('');
-    setFilterTipoEnsino('');
     setFilterNivelEnsino('');
     setFilterEtapa('');
-    setFilterTurno('');
-    setFilterEndereco('');
-  };
+    };
 
   return (
     <div className="space-y-6">
@@ -413,176 +364,24 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       {!selectedTurma && (
         <div className="space-y-6">
           
-          {/* Top Search Filter Box */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs space-y-4">
-            
-            {/* Filter Row 1 */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Código da Turma
-                </label>
-                <input
-                  type="text"
-                  value={filterCodigoTurma}
-                  onChange={(e) => setFilterCodigoTurma(e.target.value)}
-                  placeholder="Ex: 2076542"
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Nome da Turma
-                </label>
-                <input
-                  type="text"
-                  value={filterNomeTurma}
-                  onChange={(e) => setFilterNomeTurma(e.target.value)}
-                  placeholder="Ex: 1º EM REG 9"
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Ano Administrativo
-                </label>
-                <select
-                  value={filterAnoAdmin}
-                  onChange={(e) => setFilterAnoAdmin(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                >
-                  <option value="">Todos</option>
-                  <option value="2026">2026</option>
-                  <option value="2025">2025</option>
-                </select>
-              </div>
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+              <div><label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Código da turma</label>
+                <input type="text" value={filterCodigoTurma} onChange={(e) => setFilterCodigoTurma(e.target.value)}
+                  placeholder="Ex: 2076542" className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]" /></div>
+              <div><label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Etapa</label>
+                <select value={filterEtapa} onChange={(e) => setFilterEtapa(e.target.value)} className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]">
+                  <option value="">Todas</option><option value="1º">1º</option><option value="2º">2º</option><option value="3º">3º</option>
+                  <option value="6º Ano">6º Ano</option><option value="7º Ano">7º Ano</option><option value="8º Ano">8º Ano</option><option value="9º Ano">9º Ano</option>
+                </select></div>
+              <div><label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nível de ensino</label>
+                <select value={filterNivelEnsino} onChange={(e) => setFilterNivelEnsino(e.target.value)} className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]">
+                  <option value="">Todos</option><option value="ENSINO MÉDIO">ENSINO MÉDIO</option>
+                  <option value="ENSINO FUNDAMENTAL">ENSINO FUNDAMENTAL</option><option value="EDUCAÇÃO INFANTIL">EDUCAÇÃO INFANTIL</option>
+                </select></div>
+              <button type="button" onClick={clearFilters}
+                className="py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer">Limpar</button>
             </div>
-
-            {/* Filter Row 2 */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Período Letivo
-                </label>
-                <select
-                  value={filterPeriodoLetivo}
-                  onChange={(e) => setFilterPeriodoLetivo(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                >
-                  <option value="">Todos</option>
-                  <option value="2026">2026</option>
-                  <option value="2025">2025</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Tipo de Ensino
-                </label>
-                <select
-                  value={filterTipoEnsino}
-                  onChange={(e) => setFilterTipoEnsino(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                >
-                  <option value="">Todos</option>
-                  <option value="ENSINO REGULAR">ENSINO REGULAR</option>
-                  <option value="EJA">EJA</option>
-                  <option value="EDUCAÇÃO ESPECIAL">EDUCAÇÃO ESPECIAL</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Nível de Ensino
-                </label>
-                <select
-                  value={filterNivelEnsino}
-                  onChange={(e) => setFilterNivelEnsino(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                >
-                  <option value="">Todos</option>
-                  <option value="ENSINO MÉDIO">ENSINO MÉDIO</option>
-                  <option value="ENSINO FUNDAMENTAL">ENSINO FUNDAMENTAL</option>
-                  <option value="EDUCAÇÃO INFANTIL">EDUCAÇÃO INFANTIL</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Etapa
-                </label>
-                <select
-                  value={filterEtapa}
-                  onChange={(e) => setFilterEtapa(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                >
-                  <option value="">Todas</option>
-                  <option value="1º">1º</option>
-                  <option value="2º">2º</option>
-                  <option value="3º">3º</option>
-                  <option value="6º Ano">6º Ano</option>
-                  <option value="7º Ano">7º Ano</option>
-                  <option value="8º Ano">8º Ano</option>
-                  <option value="9º Ano">9º Ano</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Filter Row 3 & Action Buttons */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Turno
-                </label>
-                <select
-                  value={filterTurno}
-                  onChange={(e) => setFilterTurno(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                >
-                  <option value="">Todos</option>
-                  <option value="TARDE">TARDE</option>
-                  <option value="MATUTINO">MATUTINO</option>
-                  <option value="NOTURNO">NOTURNO</option>
-                  <option value="INTEGRAL">INTEGRAL</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                  Endereço
-                </label>
-                <input
-                  type="text"
-                  value={filterEndereco}
-                  onChange={(e) => setFilterEndereco(e.target.value)}
-                  placeholder="AVENIDA PORTUGAL..."
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
-                />
-              </div>
-
-              <div className="flex items-center space-x-2 pt-2 md:pt-0">
-                <button
-                  type="button"
-                  onClick={loadData}
-                  className="flex-1 py-2.5 bg-[#12a437] hover:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-xs flex items-center justify-center space-x-1.5 cursor-pointer"
-                >
-                  <Search className="w-4 h-4" />
-                  <span>FILTRAR</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider rounded-xl transition-all flex items-center justify-center space-x-1 cursor-pointer"
-                >
-                  <Eraser className="w-4 h-4 text-slate-500" />
-                  <span>LIMPAR</span>
-                </button>
-              </div>
-            </div>
-
           </div>
 
           <div className="w-full">

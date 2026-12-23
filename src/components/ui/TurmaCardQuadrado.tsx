@@ -23,7 +23,8 @@ export const TurmaCardQuadrado: React.FC<{
   /** Enturmar: documento abre pra enturmar, olho visualiza enturmados. Sem lápis. */
   onEnturmar?: () => void;
   enturmados?: string[];
-}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados }) => {
+  tituloVisualizacao?: string;
+}> = ({ nome, codigo, etapa, turno, detalhe, relatorio = [], onEditar, tituloEditar = 'Editar turma', onDisciplinas, selecionada = false, onSelecionar, onEnturmar, enturmados, tituloVisualizacao }) => {
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [enturmadosAberto, setEnturmadosAberto] = useState(false);
   const linhas: Array<[string, string]> = [
@@ -48,8 +49,8 @@ export const TurmaCardQuadrado: React.FC<{
           {detalhe && <p className="mt-1 text-[11px] font-semibold text-slate-500">{detalhe}</p>}
         </div>
         <div className="flex items-center gap-2 pt-3 mt-auto shrink-0">
-          <button type="button" onClick={(e) => { e.stopPropagation(); onEnturmar ? setEnturmadosAberto(true) : setRelatorioAberto(true); }}
-            title={onEnturmar ? 'Visualizar alunos enturmados' : 'Relatório geral da turma'}
+          <button type="button" onClick={(e) => { e.stopPropagation(); (onEnturmar || tituloVisualizacao) ? setEnturmadosAberto(true) : setRelatorioAberto(true); }}
+            title={tituloVisualizacao || (onEnturmar ? 'Visualizar alunos enturmados' : 'Relatório geral da turma')}
             aria-label={onEnturmar ? `Visualizar enturmados de ${nome}` : `Relatório geral de ${nome}`}
             className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-sky-300 text-sky-800 hover:bg-sky-100 cursor-pointer">
             <Eye className="w-5 h-5" />
@@ -108,14 +109,14 @@ export const TurmaCardQuadrado: React.FC<{
           <div className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white rounded-2xl shadow-2xl"
             onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#0c326f] text-white sticky top-0">
-              <h3 className="text-sm font-extrabold min-w-0 break-words">Enturmados — {nome} ({enturmados?.length || 0})</h3>
+              <h3 className="text-sm font-extrabold min-w-0 break-words">{tituloVisualizacao || 'Enturmados'} — {nome} ({enturmados?.length || 0})</h3>
               <button type="button" onClick={() => setEnturmadosAberto(false)} aria-label="Fechar"
                 className="inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-white/15 cursor-pointer shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
             {(enturmados?.length || 0) === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-500">Nenhum aluno enturmado nesta turma.</p>
+              <p className="p-6 text-center text-sm text-slate-500">Nenhum registro nesta turma.</p>
             ) : (
               <ol className="divide-y divide-slate-100 text-sm">
                 {enturmados!.map((aluno, i) => (

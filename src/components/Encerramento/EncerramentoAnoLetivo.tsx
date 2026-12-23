@@ -714,57 +714,16 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                     ['Período letivo', t.periodoNome || '-'],
                     ['Ano', String(t.anoLetivo ?? t.ano ?? '-')],
                   ]}
-                  onEditar={() => abrirTurma(t)} tituloEditar="Analisar encerramento da turma" />
+                  tituloVisualizacao="Alunos encerrados"
+                  enturmados={encerramentos
+                    .filter((e) => e.turmaId === t.id || e.turmaNome === t.nome)
+                    .map((e) => `${e.alunoNome || e.alunoId} — ${formatarDataHora(e.encerradoEm)}`)}
+                  onEditar={() => abrirTurma(t)} tituloEditar="Encerrar turma" />
               ))}
             </div></div>
           )}
         </div>
 
-        {encerramentos.length > 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center gap-2 text-slate-800">
-              <Lock className="w-4 h-4 text-emerald-600" />
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
-                Encerramentos já registrados pela escola
-              </h2>
-              <span className="text-[11px] font-bold text-slate-500">
-                {encerramentos.length} registro(s)
-              </span>
-            </div>
-            <div className="overflow-x-auto max-h-80">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider sticky top-0">
-                  <tr>
-                    <th className="text-left px-4 py-2 font-extrabold">Aluno</th>
-                    <th className="text-left px-4 py-2 font-extrabold">Turma</th>
-                    <th className="text-left px-4 py-2 font-extrabold">Período</th>
-                    <th className="text-left px-4 py-2 font-extrabold">Situação</th>
-                    <th className="text-left px-4 py-2 font-extrabold">Encerrado em</th>
-                    <th className="text-left px-4 py-2 font-extrabold">Responsável</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {encerramentos.map((e) => (
-                    <tr key={e.id}>
-                      <td className="px-4 py-2.5 font-bold text-slate-800">{e.alunoNome || e.alunoId}</td>
-                      <td className="px-4 py-2.5 text-slate-600">{e.turmaNome || e.turmaId}</td>
-                      <td className="px-4 py-2.5 text-slate-600">
-                        {e.periodoLetivoNome || e.periodoLetivoId} ({e.anoLetivo})
-                      </td>
-                      <td className="px-4 py-2.5">{e.resultadoFinalAlterado
-                            ? badgeResultadoAlterado(e.resultadoFinalAlterado.rotulo, e.resultadoFinalAlterado.opcao)
-                            : badgeSituacao(e.situacaoFinal)}</td>
-                      <td className="px-4 py-2.5 text-slate-600">{formatarDataHora(e.encerradoEm)}</td>
-                      <td className="px-4 py-2.5 text-slate-600">
-                        {e.usuarioResponsavelNome || e.usuarioResponsavelLogin || e.usuarioResponsavelId}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
