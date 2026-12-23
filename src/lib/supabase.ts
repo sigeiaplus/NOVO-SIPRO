@@ -49,6 +49,7 @@ export function getSupabaseClient(): SupabaseClient | null {
           if (antiga && !window.localStorage.getItem('sirede-auth-session')) {
             window.localStorage.setItem('sirede-auth-session', antiga);
           }
+          if (antiga) window.sessionStorage.removeItem('sirede-auth-session');
         } catch {}
       }
       supabaseInstance = createClient(url, key, {
@@ -70,38 +71,30 @@ export function getSupabaseClient(): SupabaseClient | null {
  * se a sessão restaurada estiver vencida, refreshSession usa o
  * refresh token guardado. Retorna null só se não há sessão mesmo.
  */
-export async function garantirSessaoAuth(): Promise<any | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
-  // Espera a restauração do localStorage terminar (recarregar a página
-  // não pode derrubar o login) e renova com o refresh token guardado.
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      const { data } = await client.auth.getSession();
-      if (data?.session) {
-        const expira = (data.session.expires_at ?? 0) * 1000;
-        if (!expira || expira > Date.now() + 30_000) return data.session;
-        const { data: renovada } = await client.auth.refreshSession();
-        if (renovada?.session) return renovada.session;
-        return data.session;
-      }
-      // Sem sessão restaurada ainda: tenta renovar direto com o
-      // refresh token salvo antes de desistir.
-      let refreshToken: string | null = null;
-      try {
-        const bruto = window.localStorage.getItem('sirede-auth-session');
-        if (bruto) refreshToken = JSON.parse(bruto)?.refresh_token ?? null;
-      } catch {}
-      if (refreshToken) {
-        const { data: renovada } = await client.auth.refreshSession({ refresh_token: refreshToken });
-        if (renovada?.session) return renovada.session;
-      }
-    } catch {}
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  return null;
-}
+let sessaoEmAndamento: Promise<any | null> | null = null;
 
+export function garantirSessaoAuth(): Promise<any | null> {
+  // Uma conferência por vez: chamadas paralelas renovando com o mesmo
+  // refresh token podem ser lidas como reuso e derrubar a sessão.
+  if (!sessaoEmAndamento) {
+    sessaoEmAndamento = (async () => {
+      const client = getSupabaseClient();
+      if (!client) return null;
+      try {
+        // getSession aguarda a restauração do localStorage terminar.
+        const { data } = await client.auth.getSession();
+        if (data?.session) {
+          const expira = (data.session.expires_at ?? 0) * 1000;
+          if (!expira || expira > Date.now() + 30_000) return data.session;
+          const { data: renovada } = await client.auth.refreshSession();
+          return renovada?.session ?? data.session;
+        }
+      } catch {}
+      return null;
+    })().finally(() => { sessaoEmAndamento = null; });
+  }
+  return sessaoEmAndamento;
+}
 export function saveSupabaseConfig(url: string, key: string) {
   if (url) localStorage.setItem(LOCAL_STORAGE_URL_KEY, url.trim());
   else localStorage.removeItem(LOCAL_STORAGE_URL_KEY);

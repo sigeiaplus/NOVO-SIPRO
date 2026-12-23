@@ -34,6 +34,7 @@ import {
   saveStudentToSupabase,
   deleteStudentFromSupabase,
   isSupabaseReady,
+  garantirSessaoAuth,
 } from './lib/supabase';
 import { RefreshCw } from 'lucide-react';
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
@@ -166,7 +167,15 @@ export default function App() {
   // User Authentication state
   const [currentUser, setCurrentUser] = useState<SiproUser | null>(() => {
     try {
-      const stored = localStorage.getItem('sipro_user') || sessionStorage.getItem('sipro_user') || sessionStorage.getItem('ded_user');
+      // Login salvo no localStorage (sobrevive a recarregar e fechar/abrir).
+      // sessionStorage antigo só é migrado uma vez, nunca é a fonte.
+      let stored = localStorage.getItem('sipro_user');
+      if (!stored) {
+        stored = sessionStorage.getItem('sipro_user') || sessionStorage.getItem('ded_user');
+        if (stored) localStorage.setItem('sipro_user', stored);
+      }
+      sessionStorage.removeItem('sipro_user');
+      sessionStorage.removeItem('ded_user');
       if (stored) {
         return JSON.parse(stored);
       }
@@ -321,11 +330,11 @@ export default function App() {
   }, []);
 
   // Handle User Login
-  const handleLoginSuccess = (user: SiproUser) => {
+  const handleLoginSuccess = (user: SiproUser, avisarSucesso = true) => {
     setCurrentUser(user);
     localStorage.setItem('sipro_user', JSON.stringify(user));
-    sessionStorage.setItem('sipro_user', JSON.stringify(user));
-    sessionStorage.setItem('ded_user', JSON.stringify(user));
+    sessionStorage.removeItem('sipro_user');
+    sessionStorage.removeItem('ded_user');
 
     updateSchoolFromUser(user, schools);
     // Login concluído sempre cai na tela inicial, ignorando a rota salva
@@ -335,7 +344,7 @@ export default function App() {
     setIsFormOpen(false);
     setFormMode('INCLUIR');
     syncRouteToWindow('inicio', false, 'INCLUIR');
-    showToast(`Autenticado com sucesso como ${user.nome} (${user.role}).`, 'success');
+    if (avisarSucesso) showToast(`Autenticado com sucesso como ${user.nome} (${user.role}).`, 'success');
   };
 
 
@@ -356,17 +365,31 @@ export default function App() {
         const data = await res.json();
         if (!res.ok || !data.usuario) throw new Error(data.erro || 'acesso inválido');
         const user: SiproUser = { ...data.usuario, escolaId: data.escola_id || data.usuario.escola_id };
+        let sessaoOk = false;
         if (data.token_hash) {
-          const { data: sessaoAuth, error: erroSessao } = await getSupabaseClient()!.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash });
-          if (erroSessao || !sessaoAuth?.session) {
-            showToast('Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH para conseguir salvar.', 'warning');
+          const client = getSupabaseClient()!;
+          const { data: sessaoAuth, error: erroSessao } = await client.auth.verifyOtp({ type: 'magiclink', token_hash: data.token_hash });
+          if (!erroSessao && sessaoAuth?.session) {
+            // Garante a gravação no localStorage antes de seguir: sem isso
+            // a tela fica "logada" (sipro_user) mas sem sessão para salvar.
+            if (!localStorage.getItem('sirede-auth-session')) {
+              await client.auth.setSession({
+                access_token: sessaoAuth.session.access_token,
+                refresh_token: sessaoAuth.session.refresh_token,
+              }).catch(() => {});
+            }
+            sessaoOk = Boolean(localStorage.getItem('sirede-auth-session'));
           }
-        } else {
-          // Sem token_hash não há sessão Auth: avisar na entrada em vez de
-          // deixar a tela "logada" falhar só na hora de salvar.
-          showToast('Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH para conseguir salvar.', 'warning');
         }
-        handleLoginSuccess(user);
+        if (sessaoOk) {
+          try { localStorage.removeItem('sirede_renovacao_em'); } catch {}
+          handleLoginSuccess(user);
+        } else {
+          // Sem sessão Auth a tela não pode fingir sucesso: o aviso fica
+          // visível (antes a mensagem de sucesso apagava este aviso).
+          handleLoginSuccess(user, false);
+          showToast('Sessão não estabelecida. Saia e entre de novo pelo SIGEIA-AUTH para conseguir salvar.', 'warning');
+        }
       } catch {
         showToast('Acesso expirado. Entre novamente pelo SIGEIA-AUTH.', 'warning');
       } finally {
@@ -379,6 +402,27 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Login salvo no localStorage mas sem sessão Auth (ex.: sessão antiga
+  // perdida): renova pelo SIGEIA-AUTH, que reaproveita a sessão dele e
+  // devolve um handoff novo, sem pedir senha de novo. Trava de 5 minutos
+  // evita laço se algo falhar; logout limpa o login e não renova.
+  useEffect(() => {
+    if (!currentUser || handoffPendente) return;
+    let cancelado = false;
+    (async () => {
+      const sessao = await garantirSessaoAuth();
+      if (cancelado || sessao) return;
+      try {
+        const ultima = Number(localStorage.getItem('sirede_renovacao_em') || 0);
+        if (Date.now() - ultima < 5 * 60 * 1000) return;
+        localStorage.setItem('sirede_renovacao_em', String(Date.now()));
+      } catch { return; }
+      window.location.href = 'https://sigeiauth.vercel.app/acesso.html?sent=sirede&renovar=1';
+    })();
+    return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, handoffPendente]);
+
   // Handle User Logout
   const handleLogout = () => {
     getSupabaseClient()?.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -386,7 +430,7 @@ export default function App() {
     localStorage.removeItem('sipro_user');
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');
-    try { sessionStorage.removeItem('sirede-auth-session'); localStorage.removeItem('sirede-auth-session'); } catch {}
+    try { sessionStorage.removeItem('sirede-auth-session'); localStorage.removeItem('sirede-auth-session'); localStorage.removeItem('sirede_renovacao_em'); } catch {}
     window.location.replace(window.location.pathname);
   };
 
