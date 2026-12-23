@@ -862,3 +862,25 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
   font-size: 0.85rem; font-weight: 800; letter-spacing: 0.12em;
   text-transform: uppercase; color: #334155; padding: 0.75rem 2rem;
 }
+/* Atenção vermelho adaptado ao card atual (fechamento e exclusões). */
+.sirede-modal-icone-vermelho { background: #fee2e2; color: #be123c; }
+.sirede-modal-titulo-vermelho { color: #be123c; }
+.sirede-modal-confirmar-vermelho { background: #be123c; }
+.sirede-modal-confirmar-vermelho:hover { background: #9f1239; }
+.sirede-modal-confirmar:disabled { opacity: 0.5; cursor: not-allowed; }
+.sirede-modal-detalhes {
+  margin: 1rem 0 0; padding: 0.75rem 1rem; list-style: none; text-align: left;
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 1rem;
+  max-height: 11rem; overflow-y: auto;
+  font-size: 0.78rem; font-weight: 700; color: #334155; line-height: 1.7;
+}
+.sirede-modal-campo { display: block; margin-top: 1.1rem; text-align: left; }
+.sirede-modal-campo > span {
+  display: block; margin-bottom: 0.4rem;
+  font-size: 0.78rem; font-weight: 800; color: #0c326f;
+}
+.sirede-modal-campo input, .sirede-modal-campo select {
+  width: 100%; box-sizing: border-box; padding: 0.7rem 1rem;
+  border: 1px solid #b6cbe4; border-radius: 9999px; background: #fff;
+  font-size: 0.85rem; font-weight: 700; color: #1e293b;
+}

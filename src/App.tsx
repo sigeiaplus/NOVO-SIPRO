@@ -18,9 +18,8 @@ import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMai
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
 import { AulasMain } from './components/Aulas/AulasMain';
-import { DeleteConfirmModal } from './components/StudentModalConfirm';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
-import { mostrarToast, TipoToast } from './lib/toastGlobal';
+import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
@@ -325,7 +324,6 @@ export default function App() {
   };
 
   // Modals & Notifications
-  const [deleteCandidate, setDeleteCandidate] = useState<Student | null>(null);
   // Mensagem padrão do sistema inteiro: card sucesso/erro/atenção/informação
   // (ui/ToastPadrao + lib/toastGlobal). As telas continuam chamando
   // onShowToast(msg, tipo); 'warning' de erro de verdade vira card de erro.
@@ -554,9 +552,28 @@ export default function App() {
     handleCloseForm();
   };
 
-  const handleDeleteConfirm = async (reason: string) => {
-    if (!deleteCandidate) return;
+  // Fluxo único: Atenção vermelho com o motivo → Processando → Sucesso/Erro.
+  const pedirExclusaoAluno = async (student: Student) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir/inativar ${student.nomeCompleto} do cadastro da escola?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Confirmar exclusão',
+      campoSelecao: {
+        rotulo: 'Motivo da exclusão / inativação',
+        opcoes: [
+          'Transferência Ex-Officio',
+          'Duplicidade de Cadastro na Base',
+          'Erro de Digitação / Cadastro Indevido',
+          'Desistência / Evasão Escolar',
+        ],
+        valorInicial: 'Transferência Ex-Officio',
+      },
+    });
+    if (resposta.confirmado) await handleDeleteConfirm(student, resposta.selecao || 'Transferência Ex-Officio');
+  };
 
+  const handleDeleteConfirm = async (deleteCandidate: Student, reason: string) => {
+    iniciarProcessando();
     const studentId = deleteCandidate.id;
     const studentName = deleteCandidate.nomeCompleto;
 
@@ -573,7 +590,6 @@ export default function App() {
     }
 
     setStudents((prev) => prev.filter((s) => s.id !== studentId));
-    setDeleteCandidate(null);
   };
 
   const handleQuickAction = (actionName: string, student: Student) => {
@@ -792,7 +808,7 @@ export default function App() {
               students={students}
               activeSchool={activeSchool}
               onOpenForm={handleOpenForm}
-              onDeleteStudent={(student) => setDeleteCandidate(student)}
+              onDeleteStudent={(student) => pedirExclusaoAluno(student)}
               onQuickAction={handleQuickAction}
               onSaveStudent={handleSaveStudent}
             />
@@ -803,15 +819,6 @@ export default function App() {
       </div>
 
 
-
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <DeleteConfirmModal
-          student={deleteCandidate}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => setDeleteCandidate(null)}
-        />
-      )}
 
       <ToastGlobalHost />
 

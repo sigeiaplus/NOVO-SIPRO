@@ -17,6 +17,7 @@ import {
   deleteRotaTransporteFromSupabase,
 } from '../../lib/supabase';
 import { DeclaracaoTransporteModal } from './DeclaracaoTransporteModal';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import {
   Bus,
   MapPin,
@@ -85,13 +86,6 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
 
   const [isVeiculoModalOpen, setIsVeiculoModalOpen] = useState<boolean>(false);
   const [editingVeiculo, setEditingVeiculo] = useState<VeiculoTransporte | null>(null);
-
-  // Delete Confirm Modal State
-  const [deleteTarget, setDeleteTarget] = useState<{
-    type: 'rota' | 'bairro' | 'veiculo';
-    id: string;
-    title: string;
-  } | null>(null);
 
   // Load Data on Mount and when activeSchool changes
   useEffect(() => {
@@ -503,9 +497,18 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
     }
   };
 
-  // Delete Action Handler
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+  // Fluxo único: Atenção vermelho → Processando → Sucesso/Erro.
+  const pedirExclusao = async (deleteTarget: { type: 'rota' | 'bairro' | 'veiculo'; id: string; title: string }) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir "${deleteTarget.title}"?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (resposta.confirmado) await handleConfirmDelete(deleteTarget);
+  };
+
+  const handleConfirmDelete = async (deleteTarget: { type: 'rota' | 'bairro' | 'veiculo'; id: string; title: string }) => {
+    iniciarProcessando();
 
     if (deleteTarget.type === 'rota') {
       const updated = rotas.filter((r) => r.id !== deleteTarget.id);
@@ -527,7 +530,6 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
       onShowToast('Veículo excluído.', 'info');
     }
 
-    setDeleteTarget(null);
   };
 
   // Force sync local items to Supabase
@@ -1006,7 +1008,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                             </button>
                             <button
                               onClick={() =>
-                                setDeleteTarget({
+                                pedirExclusao({
                                   type: 'rota',
                                   id: rota.id,
                                   title: `${rota.codigo} - ${rota.nome}`,
@@ -1083,7 +1085,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                     </button>
                     <button
                       onClick={() =>
-                        setDeleteTarget({
+                        pedirExclusao({
                           type: 'bairro',
                           id: bairro.id,
                           title: bairro.nome,
@@ -1193,7 +1195,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
                     </button>
                     <button
                       onClick={() =>
-                        setDeleteTarget({
+                        pedirExclusao({
                           type: 'veiculo',
                           id: veiculo.id,
                           title: `Placa ${veiculo.placa}`,
@@ -2012,39 +2014,6 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
         </div>
       )}
 
-      {/* DELETE TARGET CONFIRMATION MODAL */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs">
-          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-rose-100 my-auto p-6 space-y-4 text-center">
-            <div className="p-3 bg-rose-100 text-rose-600 rounded-full w-12 h-12 mx-auto flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-
-            <div>
-              <h3 className="text-base font-black text-slate-900">Confirmar Exclusão</h3>
-              <p className="text-xs text-slate-600 mt-1">
-                Tem certeza que deseja excluir <strong>"{deleteTarget.title}"</strong>? Esta ação
-                será refletida no banco de dados.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-center space-x-3 pt-2">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleConfirmDelete}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md"
-              >
-                Sim, Excluir do Banco
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

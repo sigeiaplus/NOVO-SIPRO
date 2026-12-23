@@ -4,6 +4,7 @@ import { PeriodoLetivo } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import { savePeriodoLetivo, deletePeriodoLetivo } from '../../lib/matrizCurricularApi';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 interface Props {
   periodos: PeriodoLetivo[];
@@ -19,8 +20,6 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
   const [modalMode, setModalMode] = useState<'INCLUIR' | 'EDITAR' | 'VISUALIZAR' | null>(null);
   const [selectedItem, setSelectedItem] = useState<PeriodoLetivo | null>(null);
-  const [deleteCandidate, setDeleteCandidate] = useState<PeriodoLetivo | null>(null);
-  const [statusCandidate, setStatusCandidate] = useState<PeriodoLetivo | null>(null);
 
   // Form State
   const [formNome, setFormNome] = useState('');
@@ -54,6 +53,13 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir ${selectedIds.length} Período(s) Letivo(s) selecionado(s)?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     let successCount = 0;
     let failCount = 0;
     for (const id of selectedIds) {
@@ -75,6 +81,11 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
   const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar ${selectedIds.length} Período(s) Letivo(s) selecionado(s) para ${newStatus}?`,
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     for (const id of selectedIds) {
       const p = periodos.find((item) => item.id === id);
       if (p) {
@@ -135,8 +146,17 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteCandidate) return;
+  const pedirExclusao = async (item: PeriodoLetivo) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir o Período Letivo "${item.nome}"?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (resposta.confirmado) await handleDelete(item);
+  };
+
+  const handleDelete = async (deleteCandidate: PeriodoLetivo) => {
+    iniciarProcessando();
     const res = await deletePeriodoLetivo(deleteCandidate.id);
     if (!res.success) {
       onShowToast(res.error || 'Erro ao excluir período letivo.', 'warning');
@@ -144,11 +164,17 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
       onShowToast(`Período Letivo "${deleteCandidate.nome}" excluído com sucesso.`, 'info');
       onRefresh();
     }
-    setDeleteCandidate(null);
   };
 
-  const handleToggleStatus = async () => {
-    if (!statusCandidate) return;
+  const pedirSituacao = async (item: PeriodoLetivo) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar a situação do Período Letivo "${item.nome}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
+    });
+    if (resposta.confirmado) await handleToggleStatus(item);
+  };
+
+  const handleToggleStatus = async (statusCandidate: PeriodoLetivo) => {
+    iniciarProcessando();
     const nextSit = statusCandidate.situacao === 'Ativo' ? 'Inativo' : 'Ativo';
     const updated: PeriodoLetivo = {
       ...statusCandidate,
@@ -156,7 +182,6 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
     };
     await savePeriodoLetivo(updated, activeSchool?.id);
     onShowToast(`Período Letivo "${statusCandidate.nome}" agora está ${nextSit}.`, 'info');
-    setStatusCandidate(null);
     onRefresh();
   };
 
@@ -400,21 +425,21 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => handleBatchStatus('Ativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Ativo')}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Ativar Selecionados</span>
             </button>
             <button
-              onClick={() => handleBatchStatus('Inativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Inativo')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <XCircle className="w-3.5 h-3.5" />
               <span>Inativar Selecionados</span>
             </button>
             <button
-              onClick={handleBatchDelete}
+              data-sirede-confirmacao-propria="true" onClick={handleBatchDelete}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -512,7 +537,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
                         </button>
 
                         <button
-                          onClick={() => setStatusCandidate(item)}
+                          onClick={() => pedirSituacao(item)}
                           title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
                         >
@@ -520,7 +545,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
                         </button>
 
                         <button
-                          onClick={() => setDeleteCandidate(item)}
+                          onClick={() => pedirExclusao(item)}
                           title="Excluir Período"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
                         >
@@ -537,64 +562,6 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-rose-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-rose-700">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <h3 className="text-sm font-black uppercase">Confirmar Exclusão</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Tem certeza que deseja excluir o Período Letivo <strong>"{deleteCandidate.nome}"</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setDeleteCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleDelete}
-                className="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold hover:bg-rose-800"
-              >
-                Excluir Definitivamente
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Status Toggle Confirmation Modal */}
-      {statusCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-sky-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-sky-900">
-              <RefreshCw className="w-6 h-6 shrink-0 text-sky-600" />
-              <h3 className="text-sm font-black uppercase">Alterar Situação</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Deseja alterar a situação do período <strong>"{statusCandidate.nome}"</strong> para{' '}
-              <strong className="text-sky-900">{statusCandidate.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setStatusCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleToggleStatus}
-                className="px-3 py-1.5 rounded-lg bg-sky-800 text-white text-xs font-bold hover:bg-sky-900"
-              >
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

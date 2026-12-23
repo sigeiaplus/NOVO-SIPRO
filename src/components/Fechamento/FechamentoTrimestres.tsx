@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -10,12 +9,10 @@ import {
   ArrowLeft,
   Clock,
   Info,
-  Loader2,
   Lock,
   RefreshCw,
   School as SchoolIcon,
   Unlock,
-  X,
 } from 'lucide-react';
 import { School, SiproUser } from '../../types/student';
 import { Divisao } from '../../types/matrizCurricular';
@@ -23,7 +20,6 @@ import { fetchDivisoes } from '../../lib/matrizCurricularApi';
 import {
   FechamentoAtivoDetalhado,
   IndicadorFechamento,
-  PendenciaFechamento,
   TurmaDisciplinaEscola,
   fecharDivisaoTurmaDisciplina,
   fetchFechamentosAtivosDetalhados,
@@ -32,6 +28,7 @@ import {
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface Props {
@@ -115,16 +112,6 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   const [indicadores, setIndicadores] = useState<Record<string, IndicadorFechamento>>({});
   const [carregandoIndicadores, setCarregandoIndicadores] = useState(false);
 
-  const [selecaoModal, setSelecaoModal] = useState<{
-    td: TurmaDisciplinaEscola;
-    divisao: Divisao;
-  } | null>(null);
-  const [confirmacao, setConfirmacao] = useState<'FECHAR' | 'REABRIR' | null>(null);
-  const [dataOficial, setDataOficial] = useState('');
-  const [confirmarDataFutura, setConfirmarDataFutura] = useState(false);
-  const [executando, setExecutando] = useState(false);
-  const [erroAcao, setErroAcao] = useState<string | null>(null);
-  const [pendencias, setPendencias] = useState<PendenciaFechamento[]>([]);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -216,107 +203,78 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     carregarIndicadoresTurma(expandidaTurmaId);
   }, [expandidaTurmaId, carregarIndicadoresTurma, fechamentos]);
 
-  const abrirFechar = (td: TurmaDisciplinaEscola, divisao: Divisao) => {
-    setErroAcao(null);
-    setPendencias([]);
-    setConfirmarDataFutura(false);
-    setSelecaoModal({ td, divisao });
-    setDataOficial(divisao.dataFim || hojeISO());
-    setConfirmacao('FECHAR');
-  };
-
-  const abrirReabrir = (td: TurmaDisciplinaEscola, divisao: Divisao) => {
-    setErroAcao(null);
-    setPendencias([]);
-    setConfirmarDataFutura(false);
-    setSelecaoModal({ td, divisao });
-    setDataOficial('');
-    setConfirmacao('REABRIR');
-  };
-
-  useEffect(() => {
-    if (!confirmacao) return;
-    const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape' && !executando) { setConfirmacao(null); setSelecaoModal(null); } };
-    document.addEventListener('keydown', aoTeclar);
-    const overflowAnterior = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', aoTeclar); document.body.style.overflow = overflowAnterior; };
-  }, [confirmacao, executando]);
-
-  const fecharModal = () => {
-    if (executando) return;
-    setConfirmacao(null);
-    setSelecaoModal(null);
-    setErroAcao(null);
-    setPendencias([]);
-    setConfirmarDataFutura(false);
-  };
-
-  const confirmarAcao = async () => {
-    if (!confirmacao || !selecaoModal) return;
-    const { td, divisao } = selecaoModal;
-
-    if (confirmacao === 'FECHAR') {
-      if (!podeFechar) {
-        onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
-        return;
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficial)) {
-        setErroAcao('Informe a data oficial do fechamento.');
-        return;
-      }
-      if (dataOficial > hojeISO() && !confirmarDataFutura) {
-        setConfirmarDataFutura(true);
-        return;
-      }
-
-      setExecutando(true);
-      setErroAcao(null);
-      setPendencias([]);
-      const res = await fecharDivisaoTurmaDisciplina(
-        divisao,
-        td.id,
-        activeSchool.id,
-        dataOficial
-      );
-      setExecutando(false);
-      if (!res.success) {
-        setErroAcao(res.error || 'Não foi possível fechar a divisão.');
-        setPendencias(res.pendencias || []);
-        return;
-      }
-      onShowToast(
-        res.turmas > 0
-          ? `Divisão "${divisao.nome}" fechada para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
-          : 'Esta combinação já estava fechada.',
-        res.turmas > 0 ? 'success' : 'info'
-      );
-    } else {
-      if (!podeReabrir) {
-        onShowToast('Faça login com um usuário autorizado do SIREDE para reabrir uma divisão.', 'warning');
-        return;
-      }
-      setExecutando(true);
-      setErroAcao(null);
-      setPendencias([]);
-      const res = await reabrirDivisaoTurmaDisciplina(divisao, td.id, currentUser?.id, activeSchool.id);
-      setExecutando(false);
-      if (!res.success) {
-        setErroAcao(res.error || 'Não foi possível reabrir a divisão.');
-        return;
-      }
-      onShowToast(
-        res.turmas > 0
-          ? `Divisão "${divisao.nome}" reaberta para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
-          : 'Nenhum fechamento ativo foi encontrado para reabrir.',
-        'success'
-      );
+  // Fluxo único: Atenção (vermelho no fechamento, só a data) →
+  // Processando → Sucesso/Erro. Sem o card antigo de confirmação.
+  const abrirFechar = async (td: TurmaDisciplinaEscola, divisao: Divisao) => {
+    if (!podeFechar) {
+      onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
+      return;
     }
+    let dataOficial = divisao.dataFim || hojeISO();
+    for (;;) {
+      const resposta = await confirmarAcao({
+        mensagem: `Deseja fechar a divisão "${divisao.nome}" de ${td.disciplinaNome || 'disciplina'} (${td.turmaNome})?`,
+        variante: 'vermelho',
+        rotuloConfirmar: 'Confirmar fechamento',
+        campoData: { rotulo: 'Data de fechamento', valorInicial: dataOficial },
+      });
+      if (!resposta.confirmado) return;
+      dataOficial = resposta.data || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficial)) {
+        onShowToast('Informe a data de fechamento.', 'warning');
+        continue;
+      }
+      if (dataOficial > hojeISO()) {
+        const futura = await confirmarAcao({
+          mensagem: 'Você selecionou uma data futura para o fechamento desta divisão. Deseja continuar?',
+          variante: 'vermelho',
+          rotuloConfirmar: 'Confirmar data futura',
+        });
+        if (!futura.confirmado) continue;
+      }
+      break;
+    }
+    iniciarProcessando();
+    const res = await fecharDivisaoTurmaDisciplina(divisao, td.id, activeSchool.id, dataOficial);
+    if (!res.success) {
+      const motivos = res.pendencias?.[0]?.motivos?.join('; ');
+      onShowToast(
+        `${res.error || 'Não foi possível fechar a divisão.'}${motivos ? ` ${motivos}` : ''}`,
+        'warning'
+      );
+      return;
+    }
+    onShowToast(
+      res.turmas > 0
+        ? `Divisão "${divisao.nome}" fechada para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
+        : 'Esta combinação já estava fechada.',
+      res.turmas > 0 ? 'success' : 'info'
+    );
+    await carregar();
+  };
 
-    setConfirmacao(null);
-    setSelecaoModal(null);
-    setDataOficial('');
-    setConfirmarDataFutura(false);
+  const abrirReabrir = async (td: TurmaDisciplinaEscola, divisao: Divisao) => {
+    if (!podeReabrir) {
+      onShowToast('Faça login com um usuário autorizado do SIREDE para reabrir uma divisão.', 'warning');
+      return;
+    }
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja reabrir a divisão "${divisao.nome}" de ${td.disciplinaNome || 'disciplina'} (${td.turmaNome})?`,
+      rotuloConfirmar: 'Confirmar reabertura',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
+    const res = await reabrirDivisaoTurmaDisciplina(divisao, td.id, currentUser?.id, activeSchool.id);
+    if (!res.success) {
+      onShowToast(res.error || 'Não foi possível reabrir a divisão.', 'warning');
+      return;
+    }
+    onShowToast(
+      res.turmas > 0
+        ? `Divisão "${divisao.nome}" reaberta para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
+        : 'Nenhum fechamento ativo foi encontrado para reabrir.',
+      'success'
+    );
     await carregar();
   };
 
@@ -557,7 +515,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                     {fechamento ? (
                                       <button
                                         type="button"
-                                        onClick={() => abrirReabrir(td, divisao)}
+                                        data-sirede-confirmacao-propria="true" onClick={() => abrirReabrir(td, divisao)}
                                         disabled={!podeReabrir}
                                         title={
                                           podeReabrir
@@ -571,7 +529,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                     ) : (
                                       <button
                                         type="button"
-                                        onClick={() => abrirFechar(td, divisao)}
+                                        data-sirede-confirmacao-propria="true" onClick={() => abrirFechar(td, divisao)}
                                         disabled={!podeFechar}
                                         title={
                                           pendente
@@ -598,142 +556,6 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         );
       })()}
 
-      {/* Modal de confirmação */}
-      {confirmacao && selecaoModal && createPortal(
-        <div className="fixed inset-0 bg-sky-950/50 z-[9999] flex items-center justify-center p-4" onClick={fecharModal}>
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 border border-sky-200 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center space-x-3">
-                {confirmacao === 'FECHAR' ? (
-                  <Lock className="w-6 h-6 text-rose-600 shrink-0" />
-                ) : (
-                  <Unlock className="w-6 h-6 text-emerald-600 shrink-0" />
-                )}
-                <h3 className="text-sm font-black uppercase text-sky-950">
-                  {confirmacao === 'FECHAR' ? 'Confirmar Fechamento' : 'Confirmar Reabertura'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={fecharModal}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                aria-label="Fechar"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-950 space-y-1">
-              <p>
-                <strong>Turma:</strong> {selecaoModal.td.turmaNome}
-              </p>
-              <p>
-                <strong>Disciplina:</strong>{' '}
-                {selecaoModal.td.disciplinaNome || selecaoModal.td.disciplinaId || '—'}
-              </p>
-              <p>
-                <strong>Divisão:</strong> {selecaoModal.divisao.nome}
-              </p>
-            </div>
-
-            {erroAcao && (
-              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 space-y-1.5">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                  <p className="font-semibold leading-relaxed">{erroAcao}</p>
-                </div>
-                {pendencias.length > 0 && (
-                  <ul className="list-disc pl-6 text-[11px] font-semibold space-y-0.5">
-                    {pendencias[0].motivos.map((motivo) => (
-                      <li key={motivo}>{motivo}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            {confirmacao === 'FECHAR' ? (
-              <>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-extrabold text-sky-900">
-                    Data oficial do fechamento
-                  </label>
-                  <input
-                    type="date"
-                    value={dataOficial}
-                    disabled={executando}
-                    onChange={(e) => {
-                      setDataOficial(e.target.value);
-                      setConfirmarDataFutura(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500"
-                  />
-                  <p className="text-[11px] font-semibold text-slate-500 leading-relaxed">
-                    Sugestão: último dia da divisão ({formatarData(selecaoModal.divisao.dataFim)}).
-                    Você pode informar outra data. Essa data oficial fica registrada como a data do
-                    fechamento.
-                  </p>
-                </div>
-
-                {confirmarDataFutura && (
-                  <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-3 text-xs text-amber-950 font-semibold leading-relaxed flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                    <span>
-                      Você selecionou uma data futura para o fechamento desta divisão. Deseja
-                      continuar?
-                    </span>
-                  </div>
-                )}
-
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Após fechar, <strong>somente esta combinação</strong> ficará registrada como
-                  fechada. O fechamento é administrativo e não bloqueia a edição de notas, aulas,
-                  chamadas e faltas. As notas finais continuam sendo atualizadas automaticamente.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Deseja reabrir esta combinação? A edição já está liberada mesmo com a divisão
-                  fechada. O registro de fechamento é preservado no histórico e recebe a data/hora de
-                  abertura. A reabertura fica registrada para o usuário autenticado do SIREDE.
-                </p>
-              </>
-            )}
-
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                type="button"
-                disabled={executando}
-                onClick={fecharModal}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 cursor-pointer disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={executando || (confirmacao === 'FECHAR' && !dataOficial)}
-                onClick={confirmarAcao}
-                className={`px-4 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 ${
-                  confirmacao === 'FECHAR'
-                    ? 'bg-rose-700 hover:bg-rose-800'
-                    : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
-              >
-                {executando && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>
-                  {confirmacao === 'FECHAR'
-                    ? confirmarDataFutura
-                      ? 'Confirmar data futura'
-                      : 'Confirmar fechamento'
-                    : 'Confirmar reabertura'}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
     </div>
   );
 };

@@ -41,6 +41,7 @@ import { garantirSessaoAuth, getSupabaseClient } from '../../lib/supabase';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { EditorJustificativa, JustificativaFormatada, textoPuroJustificativa } from '../ui/EditorJustificativa';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 export interface ContextoPendenciaEncerramento {
   tipo: string;
@@ -158,14 +159,12 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   // Card de alterar resultado final (botão documento ao lado do olho).
   const [alunoAlterarResultado, setAlunoAlterarResultado] = useState<AnaliseAluno | null>(null);
   const [valorAlterarResultado, setValorAlterarResultado] = useState<string>('');
-  const [mostrarConfirmacao, setMostrarConfirmacao] = useState<boolean>(false);
   const [salvando, setSalvando] = useState<boolean>(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [pendenciasValidacao, setPendenciasValidacao] = useState<PendenciaEncerramento[]>([]);
   // Alteração manual do resultado final por aluno: valor = opção ou
   // "aprovado-recuperacao-final:<divisaoId>". Vazio = resultado calculado.
   const [alteracoes, setAlteracoes] = useState<Record<string, string>>({});
-  const [confirmouAlteracao, setConfirmouAlteracao] = useState<boolean>(false);
   // Olho (notas/faltas/situação) + observações do aluno.
   const [alunoOlho, setAlunoOlho] = useState<AnaliseAluno | null>(null);
   const [abaOlho, setAbaOlho] = useState<'notas' | 'observacoes'>('notas');
@@ -178,11 +177,10 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [carregandoRecuperacao, setCarregandoRecuperacao] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!mostrarConfirmacao && !alunoOlho) return;
+    if (!alunoOlho) return;
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (alunoOlho) setAlunoOlho(null);
-      else if (!salvando) setMostrarConfirmacao(false);
+      setAlunoOlho(null);
     };
     document.addEventListener('keydown', aoTeclar);
     const overflowAnterior = document.body.style.overflow;
@@ -191,7 +189,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       document.removeEventListener('keydown', aoTeclar);
       document.body.style.overflow = overflowAnterior;
     };
-  }, [mostrarConfirmacao, salvando, alunoOlho]);
+  }, [alunoOlho]);
 
   const carregarEncerramentos = useCallback(async () => {
     if (!escolaId) return;
@@ -254,7 +252,6 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       setSelecionados(new Set());
       setErroAcao(null);
       setAlteracoes({});
-      setConfirmouAlteracao(false);
       const res = await analisarTurmaEncerramento(turma.id, escolaId);
       setLoadingAnalise(false);
       if (res.error || !res.data) {
@@ -525,16 +522,34 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     justificativaTrim.length > 0 &&
     !salvando &&
     !!turmaSelecionada;
-  // Alteração de resultado final exige confirmação nomeando o(s) aluno(s).
-  const podeGravar =
-    podeConfirmar && (alteracoesSelecionadas.length === 0 || confirmouAlteracao);
-  const abrirConfirmacao = () => {
-    setConfirmouAlteracao(false);
-    setMostrarConfirmacao(true);
+  // Fluxo único: Atenção nomeando aluno(s) e alteração de resultado final,
+  // depois Processando e Sucesso/Erro. Sem o card antigo de confirmação.
+  const podeGravar = podeConfirmar;
+  const abrirConfirmacao = async () => {
+    if (!turmaSelecionada || !podeConfirmar) return;
+    const detalhes = alunos
+      .filter((a) => selecionados.has(a.alunoId))
+      .map((a) => {
+        const alt = alteracaoDe(a.alunoId);
+        return alt
+          ? `${a.nome} — ${alt.rotulo} (calculado: ${a.resultado ?? '—'})`
+          : `${a.nome} — ${a.resultado ?? '—'}`;
+      });
+    detalhes.push(`Justificativa: ${justificativaTrim}`);
+    const mensagem = alteracoesSelecionadas.length > 0
+      ? `Deseja encerrar ${selecionados.size} aluno(s) da turma ${turmaSelecionada.nome}, confirmando a alteração do resultado final de ${alteracoesSelecionadas.map(({ aluno }) => aluno.nome).join(', ')}?`
+      : `Deseja encerrar ${selecionados.size} aluno(s) da turma ${turmaSelecionada.nome}?`;
+    const resposta = await confirmarAcao({
+      mensagem,
+      detalhes,
+      rotuloConfirmar: 'Confirmar e registrar',
+    });
+    if (resposta.confirmado) await confirmarEncerramento();
   };
 
   const confirmarEncerramento = async () => {
     if (!turmaSelecionada || !podeGravar) return;
+    iniciarProcessando();
     setSalvando(true);
     setErroAcao(null);
     setPendenciasValidacao([]);
@@ -592,7 +607,6 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       onShowToast(res.error || 'Não foi possível registrar o encerramento.', 'warning');
       return;
     }
-    setMostrarConfirmacao(false);
     onShowToast(
       `${res.data.length} aluno(s) encerrado(s) com resultado registrado.`,
       'success'
@@ -600,7 +614,6 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     setSelecionados(new Set());
     setJustificativa('');
     setAlteracoes({});
-    setConfirmouAlteracao(false);
     await carregarEncerramentos();
     await analisarTurma(turmaSelecionada);
   };
@@ -969,7 +982,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 {!tabelaExiste ? ' O registro está bloqueado até aplicar o SQL proposto.' : ''}
               </p>
               <button
-                onClick={abrirConfirmacao}
+                data-sirede-confirmacao-propria="true" onClick={abrirConfirmacao}
                 disabled={!podeConfirmar}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -1183,7 +1196,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             </p>
             <button
               type="button"
-              onClick={abrirConfirmacao}
+              data-sirede-confirmacao-propria="true" onClick={abrirConfirmacao}
               disabled={!podeConfirmar}
               className="min-h-11 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
@@ -1457,110 +1470,6 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
         document.body,
       )}
 
-      {/* Modal de confirmação */}
-      {mostrarConfirmacao && turmaSelecionada && createPortal(
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
-          onClick={() => { if (!salvando) setMostrarConfirmacao(false); }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirmar encerramento do ano letivo"
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden animate-in fade-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3 p-5 pb-3 shrink-0">
-              <div className="p-2 bg-amber-100 rounded-xl border border-amber-200">
-                <AlertTriangle className="w-5 h-5 text-amber-700" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-800">Confirmar encerramento do ano letivo</h3>
-                <p className="text-xs text-slate-600 font-semibold mt-1">
-                  Você está encerrando <strong>{selecionados.size}</strong> aluno(s) da turma{' '}
-                  <strong>{turmaSelecionada.nome}</strong> ({turmaSelecionada.periodoNome || 'período não informado'}).
-                  O resultado final será gravado e não poderá ser duplicado para o mesmo aluno, turma e período.
-                </p>
-              </div>
-            </div>
-            <div className="flex-1 min-h-0 overflow-y-auto px-5 space-y-4">
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <ul className="text-[11px] font-semibold text-slate-700 space-y-1">
-                {alunos
-                  .filter((a) => selecionados.has(a.alunoId))
-                  .map((a) => {
-                    const alt = alteracaoDe(a.alunoId);
-                    return (
-                      <li key={a.alunoId} className="flex items-center justify-between gap-2 flex-wrap">
-                        <span>{a.nome}</span>
-                        {alt
-                          ? badgeResultadoAlterado(alt.rotulo, alt.opcao)
-                          : badgeSituacao(a.resultado)}
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-                Justificativa
-              </p>
-              <p className="text-[11px] text-slate-700 font-semibold whitespace-pre-wrap">{justificativaTrim}</p>
-            </div>
-            {alteracoesSelecionadas.length > 0 && (
-              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
-                  Alteração de resultado final
-                </p>
-                {alteracoesSelecionadas.map(({ aluno, alteracao }) => (
-                  <p key={aluno.alunoId} className="text-[11px] font-bold text-amber-900">
-                    {aluno.nome}: {alteracao?.rotulo} (calculado: {aluno.resultado ?? '—'})
-                  </p>
-                ))}
-                <label className="flex items-start gap-2 text-[11px] font-extrabold text-amber-900 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={confirmouAlteracao}
-                    onChange={(e) => setConfirmouAlteracao(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-amber-600 cursor-pointer"
-                  />
-                  <span>
-                    Confirmo a alteração do resultado final de{' '}
-                    {alteracoesSelecionadas.map(({ aluno }) => aluno.nome).join(', ')}.
-                  </span>
-                </label>
-              </div>
-            )}
-            {pendenciasValidacao.length > 0 && (
-              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 space-y-1">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">Validação de encerramento — pendências</p>
-                {pendenciasValidacao.map((p) => (
-                  <p key={p.tipo} className="text-[11px] font-bold text-rose-800">{p.detalhe}</p>
-                ))}
-              </div>
-            )}
-            </div>
-            <div className="flex items-center justify-end gap-2 p-5 pt-3 shrink-0 border-t border-slate-100 bg-white">
-              <button
-                onClick={() => setMostrarConfirmacao(false)}
-                disabled={salvando}
-                className="px-4 py-2 rounded-xl text-xs font-extrabold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={confirmarEncerramento}
-                disabled={salvando || !podeGravar}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-              >
-                {salvando ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                {salvando ? 'Registrando...' : 'Confirmar e registrar'}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
     </div>
   );
 };

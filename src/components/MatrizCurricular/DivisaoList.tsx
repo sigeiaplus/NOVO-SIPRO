@@ -3,6 +3,7 @@ import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, AlertCircle, Lo
 import { Divisao, TipoDivisao } from '../../types/matrizCurricular';
 import { School, SiproUser } from '../../types/student';
 import { saveDivisao, deleteDivisao } from '../../lib/matrizCurricularApi';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 interface Props {
   divisoes: Divisao[];
@@ -19,7 +20,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
   const [modalMode, setModalMode] = useState<'INCLUIR' | 'EDITAR' | 'VISUALIZAR' | null>(null);
   const [selectedItem, setSelectedItem] = useState<Divisao | null>(null);
-  const [deleteCandidate, setDeleteCandidate] = useState<Divisao | null>(null);
 
   // Form State
   const [formNome, setFormNome] = useState('');
@@ -57,6 +57,13 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir ${selectedIds.length} Divisão(ões) selecionado(s)?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     let successCount = 0;
     let failCount = 0;
     for (const id of selectedIds) {
@@ -152,8 +159,17 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteCandidate) return;
+  const pedirExclusao = async (item: Divisao) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir a Divisão "${item.nome}"?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (resposta.confirmado) await handleDelete(item);
+  };
+
+  const handleDelete = async (deleteCandidate: Divisao) => {
+    iniciarProcessando();
     const res = await deleteDivisao(deleteCandidate.id);
     if (!res.success) {
       onShowToast(res.error || 'Não foi possível excluir esta Divisão.', 'warning');
@@ -161,7 +177,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       onShowToast(`Divisão "${deleteCandidate.nome}" excluída com sucesso.`, 'info');
       onRefresh();
     }
-    setDeleteCandidate(null);
   };
 
   if (modalMode) {
@@ -465,7 +480,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={handleBatchDelete}
+              data-sirede-confirmacao-propria="true" onClick={handleBatchDelete}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -581,7 +596,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                         </button>
 
                         <button
-                          onClick={() => setDeleteCandidate(item)}
+                          onClick={() => pedirExclusao(item)}
                           title="Excluir"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
                         >
@@ -597,35 +612,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
           </table>
         </div>
       </div>
-
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-rose-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-rose-700">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <h3 className="text-sm font-black uppercase">Confirmar Exclusão de Divisão</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Pense bem! Você confirma a exclusão da divisão <strong>"{deleteCandidate.nome}"</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setDeleteCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleDelete}
-                className="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold hover:bg-rose-800"
-              >
-                Excluir
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
     </div>
   );

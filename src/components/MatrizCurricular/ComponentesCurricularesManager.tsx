@@ -36,6 +36,7 @@ import {
   DiagnosticoVinculosDisciplinas,
 } from '../../lib/matrizCurricularApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 interface Props {
   matrizes: MatrizCurricular[];
@@ -81,7 +82,6 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
   const [selectedComponente, setSelectedComponente] = useState<ComponenteCurricular | null>(null);
 
   // Delete State
-  const [deleteCandidate, setDeleteCandidate] = useState<ComponenteCurricular | null>(null);
 
   // Form Fields
   const [formDisciplina, setFormDisciplina] = useState('');
@@ -211,13 +211,21 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteCandidate) return;
+  const pedirExclusao = async (item: ComponenteCurricular) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir a disciplina "${item.disciplinaNome}"?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (resposta.confirmado) await handleDelete(item);
+  };
+
+  const handleDelete = async (deleteCandidate: ComponenteCurricular) => {
+    iniciarProcessando();
     const res = await deleteComponenteCurricular(deleteCandidate.id);
     if (res.success) {
       onShowToast(`Disciplina "${deleteCandidate.disciplinaNome}" removida da Matriz.`, 'info');
-      setDeleteCandidate(null);
-      loadComponentes();
+        loadComponentes();
     } else {
       onShowToast(`Erro ao remover: ${res.error}`, 'warning');
     }
@@ -319,6 +327,13 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir ${selectedIds.length} disciplina(s) selecionado(s)?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     let successCount = 0;
     for (const id of selectedIds) {
       const res = await deleteComponenteCurricular(id);
@@ -333,6 +348,11 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
   const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar ${selectedIds.length} disciplina(s) selecionado(s) para ${newStatus}?`,
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     for (const id of selectedIds) {
       const c = componentes.find((item) => item.id === id);
       if (c) {
@@ -841,21 +861,21 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => handleBatchStatus('Ativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Ativo')}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Ativar Selecionados</span>
             </button>
             <button
-              onClick={() => handleBatchStatus('Inativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Inativo')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <XCircle className="w-3.5 h-3.5" />
               <span>Inativar Selecionados</span>
             </button>
             <button
-              onClick={handleBatchDelete}
+              data-sirede-confirmacao-propria="true" onClick={handleBatchDelete}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -1024,7 +1044,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => setDeleteCandidate(comp)}
+                          onClick={() => pedirExclusao(comp)}
                           className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
                           title="Excluir"
                         >
@@ -1041,40 +1061,6 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-sky-200 shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in duration-150">
-            <div className="flex items-center space-x-3 text-rose-600">
-              <AlertCircle className="w-6 h-6" />
-              <h3 className="text-sm font-black uppercase">Confirmar Exclusão</h3>
-            </div>
-            <p className="text-xs text-slate-700 font-semibold">
-              Deseja realmente remover a disciplina{' '}
-              <strong className="text-slate-900 uppercase">
-                "{deleteCandidate.disciplinaNome}"
-              </strong>{' '}
-              desta Matriz Curricular?
-            </p>
-            <div className="pt-2 flex items-center justify-end space-x-2">
-              <button
-                type="button"
-                onClick={() => setDeleteCandidate(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 transition-all cursor-pointer text-xs"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="px-4 py-2 rounded-xl bg-rose-600 text-white font-extrabold hover:bg-rose-700 transition-all cursor-pointer text-xs shadow-sm"
-              >
-                Confirmar Exclusão
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

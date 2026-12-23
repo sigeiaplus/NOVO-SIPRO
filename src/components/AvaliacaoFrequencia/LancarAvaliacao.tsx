@@ -32,6 +32,7 @@ import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
 import { EditorJustificativa, textoPuroJustificativa } from '../ui/EditorJustificativa';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface LancarAvaliacaoProps {
@@ -75,9 +76,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [isLoadingGrid, setIsLoadingGrid] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [reloadToken, setReloadToken] = useState<number>(0);
-
-  // Modal de confirmação
-  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
 
   // Edições locais ainda não gravadas
   const [cells, setCells] = useState<Record<string, CelulaEdicao>>({});
@@ -402,7 +400,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     return alteradas;
   };
 
-  const handleRequestSave = () => {
+  const handleRequestSave = async () => {
     if (!podeEditarTotais) {
       onShowToast('Somente Secretaria, Direção ou Administração podem editar a frequência.', 'warning');
       return;
@@ -428,11 +426,29 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         }
       }
     }
-    setIsConfirmModalOpen(true);
+    // Fluxo único: Atenção → Processando → Sucesso/Erro, sem o modal antigo.
+    const detalhes = ehRecuperacaoFinal
+      ? [
+          `Notas da recuperação alteradas: ${notasRecuperacaoAlteradas().length}.`,
+          'Maior nota valendo, nota original preservada e inclusão manual somente com justificativa.',
+        ]
+      : [
+          'Alterar nota já existente exclui automaticamente o registro de recuperação final daquele aluno/disciplina.',
+          'Primeiro lançamento não exclui nada.',
+        ];
+    const resposta = await confirmarAcao({
+      mensagem: ehRecuperacaoFinal
+        ? `Deseja salvar a recuperação final e a frequência nesta divisão (${divisaoAtual?.nome || ''})?`
+        : `Deseja salvar notas e faltas nesta divisão (${divisaoAtual?.nome || ''})?`,
+      detalhes,
+      rotuloConfirmar: 'Confirmar e salvar',
+    });
+    if (resposta.confirmado) await executeSave();
   };
 
   const executeSave = useCallback(async () => {
     if (!divisaoAtual) return;
+    iniciarProcessando();
     setIsSaving(true);
 
     // O SIREDE grava frequência (chamadas) e, somente na divisão de
@@ -572,7 +588,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
 
     setIsSaving(false);
-    setIsConfirmModalOpen(false);
 
     if (houveErro) {
       onShowToast(mensagens.join(' | '), 'warning');
@@ -611,7 +626,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
           <button
             type="button"
-            onClick={handleRequestSave}
+            data-sirede-confirmacao-propria="true" onClick={handleRequestSave}
             disabled={isSaving || !podeEditarTotais || !!parametroError || !hasUnsavedChanges}
             className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
           >
@@ -1023,7 +1038,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
         <button
           type="button"
-          onClick={handleRequestSave}
+          data-sirede-confirmacao-propria="true" onClick={handleRequestSave}
           disabled={isSaving || !podeEditarTotais || !!parametroError || !hasUnsavedChanges}
           className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-full text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
         >
@@ -1031,130 +1046,6 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           <span>{ehRecuperacaoFinal ? 'SALVAR RECUPERAÇÃO E FREQUÊNCIA' : 'SALVAR NOTAS E FALTAS'}</span>
         </button>
       </div>
-
-      {/* MODAL DE CONFIRMAÇÃO */}
-      {isConfirmModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-sky-200 overflow-hidden space-y-0">
-
-            <div className="p-5 bg-gradient-to-r from-amber-600 to-amber-700 text-white flex items-center justify-between">
-              <div className="flex items-center space-x-2.5">
-                <ShieldAlert className="w-6 h-6 text-amber-200" />
-                <h3 className="font-extrabold text-sm uppercase tracking-wide">
-                  {ehRecuperacaoFinal
-                    ? 'Confirmar Recuperação Final e Frequência'
-                    : 'Confirmar notas e faltas'}
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsConfirmModalOpen(false)}
-                className="text-amber-200 hover:text-white transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs text-slate-700">
-              {ehRecuperacaoFinal ? (
-                <>
-                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
-                    <p className="font-black text-amber-950 text-xs">
-                      Atenção: recuperação final pela secretaria
-                    </p>
-                    <p className="leading-relaxed">
-                      As notas da recuperação alteradas ({notasRecuperacaoAlteradas().length}) serão
-                      registradas pelas mesmas regras do SIDEGE: média anual configurada
-                      {mediaMinimaAnual !== null ? ` (${mediaMinimaAnual})` : ''}, maior nota valendo,
-                      nota original preservada e inclusão manual somente com justificativa.
-                    </p>
-                    <p className="font-bold text-amber-900 leading-relaxed">
-                      Ao confirmar, as faltas e as notas da recuperação serão gravadas nesta divisão
-                      (<strong>{divisaoAtual?.nome}</strong>). Se um aluno falhar, os demais continuam e
-                      quem falhou é listado.
-                    </p>
-                  </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
-                    <p className="font-extrabold text-emerald-900">NOTA FINAL</p>
-                    <p className="text-emerald-900 leading-relaxed">
-                      O registro oficial e a consolidação da nota final são feitos no servidor,
-                      respeitando registros bloqueados pela secretaria.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2">
-                    <p className="font-black text-amber-950 text-xs">
-                      Atenção: gravação de frequência
-                    </p>
-                    <p className="leading-relaxed">
-                      Notas e faltas alteradas nos mini cards serão gravadas nesta divisão.
-                    </p>
-                    <p className="font-bold text-amber-900 leading-relaxed">
-                      Ao confirmar, notas e faltas serão gravadas nesta divisão
-                      (<strong>{divisaoAtual?.nome}</strong>). Alterar nota já existente exclui
-                      automaticamente o registro de recuperação final daquele aluno/disciplina.
-                    </p>
-                  </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
-                    <p className="font-extrabold text-slate-900 flex items-center gap-1.5">
-                      <Lock className="w-4 h-4 text-amber-600" />
-                      Nota da divisão:
-                    </p>
-                    <p className="text-slate-600 leading-relaxed">
-                      Primeiro lançamento não exclui nada. Só alteração de nota já existente
-                      exclui a recuperação final registrada.
-                    </p>
-                    <p className="text-slate-600 leading-relaxed flex items-start gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>
-                        Registros de frequência existentes são atualizados sem apagar histórico acadêmico.
-                      </span>
-                    </p>
-                  </div>
-                </>
-              )}
-
-              <p className="text-[11px] text-slate-500 italic text-center">
-                {ehRecuperacaoFinal
-                  ? 'Tem certeza que deseja salvar a recuperação e as faltas?'
-                  : 'Tem certeza que deseja salvar notas e faltas?'}
-              </p>
-            </div>
-
-            <div className="p-4 bg-slate-100 border-t border-slate-200 flex items-center justify-end space-x-3">
-              <button
-                type="button"
-                onClick={() => setIsConfirmModalOpen(false)}
-                disabled={isSaving}
-                className="px-5 py-2.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-200 border border-slate-300 rounded-full transition-all cursor-pointer"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                onClick={executeSave}
-                disabled={isSaving}
-                className="px-6 py-2.5 text-xs font-black text-white bg-amber-600 hover:bg-amber-700 rounded-full shadow-md transition-all flex items-center gap-2 cursor-pointer uppercase tracking-wider disabled:opacity-50"
-              >
-                {isSaving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Salvando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4" />
-                    <span>Confirmar e Sobrescrever</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-          </div>
-        </div>
-      )}
 
     </div>
   );

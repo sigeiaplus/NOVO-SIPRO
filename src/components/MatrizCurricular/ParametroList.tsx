@@ -3,6 +3,7 @@ import { Search, Plus, Eye, Edit3, Trash2, Settings, CheckCircle2, XCircle, Aler
 import { Parametro, Divisao, TipoDivisao, ParametroDivisaoConfig } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import { saveParametro, deleteParametro } from '../../lib/matrizCurricularApi';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 interface Props {
   parametros: Parametro[];
@@ -26,8 +27,6 @@ export const ParametroList: React.FC<Props> = ({
 
   const [modalMode, setModalMode] = useState<'INCLUIR' | 'EDITAR' | 'VISUALIZAR' | null>(null);
   const [selectedItem, setSelectedItem] = useState<Parametro | null>(null);
-  const [deleteCandidate, setDeleteCandidate] = useState<Parametro | null>(null);
-  const [statusCandidate, setStatusCandidate] = useState<Parametro | null>(null);
 
   // Form State
   const [formCodigo, setFormCodigo] = useState('');
@@ -67,6 +66,13 @@ export const ParametroList: React.FC<Props> = ({
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir ${selectedIds.length} Parâmetro(s) selecionado(s)?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     let successCount = 0;
     let failCount = 0;
     for (const id of selectedIds) {
@@ -88,6 +94,11 @@ export const ParametroList: React.FC<Props> = ({
 
   const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar ${selectedIds.length} Parâmetro(s) selecionado(s) para ${newStatus}?`,
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     for (const id of selectedIds) {
       const p = parametros.find((item) => item.id === id);
       if (p) {
@@ -233,8 +244,17 @@ export const ParametroList: React.FC<Props> = ({
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteCandidate) return;
+  const pedirExclusao = async (item: Parametro) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir o Parâmetro "${item.descricao}"?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (resposta.confirmado) await handleDelete(item);
+  };
+
+  const handleDelete = async (deleteCandidate: Parametro) => {
+    iniciarProcessando();
     const res = await deleteParametro(deleteCandidate.id);
     if (!res.success) {
       onShowToast(res.error || 'Não foi possível excluir este Parâmetro.', 'warning');
@@ -242,11 +262,17 @@ export const ParametroList: React.FC<Props> = ({
       onShowToast(`Parâmetro "${deleteCandidate.descricao}" excluído com sucesso.`, 'info');
       onRefresh();
     }
-    setDeleteCandidate(null);
   };
 
-  const handleToggleStatus = async () => {
-    if (!statusCandidate) return;
+  const pedirSituacao = async (item: Parametro) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar a situação do Parâmetro "${item.descricao}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
+    });
+    if (resposta.confirmado) await handleToggleStatus(item);
+  };
+
+  const handleToggleStatus = async (statusCandidate: Parametro) => {
+    iniciarProcessando();
     const nextSit = statusCandidate.situacao === 'Ativo' ? 'Inativo' : 'Ativo';
     const updated: Parametro = {
       ...statusCandidate,
@@ -254,7 +280,6 @@ export const ParametroList: React.FC<Props> = ({
     };
     await saveParametro(updated, activeSchool?.id);
     onShowToast(`Parâmetro "${statusCandidate.descricao}" alterado para ${nextSit}.`, 'info');
-    setStatusCandidate(null);
     onRefresh();
   };
 
@@ -690,21 +715,21 @@ export const ParametroList: React.FC<Props> = ({
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => handleBatchStatus('Ativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Ativo')}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Ativar Selecionados</span>
             </button>
             <button
-              onClick={() => handleBatchStatus('Inativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Inativo')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <XCircle className="w-3.5 h-3.5" />
               <span>Inativar Selecionados</span>
             </button>
             <button
-              onClick={handleBatchDelete}
+              data-sirede-confirmacao-propria="true" onClick={handleBatchDelete}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -817,7 +842,7 @@ export const ParametroList: React.FC<Props> = ({
                         </button>
 
                         <button
-                          onClick={() => setStatusCandidate(item)}
+                          onClick={() => pedirSituacao(item)}
                           title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
                         >
@@ -825,7 +850,7 @@ export const ParametroList: React.FC<Props> = ({
                         </button>
 
                         <button
-                          onClick={() => setDeleteCandidate(item)}
+                          onClick={() => pedirExclusao(item)}
                           title="Excluir Parâmetro"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
                         >
@@ -842,64 +867,6 @@ export const ParametroList: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-rose-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-rose-700">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <h3 className="text-sm font-black uppercase">Excluir Parâmetro</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Tem certeza que deseja excluir o Parâmetro <strong>"{deleteCandidate.descricao}"</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setDeleteCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleDelete}
-                className="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold hover:bg-rose-800"
-              >
-                Excluir Definitivamente
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Status Toggle Modal */}
-      {statusCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-sky-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-sky-900">
-              <Power className="w-6 h-6 shrink-0 text-sky-600" />
-              <h3 className="text-sm font-black uppercase">Alterar Status do Parâmetro</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Deseja alterar a situação do parâmetro <strong>"{statusCandidate.descricao}"</strong> para{' '}
-              <strong>{statusCandidate.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setStatusCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleToggleStatus}
-                className="px-3 py-1.5 rounded-lg bg-sky-800 text-white text-xs font-bold hover:bg-sky-900"
-              >
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

@@ -20,6 +20,7 @@ import {
 import { MatrizCurricular, PeriodoLetivo, Parametro } from '../../types/matrizCurricular';
 import { School } from '../../types/student';
 import { saveMatrizCurricular, deleteMatrizCurricular } from '../../lib/matrizCurricularApi';
+import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 interface Props {
   matrizes: MatrizCurricular[];
@@ -47,8 +48,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
   const [modalMode, setModalMode] = useState<'INCLUIR' | 'EDITAR' | 'VISUALIZAR' | null>(null);
   const [selectedItem, setSelectedItem] = useState<MatrizCurricular | null>(null);
-  const [deleteCandidate, setDeleteCandidate] = useState<MatrizCurricular | null>(null);
-  const [statusCandidate, setStatusCandidate] = useState<MatrizCurricular | null>(null);
 
   // Form State
   const [formNome, setFormNome] = useState('');
@@ -89,6 +88,13 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir ${selectedIds.length} Matriz(es) Curricular(es) selecionado(s)?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     let successCount = 0;
     let failCount = 0;
     for (const id of selectedIds) {
@@ -110,6 +116,11 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
   const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
     if (selectedIds.length === 0) return;
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar ${selectedIds.length} Matriz(es) Curricular(es) selecionado(s) para ${newStatus}?`,
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
     for (const id of selectedIds) {
       const m = matrizes.find((item) => item.id === id);
       if (m) {
@@ -226,8 +237,17 @@ export const MatrizCurricularList: React.FC<Props> = ({
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteCandidate) return;
+  const pedirExclusao = async (item: MatrizCurricular) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja excluir a Matriz Curricular "${item.nome}"?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Excluir definitivamente',
+    });
+    if (resposta.confirmado) await handleDelete(item);
+  };
+
+  const handleDelete = async (deleteCandidate: MatrizCurricular) => {
+    iniciarProcessando();
     const res = await deleteMatrizCurricular(deleteCandidate.id);
     if (!res.success) {
       onShowToast(res.error || 'Erro ao excluir Matriz Curricular.', 'warning');
@@ -235,11 +255,17 @@ export const MatrizCurricularList: React.FC<Props> = ({
       onShowToast(`Matriz Curricular "${deleteCandidate.nome}" excluída com sucesso.`, 'info');
       onRefresh();
     }
-    setDeleteCandidate(null);
   };
 
-  const handleToggleStatus = async () => {
-    if (!statusCandidate) return;
+  const pedirSituacao = async (item: MatrizCurricular) => {
+    const resposta = await confirmarAcao({
+      mensagem: `Deseja alterar a situação da Matriz Curricular "${item.nome}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
+    });
+    if (resposta.confirmado) await handleToggleStatus(item);
+  };
+
+  const handleToggleStatus = async (statusCandidate: MatrizCurricular) => {
+    iniciarProcessando();
     const nextSit = statusCandidate.situacao === 'Ativo' ? 'Inativo' : 'Ativo';
     const updated: MatrizCurricular = {
       ...statusCandidate,
@@ -247,7 +273,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
     };
     await saveMatrizCurricular(updated, activeSchool?.id);
     onShowToast(`Matriz Curricular "${statusCandidate.nome}" alterada para ${nextSit}.`, 'info');
-    setStatusCandidate(null);
     onRefresh();
   };
 
@@ -614,21 +639,21 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => handleBatchStatus('Ativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Ativo')}
               className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Ativar Selecionados</span>
             </button>
             <button
-              onClick={() => handleBatchStatus('Inativo')}
+              data-sirede-confirmacao-propria="true" onClick={() => handleBatchStatus('Inativo')}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <XCircle className="w-3.5 h-3.5" />
               <span>Inativar Selecionados</span>
             </button>
             <button
-              onClick={handleBatchDelete}
+              data-sirede-confirmacao-propria="true" onClick={handleBatchDelete}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer transition-all flex items-center space-x-1"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -759,7 +784,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
                         </button>
 
                         <button
-                          onClick={() => setStatusCandidate(item)}
+                          onClick={() => pedirSituacao(item)}
                           title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
                         >
@@ -767,7 +792,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
                         </button>
 
                         <button
-                          onClick={() => setDeleteCandidate(item)}
+                          onClick={() => pedirExclusao(item)}
                           title="Excluir Matriz"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
                         >
@@ -784,64 +809,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-rose-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-rose-700">
-              <AlertCircle className="w-6 h-6 shrink-0" />
-              <h3 className="text-sm font-black uppercase">Excluir Matriz Curricular</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Tem certeza que deseja excluir a Matriz Curricular <strong>"{deleteCandidate.nome}"</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setDeleteCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleDelete}
-                className="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold hover:bg-rose-800"
-              >
-                Excluir
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Status Toggle Modal */}
-      {statusCandidate && (
-        <div className="fixed inset-0 bg-sky-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-sky-200 shadow-2xl space-y-4">
-            <div className="flex items-center space-x-3 text-sky-900">
-              <Power className="w-6 h-6 shrink-0 text-sky-600" />
-              <h3 className="text-sm font-black uppercase">Alterar Status da Matriz</h3>
-            </div>
-            <p className="text-xs text-slate-700">
-              Deseja alterar a situação da matriz <strong>"{statusCandidate.nome}"</strong> para{' '}
-              <strong>{statusCandidate.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}</strong>?
-            </p>
-            <div className="flex items-center justify-end space-x-2 pt-2">
-              <button
-                onClick={() => setStatusCandidate(null)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleToggleStatus}
-                className="px-3 py-1.5 rounded-lg bg-sky-800 text-white text-xs font-bold hover:bg-sky-900"
-              >
-                Confirmar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
