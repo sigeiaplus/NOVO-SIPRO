@@ -39,7 +39,7 @@ import { EnturmarModal } from './EnturmarModal';
 import { RemanejarModal } from './RemanejarModal';
 import { CancelarModal } from './CancelarModal';
 import { HistoricoModal } from './HistoricoModal';
-import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
+import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface EnturmacaoMainProps {
@@ -59,6 +59,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 }) => {
   // State for Turmas & Data
   const [turmas, setTurmas] = useState<Turma[]>([]);
+  const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const [enturmacoes, setEnturmacoes] = useState<EnturmacaoRecord[]>([]);
   const [historyLogs, setHistoryLogs] = useState<EnturmacaoAuditLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -590,7 +591,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 Nenhuma turma encontrada nesta escola para esse filtro.
               </div>
             ) : (
-              <div className="sirede-turmas-grid">
+              <><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
                 {filteredTurmas.map((turma) => (
                   <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo}
                     etapa={turma.etapa} turno={turma.turno}
@@ -600,9 +601,14 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                       ['Nível', turma.nivel || '-'],
                       ['Alunos', String(turma.alunosIds?.length || 0)],
                     ]}
-                    onEditar={() => setSelectedTurma(turma)} tituloEditar="Gerenciar alunos da turma" />
+                    onEditar={() => setSelectedTurma(turma)}
+                    onEnturmar={() => setSelectedTurma(turma)}
+                    enturmados={schoolStudentsWithTurma
+                      .filter((st) => st.matricula?.turmaId === turma.id || st.matricula?.turmaId === turma.codigo || st.matricula?.turma === turma.nome || turma.alunosIds?.includes(st.id))
+                      .map((st) => st.nomeCompleto)
+                      .sort((a, b) => a.localeCompare(b, 'pt-BR'))} />
                 ))}
-              </div>
+              </div></>
             )}
             <p className="mt-3 text-xs text-slate-600 font-medium">{filteredTurmas.length} turma(s) nesta escola</p>
           </div>

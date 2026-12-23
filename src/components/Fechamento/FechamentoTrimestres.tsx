@@ -32,7 +32,7 @@ import {
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
-import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
+import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface Props {
   activeSchool: School;
@@ -103,6 +103,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     userRole.includes('professor');
 
   const [loading, setLoading] = useState(true);
+  const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const [erro, setErro] = useState<string | null>(null);
   const [tds, setTds] = useState<TurmaDisciplinaEscola[]>([]);
   const [divisoes, setDivisoes] = useState<Divisao[]>([]);
@@ -402,7 +403,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
             Nenhuma turma ativa encontrada nesta escola.
           </div>
         ) : (
-          <div className="sirede-turmas-grid">
+          <><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
             {turmas.map((turma) => {
               const expandida = expandidaTurmaId === turma.id;
               const disciplinas = tds
@@ -584,7 +585,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 </React.Fragment>
               );
             })}
-          </div>
+          </div></>
         )}
       </div>
 

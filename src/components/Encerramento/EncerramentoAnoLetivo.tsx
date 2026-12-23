@@ -40,7 +40,7 @@ import {
 import { validarEncerramento, type PendenciaEncerramento } from '../../lib/encerramentoValidacaoApi';
 import { fetchRecuperacoes, recuperacoesPendentes } from '../../lib/recuperacoesApi';
 import { garantirSessaoAuth, getSupabaseClient } from '../../lib/supabase';
-import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
+import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 export interface ContextoPendenciaEncerramento {
@@ -140,6 +140,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const escolaId = activeSchool?.id ?? '';
 
   const [turmas, setTurmas] = useState<TurmaAtivaEncerramento[]>([]);
+  const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const [loadingTurmas, setLoadingTurmas] = useState<boolean>(false);
   const [erroTurmas, setErroTurmas] = useState<string | null>(null);
 
@@ -704,7 +705,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
               Nenhuma turma ativa encontrada para esta escola.
             </div>
           ) : (
-            <div className="p-4 sirede-turmas-grid">
+            <div className="p-4"><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
               {turmas.map((t) => (
                 <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} turno={t.turno}
                   etapa={t.periodoNome || undefined}
@@ -715,7 +716,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                   ]}
                   onEditar={() => abrirTurma(t)} tituloEditar="Analisar encerramento da turma" />
               ))}
-            </div>
+            </div></div>
           )}
         </div>
 

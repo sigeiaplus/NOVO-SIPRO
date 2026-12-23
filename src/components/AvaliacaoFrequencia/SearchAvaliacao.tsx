@@ -3,7 +3,7 @@ import { BookOpen, CalendarDays, Edit3, Eye, RotateCcw, School, UserCheck } from
 import { Student, School as SchoolType } from '../../types/student';
 import { Disciplina, Turma } from '../../types/avaliacao';
 import { TurmasDoAlunoModal } from './TurmasDoAlunoModal';
-import { TurmaCardQuadrado } from '../ui/TurmaCardQuadrado';
+import { TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface SearchAvaliacaoProps {
   activeSchool?: SchoolType;
@@ -36,6 +36,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
   activeSchool, students, turmas, onOpenView, onOpenEdit, onOpenRegistroAulas, onOpenGerarAulas,
 }) => {
   const [activeTab, setActiveTab] = useState<'aluno' | 'turma'>('turma');
+  const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const [modalStudent, setModalStudent] = useState<Student | null>(null);
   const [modalTurmas, setModalTurmas] = useState<Turma[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -171,7 +172,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
             {turmasFiltradas.length === 0 ? (
               <p className="py-12 text-center text-slate-500 text-sm">Nenhuma turma encontrada.</p>
             ) : (
-              <div className="sirede-turmas-grid">
+              <><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
                 {turmasFiltradas.map((turma) => (
                   <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo}
                     etapa={turma.etapa} turno={turma.turno}
@@ -185,7 +186,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                     onEditar={() => onOpenEdit(turma)} tituloEditar="Lançar avaliação/frequência"
                     onDisciplinas={() => setTurmaLivrinho(turma)} />
                 ))}
-              </div>
+              </div></>
             )}
           </div>
           <p className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">{turmasFiltradas.length} de {turmas.length} turma(s)</p>

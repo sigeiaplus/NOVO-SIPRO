@@ -706,3 +706,10 @@ header { position: sticky; top: 0; z-index: 50; }
 .modulo-escola .sirede-servico-icone { background: #e0f2fe; }
 .modulo-secretaria .sirede-servico-card { border-radius: 0.35rem; box-shadow: inset 0 0 0 1px #eef4fb; }
 .modulo-secretaria .sirede-servico-icone { border-radius: 0.35rem; background: #08234d; color: #fff; }
+.sirede-turmas-lista { grid-template-columns: 1fr; }
+.sirede-turmas-lista .sirede-turma-card {
+  aspect-ratio: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem;
+}
+.sirede-turmas-lista .sirede-turma-card > div:last-child { padding-top: 0; margin-top: 0; }
+.sirede-turmas-compacto { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
+.sirede-turmas-compacto .sirede-turma-card { aspect-ratio: auto; padding: 0.65rem; border-radius: 0.75rem; }
