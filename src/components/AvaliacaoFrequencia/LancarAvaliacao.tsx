@@ -18,7 +18,8 @@ import {
   divisaoEstaFechada,
 } from '../../lib/siproGridApi';
 import { fetchFechamentosAtivos } from '../../lib/fechamentoDivisaoApi';
-import { salvarFaltasSimplificadas } from '../../lib/registroAulasApi';
+import { AulasDisciplinaModal, FaltaCalendarioModal } from './AulasFaltasManual';
+import { aplicarFaltasPendentes, contagemPendente, FaltaPendente, pendentesTurmaDivisao, salvarFaltaPendente } from '../../lib/aulasFaltasManualApi';
 import {
   excluirRecuperacaoFinalPorAlteracaoDeNota,
   fetchContextoRecuperacaoFinal,
@@ -106,6 +107,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [discIncluirRec, setDiscIncluirRec] = useState<string>('');
   // Incluídos por aluno+disciplina (chave aluno_td), além da lista por aluno.
   const [incluidosRecCelula, setIncluidosRecCelula] = useState<string[]>([]);
+  const [discAulasAberta, setDiscAulasAberta] = useState<GridDisciplina | null>(null);
+  const [faltaAberta, setFaltaAberta] = useState<{ aluno: GridAluno; disc: GridDisciplina } | null>(null);
+  const [faltasPendentesEdits, setFaltasPendentesEdits] = useState<Record<string, FaltaPendente>>({});
+  const [faltasPendentesIniciais, setFaltasPendentesIniciais] = useState<Record<string, FaltaPendente>>({});
 
   // Permissão: somente Secretaria/Direção/Admin podem editar frequência e,
   // na divisão de recuperação final, a nota da recuperação.
@@ -119,8 +124,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const ehRecuperacaoFinal = divisaoAtual?.recuperacaoFinal === true;
   const podeEditarNotaRecuperacao = podeEditarTotais && ehRecuperacaoFinal;
   const { dirty: hasUnsavedChanges } = useDirty(
-    { cells, justificativas },
-    { cells: cellsIniciais, justificativas: justificativasIniciais }
+    { cells, justificativas, faltasPendentesEdits },
+    { cells: cellsIniciais, justificativas: justificativasIniciais, faltasPendentesEdits: faltasPendentesIniciais }
   );
   // Teto da nota da recuperação: soma dos valores das divisões normais
   // (escala anual); sem elas, o valor da própria divisão.
@@ -260,8 +265,25 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         totaisMap[key] = row;
       });
 
-      const aulasInfo = resFaltas.aulasInfo;
-      const faltasMap = resFaltas.faltasMap;
+      let aulasInfo = resFaltas.aulasInfo;
+      let faltasMap = resFaltas.faltasMap;
+      // Professor fechou no SIDEGE: pendência deste aparelho aplica agora,
+      // cruzando com as chamadas já gravadas (sem duplicar).
+      const pendentesDivisao = pendentesTurmaDivisao(turma.id, divisaoAtual.id);
+      if (pendentesDivisao.some((x) => fechMap[x.turmaDisciplinaId] !== undefined)) {
+        const aplicou = await aplicarFaltasPendentes({ turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: tdIds });
+        if (!active) return;
+        if (aplicou.success && aplicou.aplicadas > 0) {
+          const refeito = await fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual);
+          if (!active) return;
+          aulasInfo = refeito.aulasInfo; faltasMap = refeito.faltasMap;
+        }
+      }
+      const pendentesRestantes = pendentesTurmaDivisao(turma.id, divisaoAtual.id);
+      const pendentesMap: Record<string, FaltaPendente> = {};
+      pendentesRestantes.forEach((x) => { pendentesMap[cellKey(x.alunoId, x.turmaDisciplinaId)] = x; });
+      setFaltasPendentesEdits(pendentesMap);
+      setFaltasPendentesIniciais(pendentesMap);
 
       const initialCells: Record<string, CelulaEdicao> = {};
       const notasIniciais: Record<string, number | null> = {};
@@ -279,7 +301,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           notasIniciais[key] = notaInicial;
           initialCells[key] = {
             nota: notaInicial,
-            falta: aulasDadas > 0 ? faltasMap[key] ?? 0 : null,
+            falta: aulasDadas > 0 || pendentesMap[key] ? (faltasMap[key] ?? 0) + contagemPendente(pendentesMap[key]) : null,
           };
         });
       });
@@ -484,44 +506,23 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     iniciarProcessando();
     setIsSaving(true);
 
-    // O SIREDE grava frequência (chamadas) e, somente na divisão de
-    // recuperação final, a nota da recuperação pela Edge Function
-    // registrar-recuperacao-final (mesmas regras do SIDEGE).
-    const faltasPorDisciplina = new Map<string, Record<string, number>>();
-
-    for (const aluno of displayStudents) {
-      if (alunoMatriculaEncerrada(aluno)) continue;
-      for (const disc of dbDisciplinas) {
-        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
-        const cell = cells[key];
-        if (!cell) continue;
-        const faltaAtual = dbFaltas[key] ?? 0;
-        const aulasDadas = dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
-        if (cell.falta !== null && aulasDadas > 0 && cell.falta !== faltaAtual) {
-          const mapa = faltasPorDisciplina.get(disc.turmaDisciplinaId) ?? {};
-          mapa[aluno.id] = cell.falta;
-          faltasPorDisciplina.set(disc.turmaDisciplinaId, mapa);
-        }
-      }
-    }
-
+    // Faltas: pendentes até o fechamento da divisão. Divisão já fechada
+    // (aqui ou pelo professor no SIDEGE) aplica às chamadas cruzando com
+    // o que já existe, sem duplicar.
+    const faltasAlteradas = (Object.entries(faltasPendentesEdits) as [string, FaltaPendente][]).filter(
+      ([key, pend]) => JSON.stringify(pend) !== JSON.stringify(faltasPendentesIniciais[key])
+    );
     const mensagens: string[] = [];
     let houveErro = false;
-
-    for (const [tdId, faltasPorAluno] of faltasPorDisciplina) {
-      const resFaltas = await salvarFaltasSimplificadas({
-        turmaDisciplinaId: tdId,
-        divisao: divisaoAtual,
-        alunos: displayStudents.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id),
-        faltasPorAluno,
-      });
-      if (!resFaltas.success) {
-        houveErro = true;
-        mensagens.push(`Faltas: ${resFaltas.error}`);
+    if (faltasAlteradas.length > 0) {
+      faltasAlteradas.forEach(([, pend]) => salvarFaltaPendente(pend));
+      const algumaFechada = faltasAlteradas.some(([, pend]) => disciplinaFechada(pend.turmaDisciplinaId));
+      if (algumaFechada) {
+        const res = await aplicarFaltasPendentes({ turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: dbDisciplinas.map((d) => d.turmaDisciplinaId) });
+        if (!res.success) { houveErro = true; mensagens.push(`Faltas: ${res.error}`); }
+        else mensagens.push('Faltas aplicadas às chamadas (divisão fechada), cruzadas com o SIDEGE.');
       } else {
-        mensagens.push(
-          `Faltas gravadas para ${Object.keys(faltasPorAluno).length} aluno(s) em ${resFaltas.aulasDadas} aula(s) dada(s).`
-        );
+        mensagens.push(`Faltas de ${faltasAlteradas.length} aluno(s)/disciplina(s) guardadas como pendentes: só vão para as chamadas/SIDEGE no fechamento da divisão.`);
       }
     }
 
@@ -631,7 +632,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} aluno(s)/disciplina(s), porque a nota da divisão foi alterada.`);
     }
 
-    if (faltasPorDisciplina.size === 0 && alteradas.length === 0 && notasDivisao.length === 0) {
+    if (faltasAlteradas.length === 0 && alteradas.length === 0 && notasDivisao.length === 0) {
       mensagens.push(
         ehRecuperacaoFinal
           ? 'Nenhuma alteração de frequência ou de nota da recuperação a gravar.'
@@ -654,7 +655,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     // Erro: não recarrega, para não apagar o que foi digitado; o botão
     // continua habilitado (dirty) para tentar salvar de novo.
     if (!houveErro) setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, incluidosRecCelula, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, faltasPendentesEdits, faltasPendentesIniciais, disciplinasFechadas, divisaoFechada, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, incluidosRecCelula, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
 
 
   return (
@@ -915,9 +916,13 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
                     {disciplinasVisiveis.map((disc) => (
                       <th key={disc.turmaDisciplinaId} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">
-                        {disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}
+                        <button type="button" disabled={!podeEditarTotais || ehRecuperacaoFinal}
+                          onClick={() => setDiscAulasAberta(disc)} title="Clique na disciplina: total de aulas e aulas dadas"
+                          className="font-extrabold text-[#0c326f] underline decoration-dotted underline-offset-2 cursor-pointer disabled:no-underline disabled:cursor-default">
+                          {disc.nome}{disciplinaFechada(disc.turmaDisciplinaId) ? ' · fechada' : ''}
+                        </button>
                         <span className="block text-[10px] font-semibold text-slate-500">Professor(a): {disc.professorNome || 'sem professor(a) vinculado(a)'}</span>
-                        <span className="block text-[10px] font-semibold text-slate-400">Prev: {dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0} · Dadas: {dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0} · Pend: {dbAulasInfo.aulasPendentesMap[disc.turmaDisciplinaId] ?? 0}</span>
+                        <span className="block text-[10px] font-semibold text-slate-400">Aulas Previstas {dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0} · Aulas Dadas {dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0}</span>
                       </th>
                     ))}
                   </tr>
@@ -981,11 +986,15 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                             )}
                           </td>,
                           <td key={`${disc.turmaDisciplinaId}-f`} className={tdCls}>
-                            <input type="number" step="1" min="0" max={dadas > 0 ? dadas : undefined}
+                            <input type="number" step="1" min="0" readOnly
                               value={cell.falta === null ? '' : String(cell.falta)}
-                              disabled={!podeEditarTotais || dadas === 0 || alunoMatriculaEncerrada(st)}
-                              onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'falta', e.target.value, dadas)}
-                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${faltaAcimaLimite(cell.falta, dadas) ? ' sirede-numero-vermelho' : ''}`} />
+                              disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
+                              onClick={() => setFaltaAberta({ aluno: st, disc })}
+                              title="Clique: mini calendário de faltas ou digitar"
+                              placeholder="-" aria-label={`Falta ${disc.nome} ${st.nome_completo}`} className={`${inputCls} cursor-pointer${faltaAcimaLimite(cell.falta, dadas) ? ' sirede-numero-vermelho' : ''}`} />
+                            {faltasPendentesEdits[key] && contagemPendente(faltasPendentesEdits[key]) > 0 && (
+                              <span className="block text-[9px] font-black text-amber-700">pendente</span>
+                            )}
                           </td>,
                         ];
                       })}
@@ -1010,6 +1019,24 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             <Plus className="w-4 h-4" /> Incluir
           </button>
         </div>
+      )}
+
+      {discAulasAberta && divisaoAtual && (
+        <AulasDisciplinaModal turma={turma} disc={discAulasAberta} divisao={divisaoAtual} divisoes={divisoes}
+          alunosIds={displayStudents.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id)}
+          onClose={() => setDiscAulasAberta(null)} onChanged={() => setReloadToken((n) => n + 1)} onShowToast={onShowToast} />
+      )}
+      {faltaAberta && divisaoAtual && (
+        <FaltaCalendarioModal turma={turma} aluno={faltaAberta.aluno} disc={faltaAberta.disc} disciplinas={dbDisciplinas}
+          divisao={divisaoAtual} pendenteInicial={faltasPendentesEdits[cellKey(faltaAberta.aluno.id, faltaAberta.disc.turmaDisciplinaId)] || null}
+          fechada={disciplinaFechada(faltaAberta.disc.turmaDisciplinaId)}
+          onClose={() => setFaltaAberta(null)} onShowToast={onShowToast}
+          onConfirm={(pend, total) => {
+            const key = cellKey(pend.alunoId, pend.turmaDisciplinaId);
+            setFaltasPendentesEdits((prev) => ({ ...prev, [key]: pend }));
+            setCells((prev) => ({ ...prev, [key]: { ...(prev[key] ?? { nota: null, falta: null }), falta: total } }));
+            setFaltaAberta(null);
+          }} />
       )}
 
       {/* Card de inclusão: disciplina -> alunos e nota total -> seleção -> confirma */}

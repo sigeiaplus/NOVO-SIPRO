@@ -17,7 +17,6 @@ import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain'
 import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMain';
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
-import { AulasMain } from './components/Aulas/AulasMain';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
 import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
@@ -87,7 +86,7 @@ const parseHashRoute = (hash: string) => {
   }
 
   if (
-    clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-aulas' ||
+    clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
     clean === 'modulo-escola' || clean === 'modulo-secretaria' ||
     clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas' ||
     clean === 'relatorios' || clean === 'configuracoes' || clean === 'redes-configuracoes'
@@ -129,6 +128,7 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/escola/horarios-aulas';
     case 'modulo-matriz':
     case 'modulo-alunos':
+    case 'modulo-pedagogico':
     case 'modulo-aulas':
     case 'modulo-escola':
     case 'modulo-secretaria':
@@ -718,25 +718,11 @@ export default function App() {
               dadosIniciais={inicioDados?.escolaId === activeSchool.id ? inicioDados : null}
             />
           ) : currentView.startsWith('modulo-') ? (
-            <ServicosModulo modulo={currentView} onNavigate={handleNavigateView} />
+            <ServicosModulo modulo={currentView === 'modulo-aulas' ? 'modulo-pedagogico' : currentView} onNavigate={handleNavigateView} />
           ) : currentView === 'aulas-distribuicao' ? (
             <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
-          ) : currentView === 'aulas-lancamento' ? (
-            <AulasMain
-              modo="lancamento"
-              activeSchool={activeSchool}
-              currentUser={currentUser}
-              onShowToast={showToast}
-              onNavigate={handleNavigateView}
-            />
-          ) : currentView === 'aulas-dadas' ? (
-            <AulasMain
-              modo="dadas"
-              activeSchool={activeSchool}
-              currentUser={currentUser}
-              onShowToast={showToast}
-              onNavigate={handleNavigateView}
-            />
+          ) : currentView === 'aulas-lancamento' || currentView === 'aulas-dadas' ? (
+            <AvaliacaoFrequenciaMain activeSchool={activeSchool} students={students} onShowToast={showToast} currentUser={currentUser} />
           ) : currentView === 'relatorios' ? (
             <TelaEmBreve titulo="Relatórios" onNavigate={handleNavigateView} />
           ) : currentView === 'configuracoes' ? (

@@ -29,6 +29,7 @@ import {
 } from '../../lib/fechamentoDivisaoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
+import { aplicarFaltasPendentes } from '../../lib/aulasFaltasManualApi';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface Props {
@@ -244,11 +245,20 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       );
       return;
     }
+    // Fechou: faltas pendentes da divisão vão para as chamadas/SIDEGE,
+    // cruzando com o que o professor já gravou, sem duplicar.
+    const aplicadas = await aplicarFaltasPendentes({
+      turmaId: td.turmaId,
+      divisao: { id: divisao.id, nome: divisao.nome, ordem: Number(divisao.ordem), dataInicio: divisao.dataInicio, dataFim: divisao.dataFim } as any,
+      turmaDisciplinaIds: tds.filter((x) => x.turmaId === td.turmaId).map((x) => x.id),
+    });
     onShowToast(
-      res.turmas > 0
+      (res.turmas > 0
         ? `Divisão "${divisao.nome}" fechada para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
-        : 'Esta combinação já estava fechada.',
-      res.turmas > 0 ? 'success' : 'info'
+        : 'Esta combinação já estava fechada.') +
+        (aplicadas.aplicadas > 0 ? ` Faltas pendentes aplicadas: ${aplicadas.aplicadas}.` : '') +
+        (!aplicadas.success ? ` Faltas pendentes não aplicadas: ${aplicadas.error}` : ''),
+      res.turmas > 0 && aplicadas.success ? 'success' : 'info'
     );
     await carregar();
   };

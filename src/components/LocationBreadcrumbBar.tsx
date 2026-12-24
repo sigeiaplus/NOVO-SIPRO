@@ -73,15 +73,15 @@ export function caminhoDaPagina(
       return ['Início', 'Alunos', 'Avaliação e Frequência'];
     case 'encerramento-ano-letivo':
       return ['Início', 'Alunos', 'Encerramento'];
+    case 'modulo-pedagogico':
     case 'modulo-aulas':
-      return ['Início', 'Aulas'];
+      return ['Início', 'Pedagógico'];
     case 'horarios-aulas':
     case 'aulas-distribuicao':
-      return ['Início', 'Aulas', 'Distribuição Semanal'];
+      return ['Início', 'Pedagógico', 'Distribuição Semanal'];
     case 'aulas-lancamento':
-      return ['Início', 'Aulas', 'Lançamento de Aulas'];
     case 'aulas-dadas':
-      return ['Início', 'Aulas', 'Aulas Dadas'];
+      return ['Início', 'Alunos', 'Avaliação e Frequência'];
     case 'modulo-escola':
       return ['Início', 'Escola'];
     case 'transporte-escolar':

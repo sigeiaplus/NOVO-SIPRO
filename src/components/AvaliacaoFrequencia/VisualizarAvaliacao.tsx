@@ -403,6 +403,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                       <th key={disc.turmaDisciplinaId} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">
                         {disc.nome}
                         <span className="block text-[10px] font-semibold text-slate-500">Professor(a): {disc.professorNome || 'sem professor(a) vinculado(a)'}</span>
+                        <span className="block text-[10px] font-semibold text-slate-400">Aulas Previstas {dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0} · Aulas Dadas {dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0}</span>
                       </th>
                     ))}
                   </tr>

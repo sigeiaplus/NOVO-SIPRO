@@ -21,9 +21,8 @@ export const AvaliacaoFrequenciaMain: React.FC<AvaliacaoFrequenciaMainProps> = (
   onShowToast,
   currentUser,
 }) => {
-  // Lançamento de aulas e aulas dadas saíram daqui: ficam no módulo
-  // Aulas (views aulas-lancamento e aulas-dadas). Esta tela é só
-  // notas e frequência.
+  // Criar aula, lançar como dada, notas e faltas: tudo aqui, clicando
+  // na disciplina e no campo de falta da planilha.
   const [screenMode, setScreenMode] = useState<'SEARCH' | 'VIEW' | 'EDIT'>('SEARCH');
   const [dbTurmas, setDbTurmas] = useState<Turma[]>([]);
   const [isLoadingDb, setIsLoadingDb] = useState<boolean>(true);

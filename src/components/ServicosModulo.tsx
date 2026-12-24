@@ -2,14 +2,12 @@ import React from 'react';
 import {
   ArrowLeft,
   BookOpen,
-  BookOpenCheck,
   Building2,
   Bus,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
-  Clock,
   Construction,
   FileText,
   GraduationCap,
@@ -25,7 +23,7 @@ import {
  * Tela de serviços de um módulo principal.
  *
  * O menu lateral só tem os módulos (Início, Matriz Curricular, Alunos,
- * Aulas, Escola e Secretaria). Ao clicar num módulo, abre esta tela com
+ * Pedagógico, Escola e Secretaria). Ao clicar num módulo, abre esta tela com
  * cards clicáveis: ícone, nome e uma linha do que cada um faz. Sem botão dentro do
  * card — o card inteiro clica e navega.
  */
@@ -114,26 +112,14 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
     ],
   },
-  'modulo-aulas': {
-    titulo: 'Aulas',
+  'modulo-pedagogico': {
+    titulo: 'Pedagógico',
     servicos: [
       {
         titulo: 'Distribuição Semanal',
         descricao: 'Quantas aulas de cada disciplina em cada dia.',
         view: 'aulas-distribuicao',
         icon: CalendarDays,
-      },
-      {
-        titulo: 'Lançamento de Aulas',
-        descricao: 'Gere as aulas do período pela distribuição.',
-        view: 'aulas-lancamento',
-        icon: BookOpenCheck,
-      },
-      {
-        titulo: 'Aulas Dadas',
-        descricao: 'Marque o que foi lecionado e registre a chamada.',
-        view: 'aulas-dadas',
-        icon: Clock,
       },
     ],
   },

@@ -17,7 +17,7 @@ export const MODULOS_MENU = [
   { titulo: 'Início', icon: Home, id: 'inicio' },
   { titulo: 'Matriz Curricular', icon: Layers3, id: 'modulo-matriz' },
   { titulo: 'Alunos', icon: Users, id: 'modulo-alunos' },
-  { titulo: 'Aulas', icon: BookOpen, id: 'modulo-aulas' },
+  { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
   { titulo: 'Secretaria', icon: Building2, id: 'modulo-secretaria' },
 ];
@@ -33,8 +33,8 @@ export const moduloDaView = (view: string): string => {
   ) {
     return 'modulo-alunos';
   }
-  if (view === 'modulo-aulas' || view.startsWith('aulas-') || view === 'horarios-aulas') {
-    return 'modulo-aulas';
+  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'aulas-distribuicao' || view === 'horarios-aulas') {
+    return 'modulo-pedagogico';
   }
   if (view === 'modulo-escola' || view === 'transporte-escolar' || view === 'transporte') {
     return 'modulo-escola';
