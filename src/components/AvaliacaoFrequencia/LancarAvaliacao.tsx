@@ -452,12 +452,16 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
     }
     // Fluxo único: Atenção → Processando → Sucesso/Erro, sem o modal antigo.
+    const alunosComNotaAlterada = new Set(
+      (ehRecuperacaoFinal ? notasRecuperacaoAlteradas() : notasDivisaoAlteradas()).map((item) => item.alunoId)
+    ).size;
     const detalhes = ehRecuperacaoFinal
       ? [
-          `Notas da recuperação alteradas: ${notasRecuperacaoAlteradas().length}.`,
+          `Alunos com nota da recuperação alterada: ${alunosComNotaAlterada}.`,
           'Maior nota valendo, nota original preservada e inclusão manual somente com justificativa.',
         ]
       : [
+          `Alunos com nota alterada: ${alunosComNotaAlterada}.`,
           'Alterar nota já existente exclui automaticamente o registro de recuperação final daquele aluno/disciplina.',
           'Primeiro lançamento não exclui nada.',
         ];
