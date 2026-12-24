@@ -95,7 +95,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
 
   return (
     <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-      <h2 className="text-sm font-black text-slate-800">Resultado D / SL e frequência — {divisao.nome}</h2>
+      <h2 className="text-sm font-black text-slate-800">Resultado SF / Sit. L e frequência — {divisao.nome}</h2>
       <p className="text-xs text-slate-600">
         Média mínima da divisão: {media ?? '-'} · Frequência mínima: {minimo != null ? `${minimo}%` : '-'}
         {' '}· Recuperações pendentes: {pendRec} · Notas oficiais pendentes: {pendOficiais}
@@ -126,7 +126,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
                   <div key={k} className="sirede-mini-card" title={motivo || ''}>
                     <h4>{disc.nome}</h4>
                     <span className="sirede-mini-numeros">
-                      <span>D<strong>{dExibido}</strong></span>
+                      <span>SF<strong>{dExibido}</strong></span>
                       <span>Nota<strong>{nota ?? '-'}</strong></span>
                     </span>
                     <p className="mt-1 text-[11px] font-semibold text-slate-500">Frequência: {rotuloFreq(freqs[k])}</p>

@@ -325,9 +325,10 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     {[...(consolidacao?.parametro.divisoes ?? divisoes)].sort((a, b) => a.ordem - b.ordem).map((div) => (
                       <th key={div.id} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">{div.nome}{div.recuperacaoFinal ? ' (recuperação)' : ''}</th>
                     ))}
+                    <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center bg-sky-100" title="Nota final do ano inteiro">TOTAL</th>
                   </tr>
                   <tr className="bg-sky-50 text-sky-900">
-                    {[...(consolidacao?.parametro.divisoes ?? divisoes)].sort((a, b) => a.ordem - b.ordem).flatMap((div) => ['D', 'Nota', 'Falta'].map((rotulo) => (
+                    {[...(consolidacao?.parametro.divisoes ?? divisoes)].sort((a, b) => a.ordem - b.ordem).flatMap((div) => ['SF', 'Nota', 'Falta'].map((rotulo) => (
                       <th key={`${div.id}-${rotulo}`} className="px-2 py-1.5 border border-sky-200 text-center">{rotulo}</th>
                     )))}
                   </tr>
@@ -368,6 +369,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                           <td key={`${div.id}-f`} className={cls}>{d?.faltas === null || d?.faltas === undefined ? '-' : d.faltas}</td>,
                         ];
                       })}
+                      <td className="px-2 py-2 border border-slate-200 text-center sirede-numero font-extrabold bg-sky-50" title="Nota final do ano inteiro">{formatNum(cons?.notaFinal ?? cons?.mediaAnual ?? null)}</td>
                     </tr>
                     );
                   })}
@@ -379,7 +381,8 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
       ) : isLoadingGrid ? (
         <CarregandoPadrao tela="notas e frequência" className="my-6" />
       ) : (
-        /* Planilha: aluno, Sit. L e por disciplina D | Nota | Falta */
+        /* Planilha: aluno, Sit. L e por disciplina SF | Nota | Falta | TOTAL.
+           SF vale só para a divisão selecionada; TOTAL é o ano inteiro. */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
           <div className="p-4 bg-[#0c326f] text-white flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -400,7 +403,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
                     {disciplinasVisiveis.map((disc) => (
-                      <th key={disc.turmaDisciplinaId} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">
+                      <th key={disc.turmaDisciplinaId} colSpan={4} className="px-2 py-2 border border-sky-200 text-center">
                         {disc.nome}
                         <span className="block text-[10px] font-semibold text-slate-500">Professor(a): {disc.professorNome || 'sem professor(a) vinculado(a)'}</span>
                         <span className="block text-[10px] font-semibold text-slate-400">Aulas Previstas {dbAulasInfo.aulasPrevistasMap[disc.turmaDisciplinaId] ?? 0} · Aulas Dadas {dbAulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0}</span>
@@ -408,7 +411,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                     ))}
                   </tr>
                   <tr className="bg-sky-50 text-sky-900">
-                    {disciplinasVisiveis.flatMap((disc) => ['D', 'Nota', 'Falta'].map((rotulo) => (
+                    {disciplinasVisiveis.flatMap((disc) => ['SF', 'Nota', 'Falta', 'TOTAL'].map((rotulo) => (
                       <th key={`${disc.turmaDisciplinaId}-${rotulo}`} className="px-2 py-1.5 border border-sky-200 text-center">{rotulo}</th>
                     )))}
                   </tr>
@@ -446,10 +449,13 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                             })
                           : rotuloD({ nota: total?.total, media: divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null, faltas: falta, aulasDadas: dadasDisc, recuperacaoFinal: divisaoAtual?.recuperacaoFinal });
                         const cls = `px-2 py-2 border border-slate-200 text-center sirede-numero${isSecretaria ? ' bg-amber-50' : ''}`;
+                        const consTotal = consolidacao?.disciplinas.find((x) => x.alunoId === st.id && x.turmaDisciplinaId === disc.turmaDisciplinaId);
+                        const totalAno = consTotal?.notaFinal ?? consTotal?.mediaAnual ?? null;
                         return [
                           <td key={`${disc.turmaDisciplinaId}-d`} className={cls} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}><span className={classeRotuloD[d]} title={tituloRotuloD[d]}>{d}</span></td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={`${cls}${notaAbaixoMedia(total?.total, divisaoAtual ? divisaoAtual.valorDivisao * 0.6 : null) ? ' sirede-numero-vermelho' : ''}`}>{formatNum(total?.total ?? null)}</td>,
                           <td key={`${disc.turmaDisciplinaId}-f`} className={`${cls}${faltaAcimaLimite(falta, dadasDisc) ? ' sirede-numero-vermelho' : ''}`}>{falta === null ? '-' : falta}</td>,
+                          <td key={`${disc.turmaDisciplinaId}-total`} className={`${cls} font-extrabold bg-sky-50`} title="Nota final do ano inteiro">{formatNum(totalAno)}</td>,
                         ];
                       })}
                     </tr>

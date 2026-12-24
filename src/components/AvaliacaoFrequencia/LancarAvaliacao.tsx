@@ -71,6 +71,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [dbDisciplinas, setDbDisciplinas] = useState<GridDisciplina[]>([]);
   const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {}, aulasPendentesMap: {} });
   const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
+  // Totais de todas as divisões (chave aluno_td|divisaoId) para a coluna
+  // TOTAL: nota final do ano inteiro, editável ajustando a nota da
+  // divisão atual pela diferença.
+  const [dbTotaisAno, setDbTotaisAno] = useState<Record<string, number | null>>({});
+  const [totalEditando, setTotalEditando] = useState<Record<string, string>>({});
   const [dbFaltas, setDbFaltas] = useState<GridFaltaMap>({});
   const [disciplinasFechadas, setDisciplinasFechadas] = useState<Record<string, string | null>>({});
   const [gridError, setGridError] = useState<string | null>(null);
@@ -228,7 +233,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       const tdIds = resDisc.data.map((d) => d.turmaDisciplinaId);
 
       const divisoesNormais = (parametro?.divisoes ?? divisoes).filter((d) => !d.recuperacaoFinal);
-      const [resTotais, resFaltas, resFech, resRecFinal, resFaltasAno] = await Promise.all([
+      const [resTotais, resFaltas, resFech, resRecFinal, resFaltasAno, resTotaisAno] = await Promise.all([
         fetchTotaisDaDivisao(tdIds, divisaoAtual),
         fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual),
         fetchFechamentosAtivos(tdIds, [divisaoAtual.ordem]),
@@ -243,6 +248,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         divisaoAtual.recuperacaoFinal
           ? Promise.all(divisoesNormais.map((d) => fetchFaltasEAulasGrid(tdIds, turma.id, d)))
           : Promise.resolve([]),
+        Promise.all((parametro?.divisoes ?? divisoes).map((d) => fetchTotaisDaDivisao(tdIds, d))),
       ]);
 
       if (!active) return;
@@ -329,6 +335,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       });
       setJustificativas(justIniciais);
       setJustificativasIniciais(justIniciais);
+      const totaisAnoMap: Record<string, number | null> = {};
+      (parametro?.divisoes ?? divisoes).forEach((div, i) => {
+        resTotaisAno[i]?.data.forEach((row) => {
+          totaisAnoMap[`${cellKey(row.alunoId, row.turmaDisciplinaId)}|${div.id}`] = row.total;
+        });
+      });
+      setDbTotaisAno(totaisAnoMap);
+      setTotalEditando({});
       setDbStudents(resAlunos.data);
       setDbDisciplinas(resDisc.data);
       setDbAulasInfo(aulasInfo);
@@ -373,6 +387,70 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
   const getCell = (alunoId: string, tdId: string): CelulaEdicao =>
     cells[cellKey(alunoId, tdId)] ?? { nota: null, falta: null };
+
+  // TOTAL: nota final do ano inteiro na disciplina. Divisão comum: soma
+  // das divisões normais (a atual entra com o valor digitado na tela) e,
+  // se já há recuperação final registrada e a nota da divisão não foi
+  // alterada, vale a maior nota. Recuperação final: maior entre a soma
+  // original do ano e a nota da recuperação.
+  const totalAnoCelula = (alunoId: string, tdId: string): { total: number; somaOutras: number } | null => {
+    const key = cellKey(alunoId, tdId);
+    const cell = cells[key];
+    if (ehRecuperacaoFinal) {
+      const soma = dbSomaOriginal[key];
+      if (soma === undefined) return null;
+      const rec = temRecuperacaoNaDisciplina(alunoId, tdId) ? cell?.nota : null;
+      return { total: Math.max(soma, rec ?? soma), somaOutras: soma };
+    }
+    let somaOutras = 0;
+    let algumaLancada = false;
+    for (const div of divisoes) {
+      if (div.recuperacaoFinal || div.id === divisaoAtual?.id) continue;
+      const v = dbTotaisAno[`${key}|${div.id}`];
+      if (v !== null && v !== undefined) { somaOutras += v; algumaLancada = true; }
+    }
+    const notaAtual = cell?.nota ?? null;
+    if (notaAtual === null && !algumaLancada) return null;
+    let total = somaOutras + (notaAtual ?? 0);
+    const divRec = divisoes.find((d) => d.recuperacaoFinal);
+    const recNota = divRec ? dbTotaisAno[`${key}|${divRec.id}`] : null;
+    // Nota da divisão alterada exclui a recuperação final ao salvar:
+    // a prévia do TOTAL já não conta a recuperação antiga.
+    if (recNota !== null && recNota !== undefined && notaAtual === (dbNotasIniciais[key] ?? null)) {
+      total = Math.max(total, recNota);
+    }
+    return { total, somaOutras };
+  };
+
+  // Editar o TOTAL ajusta a nota da divisão atual pela diferença (na
+  // recuperação final, ajusta a nota da recuperação). O salvar, a
+  // contagem de alunos alterados e a exclusão automática da recuperação
+  // final seguem o fluxo que já existe para a nota da divisão.
+  const handleTotalChange = (alunoId: string, tdId: string, rawVal: string) => {
+    const key = cellKey(alunoId, tdId);
+    setTotalEditando((prev) => ({ ...prev, [key]: rawVal }));
+    if (!podeEditarTotais || !divisaoAtual) return;
+    const alunoCelula = displayStudents.find((a) => a.id === alunoId);
+    if (alunoCelula && alunoMatriculaEncerrada(alunoCelula)) return;
+    const parsed = parseFloat(rawVal.replace(',', '.'));
+    if (rawVal.trim() === '' || isNaN(parsed)) return;
+    const tetoAno = somaMaximaAnual > 0 ? somaMaximaAnual : notaMaximaRecuperacao;
+    const totalDesejado = Math.min(Math.max(parsed, 0), tetoAno);
+    let novaNota: number;
+    if (ehRecuperacaoFinal) {
+      if (!temRecuperacaoNaDisciplina(alunoId, tdId)) return;
+      novaNota = Math.min(totalDesejado, notaMaximaRecuperacao);
+    } else {
+      const info = totalAnoCelula(alunoId, tdId);
+      const somaOutras = info?.somaOutras ?? 0;
+      novaNota = Math.min(Math.max(totalDesejado - somaOutras, 0), divisaoAtual.valorDivisao);
+    }
+    novaNota = Math.round(novaNota * 100) / 100;
+    setCells((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] ?? { nota: null, falta: null }), nota: novaNota },
+    }));
+  };
 
   const isDefinedBySecretaria = (alunoId: string, tdId: string) =>
     dbTotais[cellKey(alunoId, tdId)]?.origem === 'manual_secretaria';
@@ -889,8 +967,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             </h3>
             <p className="text-[11px] text-sky-200">
               {ehRecuperacaoFinal
-                ? 'Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
-                : 'Edite nota e falta na planilha. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
+                ? 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável. Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
+                : 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável: mudar o TOTAL ajusta a nota desta divisão. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
             </p>
           </div>
           {hasUnsavedChanges && (
@@ -915,7 +993,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
                     {disciplinasVisiveis.map((disc) => (
-                      <th key={disc.turmaDisciplinaId} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">
+                      <th key={disc.turmaDisciplinaId} colSpan={4} className="px-2 py-2 border border-sky-200 text-center">
                         <button type="button" disabled={!podeEditarTotais || ehRecuperacaoFinal}
                           onClick={() => setDiscAulasAberta(disc)} title="Clique na disciplina: total de aulas e aulas dadas"
                           className="font-extrabold text-[#0c326f] underline decoration-dotted underline-offset-2 cursor-pointer disabled:no-underline disabled:cursor-default">
@@ -927,7 +1005,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                     ))}
                   </tr>
                   <tr className="bg-sky-50 text-sky-900">
-                    {disciplinasVisiveis.flatMap((disc) => ['D', ehRecuperacaoFinal ? 'Nota rec.' : 'Nota', 'Falta'].map((rotulo) => (
+                    {disciplinasVisiveis.flatMap((disc) => ['SF', ehRecuperacaoFinal ? 'Nota rec.' : 'Nota', 'Falta', 'TOTAL'].map((rotulo) => (
                       <th key={`${disc.turmaDisciplinaId}-${rotulo}`} className="px-2 py-1.5 border border-sky-200 text-center">{rotulo}</th>
                     )))}
                   </tr>
@@ -995,6 +1073,25 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                             {faltasPendentesEdits[key] && contagemPendente(faltasPendentesEdits[key]) > 0 && (
                               <span className="block text-[9px] font-black text-amber-700">pendente</span>
                             )}
+                          </td>,
+                          <td key={`${disc.turmaDisciplinaId}-total`} className={tdCls}>
+                            {(() => {
+                              const infoTotal = totalAnoCelula(st.id, disc.turmaDisciplinaId);
+                              const mediaAnualTotal = somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null;
+                              const totalBloqueado = !podeEditarTotais || alunoMatriculaEncerrada(st) || (ehRecuperacaoFinal && !temRec);
+                              return (
+                                <input type="number" step="0.1" min="0"
+                                  max={somaMaximaAnual > 0 ? somaMaximaAnual : notaMaximaRecuperacao}
+                                  value={totalEditando[key] ?? (infoTotal ? String(Math.round(infoTotal.total * 100) / 100) : '')}
+                                  disabled={totalBloqueado}
+                                  onFocus={() => setTotalEditando((prev) => ({ ...prev, [key]: infoTotal ? String(Math.round(infoTotal.total * 100) / 100) : '' }))}
+                                  onBlur={() => setTotalEditando((prev) => { const copia = { ...prev }; delete copia[key]; return copia; })}
+                                  onChange={(e) => handleTotalChange(st.id, disc.turmaDisciplinaId, e.target.value)}
+                                  title={ehRecuperacaoFinal && !temRec ? 'Sem recuperação nesta disciplina: TOTAL é a nota do ano' : 'TOTAL do ano inteiro: editar ajusta a nota desta divisão'}
+                                  placeholder="-" aria-label={`TOTAL do ano ${disc.nome} ${st.nome_completo}`}
+                                  className={`${inputCls} bg-sky-50${infoTotal && mediaAnualTotal !== null && infoTotal.total < mediaAnualTotal ? ' sirede-numero-vermelho' : ''}`} />
+                              );
+                            })()}
                           </td>,
                         ];
                       })}
