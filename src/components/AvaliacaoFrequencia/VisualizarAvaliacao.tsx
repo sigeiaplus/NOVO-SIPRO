@@ -199,7 +199,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 sirede-avaliacao">
 
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">

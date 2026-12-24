@@ -95,13 +95,13 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
   const aba = (id: typeof activeTab, texto: string, Icone: any) => (
     <button onClick={() => setActiveTab(id)}
-      className={`flex-1 min-w-[160px] py-3 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer ${activeTab === id ? 'bg-sky-600 text-white' : 'text-sky-900 hover:bg-sky-50'}`}>
+      className={`flex-1 min-w-0 sirede-avaliacao-aba py-3 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer ${activeTab === id ? 'bg-sky-600 text-white' : 'text-sky-900 hover:bg-sky-50'}`}>
       <Icone className="w-4 h-4" /><span>{texto}</span>
     </button>
   );
 
   return (
-    <div className="space-y-4 w-full min-w-0">
+    <div className="space-y-4 w-full min-w-0 sirede-avaliacao">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
         <div className="min-w-0">
           <h1 className="text-2xl font-black text-sky-950 tracking-tight">Avaliação/Frequência</h1>

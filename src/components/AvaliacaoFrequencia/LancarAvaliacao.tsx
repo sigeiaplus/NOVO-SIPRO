@@ -864,7 +864,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 sirede-avaliacao">
 
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-sky-200 shadow-xs">
@@ -1178,7 +1178,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                           </td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={tdCls}>
                             {ehRecuperacaoFinal && !temRec && mostrarReclass ? (
-                              <div className="w-44 mx-auto space-y-1">
+                              <div className="w-44 mx-auto space-y-1 sirede-reclassificacao-box">
                                 <select value={decisaoReclass.opcao}
                                   disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
                                   onChange={(e) => setDecisoesReclass((prev) => ({ ...prev, [key]: { opcao: e.target.value as OpcaoReclassificacao, outro: prev[key]?.outro ?? '' } }))}
@@ -1213,7 +1213,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                               <span className="block mt-1 text-[9px] font-black text-orange-700">Também em reclassificação: primeiro a recuperação; fechando a nota, aparece a lista.</span>
                             )}
                             {ehRecuperacaoFinal && temRec && mostrarReclass && (
-                              <div className="w-44 mx-auto mt-1 space-y-1">
+                              <div className="w-44 mx-auto mt-1 space-y-1 sirede-reclassificacao-box">
                                 <select value={decisaoReclass.opcao}
                                   disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
                                   onChange={(e) => setDecisoesReclass((prev) => ({ ...prev, [key]: { opcao: e.target.value as OpcaoReclassificacao, outro: prev[key]?.outro ?? '' } }))}
@@ -1240,7 +1240,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                               <span className="block mt-1 text-[9px] font-bold text-slate-500">Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}</span>
                             )}
                             {podeEditarNotaRecuperacao && !alunoMatriculaEncerrada(st) && temRec && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
-                              <div className="mt-1 w-44">
+                              <div className="mt-1 w-44 sirede-reclassificacao-box">
                                 <EditorJustificativa compacto value={justificativas[key] ?? ''}
                                   onChange={(valor) => setJustificativas((prev) => ({ ...prev, [key]: valor }))}
                                   placeholder="Justificativa (inclusão manual)" />
@@ -1401,7 +1401,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-between pt-2">
+      <div className="flex items-center justify-between pt-2 sirede-acoes-salvar">
         <button
           type="button"
           onClick={onBack}

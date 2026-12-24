@@ -1176,3 +1176,110 @@ a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+/* ---------- Mobile em Avaliações/Frequência (24/12) ---------- */
+/* Celular: aluno fixo estreito para sobrar tela pras disciplinas,
+   campo tocável sem zoom automático, mini lista de reclassificação
+   cabendo na coluna e Salvar sempre à mão embaixo. */
+@media (max-width: 640px) {
+  .sirede-avaliacao { --sirede-aluno-mobile: 8.75rem; }
+  .sirede-avaliacao.space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem; }
+  .sirede-avaliacao .p-5 { padding: 0.9rem; }
+  .sirede-avaliacao .p-4 { padding: 0.85rem; }
+  /* Dados da turma em 2 colunas: nome/endereço inteiro em cima */
+  .sirede-avaliacao .grid-cols-1.md\:grid-cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .sirede-avaliacao .grid-cols-1.md\:grid-cols-3 > :first-child { grid-column: 1 / -1; }
+  /* Abas Turmas/Alunos lado a lado, sem empilhar */
+  .sirede-avaliacao-aba { min-height: 2.75rem; padding-inline: 0.5rem; }
+  /* Campo de 16px: o celular não dá zoom sozinho ao tocar */
+  .sirede-avaliacao input:not([type="checkbox"]):not([type="radio"]),
+  .sirede-avaliacao select,
+  .sirede-avaliacao textarea,
+  .sirede-avaliacao .sirede-select-botao {
+    font-size: 16px !important;
+    min-height: 2.75rem !important;
+  }
+  .sirede-avaliacao textarea { height: auto; }
+  /* Planilha: respiro menor e rolagem só dentro da caixa */
+  .sirede-avaliacao .sirede-lista-planilha-wrap {
+    max-width: calc(100vw - 1.5rem);
+    padding-inline: 0.45rem;
+    scroll-padding-left: calc(var(--sirede-aluno-mobile) + 3.1rem);
+  }
+  .sirede-avaliacao .sirede-lista-planilha { border-spacing: 0 0.55rem; }
+  .sirede-avaliacao .sirede-lista-planilha th,
+  .sirede-avaliacao .sirede-lista-planilha td {
+    padding-inline: 0.35rem !important;
+  }
+  /* Aluno fixo estreito, nome quebrando dentro do card */
+  .sirede-avaliacao .sirede-lista-planilha thead th.sticky,
+  .sirede-avaliacao .sirede-lista-planilha tbody td.sticky {
+    left: 0.45rem;
+    width: var(--sirede-aluno-mobile);
+    min-width: var(--sirede-aluno-mobile) !important;
+    max-width: var(--sirede-aluno-mobile);
+    padding-left: 0.65rem !important;
+    padding-right: 0.5rem !important;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .sirede-avaliacao .sirede-lista-planilha tbody td.sticky .font-black { font-size: 11px; }
+  /* Sit. L enxuta logo depois do aluno */
+  .sirede-avaliacao .sirede-lista-planilha thead tr:first-child th:nth-child(2),
+  .sirede-avaliacao .sirede-lista-planilha tbody td:nth-child(2) {
+    width: 2.6rem; min-width: 2.6rem; max-width: 2.6rem;
+    padding-inline: 0.2rem !important;
+  }
+  /* Cabeçalho da disciplina legível sem esticar a coluna */
+  .sirede-avaliacao .sirede-lista-planilha thead th { overflow-wrap: anywhere; }
+  .sirede-avaliacao .sirede-lista-planilha thead th button {
+    min-height: 2.75rem; white-space: normal; line-height: 1.25;
+  }
+  /* Nota/falta/TOTAL: tocável, número inteiro cabendo, coluna menor */
+  .sirede-avaliacao .sirede-lista-planilha td input.sirede-campo-numero {
+    width: 4.35rem !important;
+    min-width: 4.35rem;
+    height: 2.75rem !important;
+    padding-inline: 0.25rem !important;
+  }
+  /* Reclassificação/justificativa: caixa menor, lista tocável */
+  .sirede-avaliacao .sirede-reclassificacao-box { width: 9.75rem; max-width: 9.75rem; }
+  .sirede-avaliacao .sirede-reclassificacao-box select,
+  .sirede-avaliacao .sirede-reclassificacao-box input {
+    width: 100%; min-height: 2.75rem !important; height: auto;
+    padding-inline: 0.6rem !important;
+  }
+  .sirede-avaliacao .sirede-editor-campo { font-size: 16px; min-height: 2.75rem; }
+  .sirede-avaliacao .sirede-editor-barra button { width: 2.25rem; height: 2.25rem; min-height: 2.25rem; }
+  /* Livrinho: disciplinas em 2 colunas no celular */
+  .sirede-avaliacao .sirede-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; }
+  /* Salvar sempre à mão: barra fixa embaixo, botões dividindo a tela */
+  .sirede-avaliacao .sirede-acoes-salvar {
+    position: sticky;
+    bottom: calc(0.5rem + env(safe-area-inset-bottom));
+    z-index: 30;
+    gap: 0.6rem;
+    padding: 0.6rem;
+    background: rgb(255 255 255 / 0.94);
+    border: 1px solid #b9d0ea;
+    border-radius: 1.25rem;
+    box-shadow: 0 14px 32px rgb(8 35 77 / 0.20);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .sirede-avaliacao .sirede-acoes-salvar button {
+    flex: 1 1 0; min-width: 0; min-height: 3rem;
+    padding-inline: 0.6rem; white-space: normal; line-height: 1.25;
+    justify-content: center; text-align: center;
+  }
+}
+@media (max-width: 380px) {
+  .sirede-avaliacao { --sirede-aluno-mobile: 7.75rem; }
+  .sirede-avaliacao .sirede-reclassificacao-box { width: 9rem; max-width: 9rem; }
+  .sirede-avaliacao .sirede-lista-planilha td input.sirede-campo-numero {
+    width: 4.1rem !important; min-width: 4.1rem;
+  }
+}
