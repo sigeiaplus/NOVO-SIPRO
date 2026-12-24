@@ -885,3 +885,82 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
   border: 1px solid #b6cbe4; border-radius: 9999px; background: #fff;
   font-size: 0.85rem; font-weight: 700; color: #1e293b;
 }
+
+/* ---------- Animações simples e modernas + mobile (24/12) ---------- */
+/* Campo da recuperação final liberado (RC/RF/RP): branco, borda verde,
+   cursor de texto. Bloqueado segue cinza. */
+input.sirede-campo-recuperacao-liberado:not(:disabled) {
+  background: #fff !important; border: 1.5px solid #12a437 !important;
+  color: #0f172a !important; cursor: text;
+}
+input.sirede-campo-recuperacao-liberado:not(:disabled)::placeholder {
+  color: #0e8a2e; font-weight: 800; font-size: 0.72rem;
+}
+@keyframes sirede-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes sirede-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sirede-slide-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.sirede-servico-card, .sirede-turma-card, .sirede-dia-card, .sirede-mini-card {
+  animation: sirede-slide-up .32s ease-out backwards;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+@media (hover: hover) {
+  .sirede-turma-card:hover, .sirede-dia-card:hover {
+    transform: translateY(-2px); border-color: #12a437;
+    box-shadow: 0 10px 24px rgb(8 35 77 / .10);
+  }
+}
+.sirede-modal-fundo { animation: sirede-fade .18s ease-out backwards; }
+.sirede-modal-card { animation: sirede-pop .24s ease-out backwards; }
+.sirede-select-lista, .sirede-calendario { animation: sirede-pop .18s ease-out backwards; transform-origin: top center; }
+.sirede-toast { animation: sirede-slide-up .26s ease-out backwards; }
+.sirede-carregando { animation: sirede-fade .22s ease-out backwards; }
+a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .sirede-servico-card, .sirede-turma-card, .sirede-dia-card, .sirede-mini-card,
+  .sirede-modal-fundo, .sirede-modal-card, .sirede-select-lista,
+  .sirede-calendario, .sirede-toast, .sirede-carregando { animation: none; }
+  .sirede-turma-card:hover, .sirede-dia-card:hover { transform: none; }
+}
+
+/* Mobile: nada fora da tela, modal dentro da tela, toque fácil */
+@media (max-width: 640px) {
+  main.sirede-entrada { padding-left: .75rem; padding-right: .75rem; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  h1, h2, h3 { overflow-wrap: anywhere; }
+  button { min-height: 2.75rem; white-space: normal; }
+  td button, th button { min-height: 2.75rem; }
+  /* Modal/card sobreposto: cabe na tela, rola só dentro */
+  .sirede-modal-card {
+    width: 100%; max-height: calc(100dvh - 2rem); overflow-y: auto;
+    padding: 1.5rem 1.1rem 1rem;
+  }
+  .sirede-modal-rodape { margin: 1.25rem -1.1rem -1rem; padding: .85rem 1.1rem; flex-wrap: wrap; }
+  .sirede-modal-confirmar { flex: 1 1 auto; }
+  div.fixed.inset-0 { padding: .75rem; }
+  div.fixed.inset-0 > div {
+    max-width: calc(100vw - 1.5rem) !important;
+    max-height: calc(100dvh - 1.5rem); overflow-y: auto;
+  }
+  /* Grades largas viram 2 colunas no celular, sem espremer */
+  .grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .sirede-turmas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .sirede-turmas-lista { grid-template-columns: 1fr; }
+  .sirede-servico-card { min-height: 0; }
+  /* Planilha: rola de lado dentro da caixa, aluno legível */
+  .overflow-x-auto { max-width: calc(100vw - 1.5rem); }
+  .overflow-x-auto > table { width: max-content; min-width: 100%; }
+  td input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 2.5rem !important; height: 2.5rem; font-size: 16px !important;
+  }
+  input.sirede-campo-numero { min-width: 5.25rem; }
+  .sirede-toast-pilha { bottom: calc(.75rem + env(safe-area-inset-bottom)); }
+  .sirede-select-lista, .sirede-calendario { max-width: calc(100vw - 1rem); }
+  header { max-width: 100vw; }
+}
+@media (max-width: 380px) {
+  .sirede-turmas-grid { grid-template-columns: 1fr 1fr; }
+  .grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

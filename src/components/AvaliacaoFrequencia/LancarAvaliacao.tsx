@@ -146,7 +146,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const key = cellKey(alunoId, tdId);
     if (dbRecuperacoes[key] || incluidosRecCelula.includes(key)) return true;
     const soma = dbSomaOriginal[key];
-    if (soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual) return true;
+    // Mesma média do D: configurada, ou 60% da escala anual quando a
+    // configuração não traz média. D RC/RF e campo liberado andam juntos.
+    const mediaAnual = mediaMinimaAnual ?? (somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null);
+    if (soma !== undefined && mediaAnual !== null && soma < mediaAnual) return true;
     return faltaAcimaLimite(dbFaltasAno[key], dbDadasAno[tdId]);
   };
   // Fechamento é registro administrativo: não bloqueia a edição de notas/faltas.
@@ -915,11 +918,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                           ? rotuloDAnoTodo({
                               somaOriginal: dbSomaOriginal[key],
                               notaRecuperacao: temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) ? cell.nota : null,
-                              mediaAnual: mediaMinimaAnual,
+                              mediaAnual: mediaMinimaAnual ?? (somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null),
                               faltasAno: dbFaltasAno[key],
                               aulasDadasAno: dbDadasAno[disc.turmaDisciplinaId],
                             })
                           : rotuloD({ nota: cell.nota, media: mediaDiv, faltas: cell.falta, aulasDadas: dadas, recuperacaoFinal: ehRecuperacaoFinal });
+                        const temRec = temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) || d === 'RC' || d === 'RF' || d === 'RP';
                         const tdCls = `px-1.5 py-1.5 border border-slate-200 text-center${isSecretaria ? ' bg-amber-50' : ''}`;
                         const inputCls = 'sirede-campo-numero w-[4.75rem] px-1 py-1 text-center border border-slate-300 rounded-lg bg-white font-extrabold text-[13px] text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
                         return [
@@ -929,15 +933,15 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                           <td key={`${disc.turmaDisciplinaId}-n`} className={tdCls}>
                             <input type="number" step="0.1" min="0"
                               max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
-                              value={ehRecuperacaoFinal && !temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) ? '' : cell.nota === null ? '' : String(cell.nota)}
-                              disabled={!podeEditarTotais || alunoMatriculaEncerrada(st) || (ehRecuperacaoFinal && !temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId))}
-                              title={ehRecuperacaoFinal && !temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) ? 'Sem recuperação nesta disciplina' : undefined}
+                              value={ehRecuperacaoFinal && !temRec ? '' : cell.nota === null ? '' : String(cell.nota)}
+                              disabled={!podeEditarTotais || alunoMatriculaEncerrada(st) || (ehRecuperacaoFinal && !temRec)}
+                              title={ehRecuperacaoFinal && !temRec ? 'Sem recuperação nesta disciplina' : ehRecuperacaoFinal ? 'Lançar nota da recuperação final' : undefined}
                               onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
-                              placeholder="-" aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${notaAbaixoMedia(cell.nota, mediaDiv) ? ' sirede-numero-vermelho' : ''}`} />
+                              placeholder={ehRecuperacaoFinal && temRec ? 'Lançar' : '-'} aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${ehRecuperacaoFinal && temRec ? ' sirede-campo-recuperacao-liberado' : ''}`} />
                             {ehRecuperacaoFinal && (
                               <span className="block mt-1 text-[9px] font-bold text-slate-500">Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}</span>
                             )}
-                            {podeEditarNotaRecuperacao && !alunoMatriculaEncerrada(st) && temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
+                            {podeEditarNotaRecuperacao && !alunoMatriculaEncerrada(st) && temRec && precisaJustificativa(st.id, disc.turmaDisciplinaId) && (
                               <div className="mt-1 w-44">
                                 <EditorJustificativa compacto value={justificativas[key] ?? ''}
                                   onChange={(valor) => setJustificativas((prev) => ({ ...prev, [key]: valor }))}
