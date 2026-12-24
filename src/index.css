@@ -794,6 +794,71 @@ input[type="number"].sirede-campo-numero { -moz-appearance: textfield; appearanc
 input[type="number"].sirede-campo-numero { font-size: 0.875rem !important; }
 input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: #f1f5f9; }
 
+/* Planilha em listas sem linhas: aluno a esquerda, disciplinas em
+   colunas e D/nota/faltas embaixo de cada disciplina. Cada aluno e
+   uma faixa separada, sem grade de tabela. */
+.sirede-lista-planilha-wrap {
+  background: #eef4fb;
+  padding: 0.35rem 0.75rem 0.75rem;
+}
+.sirede-lista-planilha {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate !important;
+  border-spacing: 0 0.45rem;
+}
+.sirede-lista-planilha th,
+.sirede-lista-planilha td {
+  border: 0 !important;
+}
+.sirede-lista-planilha thead th {
+  background: #dbe7f5;
+  color: #0c326f;
+  vertical-align: middle;
+}
+.sirede-lista-planilha thead tr:last-child th {
+  background: #eef4fb;
+}
+.sirede-lista-planilha thead tr:first-child th:first-child {
+  border-radius: 1rem 0 0 1rem;
+}
+.sirede-lista-planilha thead tr:first-child th:last-child {
+  border-radius: 0 1rem 0 0;
+}
+.sirede-lista-planilha thead tr:last-child th:last-child {
+  border-radius: 0 0 1rem 0;
+}
+.sirede-lista-planilha tbody td {
+  background: #ffffff;
+  vertical-align: middle;
+}
+.sirede-lista-planilha tbody tr:nth-child(even) td {
+  background: #f7faff;
+}
+.sirede-lista-planilha tbody tr:hover td {
+  background: #eef7f0;
+}
+.sirede-lista-planilha tbody tr.bg-slate-100 td {
+  background: #eef2f7;
+}
+.sirede-lista-planilha tbody td.bg-amber-50 {
+  background: #fffbeb;
+}
+.sirede-lista-planilha tbody td:first-child {
+  border-radius: 1rem 0 0 1rem;
+  z-index: 2;
+}
+.sirede-lista-planilha tbody td:last-child {
+  border-radius: 0 1rem 1rem 0;
+}
+.sirede-lista-planilha tbody td.sticky {
+  box-shadow: 8px 0 14px -12px rgb(12 50 111 / 0.45), 0 1px 5px rgb(12 50 111 / 0.07);
+}
+@media (max-width: 640px) {
+  .sirede-lista-planilha-wrap { padding-inline: 0.45rem; }
+  .sirede-lista-planilha { border-spacing: 0 0.35rem; }
+}
+
 /* Justificativa com formatacao */
 .sirede-editor-justificativa { border: 1px solid #f59e0b; border-radius: 0.75rem; background: #fffbeb; overflow: hidden; text-align: left; }
 .sirede-editor-barra { display: flex; gap: 0.15rem; padding: 0.25rem 0.35rem; border-bottom: 1px solid #fde68a; background: #fef3c7; }

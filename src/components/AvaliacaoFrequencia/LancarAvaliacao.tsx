@@ -905,11 +905,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         {isLoadingGrid ? (
           <CarregandoPadrao tela="totais e frequência" className="my-6" />
         ) : (
-          <div className="overflow-x-auto" onKeyDown={enterParaBaixo}>
+          <div className="overflow-x-auto sirede-lista-planilha-wrap" onKeyDown={enterParaBaixo}>
             {alunosPlanilha.length === 0 ? (
               <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="sirede-lista-planilha text-left text-xs">
                 <thead>
                   <tr className="bg-sky-100 text-sky-950">
                     <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
