@@ -269,11 +269,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         resDisc.data.forEach((disc) => {
           const key = cellKey(aluno.id, disc.turmaDisciplinaId);
           const aulasDadas = aulasInfo.aulasDadasMap[disc.turmaDisciplinaId] ?? 0;
-          // Na recuperação final o campo é a nota da recuperação já
-          // registrada (não a nota considerada); sem registro, mostra o
-          // total oficial existente, se houver.
+          // Na recuperação final o campo é só a nota da recuperação já
+          // registrada. Sem registro fica vazio: nunca mandar o total
+          // oficial como se fosse nota de recuperação, principalmente
+          // em disciplina sem recuperação para aquele aluno.
           const notaInicial = divisaoAtual.recuperacaoFinal
-            ? resRecFinal?.registros[key]?.notaRecuperacao ?? totaisMap[key]?.total ?? null
+            ? resRecFinal?.registros[key]?.notaRecuperacao ?? null
             : totaisMap[key]?.total ?? null;
           notasIniciais[key] = notaInicial;
           initialCells[key] = {
@@ -400,6 +401,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     for (const aluno of displayStudents) {
       if (alunoMatriculaEncerrada(aluno)) continue;
       for (const disc of dbDisciplinas) {
+        // Sem recuperação naquela disciplina, nada é enviado: campo
+        // bloqueado não vira nota de recuperação ao salvar.
+        if (!temRecuperacaoNaDisciplina(aluno.id, disc.turmaDisciplinaId)) continue;
         const key = cellKey(aluno.id, disc.turmaDisciplinaId);
         const nota = cells[key]?.nota ?? null;
         if (nota !== (dbNotasIniciais[key] ?? null)) {
@@ -525,7 +529,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const alteradas = notasRecuperacaoAlteradas();
     let recuperacoesGravadas = 0;
     const falhasRecuperacao: string[] = [];
-    // Tabelinha do card de resultado: aluno | disciplina | resultado.
+    // Tabela do card de resultado: aluno | disciplina | resultado.
     const linhasRecuperacao: LinhaTabelaToast[] = [];
     for (const item of alteradas) {
       if (item.nota === null) continue;
@@ -575,7 +579,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     if (falhasRecuperacao.length > 0) {
       houveErro = true;
       mensagens.push(
-        `Recuperação final não gravada para ${falhasRecuperacao.length} aluno(s)/disciplina(s) — veja na tabelinha.`
+        `Recuperação final não gravada para ${falhasRecuperacao.length} aluno(s)/disciplina(s).`
       );
     }
 
@@ -638,7 +642,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     setIsSaving(false);
 
     if (linhasRecuperacao.length > 0) {
-      // Resultado da recuperação em tabelinha no card (rola dentro,
+      // Resultado da recuperação em tabela no card (rola dentro,
       // cabe na tela sem reduzir o zoom), resumo curto em cima.
       mostrarToast(mensagens.join(' '), houveErro ? 'warning' : 'success', undefined, linhasRecuperacao);
     } else if (houveErro) {
