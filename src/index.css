@@ -795,68 +795,117 @@ input[type="number"].sirede-campo-numero { font-size: 0.875rem !important; }
 input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: #f1f5f9; }
 
 /* Planilha em listas sem linhas: aluno a esquerda, disciplinas em
-   colunas e D/nota/faltas embaixo de cada disciplina. Cada aluno e
-   uma faixa separada, sem grade de tabela. */
+   colunas e D/nota/faltas embaixo de cada disciplina. Cada linha de
+   aluno e um card inteiro, fechado, no mesmo formato das colunas. */
 .sirede-lista-planilha-wrap {
-  background: #eef4fb;
-  padding: 0.35rem 0.75rem 0.75rem;
+  background: #e8f0f9;
+  padding: 0.5rem 0.85rem 0.9rem;
 }
 .sirede-lista-planilha {
   width: max-content;
   min-width: 100%;
   border-collapse: separate !important;
-  border-spacing: 0 0.45rem;
+  border-spacing: 0 0.7rem;
 }
 .sirede-lista-planilha th,
 .sirede-lista-planilha td {
   border: 0 !important;
 }
+/* Cabecalho tambem fechado como um card so, acima dos cards dos alunos. */
 .sirede-lista-planilha thead th {
   background: #dbe7f5;
   color: #0c326f;
   vertical-align: middle;
-}
-.sirede-lista-planilha thead tr:last-child th {
-  background: #eef4fb;
+  border-top: 1px solid #b9cfe8 !important;
+  border-bottom: 1px solid #b9cfe8 !important;
+  box-shadow: 0 5px 12px -9px rgb(12 50 111 / 0.45);
 }
 .sirede-lista-planilha thead tr:first-child th:first-child {
-  border-radius: 1rem 0 0 1rem;
+  border-left: 1px solid #b9cfe8 !important;
+  border-radius: 1.1rem 0 0 1.1rem;
 }
 .sirede-lista-planilha thead tr:first-child th:last-child {
-  border-radius: 0 1rem 0 0;
+  border-right: 1px solid #b9cfe8 !important;
+  border-radius: 0 1.1rem 0 0;
 }
 .sirede-lista-planilha thead tr:last-child th:last-child {
-  border-radius: 0 0 1rem 0;
+  border-right: 1px solid #b9cfe8 !important;
+  border-radius: 0 0 1.1rem 0;
 }
+/* A linha inteira e o card: mesmo fundo, borda em volta e sombra. */
 .sirede-lista-planilha tbody td {
   background: #ffffff;
   vertical-align: middle;
-}
-.sirede-lista-planilha tbody tr:nth-child(even) td {
-  background: #f7faff;
+  padding-top: 0.7rem !important;
+  padding-bottom: 0.7rem !important;
+  border-top: 1px solid #c9d9ec !important;
+  border-bottom: 1px solid #c9d9ec !important;
+  box-shadow: 0 7px 16px -11px rgb(12 50 111 / 0.5);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .sirede-lista-planilha tbody tr:hover td {
-  background: #eef7f0;
+  background: #f2f8f3;
+  border-top-color: #9fd3ab !important;
+  border-bottom-color: #9fd3ab !important;
+}
+.sirede-lista-planilha tbody tr:focus-within td {
+  background: #f2f8f3;
+  border-top-color: #12a437 !important;
+  border-bottom-color: #12a437 !important;
 }
 .sirede-lista-planilha tbody tr.bg-slate-100 td {
   background: #eef2f7;
+  border-top-color: #cbd5e1 !important;
+  border-bottom-color: #cbd5e1 !important;
 }
+/* Total da Secretaria nao quebra o card com fundo de outra cor;
+   o aviso continua no rotulo "Secretaria" dentro da celula. */
 .sirede-lista-planilha tbody td.bg-amber-50 {
-  background: #fffbeb;
+  background: #ffffff;
+}
+.sirede-lista-planilha tbody tr:hover td.bg-amber-50,
+.sirede-lista-planilha tbody tr:focus-within td.bg-amber-50 {
+  background: #f2f8f3;
+}
+.sirede-lista-planilha tbody tr.bg-slate-100 td.bg-amber-50 {
+  background: #eef2f7;
 }
 .sirede-lista-planilha tbody td:first-child {
-  border-radius: 1rem 0 0 1rem;
+  border-left: 1px solid #c9d9ec !important;
+  border-radius: 1.1rem 0 0 1.1rem;
+  padding-left: 1rem !important;
   z-index: 2;
 }
 .sirede-lista-planilha tbody td:last-child {
-  border-radius: 0 1rem 1rem 0;
+  border-right: 1px solid #c9d9ec !important;
+  border-radius: 0 1.1rem 1.1rem 0;
+  padding-right: 1rem !important;
 }
+.sirede-lista-planilha tbody tr:hover td:first-child,
+.sirede-lista-planilha tbody tr:focus-within td:first-child {
+  border-left-color: #12a437 !important;
+}
+.sirede-lista-planilha tbody tr:hover td:last-child,
+.sirede-lista-planilha tbody tr:focus-within td:last-child {
+  border-right-color: #12a437 !important;
+}
+.sirede-lista-planilha tbody tr.bg-slate-100 td:first-child {
+  border-left-color: #cbd5e1 !important;
+}
+.sirede-lista-planilha tbody tr.bg-slate-100 td:last-child {
+  border-right-color: #cbd5e1 !important;
+}
+/* Nome do aluno fixo ao rolar de lado, com o mesmo fundo do card. */
 .sirede-lista-planilha tbody td.sticky {
-  box-shadow: 8px 0 14px -12px rgb(12 50 111 / 0.45), 0 1px 5px rgb(12 50 111 / 0.07);
+  box-shadow: 10px 0 16px -13px rgb(12 50 111 / 0.55), 0 7px 16px -11px rgb(12 50 111 / 0.5);
 }
 @media (max-width: 640px) {
-  .sirede-lista-planilha-wrap { padding-inline: 0.45rem; }
-  .sirede-lista-planilha { border-spacing: 0 0.35rem; }
+  .sirede-lista-planilha-wrap { padding-inline: 0.5rem; }
+  .sirede-lista-planilha { border-spacing: 0 0.55rem; }
+  .sirede-lista-planilha tbody td {
+    padding-top: 0.6rem !important;
+    padding-bottom: 0.6rem !important;
+  }
 }
 
 /* Justificativa com formatacao */
