@@ -895,12 +895,27 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
 .sirede-lista-planilha tbody tr.bg-slate-100 td:last-child {
   border-right-color: #cbd5e1 !important;
 }
-/* Nome do aluno fixo ao rolar de lado, com o mesmo fundo do card. */
+/* Nome do aluno fixo ao rolar de lado, com o mesmo fundo do card.
+   Ele para na margem interna do wrap e uma faixa opaca na cor do
+   fundo cobre o vao a esquerda: nada do que rola por baixo (selo
+   AP/RC e afins) escapa pelo canto esquerdo do card. */
+.sirede-lista-planilha thead th.sticky,
 .sirede-lista-planilha tbody td.sticky {
-  box-shadow: 10px 0 16px -13px rgb(12 50 111 / 0.55), 0 7px 16px -11px rgb(12 50 111 / 0.5);
+  left: 0.85rem;
+}
+.sirede-lista-planilha thead th.sticky {
+  z-index: 3;
+  box-shadow: -0.9rem 0 0 #e8f0f9, 0 5px 12px -9px rgb(12 50 111 / 0.45);
+}
+.sirede-lista-planilha tbody td.sticky {
+  box-shadow: -0.9rem 0 0 #e8f0f9, 10px 0 16px -13px rgb(12 50 111 / 0.55), 0 7px 16px -11px rgb(12 50 111 / 0.5);
 }
 @media (max-width: 640px) {
   .sirede-lista-planilha-wrap { padding-inline: 0.5rem; }
+  .sirede-lista-planilha thead th.sticky,
+  .sirede-lista-planilha tbody td.sticky { left: 0.5rem; }
+  .sirede-lista-planilha thead th.sticky { box-shadow: -0.55rem 0 0 #e8f0f9, 0 5px 12px -9px rgb(12 50 111 / 0.45); }
+  .sirede-lista-planilha tbody td.sticky { box-shadow: -0.55rem 0 0 #e8f0f9, 10px 0 16px -13px rgb(12 50 111 / 0.55), 0 7px 16px -11px rgb(12 50 111 / 0.5); }
   .sirede-lista-planilha { border-spacing: 0 0.55rem; }
   .sirede-lista-planilha tbody td {
     padding-top: 0.6rem !important;
