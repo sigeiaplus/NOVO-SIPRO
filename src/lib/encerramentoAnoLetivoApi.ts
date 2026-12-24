@@ -1013,10 +1013,14 @@ export async function analisarTurmaEncerramento(
       ? roundTo((freqAluno!.presencas / totalFreq) * 100, 2)
       : null;
     const reclassificacao = frequenciaPercentual !== null && frequenciaPercentual < frequenciaMinima;
+    const todasAprovadas = disciplinasResultado.every((d) => d.aprovado === true);
+    // Nota abaixo da média e frequência abaixo do mínimo são pendências
+    // separadas: primeiro a recuperação pela nota. Reclassificação só é
+    // o resultado quando a nota já fechou e sobra decidir a frequência.
     const resultado: AnaliseAluno['resultado'] = apto
-      ? reclassificacao
+      ? reclassificacao && todasAprovadas
         ? 'Reclassificação'
-        : disciplinasResultado.every((d) => d.aprovado === true)
+        : todasAprovadas
           ? 'Aprovado'
           : 'Reprovado'
       : null;
@@ -1091,6 +1095,10 @@ export async function encerrarAlunos(params: {
     opcao: OpcaoResultadoFinalAlterado;
     divisaoRecuperacaoFinalId?: string | null;
   }>;
+  /** Decisão de reclassificação por aluno com frequência abaixo do
+   *  mínimo e nota fechada: apto a passar mesmo com as faltas, ou não.
+   *  Não altera nota nem abona falta; fica registrada com a justificativa. */
+  decisoesReclassificacao?: Record<string, 'apto' | 'nao-apto'>;
   usuario: UsuarioResponsavelEncerramento | null | undefined;
   escolaNome?: string | null;
 }): Promise<{ success: boolean; error: string | null; data: EncerramentoRegistro[] }> {
@@ -1278,11 +1286,34 @@ export async function encerrarAlunos(params: {
     });
   }
 
+  // Reclassificação exige decisão expressa na tela de justificativas.
+  for (const item of analisesSelecionadas) {
+    const aluno = item.aluno!;
+    if (aluno.resultado === 'Reclassificação' && !params.decisoesReclassificacao?.[aluno.alunoId]) {
+      return {
+        success: false,
+        error: `${aluno.nome}: frequência abaixo de ${aluno.frequenciaMinima}% — decida na justificativa se está apto ou não apto à reclassificação antes de encerrar.`,
+        data: [],
+      };
+    }
+  }
+
   const agora = new Date().toISOString();
 
   const rows = analisesSelecionadas.map((item) => {
     const aluno = item.aluno!;
     const alteracao = alteracaoPorAluno.get(aluno.alunoId) ?? null;
+    const decisaoReclassificacao = aluno.resultado === 'Reclassificação'
+      ? params.decisoesReclassificacao?.[aluno.alunoId] ?? null
+      : null;
+    const situacaoReclassificacao = decisaoReclassificacao === 'apto'
+      ? 'Aprovado'
+      : decisaoReclassificacao === 'nao-apto'
+        ? 'Reprovado'
+        : aluno.resultado;
+    const registroReclassificacao = decisaoReclassificacao
+      ? `\n[Reclassificação de ${aluno.nome}: ${decisaoReclassificacao === 'apto' ? 'apto a passar de ano mesmo com frequência de' : 'não apto a passar de ano com frequência de'} ${aluno.frequenciaPercentual ?? '—'}% (mínimo ${aluno.frequenciaMinima}%). Nota e faltas mantidas como estão, sem abono.]`
+      : '';
     return {
       escola_id: params.escolaId,
       escola_nome: params.escolaNome ?? null,
@@ -1295,10 +1326,10 @@ export async function encerrarAlunos(params: {
       aluno_nome: aluno.nome,
       // situacao_final guarda a base (Aprovado/Reprovado/Reclassificação);
       // o rótulo completo vai na coluna própria e em resultado_utilizado.
-      situacao_final: alteracao ? situacaoBaseResultadoAlterado(alteracao.opcao) : aluno.resultado,
-      justificativa: alteracao
-        ? `${justificativa}\n[Resultado final alterado de ${aluno.nome}: ${alteracao.rotulo}. Resultado calculado: ${alteracao.resultadoCalculado ?? '—'}.]`
-        : justificativa,
+      situacao_final: alteracao ? situacaoBaseResultadoAlterado(alteracao.opcao) : situacaoReclassificacao,
+      justificativa: `${justificativa}${registroReclassificacao}${alteracao
+        ? `\n[Resultado final alterado de ${aluno.nome}: ${alteracao.rotulo}. Resultado calculado: ${alteracao.resultadoCalculado ?? '—'}.]`
+        : ''}`,
       resultado_final_alterado: alteracao?.rotulo ?? null,
       media_minima_anual: analise.parametro.mediaMinimaAnual,
       resultado_utilizado: {
@@ -1318,7 +1349,8 @@ export async function encerrarAlunos(params: {
         frequenciaPercentual: aluno.frequenciaPercentual,
         frequenciaMinima: aluno.frequenciaMinima,
         reclassificacaoFrequencia: aluno.reclassificacao,
-        regraFrequencia: `frequência abaixo de ${aluno.frequenciaMinima}% = reclassificação (LDB)`,
+        decisaoReclassificacao,
+        regraFrequencia: `frequência abaixo de ${aluno.frequenciaMinima}% = reclassificação decidida no Encerramento, sem alterar nota e sem abonar falta`,
         disciplinas: aluno.disciplinas,
         avisos: analise.avisos,
       },

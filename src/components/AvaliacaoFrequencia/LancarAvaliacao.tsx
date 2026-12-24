@@ -131,26 +131,26 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     somaMaximaAnual > 0 ? somaMaximaAnual : divisaoAtual?.valorDivisao ?? 100;
   // Justificativa é só da inclusão manual: aluno incluído pelo card
   // nesta sessão ou recuperação já registrada com justificativa.
-  // Elegível automática (abaixo da média OU frequência estourada) e
-  // disciplina sem recuperação não mostram campo de justificativa.
+  // Elegível automática (só abaixo da média) e disciplina sem
+  // recuperação não mostram campo de justificativa. Frequência abaixo
+  // de 75% é reclassificação no Encerramento, sem nota aqui.
   const precisaJustificativa = (alunoId: string, tdId: string) => {
     if (!ehRecuperacaoFinal) return false;
     const key = cellKey(alunoId, tdId);
     return incluidosRecCelula.includes(key) || !!dbRecuperacoes[key]?.justificativa;
   };
-  // Recuperação naquela disciplina: abaixo da média, frequência estourada,
-  // já registrada ou incluído manualmente. Sem isso, sem campo de
-  // justificativa e nota bloqueada naquela disciplina.
+  // Recuperação naquela disciplina: só nota abaixo da média, inclusão
+  // manual ou registro manual já existente. RF (frequência) não libera
+  // campo de nota: reclassificação é decidida no Encerramento.
   const temRecuperacaoNaDisciplina = (alunoId: string, tdId: string) => {
     if (!ehRecuperacaoFinal) return true;
     const key = cellKey(alunoId, tdId);
-    if (dbRecuperacoes[key] || incluidosRecCelula.includes(key)) return true;
+    if (incluidosRecCelula.includes(key) || dbRecuperacoes[key]?.justificativa) return true;
     const soma = dbSomaOriginal[key];
     // Mesma média do D: configurada, ou 60% da escala anual quando a
-    // configuração não traz média. D RC/RF e campo liberado andam juntos.
+    // configuração não traz média. D RC e campo liberado andam juntos.
     const mediaAnual = mediaMinimaAnual ?? (somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null);
-    if (soma !== undefined && mediaAnual !== null && soma < mediaAnual) return true;
-    return faltaAcimaLimite(dbFaltasAno[key], dbDadasAno[tdId]);
+    return soma !== undefined && mediaAnual !== null && soma < mediaAnual;
   };
   // Fechamento é registro administrativo: não bloqueia a edição de notas/faltas.
   const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
@@ -323,16 +323,16 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
   const displayStudents = student ? dbStudents.filter((s) => s.id === student.id) : dbStudents;
   // Recuperação final (fluxo SIDEGE): a planilha mostra só quem está
-  // abaixo da média anual ou da frequência, quem já tem recuperação
-  // registrada e quem foi incluído manualmente com justificativa.
+  // abaixo da média anual, quem já tem recuperação manual registrada e
+  // quem foi incluído manualmente com justificativa. RF não entra aqui.
   const disciplinasVisiveisRec = disciplinaSelecionada ? dbDisciplinas.filter((d) => d.nome === disciplinaSelecionada.nome) : dbDisciplinas;
   const elegivelRecuperacao = (alunoId: string) =>
     disciplinasVisiveisRec.some((disc) => {
       const key = cellKey(alunoId, disc.turmaDisciplinaId);
-      if (dbRecuperacoes[key]) return true;
+      if (dbRecuperacoes[key]?.justificativa) return true;
       const soma = dbSomaOriginal[key];
-      if (soma !== undefined && mediaMinimaAnual !== null && soma < mediaMinimaAnual) return true;
-      return faltaAcimaLimite(dbFaltasAno[key], dbDadasAno[disc.turmaDisciplinaId]);
+      const mediaAnual = mediaMinimaAnual ?? (somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null);
+      return soma !== undefined && mediaAnual !== null && soma < mediaAnual;
     });
   const alunosPlanilha = ehRecuperacaoFinal
     ? displayStudents.filter((st) => elegivelRecuperacao(st.id) || incluidosRec.includes(st.id))
@@ -906,7 +906,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         ) : (
           <div className="overflow-x-auto" onKeyDown={enterParaBaixo}>
             {alunosPlanilha.length === 0 ? (
-              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média ou da frequência nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
+              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
             ) : (
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -954,7 +954,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                               aulasDadasAno: dbDadasAno[disc.turmaDisciplinaId],
                             })
                           : rotuloD({ nota: cell.nota, media: mediaDiv, faltas: cell.falta, aulasDadas: dadas, recuperacaoFinal: ehRecuperacaoFinal });
-                        const temRec = temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId) || d === 'RC' || d === 'RF' || d === 'RP';
+                        const temRec = temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId);
                         const tdCls = `px-1.5 py-1.5 border border-slate-200 text-center${isSecretaria ? ' bg-amber-50' : ''}`;
                         const inputCls = 'sirede-campo-numero w-[4.75rem] px-1 py-1 text-center border border-slate-300 rounded-lg bg-white font-extrabold text-[13px] text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
                         return [
@@ -1002,7 +1002,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="bg-white rounded-2xl border border-sky-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">Incluir aluno na recuperação final</h3>
-            <p className="text-[11px] text-slate-500">Acima aparecem só os alunos abaixo da média ou da frequência. Para incluir outro, clique em Incluir.</p>
+            <p className="text-[11px] text-slate-500">Acima aparecem só os alunos abaixo da média. Frequência abaixo de 75% é reclassificação no Encerramento, sem nota aqui. Para incluir outro, clique em Incluir.</p>
           </div>
           <button type="button" disabled={alunosParaIncluirRec.length === 0}
             onClick={() => { setIncluirAberto(true); setDiscIncluirRec(disciplinasVisiveis[0]?.turmaDisciplinaId ?? ''); setAlunoIncluirRec(''); setJustificativaInclusao(''); }}

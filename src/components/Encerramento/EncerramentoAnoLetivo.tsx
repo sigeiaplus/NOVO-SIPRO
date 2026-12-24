@@ -167,6 +167,10 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   // Alteração manual do resultado final por aluno: valor = opção ou
   // "aprovado-recuperacao-final:<divisaoId>". Vazio = resultado calculado.
   const [alteracoes, setAlteracoes] = useState<Record<string, string>>({});
+  // Decisão de reclassificação (frequência abaixo do mínimo, nota
+  // fechada): apto ou não apto a passar mesmo com as faltas. Fica na
+  // tela de justificativas e não altera nota nem abona falta.
+  const [decisoesReclassificacao, setDecisoesReclassificacao] = useState<Record<string, 'apto' | 'nao-apto'>>({});
   // Olho (notas/faltas/situação) + observações do aluno.
   const [alunoOlho, setAlunoOlho] = useState<AnaliseAluno | null>(null);
   const [abaOlho, setAbaOlho] = useState<'notas' | 'observacoes'>('notas');
@@ -221,6 +225,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     setJustificativa('');
     setErroAcao(null);
     setAlteracoes({});
+    setDecisoesReclassificacao({});
     setAlunoOlho(null);
     carregarTurmas();
     carregarEncerramentos();
@@ -257,6 +262,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       setSelecionados(new Set());
       setErroAcao(null);
       setAlteracoes({});
+    setDecisoesReclassificacao({});
       const res = await analisarTurmaEncerramento(turma.id, escolaId);
       setLoadingAnalise(false);
       if (res.error || !res.data) {
@@ -520,11 +526,18 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   };
 
   const justificativaTrim = textoPuroJustificativa(justificativa);
+  const reclassificacaoSelecionados = alunos.filter(
+    (a) => selecionados.has(a.alunoId) && a.resultado === 'Reclassificação'
+  );
+  const reclassificacaoSemDecisao = reclassificacaoSelecionados.filter(
+    (a) => !decisoesReclassificacao[a.alunoId]
+  );
   const podeConfirmar =
     tabelaExiste &&
     mostrarTelaEncerrar &&
     selecionados.size > 0 &&
     justificativaTrim.length > 0 &&
+    reclassificacaoSemDecisao.length === 0 &&
     !salvando &&
     !!turmaSelecionada;
   // Fluxo único: Atenção nomeando aluno(s) e alteração de resultado final,
@@ -536,9 +549,12 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       .filter((a) => selecionados.has(a.alunoId))
       .map((a) => {
         const alt = alteracaoDe(a.alunoId);
-        return alt
-          ? `${a.nome} — ${alt.rotulo} (calculado: ${a.resultado ?? '—'})`
-          : `${a.nome} — ${a.resultado ?? '—'}`;
+        if (alt) return `${a.nome} — ${alt.rotulo} (calculado: ${a.resultado ?? '—'})`;
+        if (a.resultado === 'Reclassificação') {
+          const decisao = decisoesReclassificacao[a.alunoId];
+          return `${a.nome} — Reclassificação: ${decisao === 'apto' ? 'apto a passar mesmo com as faltas' : 'não apto a passar com as faltas'} (frequência ${a.frequenciaPercentual ?? '—'}%, mínimo ${a.frequenciaMinima}%; nota e faltas mantidas)`;
+        }
+        return `${a.nome} — ${a.resultado ?? '—'}`;
       });
     detalhes.push(`Justificativa: ${justificativaTrim}`);
     const mensagem = alteracoesSelecionadas.length > 0
@@ -596,6 +612,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       alunoIds: [...selecionados],
       justificativa,
       alteracoesResultadoFinal,
+      decisoesReclassificacao,
       usuario: currentUser
         ? {
             id: currentUser.id,
@@ -619,6 +636,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
     setSelecionados(new Set());
     setJustificativa('');
     setAlteracoes({});
+    setDecisoesReclassificacao({});
     await carregarEncerramentos();
     await analisarTurma(turmaSelecionada);
   };
@@ -1062,6 +1080,41 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 histórico de outros anos é preservado.
               </p>
             </div>
+            {reclassificacaoSelecionados.length > 0 && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-2">
+                <p className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider">
+                  Reclassificação por frequência
+                </p>
+                <p className="text-[11px] font-semibold text-amber-800">
+                  Nota fechada e frequência abaixo do mínimo: decida se o aluno está apto a passar
+                  de ano mesmo com as faltas. Não muda nota e não abona falta.
+                </p>
+                {reclassificacaoSelecionados.map((a) => (
+                  <div key={a.alunoId} className="flex items-center justify-between gap-2 flex-wrap bg-white border border-amber-200 rounded-xl px-3 py-2">
+                    <span className="text-[11px] font-bold text-slate-800">
+                      {a.nome} — frequência {a.frequenciaPercentual?.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) ?? '—'}% (mínimo {a.frequenciaMinima}%)
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <button type="button"
+                        onClick={() => setDecisoesReclassificacao((prev) => ({ ...prev, [a.alunoId]: 'apto' }))}
+                        className={`min-h-11 px-3 py-2 rounded-full text-[11px] font-extrabold cursor-pointer ${decisoesReclassificacao[a.alunoId] === 'apto' ? 'bg-emerald-600 text-white' : 'bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50'}`}>
+                        Apto
+                      </button>
+                      <button type="button"
+                        onClick={() => setDecisoesReclassificacao((prev) => ({ ...prev, [a.alunoId]: 'nao-apto' }))}
+                        className={`min-h-11 px-3 py-2 rounded-full text-[11px] font-extrabold cursor-pointer ${decisoesReclassificacao[a.alunoId] === 'nao-apto' ? 'bg-rose-600 text-white' : 'bg-white border border-rose-300 text-rose-800 hover:bg-rose-50'}`}>
+                        Não apto
+                      </button>
+                    </span>
+                  </div>
+                ))}
+                {reclassificacaoSemDecisao.length > 0 && (
+                  <p className="text-[10px] font-bold text-amber-800">
+                    Falta decidir: {reclassificacaoSemDecisao.map((a) => a.nome).join(', ')}.
+                  </p>
+                )}
+              </div>
+            )}
             {erroAcao && (
               <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-[11px] text-rose-800 font-bold flex items-start gap-2">
                 <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1070,7 +1123,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             )}
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <p className="text-[10px] text-slate-500 font-semibold">
-                A confirmação exige aluno selecionado e justificativa preenchida.
+                A confirmação exige aluno selecionado, justificativa preenchida e decisão de reclassificação quando houver.
                 {!tabelaExiste ? ' O registro está bloqueado até aplicar o SQL proposto.' : ''}
               </p>
               <button

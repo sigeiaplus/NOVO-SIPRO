@@ -74,10 +74,15 @@ export function rotuloDAnoTodo(params: {
 }): RotuloD {
   const { somaOriginal, notaRecuperacao, mediaAnual, faltasAno, aulasDadasAno } = params;
   if (somaOriginal === null || somaOriginal === undefined || !Number.isFinite(somaOriginal) || !mediaAnual) return '-';
+  // Nota e frequência pendentes: primeiro a recuperação (RC/RP). RF só
+  // aparece quando a nota já fechou e sobra a reclassificação, que é
+  // decidida no Encerramento, sem campo de nota e sem abonar falta.
+  if (somaOriginal < mediaAnual) {
+    if (notaRecuperacao === null || notaRecuperacao === undefined || !Number.isFinite(notaRecuperacao)) return 'RC';
+    if (Math.max(somaOriginal, notaRecuperacao) < mediaAnual) return 'RP';
+  }
   if (faltaAcimaLimite(faltasAno, aulasDadasAno)) return 'RF';
-  if (somaOriginal >= mediaAnual) return 'AP';
-  if (notaRecuperacao === null || notaRecuperacao === undefined || !Number.isFinite(notaRecuperacao)) return 'RC';
-  return Math.max(somaOriginal, notaRecuperacao) >= mediaAnual ? 'AP' : 'RP';
+  return 'AP';
 }
 export const tituloRotuloD: Record<RotuloD, string> = {
   AP: 'Aprovado no ano',
