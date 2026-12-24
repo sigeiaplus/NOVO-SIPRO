@@ -9,6 +9,16 @@ export interface ToastGlobalDetalhe {
   mensagem: string;
   tipo: TipoToast;
   titulo?: string;
+  /** Tabelinha do resultado (recuperação final): aluno, disciplina, resultado. */
+  tabela?: LinhaTabelaToast[];
+}
+
+export interface LinhaTabelaToast {
+  aluno: string;
+  disciplina: string;
+  resultado: string;
+  motivo?: string;
+  ok?: boolean;
 }
 
 export const EVENTO_TOAST_SIREDE = 'sirede:toast';
@@ -20,10 +30,15 @@ export function limparMensagemToast(mensagem: string): string {
     .trim();
 }
 
-export function mostrarToast(mensagem: string, tipo: TipoToast = 'success', titulo?: string): void {
+export function mostrarToast(
+  mensagem: string,
+  tipo: TipoToast = 'success',
+  titulo?: string,
+  tabela?: LinhaTabelaToast[]
+): void {
   const texto = limparMensagemToast(mensagem);
   if (!texto || typeof window === 'undefined') return;
-  const detalhe: ToastGlobalDetalhe = { mensagem: texto, tipo, titulo };
+  const detalhe: ToastGlobalDetalhe = { mensagem: texto, tipo, titulo, tabela };
   window.dispatchEvent(new CustomEvent<ToastGlobalDetalhe>(EVENTO_TOAST_SIREDE, { detail: detalhe }));
 }
 

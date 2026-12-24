@@ -227,6 +227,7 @@ export const ToastGlobalHost: React.FC = () => {
               <Megaphone className="w-9 h-9" />
             </span>
             <p className={`sirede-modal-titulo ${confirmacao.variante === 'vermelho' ? 'sirede-modal-titulo-vermelho' : 'sirede-modal-titulo-atencao'}`}>{confirmacao.titulo || 'Atenção'}</p>
+            <div className="sirede-modal-corpo">
             <p className="sirede-modal-mensagem">{confirmacao.mensagem}</p>
             {confirmacao.detalhes && confirmacao.detalhes.length > 0 && (
               <ul className="sirede-modal-detalhes">
@@ -253,6 +254,7 @@ export const ToastGlobalHost: React.FC = () => {
                 </select>
               </label>
             )}
+            </div>
             <div className="sirede-modal-rodape">
               <button type="button" className="sirede-modal-cancelar" onClick={cancelar}>Cancelar</button>
               <button
@@ -271,7 +273,7 @@ export const ToastGlobalHost: React.FC = () => {
 
       {!confirmacao && atual && (
         <div className="sirede-modal-fundo" role="alertdialog" aria-modal="true" aria-label={atual.titulo || TITULOS[atual.tipo]}>
-          <div className="sirede-modal-card">
+          <div className={`sirede-modal-card ${atual.tabela && atual.tabela.length > 0 ? 'sirede-modal-card-largo' : ''}`}>
             <button type="button" className="sirede-modal-x" onClick={fecharAtual} aria-label="Fechar">
               <X className="w-5 h-5" />
             </button>
@@ -282,7 +284,32 @@ export const ToastGlobalHost: React.FC = () => {
                 : <Info className="w-9 h-9" />}
             </span>
             <p className={`sirede-modal-titulo sirede-modal-titulo-${atual.tipo}`}>{atual.titulo || TITULOS[atual.tipo]}</p>
-            <p className="sirede-modal-mensagem">{atual.mensagem}</p>
+            <div className="sirede-modal-corpo">
+              <p className="sirede-modal-mensagem">{atual.mensagem}</p>
+              {atual.tabela && atual.tabela.length > 0 && (
+                <div className="sirede-modal-tabela-caixa">
+                  <table className="sirede-modal-tabela">
+                    <thead>
+                      <tr><th>Aluno(a)</th><th>Disciplina</th><th>Resultado</th></tr>
+                    </thead>
+                    <tbody>
+                      {atual.tabela.map((linha, i) => (
+                        <tr key={i}>
+                          <td>{linha.aluno}</td>
+                          <td>{linha.disciplina}</td>
+                          <td>
+                            <span className={`sirede-modal-resultado ${linha.ok ? 'sirede-modal-resultado-ok' : 'sirede-modal-resultado-falha'}`}>
+                              {linha.resultado}
+                            </span>
+                            {linha.motivo && <span className="sirede-modal-motivo">{linha.motivo}</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
             <div className="sirede-modal-rodape sirede-modal-rodape-centro">
               <button type="button" className="sirede-modal-entendi" onClick={fecharAtual} autoFocus>Entendi</button>
             </div>

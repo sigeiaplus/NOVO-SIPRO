@@ -32,7 +32,7 @@ import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { CardMensagem } from '../ui/ToastPadrao';
 import { EditorJustificativa, textoPuroJustificativa } from '../ui/EditorJustificativa';
-import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
+import { confirmarAcao, iniciarProcessando, mostrarToast, type LinhaTabelaToast } from '../../lib/toastGlobal';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface LancarAvaliacaoProps {
@@ -525,6 +525,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const alteradas = notasRecuperacaoAlteradas();
     let recuperacoesGravadas = 0;
     const falhasRecuperacao: string[] = [];
+    // Tabelinha do card de resultado: aluno | disciplina | resultado.
+    const linhasRecuperacao: LinhaTabelaToast[] = [];
     for (const item of alteradas) {
       if (item.nota === null) continue;
       const key = cellKey(item.alunoId, item.disc.turmaDisciplinaId);
@@ -546,8 +548,23 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       });
       if (res.error) {
         falhasRecuperacao.push(`${item.alunoNome} (${item.disc.nome}): ${res.error}`);
+        linhasRecuperacao.push({
+          aluno: item.alunoNome,
+          disciplina: item.disc.nome,
+          resultado: 'Não gravada',
+          motivo: res.error.includes('não elegível automaticamente')
+            ? 'Não elegível automaticamente — inclusão manual com justificativa.'
+            : res.error,
+          ok: false,
+        });
       } else {
         recuperacoesGravadas += 1;
+        linhasRecuperacao.push({
+          aluno: item.alunoNome,
+          disciplina: item.disc.nome,
+          resultado: 'Gravada',
+          ok: true,
+        });
       }
     }
     if (recuperacoesGravadas > 0) {
@@ -557,7 +574,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
     if (falhasRecuperacao.length > 0) {
       houveErro = true;
-      mensagens.push(`Recuperação final não gravada para: ${falhasRecuperacao.join(' | ')}`);
+      mensagens.push(
+        `Recuperação final não gravada para ${falhasRecuperacao.length} aluno(s)/disciplina(s) — veja na tabelinha.`
+      );
     }
 
     // Nota da divisão comum alterada na mini tela: grava a oficial e, se
@@ -618,7 +637,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
     setIsSaving(false);
 
-    if (houveErro) {
+    if (linhasRecuperacao.length > 0) {
+      // Resultado da recuperação em tabelinha no card (rola dentro,
+      // cabe na tela sem reduzir o zoom), resumo curto em cima.
+      mostrarToast(mensagens.join(' '), houveErro ? 'warning' : 'success', undefined, linhasRecuperacao);
+    } else if (houveErro) {
       onShowToast(mensagens.join(' | '), 'warning');
     } else {
       onShowToast(mensagens.join(' '), 'success');

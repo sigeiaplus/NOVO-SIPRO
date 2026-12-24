@@ -816,9 +816,44 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
 }
 .sirede-modal-card {
   position: relative; width: min(26rem, 100%);
+  max-height: calc(100dvh - 2rem);
+  display: flex; flex-direction: column;
   background: #fff; border-radius: 1.25rem; padding: 2rem 1.75rem 1.25rem;
   text-align: center; box-shadow: 0 24px 60px rgb(8 35 77 / 0.35);
   animation: sirede-entrada 0.25s ease-out backwards;
+}
+/* Card com tabelinha (recuperação final): mais largo, cabe na tela. */
+.sirede-modal-card-largo { width: min(44rem, 100%); }
+/* Corpo do card rola dentro; título e rodapé ficam sempre visíveis. */
+.sirede-modal-corpo {
+  overflow-y: auto; min-height: 0; width: 100%;
+  scrollbar-gutter: stable;
+}
+.sirede-modal-tabela-caixa {
+  margin-top: 1rem; border: 1px solid #e2e8f0; border-radius: 1rem;
+  overflow: auto; max-height: min(24rem, 52dvh); text-align: left;
+}
+.sirede-modal-tabela { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.sirede-modal-tabela th {
+  position: sticky; top: 0; z-index: 1;
+  background: #0c326f; color: #fff; text-align: left;
+  font-weight: 800; padding: 0.55rem 0.7rem; white-space: nowrap;
+}
+.sirede-modal-tabela td {
+  padding: 0.45rem 0.7rem; color: #1e293b; font-weight: 600;
+  border-top: 1px solid #eef2f7; vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.sirede-modal-tabela tbody tr:nth-child(even) { background: #f8fafc; }
+.sirede-modal-resultado {
+  display: inline-block; padding: 0.1rem 0.55rem; border-radius: 9999px;
+  font-size: 0.7rem; font-weight: 800; white-space: nowrap;
+}
+.sirede-modal-resultado-ok { background: #dcfce7; color: #166534; }
+.sirede-modal-resultado-falha { background: #fef3c7; color: #92400e; }
+.sirede-modal-motivo {
+  display: block; margin-top: 0.25rem;
+  font-size: 0.7rem; font-weight: 600; color: #64748b; line-height: 1.4;
 }
 .sirede-modal-processando { display: flex; flex-direction: column; align-items: center; gap: 0.65rem; padding: 2.5rem 1.75rem; }
 .sirede-modal-x {
@@ -828,6 +863,7 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
 }
 .sirede-modal-x:hover { background: rgb(15 23 42 / 0.06); }
 .sirede-modal-icone {
+  flex-shrink: 0; align-self: center;
   display: inline-flex; align-items: center; justify-content: center;
   width: 4.5rem; height: 4.5rem; border-radius: 9999px; margin-bottom: 0.75rem;
 }
@@ -842,6 +878,7 @@ input[type="number"].sirede-campo-numero:disabled { color: #94a3b8; background: 
 .sirede-modal-titulo-info, .sirede-modal-titulo-processando { color: #0c326f; }
 .sirede-modal-mensagem { font-size: 0.95rem; font-weight: 700; line-height: 1.5; color: #1e293b; overflow-wrap: anywhere; }
 .sirede-modal-rodape {
+  flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   margin: 1.5rem -1.75rem -1.25rem; padding: 1rem 1.75rem;
   border-top: 1px solid #e2e8f0;
@@ -930,9 +967,11 @@ a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
   td button, th button { min-height: 2.75rem; }
   /* Modal/card sobreposto: cabe na tela, rola só dentro */
   .sirede-modal-card {
-    width: 100%; max-height: calc(100dvh - 2rem); overflow-y: auto;
+    width: 100%; max-height: calc(100dvh - 2rem); overflow: hidden;
     padding: 1.5rem 1.1rem 1rem;
   }
+  .sirede-modal-tabela-caixa { max-height: 46dvh; }
+  .sirede-modal-tabela th, .sirede-modal-tabela td { padding: 0.4rem 0.5rem; }
   .sirede-modal-rodape { margin: 1.25rem -1.1rem -1rem; padding: .85rem 1.1rem; flex-wrap: wrap; }
   .sirede-modal-confirmar { flex: 1 1 auto; }
   div.fixed.inset-0 { padding: .75rem; }
