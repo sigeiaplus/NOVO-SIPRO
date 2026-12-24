@@ -21,6 +21,7 @@ import {
 import { isSupabaseReady } from '../../lib/supabase';
 import { alunoMatriculaEncerrada, rotuloD, rotuloDAnoTodo, tituloRotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { LegendaPlanilha } from './LegendaPlanilha';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 
 interface VisualizarAvaliacaoProps {
@@ -305,7 +306,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               <h3 className="text-xs font-extrabold uppercase tracking-wider">{disciplinaSelecionada.nome}</h3>
               <p className="text-[11px] text-sky-200">Professor(a): {disciplinasVisiveis[0]?.professorNome || disciplinaSelecionada.professorNome || 'sem professor(a) vinculado(a)'} • {displayStudents.length} aluno(s)</p>
             </div>
-            <span className="flex items-center gap-1 text-[11px]"><span className="w-2.5 h-2.5 rounded-full bg-[#12a437]"></span> A = Ativa · E = Encerrada</span>
+            <LegendaPlanilha />
           </div>
           {consolidacaoError && (
             <div className="m-4 bg-rose-50 border border-rose-300 rounded-xl p-3 text-xs text-rose-900 flex items-start gap-2">
@@ -391,7 +392,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               </h3>
               <p className="text-[11px] text-sky-200">Total de alunos na turma: <span className="font-extrabold text-white">{displayStudents.length}</span></p>
             </div>
-            <span className="flex items-center gap-1 text-[11px]"><span className="w-2.5 h-2.5 rounded-full bg-[#12a437]"></span> A = Ativa · E = Encerrada</span>
+            <LegendaPlanilha />
           </div>
           {displayStudents.length === 0 ? (
             <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>

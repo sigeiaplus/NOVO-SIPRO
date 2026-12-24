@@ -31,6 +31,7 @@ import { enterParaBaixo } from '../../lib/enterParaBaixo';
 import { alunoMatriculaEncerrada, rotuloD, rotuloDAnoTodo, tituloRotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
 import { useDirty } from '../../hooks/useDirty';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { LegendaPlanilha } from './LegendaPlanilha';
 import { CardMensagem } from '../ui/ToastPadrao';
 import { EditorJustificativa, textoPuroJustificativa } from '../ui/EditorJustificativa';
 import { confirmarAcao, iniciarProcessando, mostrarToast, type LinhaTabelaToast } from '../../lib/toastGlobal';
@@ -970,6 +971,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                 ? 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável. Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
                 : 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável: mudar o TOTAL ajusta a nota desta divisão. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
             </p>
+            <div className="mt-1.5 text-sky-100"><LegendaPlanilha /></div>
           </div>
           {hasUnsavedChanges && (
             <span className="text-[11px] font-extrabold bg-amber-400 text-amber-950 px-3 py-1 rounded-full animate-pulse">

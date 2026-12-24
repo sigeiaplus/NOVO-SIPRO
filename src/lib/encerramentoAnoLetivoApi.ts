@@ -26,7 +26,7 @@
 // INSERT em `public.encerramentos_ano_letivo` (tabela proposta em
 // sql/migracao_encerramento_ano_letivo_20261219.sql).
 
-import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from './supabase';
 import { validarAcessoSecretaria } from './autorizacaoSecretaria';
 import { fetchParametroAcademico, ParametroAcademico, DivisaoAcademica } from './siproGridApi';
 import {
@@ -1399,7 +1399,9 @@ export async function encerrarAlunos(params: {
 
 /** Remove o encerramento do aluno e, com ele, a justificativa gravada
  *  (a justificativa mora na própria linha de encerramentos_ano_letivo).
- *  Só secretaria/admin/diretor da escola, conferido no servidor. */
+ *  A tabela não aceita DELETE direto do cliente (403 do RLS), então a
+ *  remoção vai pela Edge Function remover-encerramento, que confere
+ *  sessão, papel (secretaria/admin/diretor) e escola no servidor. */
 export async function removerEncerramentoAluno(params: {
   escolaId: string;
   encerramentoId: string;
@@ -1409,17 +1411,22 @@ export async function removerEncerramentoAluno(params: {
     return { success: false, error: 'Supabase não conectado.' };
   }
   if (!params.encerramentoId) return { success: false, error: 'Encerramento não informado.' };
-  const acesso = await validarAcessoSecretaria(params.escolaId);
-  if (!acesso.ok) return { success: false, error: acesso.erro || 'Usuário sem acesso autorizado ao SIREDE.' };
-  const { data, error } = await client
-    .from('encerramentos_ano_letivo')
-    .delete()
-    .eq('id', params.encerramentoId)
-    .eq('escola_id', params.escolaId)
-    .select('id');
-  if (error) return { success: false, error: `Erro ao remover o encerramento: ${error.message}` };
-  if (!data || data.length === 0) {
-    return { success: false, error: 'Encerramento não encontrado ou sem permissão para remover. Nada foi apagado.' };
+  const sessao = await garantirSessaoAuth();
+  if (!sessao) {
+    return { success: false, error: 'Sessão não estabelecida. Entre de novo pelo SIGEIA-AUTH e tente outra vez.' };
+  }
+  const { data, error } = await client.functions.invoke('remover-encerramento', {
+    body: { escola_id: params.escolaId, encerramento_id: params.encerramentoId },
+  });
+  if (error || !data?.ok) {
+    let mensagem = data?.erro as string | undefined;
+    if (!mensagem && error) {
+      try {
+        const corpo = await (error as any).context?.json?.();
+        mensagem = corpo?.erro;
+      } catch { /* mantém a mensagem padrão abaixo */ }
+    }
+    return { success: false, error: mensagem || 'Erro ao remover o encerramento. Tente novamente.' };
   }
   return { success: true, error: null };
 }
