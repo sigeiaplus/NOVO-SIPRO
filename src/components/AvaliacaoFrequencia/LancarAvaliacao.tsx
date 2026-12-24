@@ -26,7 +26,7 @@ import {
   registrarRecuperacaoFinalSecretaria,
   type Recuperacao,
 } from '../../lib/recuperacoesApi';
-import { getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
+import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from '../../lib/supabase';
 import { enterParaBaixo } from '../../lib/enterParaBaixo';
 import { alunoMatriculaEncerrada, rotuloD, rotuloDAnoTodo, tituloRotuloD, classeRotuloD, notaAbaixoMedia, faltaAcimaLimite } from '../../lib/resultadosApi';
 import { useDirty } from '../../hooks/useDirty';
@@ -52,6 +52,19 @@ interface CelulaEdicao {
 }
 
 const cellKey = (alunoId: string, turmaDisciplinaId: string) => `${alunoId}_${turmaDisciplinaId}`;
+
+// Reclassificação de frequência na recuperação final: em nota vira mini
+// lista suspensa, sem lançar nota e sem abonar falta. O registro fica
+// nas observações do encerramento (mesma tabela/função do chat do olho),
+// com marcador por aluno+disciplina; vale o registro mais recente.
+type OpcaoReclassificacao = '' | 'aprovado' | 'reprovado' | 'nao-realizada' | 'outros';
+interface DecisaoReclassificacao { opcao: OpcaoReclassificacao; outro: string; }
+const ROTULO_RECLASSIFICACAO: Record<Exclude<OpcaoReclassificacao, ''>, string> = {
+  aprovado: 'RECLASSIFICAÇÃO DE FREQUÊNCIA - APROVADO',
+  reprovado: 'RECLASSIFICAÇÃO DE FREQUÊNCIA - REPROVADO',
+  'nao-realizada': 'RECLASSIFICAÇÃO DE FREQUÊNCIA - NÃO REALIZADA',
+  outros: 'RECLASSIFICAÇÃO DE FREQUÊNCIA - OUTROS',
+};
 
 export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   turma,
@@ -113,6 +126,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [discIncluirRec, setDiscIncluirRec] = useState<string>('');
   // Incluídos por aluno+disciplina (chave aluno_td), além da lista por aluno.
   const [incluidosRecCelula, setIncluidosRecCelula] = useState<string[]>([]);
+  const [decisoesReclass, setDecisoesReclass] = useState<Record<string, DecisaoReclassificacao>>({});
+  const [decisoesReclassIniciais, setDecisoesReclassIniciais] = useState<Record<string, DecisaoReclassificacao>>({});
   const [discAulasAberta, setDiscAulasAberta] = useState<GridDisciplina | null>(null);
   const [faltaAberta, setFaltaAberta] = useState<{ aluno: GridAluno; disc: GridDisciplina } | null>(null);
   const [faltasPendentesEdits, setFaltasPendentesEdits] = useState<Record<string, FaltaPendente>>({});
@@ -130,8 +145,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const ehRecuperacaoFinal = divisaoAtual?.recuperacaoFinal === true;
   const podeEditarNotaRecuperacao = podeEditarTotais && ehRecuperacaoFinal;
   const { dirty: hasUnsavedChanges } = useDirty(
-    { cells, justificativas, faltasPendentesEdits },
-    { cells: cellsIniciais, justificativas: justificativasIniciais, faltasPendentesEdits: faltasPendentesIniciais }
+    { cells, justificativas, faltasPendentesEdits, decisoesReclass },
+    { cells: cellsIniciais, justificativas: justificativasIniciais, faltasPendentesEdits: faltasPendentesIniciais, decisoesReclass: decisoesReclassIniciais }
   );
   // Teto da nota da recuperação: soma dos valores das divisões normais
   // (escala anual); sem elas, o valor da própria divisão.
@@ -163,6 +178,24 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const mediaAnual = mediaMinimaAnual ?? (somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null);
     return soma !== undefined && mediaAnual !== null && soma < mediaAnual;
   };
+  // Reclassificação na disciplina: frequência do ano abaixo de 75%.
+  const temReclassificacaoNaDisciplina = (alunoId: string, tdId: string) =>
+    ehRecuperacaoFinal && faltaAcimaLimite(dbFaltasAno[cellKey(alunoId, tdId)], dbDadasAno[tdId]);
+  // Nota fechada: soma do ano já na média ou recuperação lançada que
+  // fecha a média. Recuperação + reclassificação juntas: primeiro a
+  // recuperação pela nota; a lista de reclassificação só aparece depois
+  // que a nota fecha.
+  const notaFechadaRecuperacao = (alunoId: string, tdId: string) => {
+    const key = cellKey(alunoId, tdId);
+    const soma = dbSomaOriginal[key];
+    const mediaAnual = mediaMinimaAnual ?? (somaMaximaAnual > 0 ? somaMaximaAnual * 0.6 : null);
+    if (soma === undefined || mediaAnual === null) return false;
+    const notaRec = temRecuperacaoNaDisciplina(alunoId, tdId) ? cells[key]?.nota ?? null : null;
+    return Math.max(soma, notaRec ?? soma) >= mediaAnual;
+  };
+  const mostrarListaReclassificacao = (alunoId: string, tdId: string) =>
+    temReclassificacaoNaDisciplina(alunoId, tdId) && notaFechadaRecuperacao(alunoId, tdId);
+
   // Fechamento é registro administrativo: não bloqueia a edição de notas/faltas.
   const divisaoFechada = divisaoAtual ? divisaoEstaFechada(divisaoAtual) : false;
   const disciplinaFechada = (tdId: string) =>
@@ -324,6 +357,36 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           dadasAno[tdId] = (dadasAno[tdId] ?? 0) + Number(qtd ?? 0);
         });
       }
+      // Decisões de reclassificação já registradas (observações do
+      // encerramento, marcador por aluno+disciplina; mais recente vale).
+      let decisoesCarregadas: Record<string, DecisaoReclassificacao> = {};
+      if (divisaoAtual.recuperacaoFinal) {
+        try {
+          const clientObs = getSupabaseClient();
+          const sessaoObs = clientObs ? await garantirSessaoAuth() : null;
+          if (clientObs && sessaoObs) {
+            const { data: dadosObs } = await clientObs.functions.invoke('encerramento-observacoes', {
+              body: { acao: 'listar', escola_id: turma.escolaId, turma_id: turma.id },
+            });
+            const listaObs = Array.isArray(dadosObs?.observacoes) ? dadosObs.observacoes : [];
+            const ordenadas = [...listaObs].sort((a: any, b: any) =>
+              String(a.criado_em ?? '').localeCompare(String(b.criado_em ?? '')));
+            for (const o of ordenadas) {
+              const texto = String(o.texto ?? '');
+              const m = texto.match(/\[RECLASSIFICACAO_FREQUENCIA td=([^\]]+)\]\s*(APROVADO|REPROVADO|NAO REALIZADA|OUTROS)(?::\s*([\s\S]*))?/);
+              if (!m) continue;
+              const chaveObs = cellKey(String(o.aluno_id), m[1]);
+              const opcao: OpcaoReclassificacao = m[2] === 'APROVADO' ? 'aprovado'
+                : m[2] === 'REPROVADO' ? 'reprovado'
+                : m[2] === 'NAO REALIZADA' ? 'nao-realizada' : 'outros';
+              decisoesCarregadas[chaveObs] = { opcao, outro: (m[3] ?? '').trim() };
+            }
+          }
+        } catch { /* sem registro anterior: lista nasce vazia */ }
+      }
+      if (!active) return;
+      setDecisoesReclass(decisoesCarregadas);
+      setDecisoesReclassIniciais(decisoesCarregadas);
       setDbFaltasAno(faltasAno);
       setDbDadasAno(dadasAno);
       setDbNotasIniciais(notasIniciais);
@@ -372,7 +435,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       return soma !== undefined && mediaAnual !== null && soma < mediaAnual;
     });
   const alunosPlanilha = ehRecuperacaoFinal
-    ? displayStudents.filter((st) => elegivelRecuperacao(st.id) || incluidosRec.includes(st.id))
+    ? displayStudents.filter((st) => elegivelRecuperacao(st.id) || incluidosRec.includes(st.id) ||
+        disciplinasVisiveisRec.some((d) => temReclassificacaoNaDisciplina(st.id, d.turmaDisciplinaId)))
     : displayStudents;
   const alunosParaIncluirRec = ehRecuperacaoFinal
     ? displayStudents.filter((st) => !alunoMatriculaEncerrada(st) && disciplinasVisiveisRec.some((d) => !temRecuperacaoNaDisciplina(st.id, d.turmaDisciplinaId)))
@@ -530,6 +594,24 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     return alteradas;
   };
 
+  const decisoesReclassAlteradas = () => {
+    if (!ehRecuperacaoFinal || !podeEditarTotais) return [];
+    const alteradas: { alunoId: string; alunoNome: string; disc: GridDisciplina; decisao: DecisaoReclassificacao }[] = [];
+    for (const aluno of displayStudents) {
+      if (alunoMatriculaEncerrada(aluno)) continue;
+      for (const disc of dbDisciplinas) {
+        if (!mostrarListaReclassificacao(aluno.id, disc.turmaDisciplinaId)) continue;
+        const key = cellKey(aluno.id, disc.turmaDisciplinaId);
+        const atual = decisoesReclass[key] ?? { opcao: '' as OpcaoReclassificacao, outro: '' };
+        const inicial = decisoesReclassIniciais[key] ?? { opcao: '' as OpcaoReclassificacao, outro: '' };
+        if (atual.opcao !== inicial.opcao || atual.outro.trim() !== inicial.outro.trim()) {
+          alteradas.push({ alunoId: aluno.id, alunoNome: aluno.nome_completo, disc, decisao: atual });
+        }
+      }
+    }
+    return alteradas;
+  };
+
   const handleRequestSave = async () => {
     if (!podeEditarTotais) {
       onShowToast('Somente Secretaria, Direção ou Administração podem editar a frequência.', 'warning');
@@ -556,6 +638,15 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         }
       }
     }
+    for (const item of decisoesReclassAlteradas()) {
+      if (item.decisao.opcao === 'outros' && item.decisao.outro.trim().length < 3) {
+        onShowToast(
+          `${item.alunoNome} (${item.disc.nome}): em RECLASSIFICAÇÃO DE FREQUÊNCIA - OUTROS, escreva o que foi decidido.`,
+          'warning'
+        );
+        return;
+      }
+    }
     // Fluxo único: Atenção → Processando → Sucesso/Erro, sem o modal antigo.
     const alunosComNotaAlterada = new Set(
       (ehRecuperacaoFinal ? notasRecuperacaoAlteradas() : notasDivisaoAlteradas()).map((item) => item.alunoId)
@@ -563,6 +654,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const detalhes = ehRecuperacaoFinal
       ? [
           `Alunos com nota da recuperação alterada: ${alunosComNotaAlterada}.`,
+          `Reclassificações de frequência alteradas: ${decisoesReclassAlteradas().length} (sem lançar nota e sem abonar falta).`,
           'Maior nota valendo, nota original preservada e inclusão manual somente com justificativa.',
         ]
       : [
@@ -663,6 +755,40 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       );
     }
 
+    // Reclassificação de frequência: registra a decisão nas observações
+    // do encerramento (autor e data no servidor), sem nota e sem abono.
+    const decisoesAlteradas = decisoesReclassAlteradas();
+    let reclassificacoesGravadas = 0;
+    for (const item of decisoesAlteradas) {
+      if (!item.decisao.opcao) continue;
+      const clientObs = getSupabaseClient();
+      const sessaoObs = clientObs ? await garantirSessaoAuth() : null;
+      if (!clientObs || !sessaoObs) {
+        houveErro = true;
+        mensagens.push(`Reclassificação de ${item.alunoNome} (${item.disc.nome}) não gravada: sessão não estabelecida.`);
+        continue;
+      }
+      const rotulo = ROTULO_RECLASSIFICACAO[item.decisao.opcao];
+      const codigo = item.decisao.opcao === 'aprovado' ? 'APROVADO'
+        : item.decisao.opcao === 'reprovado' ? 'REPROVADO'
+        : item.decisao.opcao === 'nao-realizada' ? 'NAO REALIZADA' : 'OUTROS';
+      const texto = `[RECLASSIFICACAO_FREQUENCIA td=${item.disc.turmaDisciplinaId}] ${codigo}` +
+        (item.decisao.opcao === 'outros' ? `: ${item.decisao.outro.trim()}` : '') +
+        `\n${rotulo} — ${item.disc.nome}. Frequência do ano abaixo de 75%: nota e faltas mantidas como estão, sem abono. Registrado em Avaliações, na recuperação final.`;
+      const { data: dadosObs, error: erroObs } = await clientObs.functions.invoke('encerramento-observacoes', {
+        body: { acao: 'criar', escola_id: turma.escolaId, turma_id: turma.id, aluno_id: item.alunoId, texto },
+      });
+      if (erroObs || !dadosObs?.observacao) {
+        houveErro = true;
+        mensagens.push(`Reclassificação de ${item.alunoNome} (${item.disc.nome}) não gravada. Tente novamente.`);
+      } else {
+        reclassificacoesGravadas += 1;
+      }
+    }
+    if (reclassificacoesGravadas > 0) {
+      mensagens.push(`Reclassificação de frequência registrada para ${reclassificacoesGravadas} aluno(s)/disciplina(s), sem lançar nota e sem abonar falta.`);
+    }
+
     // Nota da divisão comum alterada na mini tela: grava a oficial e, se
     // já havia nota, exclui automaticamente a recuperação final registrada.
     const notasDivisao = notasDivisaoAlteradas();
@@ -711,7 +837,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} aluno(s)/disciplina(s), porque a nota da divisão foi alterada.`);
     }
 
-    if (faltasAlteradas.length === 0 && alteradas.length === 0 && notasDivisao.length === 0) {
+    if (faltasAlteradas.length === 0 && alteradas.length === 0 && notasDivisao.length === 0 && decisoesAlteradas.length === 0) {
       mensagens.push(
         ehRecuperacaoFinal
           ? 'Nenhuma alteração de frequência ou de nota da recuperação a gravar.'
@@ -734,7 +860,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     // Erro: não recarrega, para não apagar o que foi digitado; o botão
     // continua habilitado (dirty) para tentar salvar de novo.
     if (!houveErro) setReloadToken((n) => n + 1);
-  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, faltasPendentesEdits, faltasPendentesIniciais, disciplinasFechadas, divisaoFechada, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, incluidosRecCelula, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
+  }, [divisaoAtual, displayStudents, dbDisciplinas, dbFaltas, dbAulasInfo, cells, faltasPendentesEdits, faltasPendentesIniciais, disciplinasFechadas, divisaoFechada, onShowToast, turma.id, dbNotasIniciais, dbRecuperacoes, dbSomaOriginal, mediaMinimaAnual, justificativas, incluidosRecCelula, decisoesReclass, decisoesReclassIniciais, dbFaltasAno, dbDadasAno, ehRecuperacaoFinal, podeEditarNotaRecuperacao, podeEditarTotais, notaMaximaRecuperacao, dbTotais]);
 
 
   return (
@@ -968,7 +1094,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             </h3>
             <p className="text-[11px] text-sky-200">
               {ehRecuperacaoFinal
-                ? 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável. Edite a nota da recuperação final e as faltas por aluno e disciplina. Ao salvar, vale a maior nota e a original fica preservada.'
+                ? 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável. Nota abaixo da média: recuperação. Frequência abaixo de 75% com a nota fechada: em nota, a lista de reclassificação de frequência, sem lançar nota e sem abonar falta. Recuperação e reclassificação juntas: primeiro a recuperação.'
                 : 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável: mudar o TOTAL ajusta a nota desta divisão. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
             </p>
             <div className="mt-1.5 text-sky-100"><LegendaPlanilha /></div>
@@ -987,7 +1113,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         ) : (
           <div className="overflow-x-auto sirede-lista-planilha-wrap" onKeyDown={enterParaBaixo}>
             {alunosPlanilha.length === 0 ? (
-              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
+              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média nem em reclassificação de frequência nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
             ) : (
               <table className="sirede-lista-planilha text-left text-xs">
                 <thead>
@@ -1040,20 +1166,76 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                             })
                           : rotuloD({ nota: cell.nota, media: mediaDiv, faltas: cell.falta, aulasDadas: dadas, recuperacaoFinal: ehRecuperacaoFinal });
                         const temRec = temRecuperacaoNaDisciplina(st.id, disc.turmaDisciplinaId);
+                        const decisaoReclass = decisoesReclass[key] ?? { opcao: '' as OpcaoReclassificacao, outro: '' };
+                        const mostrarReclass = mostrarListaReclassificacao(st.id, disc.turmaDisciplinaId);
+                        const dFinal = d === 'RF' && decisaoReclass.opcao === 'aprovado' ? 'AP'
+                          : d === 'RF' && decisaoReclass.opcao === 'reprovado' ? 'RP' : d;
                         const tdCls = `px-1.5 py-1.5 border border-slate-200 text-center${isSecretaria ? ' bg-amber-50' : ''}`;
                         const inputCls = 'sirede-campo-numero w-[4.75rem] px-1 py-1 text-center border border-slate-300 rounded-lg bg-white font-extrabold text-[13px] text-slate-900 focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100';
                         return [
                           <td key={`${disc.turmaDisciplinaId}-d`} className={`${tdCls} font-mono font-extrabold text-slate-600`} title={isSecretaria ? 'Total definido pela Secretaria' : undefined}>
-                            <span className={classeRotuloD[d]} title={tituloRotuloD[d]}>{d}</span>{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
+                            <span className={classeRotuloD[dFinal]} title={d === 'RF' && decisaoReclass.opcao ? ROTULO_RECLASSIFICACAO[decisaoReclass.opcao] : tituloRotuloD[dFinal]}>{dFinal}</span>{isSecretaria && <span className="block text-[9px] font-black text-amber-900">Secretaria</span>}
                           </td>,
                           <td key={`${disc.turmaDisciplinaId}-n`} className={tdCls}>
-                            <input type="number" step="0.1" min="0"
-                              max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
-                              value={ehRecuperacaoFinal && !temRec ? '' : cell.nota === null ? '' : String(cell.nota)}
-                              disabled={!podeEditarTotais || alunoMatriculaEncerrada(st) || (ehRecuperacaoFinal && !temRec)}
-                              title={ehRecuperacaoFinal && !temRec ? 'Sem recuperação nesta disciplina' : ehRecuperacaoFinal ? 'Lançar nota da recuperação final' : undefined}
-                              onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
-                              placeholder={ehRecuperacaoFinal && temRec ? 'Lançar' : '-'} aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${ehRecuperacaoFinal && temRec ? ' sirede-campo-recuperacao-liberado' : ''}`} />
+                            {ehRecuperacaoFinal && !temRec && mostrarReclass ? (
+                              <div className="w-44 mx-auto space-y-1">
+                                <select value={decisaoReclass.opcao}
+                                  disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
+                                  onChange={(e) => setDecisoesReclass((prev) => ({ ...prev, [key]: { opcao: e.target.value as OpcaoReclassificacao, outro: prev[key]?.outro ?? '' } }))}
+                                  aria-label={`Reclassificação de frequência ${disc.nome} ${st.nome_completo}`}
+                                  title="Frequência do ano abaixo de 75%: decidir a reclassificação, sem lançar nota e sem abonar falta"
+                                  className="w-full px-2 py-1.5 text-[10px] font-extrabold border border-orange-300 rounded-lg bg-orange-50 text-orange-950 focus:ring-2 focus:ring-orange-400 disabled:bg-slate-100">
+                                  <option value="">RECLASSIFICAÇÃO DE FREQUÊNCIA - decidir</option>
+                                  <option value="aprovado">{ROTULO_RECLASSIFICACAO.aprovado}</option>
+                                  <option value="reprovado">{ROTULO_RECLASSIFICACAO.reprovado}</option>
+                                  <option value="nao-realizada">{ROTULO_RECLASSIFICACAO['nao-realizada']}</option>
+                                  <option value="outros">{ROTULO_RECLASSIFICACAO.outros}</option>
+                                </select>
+                                {decisaoReclass.opcao === 'outros' && (
+                                  <input type="text" value={decisaoReclass.outro}
+                                    disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
+                                    onChange={(e) => setDecisoesReclass((prev) => ({ ...prev, [key]: { opcao: 'outros', outro: e.target.value } }))}
+                                    placeholder="Escreva a decisão"
+                                    aria-label={`Outros reclassificação ${disc.nome} ${st.nome_completo}`}
+                                    className="w-full px-2 py-1.5 text-[11px] font-bold border border-orange-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-orange-400 disabled:bg-slate-100" />
+                                )}
+                              </div>
+                            ) : (
+                              <input type="number" step="0.1" min="0"
+                                max={ehRecuperacaoFinal ? notaMaximaRecuperacao : divisaoAtual?.valorDivisao ?? undefined}
+                                value={ehRecuperacaoFinal && !temRec ? '' : cell.nota === null ? '' : String(cell.nota)}
+                                disabled={!podeEditarTotais || alunoMatriculaEncerrada(st) || (ehRecuperacaoFinal && !temRec)}
+                                title={ehRecuperacaoFinal && !temRec ? 'Sem recuperação nesta disciplina' : ehRecuperacaoFinal ? 'Lançar nota da recuperação final' : undefined}
+                                onChange={(e) => handleCellChange(st.id, disc.turmaDisciplinaId, 'nota', e.target.value, dadas)}
+                                placeholder={ehRecuperacaoFinal && temRec ? 'Lançar' : '-'} aria-label={`Nota ${disc.nome} ${st.nome_completo}`} className={`${inputCls}${ehRecuperacaoFinal && temRec ? ' sirede-campo-recuperacao-liberado' : ''}`} />
+                            )}
+                            {ehRecuperacaoFinal && temRec && temReclassificacaoNaDisciplina(st.id, disc.turmaDisciplinaId) && !mostrarReclass && (
+                              <span className="block mt-1 text-[9px] font-black text-orange-700">Também em reclassificação: primeiro a recuperação; fechando a nota, aparece a lista.</span>
+                            )}
+                            {ehRecuperacaoFinal && temRec && mostrarReclass && (
+                              <div className="w-44 mx-auto mt-1 space-y-1">
+                                <select value={decisaoReclass.opcao}
+                                  disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
+                                  onChange={(e) => setDecisoesReclass((prev) => ({ ...prev, [key]: { opcao: e.target.value as OpcaoReclassificacao, outro: prev[key]?.outro ?? '' } }))}
+                                  aria-label={`Reclassificação de frequência ${disc.nome} ${st.nome_completo}`}
+                                  title="Nota fechada e frequência abaixo de 75%: decidir a reclassificação, sem abonar falta"
+                                  className="w-full px-2 py-1.5 text-[10px] font-extrabold border border-orange-300 rounded-lg bg-orange-50 text-orange-950 focus:ring-2 focus:ring-orange-400 disabled:bg-slate-100">
+                                  <option value="">RECLASSIFICAÇÃO DE FREQUÊNCIA - decidir</option>
+                                  <option value="aprovado">{ROTULO_RECLASSIFICACAO.aprovado}</option>
+                                  <option value="reprovado">{ROTULO_RECLASSIFICACAO.reprovado}</option>
+                                  <option value="nao-realizada">{ROTULO_RECLASSIFICACAO['nao-realizada']}</option>
+                                  <option value="outros">{ROTULO_RECLASSIFICACAO.outros}</option>
+                                </select>
+                                {decisaoReclass.opcao === 'outros' && (
+                                  <input type="text" value={decisaoReclass.outro}
+                                    disabled={!podeEditarTotais || alunoMatriculaEncerrada(st)}
+                                    onChange={(e) => setDecisoesReclass((prev) => ({ ...prev, [key]: { opcao: 'outros', outro: e.target.value } }))}
+                                    placeholder="Escreva a decisão"
+                                    aria-label={`Outros reclassificação ${disc.nome} ${st.nome_completo}`}
+                                    className="w-full px-2 py-1.5 text-[11px] font-bold border border-orange-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-orange-400 disabled:bg-slate-100" />
+                                )}
+                              </div>
+                            )}
                             {ehRecuperacaoFinal && (
                               <span className="block mt-1 text-[9px] font-bold text-slate-500">Anual original: {dbSomaOriginal[key] !== undefined ? dbSomaOriginal[key].toFixed(2).replace('.', ',') : '-'}</span>
                             )}
@@ -1110,7 +1292,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="bg-white rounded-2xl border border-sky-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">Incluir aluno na recuperação final</h3>
-            <p className="text-[11px] text-slate-500">Acima aparecem só os alunos abaixo da média. Frequência abaixo de 75% é reclassificação no Encerramento, sem nota aqui. Para incluir outro, clique em Incluir.</p>
+            <p className="text-[11px] text-slate-500">Acima aparecem os alunos abaixo da média e os de frequência abaixo de 75% (reclassificação, na lista em nota). Para incluir outro na recuperação, clique em Incluir.</p>
           </div>
           <button type="button" disabled={alunosParaIncluirRec.length === 0}
             onClick={() => { setIncluirAberto(true); setDiscIncluirRec(disciplinasVisiveis[0]?.turmaDisciplinaId ?? ''); setAlunoIncluirRec(''); setJustificativaInclusao(''); }}
