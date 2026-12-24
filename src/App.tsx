@@ -353,6 +353,9 @@ export default function App() {
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');
 
+    // Sem escola carregada ainda, volta ao carregamento: a carga nova
+    // busca o vínculo antes de qualquer tela de erro aparecer.
+    if (schools.length === 0) setDbLoading(true);
     updateSchoolFromUser(user, schools);
     // Login concluído sempre cai na tela inicial, ignorando a rota salva
     // ou o hash antigo (que fazia cair em Avaliação/Frequência).
@@ -467,11 +470,24 @@ export default function App() {
       return;
     }
 
+    // Login recém-feito: espera a sessão ficar pronta antes de buscar.
+    // Sem isso a primeira busca pode voltar vazia e a tela dizia
+    // "nenhuma escola", embora "Tentar de novo" funcionasse.
+    if (currentUser) await garantirSessaoAuth().catch(() => null);
+
     // Escolas e alunos em paralelo (antes um esperava o outro).
-    const [schoolRes, studentRes] = await Promise.all([
+    let [schoolRes, studentRes] = await Promise.all([
       fetchSchoolsFromSupabase(),
       fetchStudentsFromSupabase(),
     ]);
+    // Escola vazia com login ativo é tentativa automática, não erro:
+    // repete algumas vezes mantendo o carregamento, sem o usuário clicar.
+    for (let tentativa = 0; currentUser && (schoolRes.data || []).length === 0 && tentativa < 4; tentativa++) {
+      setDbLoading(true);
+      await new Promise((resolve) => setTimeout(resolve, 700 * (tentativa + 1)));
+      await garantirSessaoAuth().catch(() => null);
+      schoolRes = await fetchSchoolsFromSupabase();
+    }
     const currentSchoolList = schoolRes.data || [];
     setSchools(currentSchoolList);
     updateSchoolFromUser(currentUser, currentSchoolList);
@@ -495,7 +511,9 @@ export default function App() {
       });
     }
 
-    jaCarregouRef.current = true;
+    // Carga sem login (landing) não conta como carregado: ao entrar,
+    // a carga com o vínculo mostra carregamento, não a tela de erro.
+    if (currentUser || currentSchoolList.length > 0) jaCarregouRef.current = true;
     setDbLoading(false);
   // Só recarrega quando muda a pessoa/escola, não a cada objeto novo.
   }, [currentUser?.id, currentUser?.escolaId, updateSchoolFromUser]);
