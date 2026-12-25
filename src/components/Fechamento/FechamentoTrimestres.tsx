@@ -30,6 +30,7 @@ import {
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import { aplicarFaltasPendentes } from '../../lib/aulasFaltasManualApi';
+import { consumirContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface Props {
@@ -108,8 +109,14 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   const [fechamentos, setFechamentos] = useState<FechamentoAtivoDetalhado[]>([]);
 
   // Duas telas, igual Aulas: 1) turmas em cards 2) função da turma.
-  const [expandidaTurmaId, setExpandidaTurmaId] = useState<string | null>(null);
-  const [disciplinaAbertaId, setDisciplinaAbertaId] = useState<string | null>(null);
+  // Vindo do Resolver do Encerramento geral, já abre na turma/disciplina
+  // da pendência (ex.: divisão ainda não fechada).
+  const [contextoPendencia] = useState(() =>
+    consumirContextoPendenciaEncerramentoGeral('fechamento-trimestres'));
+  const [expandidaTurmaId, setExpandidaTurmaId] = useState<string | null>(
+    contextoPendencia?.turmaId ?? null);
+  const [disciplinaAbertaId, setDisciplinaAbertaId] = useState<string | null>(
+    contextoPendencia?.turmaDisciplinaId ?? null);
   const [indicadores, setIndicadores] = useState<Record<string, IndicadorFechamento>>({});
   const [carregandoIndicadores, setCarregandoIndicadores] = useState(false);
 

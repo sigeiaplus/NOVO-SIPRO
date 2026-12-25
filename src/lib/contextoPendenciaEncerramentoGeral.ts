@@ -7,6 +7,12 @@ export interface ContextoPendenciaEncerramentoGeral {
   periodoNome: string;
   ano: number;
   quantidade: number;
+  turmaId?: string | null;
+  turmaNome?: string | null;
+  alunoId?: string | null;
+  disciplinaId?: string | null;
+  turmaDisciplinaId?: string | null;
+  divisaoId?: string | null;
   criadoEm: number;
 }
 

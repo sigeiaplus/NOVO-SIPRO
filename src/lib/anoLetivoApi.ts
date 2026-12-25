@@ -1,12 +1,25 @@
 import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from './supabase';
 
 export interface PendenciaAnoLetivo {
+  id: string;
   tipo: string;
+  componente_curricular: string;
+  pendencia: string;
   titulo: string;
   detalhe: string;
   quantidade: number;
   acao_view: string;
+  acao_label: string;
   acao_rotulo: string;
+  turma_id: string | null;
+  turma_nome: string | null;
+  aluno_id: string | null;
+  aluno_nome: string | null;
+  disciplina_id: string | null;
+  disciplina_nome: string | null;
+  turma_disciplina_id: string | null;
+  divisao_id: string | null;
+  divisao_nome: string | null;
 }
 
 export interface PeriodoAnoLetivo {
