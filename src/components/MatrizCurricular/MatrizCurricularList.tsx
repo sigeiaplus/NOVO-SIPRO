@@ -21,6 +21,7 @@ import { MatrizCurricular, PeriodoLetivo, Parametro } from '../../types/matrizCu
 import { School } from '../../types/student';
 import { saveMatrizCurricular, deleteMatrizCurricular } from '../../lib/matrizCurricularApi';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
+import { consumirContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 
 interface Props {
   matrizes: MatrizCurricular[];
@@ -41,8 +42,13 @@ export const MatrizCurricularList: React.FC<Props> = ({
   onManageComponentes,
   activeSchool,
 }) => {
+  const contextoPendencia = consumirContextoPendenciaEncerramentoGeral('matriz-matriz');
+  const periodoPreSelecionado = contextoPendencia
+    && periodos.some((periodo) => String(periodo.id) === contextoPendencia.periodoId)
+    ? contextoPendencia.periodoId
+    : '';
   const [filterNome, setFilterNome] = useState('');
-  const [filterPeriodo, setFilterPeriodo] = useState('TODOS');
+  const [filterPeriodo, setFilterPeriodo] = useState(periodoPreSelecionado || 'TODOS');
   const [filterNivel, setFilterNivel] = useState('TODOS');
   const [filterSituacao, setFilterSituacao] = useState('TODOS');
 
@@ -57,8 +63,8 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const [formCurso, setFormCurso] = useState('ENSINO FUNDAMENTAL - 9 ANOS');
   const [formTurno, setFormTurno] = useState('MANHÃ / TARDE');
   const [formEspecificidade, setFormEspecificidade] = useState('NÃO SE APLICA');
-  const [formAno, setFormAno] = useState<number>(2027);
-  const [formPeriodoId, setFormPeriodoId] = useState('');
+  const [formAno, setFormAno] = useState<number>(contextoPendencia?.ano || 2027);
+  const [formPeriodoId, setFormPeriodoId] = useState(periodoPreSelecionado);
   const [formParametroId, setFormParametroId] = useState('');
   const [formSituacao, setFormSituacao] = useState<'Ativo' | 'Inativo'>('Ativo');
 

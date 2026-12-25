@@ -53,8 +53,8 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: CalendarDays,
       },
       {
-        titulo: 'Ano Letivo',
-        descricao: 'Pendências da escola e encerramento do ano.',
+        titulo: 'Encerramento geral',
+        descricao: 'Situações conferidas, pendências e encerramento do ano.',
         view: 'matriz-ano-letivo',
         icon: CalendarCheck2,
       },

@@ -761,7 +761,7 @@ export default function App() {
               </p>
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => handleNavigateView('matriz-ano-letivo')} className="cursor-pointer rounded-xl border border-[#0C326F]/25 bg-[#eef4fb] px-3.5 py-2 text-xs font-extrabold text-[#0C326F]">
-                  Abrir Ano Letivo
+                  Abrir Encerramento geral
                 </button>
                 <button type="button" onClick={() => handleNavigateView('matriz-periodo')} className="cursor-pointer rounded-xl bg-[#12A437] px-3.5 py-2 text-xs font-extrabold text-white">
                   Criar novo período

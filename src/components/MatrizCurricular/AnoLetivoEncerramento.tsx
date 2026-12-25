@@ -6,8 +6,9 @@ import {
 import { School as Escola } from '../../types/student';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
-  encerrarAnoLetivo, fetchStatusAnoLetivo, StatusAnoLetivo,
+  encerrarAnoLetivo, fetchStatusAnoLetivo, PendenciaAnoLetivo, StatusAnoLetivo,
 } from '../../lib/anoLetivoApi';
+import { guardarContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 import { confirmarAcao, iniciarProcessando, mostrarToast } from '../../lib/toastGlobal';
 
 interface Props {
@@ -80,41 +81,110 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
     );
   };
 
-  if (loading && !status) return <CarregandoPadrao tela="ano letivo" className="my-6" />;
+  const resolverPendencia = (
+    pendencia: Pick<PendenciaAnoLetivo, 'tipo' | 'titulo' | 'quantidade' | 'acao_view'>,
+  ) => {
+    if (activeSchool?.id && status?.periodo) {
+      guardarContextoPendenciaEncerramentoGeral({
+        tipo: pendencia.tipo,
+        titulo: pendencia.titulo,
+        view: pendencia.acao_view,
+        escolaId: activeSchool.id,
+        periodoId: status.periodo.id,
+        periodoNome: status.periodo.nome,
+        ano: status.periodo.ano,
+        quantidade: pendencia.quantidade,
+      });
+    }
+    onNavigate(pendencia.acao_view);
+  };
+
+  if (loading && !status) return <CarregandoPadrao tela="encerramento geral" className="my-6" />;
 
   const resumo = status?.resumo;
+  const pendenciasDoTipo = (tipo: string) =>
+    status?.pendencias.filter((pendencia) => pendencia.tipo === tipo) ?? [];
+  const totalPendencias = (pendencias: PendenciaAnoLetivo[]) =>
+    pendencias.reduce((total, pendencia) => total + pendencia.quantidade, 0);
+
+  const pendenciasTurmas = pendenciasDoTipo('turmas');
+  const turmasPendentes = resumo
+    ? Math.max(
+      resumo.turmas - resumo.turmas_fechadas,
+      totalPendencias(pendenciasTurmas),
+      resumo.turmas === 0 ? 1 : 0,
+    )
+    : 0;
+  const pendenciasAlunos = pendenciasDoTipo('alunos');
+  const alunosPendentes = resumo
+    ? Math.max(
+      resumo.alunos - resumo.alunos_encerrados,
+      totalPendencias(pendenciasAlunos),
+      resumo.alunos === 0 ? 1 : 0,
+    )
+    : 0;
+  const pendenciasDivisoes = pendenciasDoTipo('divisoes');
+  const divisoesPendentes = resumo
+    ? Math.max(totalPendencias(pendenciasDivisoes), resumo.fechamentos_total === 0 ? 1 : 0)
+    : 0;
+
+  // Só as três situações conferidas viram card. As pendências ficam numa
+  // lista só, logo abaixo, sem repetir um card "Pendências da escola".
+  // Divisão ainda aberta não é pendência: ela fecha junto ao encerrar.
   const cards = resumo ? [
     {
       titulo: 'Turmas fechadas',
       valor: `${resumo.turmas_fechadas} de ${resumo.turmas}`,
-      detalhe: 'Turma com todos os alunos encerrados.',
+      detalhe: turmasPendentes === 0
+        ? 'Todas as turmas estão fechadas.'
+        : resumo.turmas === 0
+          ? 'Nenhuma turma vinculada a este período.'
+          : `${turmasPendentes} turma(s) ainda pendente(s) de fechamento ou vínculo.`,
       icon: School,
-      ok: resumo.turmas > 0 && resumo.turmas_fechadas === resumo.turmas,
+      ok: resumo.turmas > 0 && turmasPendentes === 0,
+      pendentes: turmasPendentes,
+      pendencia: pendenciasTurmas[0] ?? {
+        tipo: 'turmas',
+        titulo: 'Turma ainda não fechada',
+        quantidade: turmasPendentes,
+        acao_view: 'encerramento-ano-letivo',
+      },
     },
     {
       titulo: 'Alunos encerrados',
       valor: `${resumo.alunos_encerrados} de ${resumo.alunos}`,
-      detalhe: 'Resultado final registrado para cada aluno.',
+      detalhe: alunosPendentes === 0
+        ? 'Resultado final registrado para cada aluno.'
+        : resumo.alunos === 0
+          ? 'Nenhum aluno vinculado às turmas deste período.'
+          : `${alunosPendentes} aluno(s) ainda pendente(s) de encerramento ou turma.`,
       icon: Users,
-      ok: resumo.alunos > 0 && resumo.alunos_encerrados === resumo.alunos,
+      ok: resumo.alunos > 0 && alunosPendentes === 0,
+      pendentes: alunosPendentes,
+      pendencia: pendenciasAlunos[0] ?? {
+        tipo: 'alunos',
+        titulo: 'Aluno ainda não encerrado',
+        quantidade: alunosPendentes,
+        acao_view: resumo.alunos === 0 ? 'enturmar' : 'encerramento-ano-letivo',
+      },
     },
     {
       titulo: 'Divisões fechadas',
       valor: `${resumo.fechamentos_fechados} de ${resumo.fechamentos_total}`,
-      detalhe: resumo.fechamentos_abertos > 0
-        ? `${resumo.fechamentos_abertos} fecham junto ao encerrar o ano.`
-        : 'Todas as divisões já estão fechadas.',
+      detalhe: divisoesPendentes > 0
+        ? 'Há divisão sem cadastro, parâmetro ou valor para conferir.'
+        : resumo.fechamentos_abertos > 0
+          ? `${resumo.fechamentos_abertos} fecham junto ao encerrar o ano. Não é pendência.`
+          : 'Todas as divisões já estão fechadas.',
       icon: Layers3,
-      ok: resumo.fechamentos_total > 0 && resumo.fechamentos_abertos === 0,
-    },
-    {
-      titulo: 'Pendências da escola',
-      valor: String(resumo.pendencias_total),
-      detalhe: resumo.pendencias_total === 0
-        ? 'Nenhuma pendência encontrada.'
-        : 'Resolva todas para liberar o encerramento.',
-      icon: resumo.pendencias_total === 0 ? CheckCircle2 : AlertTriangle,
-      ok: resumo.pendencias_total === 0,
+      ok: resumo.fechamentos_total > 0 && divisoesPendentes === 0,
+      pendentes: divisoesPendentes,
+      pendencia: pendenciasDivisoes[0] ?? {
+        tipo: 'divisoes',
+        titulo: 'Divisão ainda não configurada',
+        quantidade: divisoesPendentes,
+        acao_view: 'matriz-divisao',
+      },
     },
   ] : [];
 
@@ -124,10 +194,10 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="space-y-1.5">
             <p className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-[#12A437]">
-              <CalendarCheck2 className="h-4 w-4" /> Matriz › Ano Letivo
+              <CalendarCheck2 className="h-4 w-4" /> Matriz › Encerramento geral
             </p>
             <h2 className="text-xl font-black tracking-tight text-[#0C326F]">
-              Encerramento do Ano Letivo
+              Encerramento geral
             </h2>
             <p className="max-w-2xl text-sm font-medium leading-relaxed text-slate-600">
               Só encerra quando todas as turmas e alunos estiverem fechados e não
@@ -200,7 +270,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
 
       {status && (
         <>
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((card) => {
               const Icon = card.icon;
               return (
@@ -209,15 +279,27 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                     <span className={`rounded-xl p-2.5 ${card.ok ? 'bg-green-50 text-[#12A437]' : 'bg-[#eef4fb] text-[#0C326F]'}`}>
                       <Icon className="h-5 w-5" />
                     </span>
-                    <span className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
                       card.ok ? 'bg-green-50 text-[#0e8a2e]' : 'bg-amber-50 text-amber-800'
                     }`}>
-                      {card.ok ? 'Fechado' : 'Conferir'}
+                      {card.ok
+                        ? <><CheckCircle2 className="h-3.5 w-3.5" /> OK</>
+                        : <><AlertTriangle className="h-3.5 w-3.5" /> Pendente · {card.pendentes}</>}
                     </span>
                   </div>
                   <p className="mt-4 text-2xl font-black tracking-tight text-[#0C326F]">{card.valor}</p>
                   <p className="mt-1 text-sm font-black text-slate-900">{card.titulo}</p>
                   <p className="mt-1 text-xs font-medium leading-relaxed text-slate-500">{card.detalhe}</p>
+                  {!card.ok && (
+                    <button
+                      type="button"
+                      onClick={() => resolverPendencia(card.pendencia)}
+                      className="mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0C326F] px-3.5 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-[#08234d] sm:w-auto"
+                    >
+                      Resolver
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -228,15 +310,17 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
               <div>
                 <h3 className="text-base font-black text-[#0C326F]">Pendências da escola</h3>
                 <p className="text-xs font-medium text-slate-500">
-                  Cada pendência leva direto para a tela que resolve.
+                  Situação conferida mostra OK. Pendência tem botão Resolver para a tela certa.
                 </p>
               </div>
-              <span className={`self-start rounded-xl px-3 py-1.5 text-xs font-black ${
+              <span className={`inline-flex items-center gap-1.5 self-start rounded-xl px-3 py-1.5 text-xs font-black ${
                 status.pendencias.length === 0
                   ? 'bg-green-50 text-[#0e8a2e]'
                   : 'bg-amber-50 text-amber-800'
               }`}>
-                {status.pendencias.length === 0 ? 'Zero pendências' : `${status.pendencias.length} tipo(s) de pendência`}
+                {status.pendencias.length === 0
+                  ? <><CheckCircle2 className="h-4 w-4" /> OK · Zero pendências</>
+                  : <><AlertTriangle className="h-4 w-4" /> Pendente · {status.resumo.pendencias_total}</>}
               </span>
             </div>
 
@@ -245,8 +329,8 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <span>
                   {status.encerrado
-                    ? 'Ano letivo encerrado. Este ano está somente consulta.'
-                    : 'Tudo fechado e sem pendências. O botão de encerrar está liberado.'}
+                    ? 'OK. Ano letivo encerrado. Este ano está somente consulta.'
+                    : 'OK. Tudo fechado e sem pendências. O botão de encerrar está liberado.'}
                 </span>
               </div>
             ) : (
@@ -263,21 +347,28 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                       <p className="text-sm font-black text-slate-900">
                         {pendencia.titulo}
                         <span className="ml-2 rounded-md bg-white px-2 py-0.5 text-[11px] font-black text-amber-800">
-                          {pendencia.quantidade}
+                          Pendente · {pendencia.quantidade}
                         </span>
                       </p>
                       <p className="mt-0.5 text-xs font-medium leading-relaxed text-slate-600">
                         {pendencia.detalhe}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(pendencia.acao_view)}
-                      className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0C326F] px-3.5 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-[#08234d]"
-                    >
-                      {pendencia.acao_rotulo}
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex shrink-0 flex-col items-stretch gap-1 sm:items-end">
+                      <span className="text-[11px] font-bold text-slate-500">
+                        Destino: {pendencia.acao_rotulo.replace(/^Abrir\s+/i, '')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => resolverPendencia(pendencia)}
+                        aria-label={`${pendencia.acao_rotulo}: ${pendencia.titulo}`}
+                        title={pendencia.acao_rotulo}
+                        className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0C326F] px-3.5 py-2.5 text-xs font-extrabold text-white transition-colors hover:bg-[#08234d]"
+                      >
+                        Resolver
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

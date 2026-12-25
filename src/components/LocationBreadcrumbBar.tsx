@@ -58,7 +58,7 @@ export function caminhoDaPagina(
     case 'matriz-periodo':
       return ['Início', 'Matriz Curricular', 'Período Letivo'];
     case 'matriz-ano-letivo':
-      return ['Início', 'Matriz Curricular', 'Ano Letivo'];
+      return ['Início', 'Matriz Curricular', 'Encerramento geral'];
     case 'modulo-alunos':
       return ['Início', 'Alunos'];
     case 'pesquisar-aluno':

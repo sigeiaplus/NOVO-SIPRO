@@ -5,6 +5,7 @@ import { School } from '../../types/student';
 import { savePeriodoLetivo, deletePeriodoLetivo } from '../../lib/matrizCurricularApi';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
+import { consumirContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 
 interface Props {
   periodos: PeriodoLetivo[];
@@ -14,8 +15,15 @@ interface Props {
 }
 
 export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShowToast, activeSchool }) => {
+  const contextoPendencia = consumirContextoPendenciaEncerramentoGeral('matriz-periodo');
+  const periodoPreSelecionado = contextoPendencia
+    && periodos.some((periodo) => String(periodo.id) === contextoPendencia.periodoId)
+    ? contextoPendencia
+    : null;
   const [filterNome, setFilterNome] = useState('');
-  const [filterAno, setFilterAno] = useState('');
+  const [filterAno, setFilterAno] = useState(
+    periodoPreSelecionado ? String(periodoPreSelecionado.ano) : '',
+  );
   const [filterSituacao, setFilterSituacao] = useState('TODOS');
 
   const [modalMode, setModalMode] = useState<'INCLUIR' | 'EDITAR' | 'VISUALIZAR' | null>(null);
@@ -35,7 +43,9 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
     return matchNome && matchAno && matchSit;
   });
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>(
+    periodoPreSelecionado ? [periodoPreSelecionado.periodoId] : [],
+  );
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filtered.length && filtered.length > 0) {
