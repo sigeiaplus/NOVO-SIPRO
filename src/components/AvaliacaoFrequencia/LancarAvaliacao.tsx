@@ -19,7 +19,7 @@ import {
 } from '../../lib/siproGridApi';
 import { fetchFechamentosAtivos } from '../../lib/fechamentoDivisaoApi';
 import { AulasDisciplinaModal, FaltaCalendarioModal } from './AulasFaltasManual';
-import { aplicarFaltasPendentes, contagemPendente, FaltaPendente, pendentesTurmaDivisao, salvarFaltaPendente } from '../../lib/aulasFaltasManualApi';
+import { aplicarFaltasPendentes, contagemPendente, FaltaPendente, fetchFaltasPendentesServidor, salvarFaltaPendenteServidor } from '../../lib/aulasFaltasManualApi';
 import {
   excluirRecuperacaoFinalPorAlteracaoDeNota,
   fetchContextoRecuperacaoFinal,
@@ -309,9 +309,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       let faltasMap = resFaltas.faltasMap;
       // Professor fechou no SIDEGE: pendência deste aparelho aplica agora,
       // cruzando com as chamadas já gravadas (sem duplicar).
-      const pendentesDivisao = pendentesTurmaDivisao(turma.id, divisaoAtual.id);
+      const buscaPendentes = await fetchFaltasPendentesServidor(turma.escolaId, turma.id, divisaoAtual.id);
+      if (!active) return;
+      if (buscaPendentes.error) setGridError((prev) => prev ?? `Faltas pendentes: ${buscaPendentes.error}`);
+      const pendentesDivisao = buscaPendentes.data;
       if (pendentesDivisao.some((x) => fechMap[x.turmaDisciplinaId] !== undefined)) {
-        const aplicou = await aplicarFaltasPendentes({ turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: tdIds });
+        const aplicou = await aplicarFaltasPendentes({ escolaId: turma.escolaId, turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: tdIds });
         if (!active) return;
         if (aplicou.success && aplicou.aplicadas > 0) {
           const refeito = await fetchFaltasEAulasGrid(tdIds, turma.id, divisaoAtual);
@@ -319,7 +322,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           aulasInfo = refeito.aulasInfo; faltasMap = refeito.faltasMap;
         }
       }
-      const pendentesRestantes = pendentesTurmaDivisao(turma.id, divisaoAtual.id);
+      const pendentesRestantes = (await fetchFaltasPendentesServidor(turma.escolaId, turma.id, divisaoAtual.id)).data;
+      if (!active) return;
       const pendentesMap: Record<string, FaltaPendente> = {};
       pendentesRestantes.forEach((x) => { pendentesMap[cellKey(x.alunoId, x.turmaDisciplinaId)] = x; });
       setFaltasPendentesEdits(pendentesMap);
@@ -686,14 +690,21 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const mensagens: string[] = [];
     let houveErro = false;
     if (faltasAlteradas.length > 0) {
-      faltasAlteradas.forEach(([, pend]) => salvarFaltaPendente(pend));
+      const resultadosPendentes = await Promise.all(
+        faltasAlteradas.map(([, pend]) => salvarFaltaPendenteServidor(turma.escolaId, pend))
+      );
+      const falhasPendentes = resultadosPendentes.filter((r) => !r.success);
+      if (falhasPendentes.length > 0) {
+        houveErro = true;
+        mensagens.push(`Faltas pendentes não guardadas no servidor (${falhasPendentes[0].error}); ficaram neste aparelho para não perder.`);
+      }
       const algumaFechada = faltasAlteradas.some(([, pend]) => disciplinaFechada(pend.turmaDisciplinaId));
       if (algumaFechada) {
-        const res = await aplicarFaltasPendentes({ turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: dbDisciplinas.map((d) => d.turmaDisciplinaId) });
+        const res = await aplicarFaltasPendentes({ escolaId: turma.escolaId, turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: dbDisciplinas.map((d) => d.turmaDisciplinaId) });
         if (!res.success) { houveErro = true; mensagens.push(`Faltas: ${res.error}`); }
         else mensagens.push('Faltas aplicadas às chamadas (divisão fechada), cruzadas com o SIDEGE.');
       } else {
-        mensagens.push(`Faltas de ${faltasAlteradas.length} aluno(s)/disciplina(s) guardadas como pendentes: só vão para as chamadas/SIDEGE no fechamento da divisão.`);
+        mensagens.push(`Faltas de ${faltasAlteradas.length} aluno(s)/disciplina(s) guardadas no servidor como pendentes: só vão para as chamadas/SIDEGE no fechamento da divisão.`);
       }
     }
 

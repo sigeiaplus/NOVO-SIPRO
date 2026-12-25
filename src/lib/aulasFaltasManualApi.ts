@@ -1,9 +1,11 @@
 // Aulas manuais (Avaliação/Frequência) e faltas pendentes até o fechamento.
-// Sem tabela nova: pendência fica neste aparelho e só vira chamada quando a
-// divisão fecha (aqui ou, se o professor fechou no SIDEGE, na próxima abertura
-// do SIREDE vendo o fechamento). Cruzamento: falta já gravada pelo SIDEGE é
-// preservada e soma; nada é duplicado na mesma aula.
-import { getSupabaseClient, isSupabaseReady } from './supabase';
+// Pendência fica no servidor (tabela faltas_pendentes fechada, via Edge
+// Function faltas-pendentes) e aparece em qualquer aparelho; só vira chamada
+// quando a divisão fecha (aqui ou, se o professor fechou no SIDEGE, na
+// próxima abertura do SIREDE vendo o fechamento). Pendência antiga deste
+// aparelho é migrada para o servidor ao abrir a turma/divisão. Cruzamento:
+// falta já gravada pelo SIDEGE é preservada e soma; nada é duplicado.
+import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from './supabase';
 import { atribuirDivisaoPorData, DivisaoAcademica } from './siproGridApi';
 import { fetchAulasDaTurmaDisciplina, atualizarAula } from './horariosAulasApi';
 import { fetchDistribuicaoDaDisciplina, gerarAulasPelaDistribuicao, listarDatasSugeridas } from './geracaoAulasSemanalApi';
@@ -95,12 +97,63 @@ export function salvarFaltaPendente(p:FaltaPendente){
 export const pendentesTurmaDivisao=(turmaId:string,divisaoId:string)=>lerFaltasPendentes().filter(p=>p.turmaId===turmaId&&p.divisaoId===divisaoId);
 export const contagemPendente=(p?:FaltaPendente|null)=>p?Math.max(0,p.datas.length+p.digitadas-p.datasRemover.length):0;
 
+const chavePendente=(p:FaltaPendente)=>`${p.alunoId}|${p.turmaDisciplinaId}|${p.divisaoId}`;
+async function invocarFaltasPendentes(body:Record<string,unknown>){
+  const client=getSupabaseClient(); if(!client||!isSupabaseReady())return{data:null,error:'Sistema indisponível.'};
+  const sessao=await garantirSessaoAuth(); if(!sessao)return{data:null,error:'Sessão não estabelecida. Entre novamente pelo SIGEIA-AUTH.'};
+  const {data,error}=await client.functions.invoke('faltas-pendentes',{body});
+  if(error)return{data:null,error:(data as any)?.erro||error.message||'Erro ao acessar faltas pendentes no servidor.'};
+  if((data as any)?.erro)return{data:null,error:String((data as any).erro)};
+  return{data,error:null};
+}
+function doServidor(r:any):FaltaPendente{
+  return{alunoId:String(r.aluno_id),turmaId:String(r.turma_id),turmaDisciplinaId:String(r.turma_disciplina_id),
+    divisaoId:String(r.divisao_id),divisaoOrdem:Number(r.divisao_ordem||0),
+    datas:Array.isArray(r.datas)?r.datas.map(String):[],datasRemover:Array.isArray(r.datas_remover)?r.datas_remover.map(String):[],
+    digitadas:Number(r.digitadas||0),replica:!!r.replica,atualizadoEm:String(r.atualizado_em||'')};
+}
+/** Salva (ou remove, se vazia) a pendência no servidor. Falhando, guarda
+ *  neste aparelho para não perder e devolve o erro. */
+export async function salvarFaltaPendenteServidor(escolaId:string,p:FaltaPendente){
+  const res=await invocarFaltasPendentes({acao:'salvar',escola_id:escolaId,turma_id:p.turmaId,divisao_id:p.divisaoId,
+    pendente:{aluno_id:p.alunoId,turma_disciplina_id:p.turmaDisciplinaId,divisao_ordem:p.divisaoOrdem,
+      datas:p.datas,datas_remover:p.datasRemover,digitadas:p.digitadas,replica:p.replica}});
+  if(res.error){salvarFaltaPendente(p);return{success:false,error:res.error};}
+  gravar(lerFaltasPendentes().filter(x=>chavePendente(x)!==chavePendente(p)));
+  return{success:true,error:null};
+}
+/** Pendências do servidor da turma/divisão, migrando as antigas deste
+ *  aparelho (a mais recente vence) e limpando o local já migrado. */
+export async function fetchFaltasPendentesServidor(escolaId:string,turmaId:string,divisaoId:string){
+  const locais=pendentesTurmaDivisao(turmaId,divisaoId);
+  const res=await invocarFaltasPendentes({acao:'listar',escola_id:escolaId,turma_id:turmaId,divisao_id:divisaoId});
+  if(res.error)return{data:locais,error:res.error};
+  const mapa=new Map<string,FaltaPendente>();
+  ((res.data as any)?.pendentes||[]).forEach((r:any)=>{const p=doServidor(r);mapa.set(chavePendente(p),p);});
+  let erroMigracao:string|null=null;
+  for(const local of locais){
+    const servidor=mapa.get(chavePendente(local));
+    if(!servidor||String(local.atualizadoEm||'')>String(servidor.atualizadoEm||'')){
+      const salvou=await salvarFaltaPendenteServidor(escolaId,local);
+      if(salvou.success)mapa.set(chavePendente(local),local);else erroMigracao=salvou.error;
+    }else{
+      gravar(lerFaltasPendentes().filter(x=>chavePendente(x)!==chavePendente(local)));
+    }
+  }
+  return{data:[...mapa.values()],error:erroMigracao};
+}
+async function marcarFaltasAplicadasServidor(escolaId:string,turmaId:string,divisaoId:string){
+  const res=await invocarFaltasPendentes({acao:'aplicadas',escola_id:escolaId,turma_id:turmaId,divisao_id:divisaoId});
+  return{success:!res.error,error:res.error};
+}
+
 function novoId(){const c=(globalThis as any).crypto;return c?.randomUUID?c.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,(ch:string)=>{const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16);});}
 
 /** Aplica pendências às chamadas. Só chamar com divisão fechada. */
-export async function aplicarFaltasPendentes(p:{turmaId:string;divisao:DivisaoAcademica;turmaDisciplinaIds:string[]}){
+export async function aplicarFaltasPendentes(p:{escolaId:string;turmaId:string;divisao:DivisaoAcademica;turmaDisciplinaIds:string[]}){
   const client=getSupabaseClient(); if(!client||!isSupabaseReady())return{success:false,error:'Sistema indisponível.',aplicadas:0};
-  const pendentes=pendentesTurmaDivisao(p.turmaId,p.divisao.id);
+  const busca=await fetchFaltasPendentesServidor(p.escolaId,p.turmaId,p.divisao.id);
+  const pendentes=busca.data;
   if(!pendentes.length)return{success:true,error:null,aplicadas:0};
   const tdIds=[...new Set([...p.turmaDisciplinaIds,...pendentes.map(x=>x.turmaDisciplinaId)])];
   const encerrados=await fetchAlunosEncerradosDasTurmaDisciplinas(tdIds);
@@ -150,5 +203,7 @@ export async function aplicarFaltasPendentes(p:{turmaId:string;divisao:DivisaoAc
     for(let i=0;i<ids.length;i+=100){const {error}=await client.from('chamadas').update({presente,salvo_em:agora}).in('id',ids.slice(i,i+100));if(error)return{success:false,error:'Erro ao gravar faltas no fechamento. Pendência mantida.',aplicadas:0};}
   }
   gravar(lerFaltasPendentes().filter(x=>!(x.turmaId===p.turmaId&&x.divisaoId===p.divisao.id)));
+  const marcou=await marcarFaltasAplicadasServidor(p.escolaId,p.turmaId,p.divisao.id);
+  if(!marcou.success)return{success:false,error:`Faltas aplicadas às chamadas, mas a pendência não saiu do servidor: ${marcou.error}`,aplicadas:pendentes.length};
   return {success:true,error:null,aplicadas:pendentes.length};
 }

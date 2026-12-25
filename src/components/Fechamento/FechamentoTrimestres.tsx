@@ -248,6 +248,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     // Fechou: faltas pendentes da divisão vão para as chamadas/SIDEGE,
     // cruzando com o que o professor já gravou, sem duplicar.
     const aplicadas = await aplicarFaltasPendentes({
+      escolaId: activeSchool.id,
       turmaId: td.turmaId,
       divisao: { id: divisao.id, nome: divisao.nome, ordem: Number(divisao.ordem), dataInicio: divisao.dataInicio, dataFim: divisao.dataFim } as any,
       turmaDisciplinaIds: tds.filter((x) => x.turmaId === td.turmaId).map((x) => x.id),
