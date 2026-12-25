@@ -343,7 +343,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
             >
               {matrizes.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.nome} ({m.anoAdministrativo})
+                  {m.nome} ({m.anoLetivo})
                 </option>
               ))}
             </select>

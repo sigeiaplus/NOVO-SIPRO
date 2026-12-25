@@ -978,8 +978,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano Administrativo</span>
-            <span className="font-mono font-bold text-slate-800">{turma.anoAdministrativo || '—'}</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano Letivo</span>
+            <span className="font-mono font-bold text-slate-800">{turma.anoLetivo || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">

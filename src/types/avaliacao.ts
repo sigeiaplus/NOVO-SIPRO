@@ -12,7 +12,7 @@ export interface Turma {
   id: string;
   codigo: string;
   nome: string;
-  anoAdministrativo: string;
+  anoLetivo: string;
   periodoLetivo: string;
   periodoLetivoId?: string;
   tipoEnsino: string;
@@ -20,7 +20,7 @@ export interface Turma {
   etapa: string;
   turno: string;
   tipoTurma: string;
-  situacao: 'Ativo' | 'Inativo';
+  situacao: 'Ativo' | 'Inativo' | 'Encerrado';
   escolaId: string;
   enderecoEscola: string;
   matrizCurricular: string;

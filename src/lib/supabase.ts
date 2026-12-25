@@ -1,4 +1,5 @@
 import { limparMensagemTecnica } from './mensagemLimpa';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { School, Student, SiproUser } from '../types/student';
 import { Turma, Disciplina } from '../types/avaliacao';
@@ -925,6 +926,11 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     if (escolaId) {
       query = query.eq('escola_id', escolaId);
     }
+    const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
+    if (periodoAnoLetivo) {
+      // Filtro global de Ano letivo: turmas só do ano escolhido.
+      query = query.eq('periodo_letivo_id', periodoAnoLetivo);
+    }
 
     const { data, error } = await query.order('nome', { ascending: true });
 
@@ -942,7 +948,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     const [tdRes, periodosRes, alunosRes, escolasRes] = await Promise.all([
       client.from('turma_disciplinas').select('id,turma_id,disciplina_id,professor_id').in('turma_id', turmaIds),
       periodoIds.length > 0
-        ? client.from('periodos_letivos').select('id,nome,ano_administrativo').in('id', periodoIds)
+        ? client.from('periodos_letivos').select('id,nome,ano_administrativo,situacao').in('id', periodoIds)
         : Promise.resolve({ data: [] as any[], error: null as any }),
       client.from('alunos').select('id,turma_id').in('turma_id', turmaIds),
       escolaIds.length > 0
@@ -1010,7 +1016,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
         id: item.id,
         codigo: item.codigo || item.id,
         nome: item.nome || 'Turma sem Nome',
-        anoAdministrativo: periodo?.ano_administrativo ? String(periodo.ano_administrativo) : '',
+        anoLetivo: periodo?.ano_administrativo ? String(periodo.ano_administrativo) : '',
         periodoLetivo: periodo?.nome || '',
         periodoLetivoId: item.periodo_letivo_id || undefined,
         tipoEnsino: '',
@@ -1018,7 +1024,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
         etapa: item.ano_serie || item.etapa_ensino || item.ano || '',
         turno: item.turno || '',
         tipoTurma: '',
-        situacao: 'Ativo',
+        situacao: periodo?.situacao === 'Encerrado' ? 'Encerrado' : 'Ativo',
         escolaId: item.escola_id || escolaId || '',
         enderecoEscola: endereco,
         matrizCurricular: '',
@@ -1045,8 +1051,8 @@ export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: bool
       id: turma.id,
       codigo: turma.codigo,
       nome: turma.nome,
-      ano_administrativo: turma.anoAdministrativo,
-      periodo_letivo: turma.periodoLetivo,
+      periodo_letivo_id:
+        turma.periodoLetivoId || periodoAnoLetivoSelecionado(turma.escolaId) || null,
       tipo_ensino: turma.tipoEnsino,
       nivel: turma.nivel,
       etapa: turma.etapa,
@@ -1338,8 +1344,8 @@ export async function seedSupabaseInitialData(): Promise<{ success: boolean; mes
       id: t.id,
       codigo: t.codigo,
       nome: t.nome,
-      ano_administrativo: t.anoAdministrativo,
-      periodo_letivo: t.periodoLetivo,
+      periodo_letivo_id:
+        t.periodoLetivoId || periodoAnoLetivoSelecionado(t.escolaId) || null,
       tipo_ensino: t.tipoEnsino,
       nivel: t.nivel,
       etapa: t.etapa,

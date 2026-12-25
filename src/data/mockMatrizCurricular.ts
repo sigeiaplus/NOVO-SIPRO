@@ -4,7 +4,7 @@ export const INITIAL_PERIODOS_LETIVOS: PeriodoLetivo[] = [
   {
     id: 'per-2027',
     nome: 'ANO LETIVO 2027',
-    anoAdministrativo: 2027,
+    anoLetivo: 2027,
     dataInicial: '2027-02-01',
     dataFinal: '2027-12-18',
     situacao: 'Ativo',
@@ -12,7 +12,7 @@ export const INITIAL_PERIODOS_LETIVOS: PeriodoLetivo[] = [
   {
     id: 'per-2026',
     nome: 'ANO LETIVO 2026',
-    anoAdministrativo: 2026,
+    anoLetivo: 2026,
     dataInicial: '2026-02-01',
     dataFinal: '2026-12-18',
     situacao: 'Ativo',
@@ -114,7 +114,7 @@ export const INITIAL_MATRIZES: MatrizCurricular[] = [
     curso: 'ENSINO FUNDAMENTAL - 9 ANOS',
     turno: 'MANHÃ / TARDE',
     especificidade: 'NÃO SE APLICA',
-    anoAdministrativo: 2026,
+    anoLetivo: 2026,
     periodoLetivoId: 'per-2026',
     periodoLetivoNome: 'ANO LETIVO 2026',
     parametroId: 'par-01',

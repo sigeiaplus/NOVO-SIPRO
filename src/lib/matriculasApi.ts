@@ -2,6 +2,7 @@ import { Matricula, SituacaoMatricula, ImportPreviewItem, ImportPreviewSummary, 
 import { Student } from '../types/student';
 import { getSupabaseClient } from './supabase';
 import { resolveTurmaName, isTurmaId } from '../utils/codeAndDateUtils';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 
 const STORAGE_KEYS = {
   MATRICULAS: 'sipro_matriculas_v1',
@@ -52,11 +53,13 @@ export async function fetchTurmasDaEscola(escolaId: string, _allStudents: Studen
   // Só turmas reais da escola conectada. Sem turma simulada/padrão.
   const client = getSupabaseClient();
   if (!client || !escolaId) return [];
-  const { data, error } = await client
+  let consulta = client
     .from('turmas')
-    .select('id, nome, codigo, etapa, etapa_ensino, ano_serie, nivel, turno, escola_id')
-    .eq('escola_id', escolaId)
-    .order('nome');
+    .select('id, nome, codigo, etapa, etapa_ensino, ano_serie, nivel, turno, escola_id, periodo_letivo_id')
+    .eq('escola_id', escolaId);
+  const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
+  if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
+  const { data, error } = await consulta.order('nome');
   if (error || !data) return [];
   const seen = new Set<string>();
   return data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))

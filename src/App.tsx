@@ -36,7 +36,11 @@ import {
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
 import { CarregandoPadrao } from './components/ui/CarregandoPadrao';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
-import { fetchAnoBloqueado } from './lib/anoLetivoApi';
+import { fetchAnosLetivos } from './lib/anoLetivoApi';
+import {
+  AnoLetivoOpcao, periodoAnoLetivoSelecionado, periodoPadraoAnoLetivo,
+  rotuloAnoLetivo, selecionarPeriodoAnoLetivo,
+} from './lib/anoLetivoFiltro';
 import { instalarGuardAnoBloqueado } from './lib/anoBloqueadoGuard';
 
 // Route Helper utilities
@@ -258,7 +262,10 @@ export default function App() {
   });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const [anoBloqueado, setAnoBloqueado] = useState<number | null>(null);
+  const [anosLetivos, setAnosLetivos] = useState<AnoLetivoOpcao[]>([]);
+  const [anoLetivoPeriodoId, setAnoLetivoPeriodoId] = useState<string>('');
+  const anoLetivoAtual = anosLetivos.find((a) => a.periodoId === anoLetivoPeriodoId) ?? null;
+  const anoBloqueado = anoLetivoAtual?.encerrado ? anoLetivoAtual.ano : null;
   const currentViewRef = useRef(currentView);
   currentViewRef.current = currentView;
   const [selectedStudent, setSelectedStudent] = useState<Student | undefined>(undefined);
@@ -331,23 +338,47 @@ export default function App() {
     syncRouteToWindow(viewId, false, 'INCLUIR');
   };
 
-  // Ano letivo encerrado: somente consulta em todo o sistema, até criar
-  // o período do ano seguinte. A trava de verdade também está no banco.
+  // Filtro único de Ano letivo: escopa turmas, divisões, parâmetros,
+  // matriz e telas relacionadas. Ano encerrado no filtro = somente
+  // consulta; ano novo opera sem misturar com o anterior.
   useEffect(() => {
-    if (!currentUser || !activeSchool?.id) { setAnoBloqueado(null); return; }
+    if (!currentUser || !activeSchool?.id) { setAnosLetivos([]); setAnoLetivoPeriodoId(''); return; }
     let cancelado = false;
     const conferir = () => {
-      fetchAnoBloqueado(activeSchool.id).then((ano) => {
-        if (!cancelado) setAnoBloqueado(ano);
+      fetchAnosLetivos(activeSchool.id).then((res) => {
+        if (cancelado || res.error) return;
+        const encerradosIds = new Set(res.encerrados.map((e) => String(e.periodo_letivo_id)));
+        const opcoes: AnoLetivoOpcao[] = res.periodos.map((periodo) => ({
+          periodoId: String(periodo.id),
+          nome: periodo.nome,
+          ano: Number(periodo.ano_letivo ?? periodo.ano_administrativo),
+          situacao: encerradosIds.has(String(periodo.id))
+            ? 'Encerrado'
+            : (periodo.situacao || 'Ativo'),
+          encerrado: encerradosIds.has(String(periodo.id)),
+        })).sort((a, b) => b.ano - a.ano);
+        setAnosLetivos(opcoes);
+        setAnoLetivoPeriodoId((atual) => {
+          const guardado = periodoAnoLetivoSelecionado(activeSchool.id);
+          const escolhido =
+            opcoes.find((o) => o.periodoId === guardado) ??
+            opcoes.find((o) => o.periodoId === atual) ??
+            periodoPadraoAnoLetivo(opcoes);
+          const id = escolhido?.periodoId ?? '';
+          if (id && (id !== guardado || escolhido?.ano)) selecionarPeriodoAnoLetivo(activeSchool.id, id, escolhido?.ano);
+          return id;
+        });
       }).catch(() => {});
     };
     conferir();
     window.addEventListener('sirede:ano-letivo-encerrado', conferir);
+    window.addEventListener('sirede:ano-letivo-alterado', conferir);
     return () => {
       cancelado = true;
       window.removeEventListener('sirede:ano-letivo-encerrado', conferir);
+      window.removeEventListener('sirede:ano-letivo-alterado', conferir);
     };
-  }, [currentUser?.id, activeSchool?.id, currentView]);
+  }, [currentUser?.id, activeSchool?.id]);
 
   useEffect(() => {
     if (!anoBloqueado) return;
@@ -753,11 +784,44 @@ export default function App() {
             onClearDraft={clearAllDrafts}
           />
 
+          {anosLetivos.length > 0 && (
+            <div data-ano-letivo-permitido className="mb-4 flex flex-col gap-2 rounded-2xl border border-[#0C326F]/15 bg-white p-3 shadow-xs sm:flex-row sm:items-center">
+              <label htmlFor="filtro-ano-letivo" className="shrink-0 text-xs font-extrabold uppercase tracking-wide text-[#0C326F]">
+                Ano letivo
+              </label>
+              <select
+                id="filtro-ano-letivo"
+                aria-label="Filtro de ano letivo"
+                value={anoLetivoPeriodoId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setAnoLetivoPeriodoId(id);
+                  if (activeSchool?.id) {
+                    selecionarPeriodoAnoLetivo(activeSchool.id, id, anosLetivos.find((o) => o.periodoId === id)?.ano);
+                  }
+                }}
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 sm:w-auto sm:min-w-72"
+              >
+                {anosLetivos.map((opcao) => (
+                  <option key={opcao.periodoId} value={opcao.periodoId}>
+                    {rotuloAnoLetivo(opcao)}
+                  </option>
+                ))}
+              </select>
+              {anoLetivoAtual && (
+                <span className={`inline-flex w-fit shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${anoLetivoAtual.encerrado ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>
+                  {anoLetivoAtual.situacao}
+                </span>
+              )}
+            </div>
+          )}
+
           {anoBloqueado && (
             <div data-ano-letivo-permitido className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-xs sm:flex-row sm:items-center">
               <p className="flex-1 text-sm font-bold text-slate-700">
                 Ano letivo {anoBloqueado} encerrado: somente consulta. Não é
                 possível criar ou editar turma, matriz e nada deste ano.
+                Troque o filtro de Ano letivo para trabalhar no ano novo.
               </p>
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => handleNavigateView('matriz-ano-letivo')} className="cursor-pointer rounded-xl border border-[#0C326F]/25 bg-[#eef4fb] px-3.5 py-2 text-xs font-extrabold text-[#0C326F]">
@@ -772,7 +836,7 @@ export default function App() {
 
           {/* Animação/remontagem só do conteúdo da tela; caminho e
               barra de cima ficam estáveis ao navegar. */}
-          <div key={currentView} className="sirede-entrada">
+          <div key={`${currentView}|${anoLetivoPeriodoId}`} className="sirede-entrada">
           {false ? (
             <CarregandoPadrao tela={getPageTitle()} className="my-6" />
           ) : currentView === 'inicio' || currentView === 'dashboard' ? (
@@ -822,7 +886,7 @@ export default function App() {
               currentUser={currentUser}
             />
           ) : currentView.startsWith('matriz') ? (
-            <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} onNavigate={handleNavigateView} />
+            <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} onNavigate={handleNavigateView} anoLetivoPeriodoId={anoLetivoPeriodoId} anoLetivo={anoLetivoAtual?.ano} anoLetivoSituacao={anoLetivoAtual?.situacao} />
           ) : currentView === 'fechamento-trimestres' ? (
             <FechamentoTrimestres
               activeSchool={activeSchool}

@@ -11,9 +11,12 @@ interface Props {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   activeSchool?: School;
   currentUser?: SiproUser | null;
+  anoLetivoPeriodoId?: string;
+  anoLetivo?: number;
+  anoLetivoSituacao?: string;
 }
 
-export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool }) => {
+export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast, activeSchool, anoLetivoPeriodoId, anoLetivo }) => {
   const [filterNome, setFilterNome] = useState('');
   const [filterTipo, setFilterTipo] = useState('TODOS');
   const [filterSituacao, setFilterSituacao] = useState('TODOS');
@@ -104,15 +107,16 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       setFormOrdem(nextOrdem);
       
       // Datas padrão sugeridas conforme a ordem do trimestre
+      const anoBase = anoLetivo || new Date().getFullYear();
       if (nextOrdem === 1) {
-        setFormDataInicio('2026-02-01');
-        setFormDataFim('2026-05-31');
+        setFormDataInicio(`${anoBase}-02-01`);
+        setFormDataFim(`${anoBase}-05-31`);
       } else if (nextOrdem === 2) {
-        setFormDataInicio('2026-06-01');
-        setFormDataFim('2026-08-31');
+        setFormDataInicio(`${anoBase}-06-01`);
+        setFormDataFim(`${anoBase}-08-31`);
       } else if (nextOrdem === 3) {
-        setFormDataInicio('2026-09-01');
-        setFormDataFim('2026-12-20');
+        setFormDataInicio(`${anoBase}-09-01`);
+        setFormDataFim(`${anoBase}-12-20`);
       } else {
         setFormDataInicio('');
         setFormDataFim('');
@@ -135,6 +139,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
     const payload: Divisao = {
       id: selectedItem ? selectedItem.id : `div-${Date.now()}`,
       escolaId: selectedItem?.escolaId || activeSchool?.id,
+      periodoLetivoId: selectedItem?.periodoLetivoId || anoLetivoPeriodoId,
       nome: formNome.trim().toUpperCase(),
       tipo: formTipo,
       ordem: Number(formOrdem),

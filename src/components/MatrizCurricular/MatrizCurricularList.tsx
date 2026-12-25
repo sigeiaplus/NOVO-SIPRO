@@ -31,7 +31,13 @@ interface Props {
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   onManageComponentes?: (matrizId: string) => void;
   activeSchool?: School;
+  anoLetivoPeriodoId?: string;
+  anoLetivo?: number;
+  anoLetivoSituacao?: string;
 }
+
+const itemAnoLetivo = (periodo?: PeriodoLetivo) =>
+  periodo?.anoLetivo || new Date().getFullYear();
 
 export const MatrizCurricularList: React.FC<Props> = ({
   matrizes,
@@ -41,6 +47,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   onShowToast,
   onManageComponentes,
   activeSchool,
+  anoLetivoPeriodoId,
 }) => {
   const contextoPendencia = consumirContextoPendenciaEncerramentoGeral('matriz-matriz');
   const periodoPreSelecionado = contextoPendencia
@@ -48,7 +55,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
     ? contextoPendencia.periodoId
     : '';
   const [filterNome, setFilterNome] = useState('');
-  const [filterPeriodo, setFilterPeriodo] = useState(periodoPreSelecionado || 'TODOS');
+  const [filterPeriodo, setFilterPeriodo] = useState(periodoPreSelecionado || anoLetivoPeriodoId || 'TODOS');
   const [filterNivel, setFilterNivel] = useState('TODOS');
   const [filterSituacao, setFilterSituacao] = useState('TODOS');
 
@@ -63,8 +70,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const [formCurso, setFormCurso] = useState('ENSINO FUNDAMENTAL - 9 ANOS');
   const [formTurno, setFormTurno] = useState('MANHÃ / TARDE');
   const [formEspecificidade, setFormEspecificidade] = useState('NÃO SE APLICA');
-  const [formAno, setFormAno] = useState<number>(contextoPendencia?.ano || 2027);
-  const [formPeriodoId, setFormPeriodoId] = useState(periodoPreSelecionado);
+  const [formPeriodoId, setFormPeriodoId] = useState(periodoPreSelecionado || anoLetivoPeriodoId || '');
   const [formParametroId, setFormParametroId] = useState('');
   const [formSituacao, setFormSituacao] = useState<'Ativo' | 'Inativo'>('Ativo');
 
@@ -150,7 +156,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
       setFormCurso(item.curso);
       setFormTurno(item.turno);
       setFormEspecificidade(item.especificidade);
-      setFormAno(item.anoAdministrativo);
       setFormPeriodoId(item.periodoLetivoId);
       setFormParametroId(item.parametroId);
       setFormSituacao(item.situacao);
@@ -162,8 +167,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
       setFormCurso('ENSINO FUNDAMENTAL - 9 ANOS');
       setFormTurno('MANHÃ / TARDE');
       setFormEspecificidade('NÃO SE APLICA');
-      setFormAno(2027);
-      setFormPeriodoId(periodos[0]?.id || '');
+      setFormPeriodoId(anoLetivoPeriodoId || periodos.find((p) => p.situacao !== 'Encerrado')?.id || '');
       setFormParametroId(parametros[0]?.id || '');
       setFormSituacao('Ativo');
     }
@@ -177,7 +181,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
     }
 
     if (!formPeriodoId) {
-      onShowToast('Selecione um Período Letivo.', 'warning');
+      onShowToast('Selecione um Ano Letivo.', 'warning');
       return;
     }
 
@@ -200,7 +204,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
       curso: formCurso,
       turno: formTurno,
       especificidade: formEspecificidade,
-      anoAdministrativo: Number(formAno),
+      anoLetivo: matchedPeriodo?.anoLetivo || itemAnoLetivo(matchedPeriodo),
       periodoLetivoId: formPeriodoId,
       periodoLetivoNome: matchedPeriodo?.nome || 'Período Letivo',
       parametroId: formParametroId,
@@ -285,7 +289,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const handleExportPDF = (matriz: MatrizCurricular) => {
     onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato PDF...`, 'info');
     // Simulated PDF Download
-    const content = `SIREDE - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoAdministrativo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}`;
+    const content = `SIREDE - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoLetivo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -296,7 +300,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
   const handleExportExcel = (matriz: MatrizCurricular) => {
     onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato Excel/CSV...`, 'info');
-    const content = `Código;Nome;Ano;Nível;Curso;Turno;Parâmetro\n"${matriz.codigo || matriz.id}";"${matriz.nome}";"${matriz.anoAdministrativo}";"${matriz.nivel}";"${matriz.curso}";"${matriz.turno}";"${matriz.parametroDescricao}";"${matriz.situacao}"`;
+    const content = `Código;Nome;Ano;Nível;Curso;Turno;Parâmetro\n"${matriz.codigo || matriz.id}";"${matriz.nome}";"${matriz.anoLetivo}";"${matriz.nivel}";"${matriz.curso}";"${matriz.turno}";"${matriz.parametroDescricao}";"${matriz.situacao}"`;
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -384,7 +388,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Período Letivo <span className="text-rose-600">*</span>
+                  Ano Letivo <span className="text-rose-600">*</span>
                 </label>
                 <select
                   disabled={modalMode === 'VISUALIZAR'}
@@ -393,10 +397,10 @@ export const MatrizCurricularList: React.FC<Props> = ({
                   className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
                   required
                 >
-                  <option value="">Selecione o Período Letivo...</option>
+                  <option value="">Selecione o Ano Letivo...</option>
                   {periodos.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nome} ({p.anoAdministrativo})
+                      {p.anoLetivo} — {p.nome} · {p.situacao}
                     </option>
                   ))}
                 </select>
@@ -516,19 +520,6 @@ export const MatrizCurricularList: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Ano Administrativo</label>
-                <input
-                  type="number"
-                  disabled={modalMode === 'VISUALIZAR'}
-                  value={formAno}
-                  onChange={(e) => setFormAno(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
-                />
-              </div>
-
-            </div>
           </div>
 
           <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-2xl text-[11px] text-amber-950 space-y-1">
@@ -601,16 +592,16 @@ export const MatrizCurricularList: React.FC<Props> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Período Letivo</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Ano Letivo</label>
             <select
               value={filterPeriodo}
               onChange={(e) => setFilterPeriodo(e.target.value)}
               className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-medium"
             >
-              <option value="TODOS">Todos os Períodos</option>
+              <option value="TODOS">Todos os Anos Letivos</option>
               {periodos.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.nome} ({p.anoAdministrativo})
+                  {p.anoLetivo} — {p.nome} · {p.situacao}
                 </option>
               ))}
             </select>

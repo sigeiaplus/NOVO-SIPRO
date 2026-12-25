@@ -12,9 +12,10 @@ interface Props {
   onRefresh: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   activeSchool?: School;
+  anoLetivoPeriodoId?: string;
 }
 
-export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShowToast, activeSchool }) => {
+export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShowToast, activeSchool, anoLetivoPeriodoId }) => {
   const contextoPendencia = consumirContextoPendenciaEncerramentoGeral('matriz-periodo');
   const periodoPreSelecionado = contextoPendencia
     && periodos.some((periodo) => String(periodo.id) === contextoPendencia.periodoId)
@@ -34,11 +35,11 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
   const [formAno, setFormAno] = useState<number>(new Date().getFullYear());
   const [formDataInicial, setFormDataInicial] = useState('');
   const [formDataFinal, setFormDataFinal] = useState('');
-  const [formSituacao, setFormSituacao] = useState<'Ativo' | 'Inativo'>('Ativo');
+  const [formSituacao, setFormSituacao] = useState<'Ativo' | 'Inativo' | 'Encerrado'>('Ativo');
 
   const filtered = periodos.filter((p) => {
     const matchNome = p.nome.toLowerCase().includes(filterNome.toLowerCase());
-    const matchAno = filterAno ? p.anoAdministrativo.toString() === filterAno : true;
+    const matchAno = filterAno ? p.anoLetivo.toString() === filterAno : true;
     const matchSit = filterSituacao === 'TODOS' ? true : p.situacao === filterSituacao;
     return matchNome && matchAno && matchSit;
   });
@@ -113,7 +114,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
     if (item && (mode === 'EDITAR' || mode === 'VISUALIZAR')) {
       setFormNome(item.nome);
-      setFormAno(item.anoAdministrativo);
+      setFormAno(item.anoLetivo);
       setFormDataInicial(item.dataInicial);
       setFormDataFinal(item.dataFinal);
       setFormSituacao(item.situacao);
@@ -137,7 +138,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
       id: selectedItem ? selectedItem.id : `per-${Date.now()}`,
       escolaId: selectedItem?.escolaId || activeSchool?.id,
       nome: formNome.trim(),
-      anoAdministrativo: Number(formAno),
+      anoLetivo: Number(formAno),
       dataInicial: formDataInicial,
       dataFinal: formDataFinal,
       situacao: formSituacao,
@@ -152,6 +153,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
         'success'
       );
       setModalMode(null);
+      window.dispatchEvent(new CustomEvent('sirede:ano-letivo-alterado'));
       onRefresh();
     }
   };
@@ -274,7 +276,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
               <div>
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Ano Administrativo <span className="text-rose-600">*</span>
+                  Ano Letivo <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="number"
@@ -320,6 +322,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
                 >
                   <option value="Ativo">Ativo</option>
                   <option value="Inativo">Inativo</option>
+                  {formSituacao === 'Encerrado' && <option value="Encerrado">Encerrado</option>}
                 </select>
               </div>
             </div>
@@ -398,7 +401,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Ano Administrativo</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Ano Letivo</label>
             <input
               type="number"
               placeholder="Ex: 2027"
@@ -418,6 +421,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
               <option value="TODOS">Todas as Situações</option>
               <option value="Ativo">Ativo</option>
               <option value="Inativo">Inativo</option>
+              <option value="Encerrado">Encerrado</option>
             </select>
           </div>
         </div>
@@ -479,8 +483,8 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
                     className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                   />
                 </th>
-                <th className="py-2.5 px-3">Nome do Período</th>
-                <th className="py-2.5 px-3">Ano</th>
+                <th className="py-2.5 px-3">Nome</th>
+                <th className="py-2.5 px-3">Ano Letivo</th>
                 <th className="py-2.5 px-3">Data Inicial</th>
                 <th className="py-2.5 px-3">Data Final</th>
                 <th className="py-2.5 px-3 text-center">Situação</th>
@@ -512,8 +516,13 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
                           className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                         />
                       </td>
-                      <td className="py-2.5 px-3 font-bold text-sky-950">{item.nome}</td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-700">{item.anoAdministrativo}</td>
+                      <td className="py-2.5 px-3 font-bold text-sky-950">
+                        {item.nome}
+                        {item.id === anoLetivoPeriodoId && (
+                          <span className="ml-2 rounded-full bg-[#0C326F] px-2 py-0.5 text-[10px] font-extrabold text-white">No filtro</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-700">{item.anoLetivo}</td>
                       <td className="py-2.5 px-3 font-mono text-slate-600">{formatDateToDisplay(item.dataInicial) || '—'}</td>
                       <td className="py-2.5 px-3 font-mono text-slate-600">{formatDateToDisplay(item.dataFinal) || '—'}</td>
                       <td className="py-2.5 px-3 text-center">
@@ -539,24 +548,27 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
                         </button>
 
                         <button
+                          disabled={item.situacao === 'Encerrado'}
                           onClick={() => handleOpenModal('EDITAR', item)}
-                          title="Alterar Período"
+                          title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado: somente consulta' : 'Alterar Ano Letivo'}
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-900 transition-all"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
 
                         <button
+                          disabled={item.situacao === 'Encerrado'}
                           onClick={() => pedirSituacao(item)}
-                          title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
+                          title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado' : item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
                         >
                           <Power className="w-3.5 h-3.5" />
                         </button>
 
                         <button
+                          disabled={item.situacao === 'Encerrado'}
                           onClick={() => pedirExclusao(item)}
-                          title="Excluir Período"
+                          title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado' : 'Excluir Ano Letivo'}
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

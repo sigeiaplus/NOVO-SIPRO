@@ -19,6 +19,7 @@ import { Student, School } from '../../types/student';
 import { checkActiveEnrollmentRule, fetchTurmasDaEscola, SchoolTurmaOption } from '../../lib/matriculasApi';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
+import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
 interface NovaMatriculaFormProps {
   allStudents: Student[];
@@ -83,7 +84,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
       }
     } catch {}
     return {
-      anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : '2026',
+      anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : String(anoLetivoSelecionado(activeSchool.id) || new Date().getFullYear()),
       serie: initialEditMatricula?.serie || '',
       turmaId: initialEditMatricula?.turmaId || '',
       turmaNome: initialEditMatricula?.turmaNome || '',
@@ -158,7 +159,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
       }
     }
 
-    const anoLetivoNum = Number(matriculaForm.anoLetivo) || 2026;
+    const anoLetivoNum = Number(matriculaForm.anoLetivo) || anoLetivoSelecionado(activeSchool.id) || new Date().getFullYear();
     const targetStudentId = isNewStudentMode
       ? crypto.randomUUID()
       : selectedStudent?.id || initialEditMatricula?.alunoId;
@@ -558,11 +559,11 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
               label="Ano Letivo *"
               value={matriculaForm.anoLetivo}
               onChange={(val) => setMatriculaForm({ ...matriculaForm, anoLetivo: val })}
-              options={[
-                { value: '2026', label: '2026 (Ano Corrente)' },
-                { value: '2025', label: '2025' },
-                { value: '2027', label: '2027' },
-              ]}
+              options={Array.from(new Set([
+                matriculaForm.anoLetivo,
+                ...existingMatriculas.map((m) => String(m.anoLetivo)),
+                String(anoLetivoSelecionado(activeSchool.id) || new Date().getFullYear()),
+              ])).filter(Boolean).sort().reverse().map((a) => ({ value: a, label: a }))}
             />
 
             {/* Série / Etapa */}

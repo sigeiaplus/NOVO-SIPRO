@@ -42,6 +42,7 @@ import { HistoricoModal } from './HistoricoModal';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
+import { periodoAnoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
 interface EnturmacaoMainProps {
   activeSchool: SchoolType;
@@ -234,8 +235,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         alunos: selectedStudentsForEnturmar,
         turma: turmaDestino,
         escolaId: activeSchool.id,
-        periodoLetivoId: 'per-2026',
-        periodoLetivoNome: turmaDestino.periodoLetivo || '2026',
+        periodoLetivoId: turmaDestino.periodoLetivoId || periodoAnoLetivoSelecionado(activeSchool.id),
+        periodoLetivoNome: turmaDestino.periodoLetivo || turmaDestino.anoLetivo || '',
         usuario: userName,
         observacoes: observacoes || 'Enturmação pelo painel de enturmação',
         onSaveStudentCallback: onSaveStudentGlobal,
@@ -280,8 +281,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       turmaOrigem: turmaOrigem,
       turmaDestino: turmaDestino,
       escolaId: activeSchool.id,
-      periodoLetivoId: 'per-2026',
-      periodoLetivoNome: '2026',
+      periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
+      periodoLetivoNome: '',
       motivo: motivo,
       observacoes: observacoes,
       usuario: userName,
@@ -315,7 +316,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     const res = await cancelarEnturmacao({
       aluno: selectedStudentForCancelar,
       escolaId: activeSchool.id,
-      periodoLetivoId: 'per-2026',
+      periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
       motivo: motivo,
       observacoes: observacoes,
       usuario: userName,
@@ -727,7 +728,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         selectedStudents={selectedStudentsForEnturmar}
         availableTurmas={turmas}
         activeSchool={activeSchool}
-        periodoLetivo={{ id: 'per-2026', nome: '2026' }}
+        periodoLetivo={{ id: periodoAnoLetivoSelecionado(activeSchool.id), nome: '' }}
         currentEnturmacoes={enturmacoes}
         currentUser={userName}
         onConfirm={handleConfirmEnturmarModal}
@@ -739,7 +740,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         student={selectedStudentForRemanejar}
         availableTurmas={turmas}
         activeSchool={activeSchool}
-        periodoLetivo={{ id: 'per-2026', nome: '2026' }}
+        periodoLetivo={{ id: periodoAnoLetivoSelecionado(activeSchool.id), nome: '' }}
         currentUser={userName}
         onConfirm={handleConfirmRemanejar}
       />
@@ -749,7 +750,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         onClose={() => setIsCancelarModalOpen(false)}
         student={selectedStudentForCancelar}
         activeSchool={activeSchool}
-        periodoLetivo={{ id: 'per-2026', nome: '2026' }}
+        periodoLetivo={{ id: periodoAnoLetivoSelecionado(activeSchool.id), nome: '' }}
         currentUser={userName}
         onConfirm={handleConfirmCancelar}
       />

@@ -1,4 +1,5 @@
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { fetchRecuperacoes, recuperacoesPendentes } from './recuperacoesApi';
 
 /**
@@ -47,10 +48,13 @@ export async function fetchPendenciasEncerramentoInicio(
     return { ...vazio, aviso: 'Encerramento: sem conexão para conferir as pendências.' };
   }
 
-  const { data: turmasRows, error: turmasErro } = await client
+  let consultaTurmas = client
     .from('turmas')
     .select('id,nome,status,periodo_letivo_id')
     .eq('escola_id', escolaId);
+  const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
+  if (periodoAnoLetivo) consultaTurmas = consultaTurmas.eq('periodo_letivo_id', periodoAnoLetivo);
+  const { data: turmasRows, error: turmasErro } = await consultaTurmas;
   if (turmasErro) return { ...vazio, aviso: 'Encerramento: não deu para conferir as turmas agora.' };
   const turmas = (turmasRows ?? []).filter((t: any) => {
     const st = norm(t.status);

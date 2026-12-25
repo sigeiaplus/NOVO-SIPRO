@@ -1,4 +1,5 @@
 import { limparMensagemTecnica } from './mensagemLimpa';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 // horariosAulasApi.ts
 //
 // Horários das turmas e geração de aulas reais no SIPRO+.
@@ -160,11 +161,13 @@ export async function fetchTurmasDaEscolaHorarios(
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
-  const { data, error } = await client
+  let consulta = client
     .from('turmas')
     .select('id,nome,codigo,turno,escola_id,periodo_letivo_id')
-    .eq('escola_id', escolaId)
-    .order('nome', { ascending: true });
+    .eq('escola_id', escolaId);
+  const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
+  if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
+  const { data, error } = await consulta.order('nome', { ascending: true });
 
   if (error) return { data: [], error: 'Erro ao consultar turmas. Tente novamente.' };
 
@@ -466,11 +469,13 @@ export async function fetchDivisoesParaCorrecao(
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
-  const { data, error } = await client
+  let consulta = client
     .from('divisoes')
-    .select('id,escola_id,nome,tipo,ordem,data_inicio,data_fim,situacao')
-    .or(`escola_id.eq.${escolaId},escola_id.is.null`)
-    .order('ordem', { ascending: true });
+    .select('id,escola_id,periodo_letivo_id,nome,tipo,ordem,data_inicio,data_fim,situacao,recuperacao_final,conceito_final,considerar_maior_nota')
+    .or(`escola_id.eq.${escolaId},escola_id.is.null`);
+  const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
+  if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
+  const { data, error } = await consulta.order('ordem', { ascending: true });
 
   if (error) return { data: [], error: 'Erro ao consultar divisões. Tente novamente.' };
 
@@ -478,6 +483,7 @@ export async function fetchDivisoesParaCorrecao(
     data: (data ?? []).map((d: any) => ({
       id: String(d.id),
       escolaId: d.escola_id ?? undefined,
+      periodoLetivoId: d.periodo_letivo_id ?? undefined,
       nome: d.nome ?? '',
       tipo: d.tipo ?? 'Trimestral',
       ordem: Number(d.ordem) || 1,

@@ -133,7 +133,8 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
         .select("id,nome,codigo,status").eq("escola_id", escolaId)
         .eq("periodo_letivo_id", periodo.id).order("nome").range(de, ate)),
       buscarTodos((de, ate) => admin.from("divisoes")
-        .select("id,nome,ordem,recuperacao_final,situacao").eq("escola_id", escolaId)
+        .select("id,nome,ordem,recuperacao_final,situacao,periodo_letivo_id").eq("escola_id", escolaId)
+        .or(`periodo_letivo_id.eq.${periodo.id},periodo_letivo_id.is.null`)
         .order("ordem").range(de, ate)),
       buscarTodos((de, ate) => admin.from("matrizes_curriculares")
         .select("id,nome,parametro_id,situacao").eq("escola_id", escolaId)
@@ -566,9 +567,14 @@ Deno.serve(async (req) => {
     const causa = periodosRes.error ?? encerradosRes.error ?? bloqueadoRes.error;
     return json({ erro: `Não foi possível conferir o ano letivo: ${motivoErro(causa)}` }, 500);
   }
-  const periodos = periodosRes.data ?? [];
   const encerrados = encerradosRes.data ?? [];
   const encerradosIds = new Set(encerrados.map((e: any) => String(e.periodo_letivo_id)));
+  // Um só ano: ano_letivo é o ano do período; encerrado mostra Encerrado.
+  const periodos = (periodosRes.data ?? []).map((p: any) => ({
+    ...p,
+    ano_letivo: p.ano_administrativo,
+    situacao: encerradosIds.has(String(p.id)) ? "Encerrado" : p.situacao,
+  }));
   const situacao = {
     periodos,
     encerrados,
@@ -617,6 +623,7 @@ Deno.serve(async (req) => {
       ...situacao,
       periodo: {
         id: periodo.id, nome: periodo.nome, ano: periodo.ano_administrativo,
+        ano_letivo: periodo.ano_administrativo,
         data_inicial: periodo.data_inicial, data_final: periodo.data_final,
         situacao: periodo.situacao,
       },
@@ -628,6 +635,7 @@ Deno.serve(async (req) => {
   const status = {
     periodo: {
       id: periodo.id, nome: periodo.nome, ano: periodo.ano_administrativo,
+      ano_letivo: periodo.ano_administrativo,
       data_inicial: periodo.data_inicial, data_final: periodo.data_final,
       situacao: periodo.situacao,
     },
@@ -670,6 +678,7 @@ Deno.serve(async (req) => {
     return json({
       ok: true, ...situacao, ano_bloqueado: bloqueado ?? null,
       ...status,
+      periodo: { ...status.periodo, situacao: "Encerrado" },
       encerrado: true,
       encerrado_em: data?.encerrado_em ?? new Date().toISOString(),
       pode_encerrar: false,

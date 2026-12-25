@@ -27,6 +27,7 @@ import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/co
 import { CustomSelect } from '../ui/CustomSelect';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
+import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
 interface MatriculasListProps {
   matriculas: Matricula[];
@@ -56,8 +57,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   onShowToast,
 }) => {
   // Filters state
+  const anoFiltroGlobal = anoLetivoSelecionado(activeSchool.id);
   const [filters, setFilters] = useState<MatriculaFilters>({
-    anoLetivo: '2026',
+    anoLetivo: anoFiltroGlobal ? String(anoFiltroGlobal) : 'TODOS',
     turma: 'TODAS',
     serie: 'TODAS',
     situacao: 'TODAS',
@@ -81,7 +83,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const [applySerie, setApplySerie] = useState<boolean>(false);
   const [batchSerie, setBatchSerie] = useState<string>('');
   const [applyAno, setApplyAno] = useState<boolean>(false);
-  const [batchAno, setBatchAno] = useState<string>('2026');
+  const [batchAno, setBatchAno] = useState<string>(anoFiltroGlobal ? String(anoFiltroGlobal) : String(new Date().getFullYear()));
 
   // Multiselect state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -125,10 +127,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   // Extract unique filter options dynamically from records and school turmas
   const anosLetivosDisponiveis = useMemo(() => {
     const setAnos = new Set(matriculas.map((m) => String(m.anoLetivo)));
-    setAnos.add('2026');
-    setAnos.add('2025');
+    if (anoFiltroGlobal) setAnos.add(String(anoFiltroGlobal));
     return Array.from(setAnos).sort().reverse();
-  }, [matriculas]);
+  }, [matriculas, anoFiltroGlobal]);
 
   const turmasDisponiveis = useMemo(
     () => [...new Set(dbTurmas.map((t) => t.nome).filter(Boolean))].sort(),
@@ -202,7 +203,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
   const handleResetFilters = () => {
     setFilters({
-      anoLetivo: '2026',
+      anoLetivo: anoFiltroGlobal ? String(anoFiltroGlobal) : 'TODOS',
       turma: 'TODAS',
       serie: 'TODAS',
       situacao: 'TODAS',
@@ -231,7 +232,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
     }
     if (applySerie) updates.serie = batchSerie;
-    if (applyAno) updates.anoLetivo = Number(batchAno) || 2026;
+    if (applyAno) updates.anoLetivo = Number(batchAno) || anoFiltroGlobal || new Date().getFullYear();
 
     setBatchSaving(true);
     try {
@@ -937,11 +938,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                   <CustomSelect
                     value={batchAno}
                     onChange={(val) => setBatchAno(val)}
-                    options={[
-                      { value: '2026', label: '2026 (Ano Corrente)' },
-                      { value: '2025', label: '2025' },
-                      { value: '2027', label: '2027' },
-                    ]}
+                    options={anosLetivosDisponiveis.map((a) => ({ value: a, label: a }))}
                   />
                 )}
               </div>

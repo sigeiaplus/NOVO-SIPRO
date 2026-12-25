@@ -25,7 +25,9 @@ export interface PendenciaAnoLetivo {
 export interface PeriodoAnoLetivo {
   id: string;
   nome: string;
-  ano_administrativo: number;
+  /** Ano letivo único (coluna antiga ano_administrativo no banco). */
+  ano_letivo: number;
+  ano_administrativo?: number;
   data_inicial: string | null;
   data_final: string | null;
   situacao: string | null;
@@ -36,7 +38,7 @@ export interface StatusAnoLetivo {
   encerrados: { periodo_letivo_id: string; ano_letivo: number; encerrado_em: string }[];
   ano_bloqueado: number | null;
   periodo: {
-    id: string; nome: string; ano: number;
+    id: string; nome: string; ano: number; ano_letivo?: number;
     data_inicial: string | null; data_final: string | null; situacao: string | null;
   } | null;
   encerrado: boolean;
@@ -123,4 +125,30 @@ export async function fetchAnoBloqueado(escolaId: string): Promise<number | null
   const ano = res.data?.ano_bloqueado ?? null;
   if (!res.error) cacheSituacao.set(escolaId, { em: Date.now(), ano });
   return ano;
+}
+
+
+/** Períodos + encerrados da escola, para o filtro global de Ano letivo. */
+export async function fetchAnosLetivos(escolaId: string): Promise<{
+  periodos: PeriodoAnoLetivo[];
+  encerrados: StatusAnoLetivo['encerrados'];
+  anoBloqueado: number | null;
+  error: string | null;
+}> {
+  const res = await chamar({ acao: 'situacao', escola_id: escolaId });
+  const encerrados = res.data?.encerrados ?? [];
+  const encerradosIds = new Set(encerrados.map((e) => String(e.periodo_letivo_id)));
+  const periodos = (res.data?.periodos ?? []).map((p) => ({
+    ...p,
+    ano_letivo: Number(p.ano_letivo ?? p.ano_administrativo),
+    // Encerrado é a situação do ano depois do encerramento geral,
+    // mesmo se a coluna antiga ainda disser Ativo.
+    situacao: encerradosIds.has(String(p.id)) ? 'Encerrado' : p.situacao,
+  }));
+  return {
+    periodos,
+    encerrados,
+    anoBloqueado: res.data?.ano_bloqueado ?? null,
+    error: res.error,
+  };
 }

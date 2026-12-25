@@ -93,7 +93,7 @@ export const TurmasDoAlunoModal: React.FC<TurmasDoAlunoModalProps> = ({
                       <td className="py-3 px-3 font-bold text-slate-900 whitespace-nowrap">
                         {turma.nome}
                       </td>
-                      <td className="py-3 px-3 font-mono text-slate-700">{turma.anoAdministrativo}</td>
+                      <td className="py-3 px-3 font-mono text-slate-700">{turma.anoLetivo}</td>
                       <td className="py-3 px-3 text-slate-700">{turma.periodoLetivo}</td>
                       <td className="py-3 px-3 text-slate-700">{turma.tipoEnsino}</td>
                       <td className="py-3 px-3 text-slate-700">{turma.nivel}</td>

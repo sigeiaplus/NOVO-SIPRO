@@ -22,9 +22,12 @@ interface Props {
   activeSchool?: School;
   currentUser?: SiproUser | null;
   onNavigate?: (view: string) => void;
+  anoLetivoPeriodoId?: string;
+  anoLetivo?: number;
+  anoLetivoSituacao?: string;
 }
 
-export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool, currentUser, onNavigate }) => {
+export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool, currentUser, onNavigate, anoLetivoPeriodoId, anoLetivo, anoLetivoSituacao }) => {
   const [activeTab, setActiveTab] = useState<
     'periodo' | 'ano' | 'divisao' | 'parametro' | 'matriz' | 'componente'
   >(currentSubView === 'matriz-ano-letivo' ? 'ano' : 'matriz');
@@ -48,11 +51,12 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
   const loadAllData = useCallback(async () => {
     setLoading(true);
     const escolaId = activeSchool?.id;
+    const periodoEscopo = anoLetivoPeriodoId || undefined;
     const [pRes, dRes, parRes, mRes] = await Promise.all([
       fetchPeriodosLetivos(escolaId),
-      fetchDivisoes(escolaId),
-      fetchParametros(escolaId),
-      fetchMatrizesCurriculares(escolaId),
+      fetchDivisoes(escolaId, periodoEscopo),
+      fetchParametros(escolaId, periodoEscopo),
+      fetchMatrizesCurriculares(escolaId, periodoEscopo),
     ]);
 
     setPeriodos(pRes.data);
@@ -60,7 +64,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
     setParametros(parRes.data);
     setMatrizes(mRes.data);
     setLoading(false);
-  }, [activeSchool?.id]);
+  }, [activeSchool?.id, anoLetivoPeriodoId]);
 
   useEffect(() => {
     loadAllData();
@@ -118,18 +122,19 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
       ) : (
         <div className="pt-2">
           {activeTab === 'periodo' && (
-            <PeriodoLetivoList activeSchool={activeSchool} periodos={periodos} onRefresh={loadAllData} onShowToast={onShowToast} />
+            <PeriodoLetivoList activeSchool={activeSchool} periodos={periodos} onRefresh={loadAllData} onShowToast={onShowToast} anoLetivoPeriodoId={anoLetivoPeriodoId} />
           )}
 
           {activeTab === 'ano' && (
             <AnoLetivoEncerramento
               activeSchool={activeSchool}
               onNavigate={(view) => onNavigate?.(view)}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
             />
           )}
 
           {activeTab === 'divisao' && (
-            <DivisaoList activeSchool={activeSchool} divisoes={divisoes} onRefresh={loadAllData} onShowToast={onShowToast} currentUser={currentUser} />
+            <DivisaoList activeSchool={activeSchool} divisoes={divisoes} onRefresh={loadAllData} onShowToast={onShowToast} currentUser={currentUser} anoLetivoPeriodoId={anoLetivoPeriodoId} anoLetivo={anoLetivo} anoLetivoSituacao={anoLetivoSituacao} />
           )}
 
           {activeTab === 'parametro' && (
@@ -139,6 +144,9 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
               divisoesDisponiveis={divisoes}
               onRefresh={loadAllData}
               onShowToast={onShowToast}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
+              anoLetivo={anoLetivo}
+              anoLetivoSituacao={anoLetivoSituacao}
             />
           )}
 
@@ -151,6 +159,9 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
               onRefresh={loadAllData}
               onShowToast={onShowToast}
               onManageComponentes={handleManageComponentesForMatriz}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
+              anoLetivo={anoLetivo}
+              anoLetivoSituacao={anoLetivoSituacao}
             />
           )}
 

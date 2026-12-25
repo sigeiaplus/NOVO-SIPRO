@@ -10,10 +10,12 @@ import {
 } from '../../lib/anoLetivoApi';
 import { guardarContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 import { confirmarAcao, iniciarProcessando, mostrarToast } from '../../lib/toastGlobal';
+import { selecionarPeriodoAnoLetivo } from '../../lib/anoLetivoFiltro';
 
 interface Props {
   activeSchool?: Escola;
   onNavigate: (view: string) => void;
+  anoLetivoPeriodoId?: string;
 }
 
 const dataBr = (iso?: string | null) => {
@@ -22,10 +24,10 @@ const dataBr = (iso?: string | null) => {
   return ano && mes && dia ? `${dia}/${mes}/${ano}` : String(iso);
 };
 
-export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigate }) => {
+export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigate, anoLetivoPeriodoId }) => {
   const [status, setStatus] = useState<StatusAnoLetivo | null>(null);
   const [periodos, setPeriodos] = useState<PeriodoAnoLetivo[]>([]);
-  const [periodoId, setPeriodoId] = useState('');
+  const [periodoId, setPeriodoId] = useState(anoLetivoPeriodoId || '');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -48,7 +50,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
     setLoading(false);
   }, [activeSchool?.id]);
 
-  useEffect(() => { carregar(); }, [carregar]);
+  useEffect(() => { carregar(anoLetivoPeriodoId || undefined); }, [carregar, anoLetivoPeriodoId]);
 
   const encerrar = async () => {
     if (!activeSchool?.id || !status?.periodo || !status.pode_encerrar) return;
@@ -216,11 +218,14 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
 
         <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <label className="block space-y-1.5">
-            <span className="text-xs font-black text-slate-700">Período letivo</span>
+            <span className="text-xs font-black text-slate-700">Ano letivo</span>
             <select
               value={periodoId}
               disabled={loading || !periodos.length}
-              onChange={(e) => carregar(e.target.value)}
+              onChange={(e) => {
+                if (activeSchool?.id) selecionarPeriodoAnoLetivo(activeSchool.id, e.target.value);
+                carregar(e.target.value);
+              }}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#12A437]"
             >
               {!periodos.length && (
@@ -237,8 +242,8 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                   (e) => String(e.periodo_letivo_id) === String(p.id));
                 return (
                   <option key={p.id} value={p.id}>
-                    {p.nome} · {dataBr(p.data_inicial)} a {dataBr(p.data_final)}
-                    {encerrado ? ' · ENCERRADO' : ''}
+                    {p.ano_letivo ?? p.ano_administrativo} — {p.nome} · {dataBr(p.data_inicial)} a {dataBr(p.data_final)}
+                    {' · '}{encerrado ? 'Encerrado' : (p.situacao || 'Ativo')}
                   </option>
                 );
               })}

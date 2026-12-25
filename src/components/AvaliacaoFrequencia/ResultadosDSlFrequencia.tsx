@@ -32,7 +32,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
   const [freqs, setFreqs] = useState<Record<string, Frequencia>>({});
   const [anos, setAnos] = useState<AnoHistorico[]>([]);
   const [auditoria, setAuditoria] = useState<RegistroAuditoriaHistorico[]>([]);
-  const anoLetivo = Number.parseInt(String(turma.anoAdministrativo || ''), 10) || new Date().getFullYear();
+  const anoLetivo = Number.parseInt(String(turma.anoLetivo || ''), 10) || new Date().getFullYear();
   const tdIds = useMemo(() => disciplinas.map(d => d.turmaDisciplinaId), [disciplinas]);
   const alunosVisiveis = alunoSelecionadoId ? alunos.filter(a => a.id === alunoSelecionadoId) : alunos;
 

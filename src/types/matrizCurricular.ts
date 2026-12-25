@@ -1,10 +1,10 @@
-export type SituacaoStatus = 'Ativo' | 'Inativo';
+export type SituacaoStatus = 'Ativo' | 'Inativo' | 'Encerrado';
 
 export interface PeriodoLetivo {
   id: string;
   escolaId?: string;
   nome: string; // ex: "Ano Letivo 2027"
-  anoAdministrativo: number; // ex: 2027
+  anoLetivo: number; // ex: 2027
   dataInicial: string; // YYYY-MM-DD
   dataFinal: string; // YYYY-MM-DD
   situacao: SituacaoStatus;
@@ -17,6 +17,8 @@ export type TipoDivisao = 'Trimestral' | 'Bimestral' | 'Semestral' | 'Anual' | '
 export interface Divisao {
   id: string;
   escolaId?: string;
+  /** Ano letivo (período) da divisão. Vazio só em registro antigo sem vínculo. */
+  periodoLetivoId?: string;
   nome: string; // ex: "1º Trimestre", "2º Trimestre"
   tipo: TipoDivisao;
   ordem: number;
@@ -49,6 +51,8 @@ export interface ParametroDivisaoConfig {
 export interface Parametro {
   id: string;
   escolaId?: string;
+  /** Ano letivo (período) do parâmetro. Vazio só em registro antigo sem vínculo. */
+  periodoLetivoId?: string;
   codigo?: string;
   descricao: string; // ex: "Ensino Fundamental Regular - Trimestral"
   medida: 'Nota' | 'Conceito';
@@ -74,7 +78,7 @@ export interface MatrizCurricular {
   curso: string; // ex: "ENSINO FUNDAMENTAL - 9 ANOS"
   turno: string; // ex: "MANHÃ / TARDE", "INTEGRAL"
   especificidade: string; // ex: "NÃO SE APLICA", "EDUCAÇÃO ESPECIAL"
-  anoAdministrativo: number;
+  anoLetivo: number;
   periodoLetivoId: string;
   periodoLetivoNome?: string;
   parametroId: string;

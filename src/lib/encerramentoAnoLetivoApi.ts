@@ -27,6 +27,7 @@
 // sql/migracao_encerramento_ano_letivo_20261219.sql).
 
 import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from './supabase';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { validarAcessoSecretaria } from './autorizacaoSecretaria';
 import { fetchParametroAcademico, ParametroAcademico, DivisaoAcademica } from './siproGridApi';
 import {
@@ -320,11 +321,13 @@ export async function fetchTurmasAtivasEncerramento(
   }
   if (!escolaId) return { data: [], error: 'Escola ativa não informada.' };
 
-  const { data, error } = await client
+  let consulta = client
     .from('turmas')
     .select('id,nome,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
-    .eq('escola_id', escolaId)
-    .order('nome', { ascending: true });
+    .eq('escola_id', escolaId);
+  const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
+  if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
+  const { data, error } = await consulta.order('nome', { ascending: true });
 
   if (error) return { data: [], error: `Erro ao consultar turmas: ${error.message}` };
 

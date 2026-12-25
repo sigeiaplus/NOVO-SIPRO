@@ -1,4 +1,5 @@
 import { limparMensagemTecnica } from './mensagemLimpa';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { getSupabaseClient } from './supabase';
 import {
   PeriodoLetivo,
@@ -48,7 +49,7 @@ export async function ensurePeriodoInSupabase(periodoId: string): Promise<void> 
       await client.from('periodos_letivos').upsert({
         id: periodoId,
         nome: match?.nome || 'ANO LETIVO 2026',
-        ano_administrativo: match?.anoAdministrativo || 2026,
+        ano_administrativo: match?.anoLetivo || 2026,
         data_inicial: match?.dataInicial || '2026-02-01',
         data_final: match?.dataFinal || '2026-12-18',
         situacao: match?.situacao || 'Ativo',
@@ -113,7 +114,7 @@ export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean>
       curso: m?.curso || 'ENSINO FUNDAMENTAL - 9 ANOS',
       turno: m?.turno || 'MANHÃ / TARDE',
       especificidade: m?.especificidade || 'NÃO SE APLICA',
-      ano_administrativo: Number(m?.anoAdministrativo) || 2026,
+      ano_administrativo: Number(m?.anoLetivo) || 2026,
       periodo_letivo_id: m?.periodoLetivoId || null,
       parametro_id: m?.parametroId || null,
       situacao: m?.situacao || 'Ativo',
@@ -132,6 +133,13 @@ export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean>
     console.warn('Erro ao garantir matriz no Supabase:', e);
     return false;
   }
+}
+
+// Escopo do filtro global de Ano letivo: undefined = período escolhido
+// no filtro; null = todos os anos (só para conferir vínculo ao excluir).
+function periodoDoEscopo(escolaId: string | undefined, periodoId: string | null | undefined): string {
+  if (periodoId === null) return '';
+  return periodoId || periodoAnoLetivoSelecionado(escolaId);
 }
 
 // --- 1. PERÍODOS LETIVOS ---
@@ -155,7 +163,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
           id: p.id,
           escola_id: p.escolaId || escolaId || null,
           nome: p.nome,
-          ano_administrativo: p.anoAdministrativo,
+          ano_administrativo: p.anoLetivo,
           data_inicial: p.dataInicial || null,
           data_final: p.dataFinal || null,
           situacao: p.situacao,
@@ -168,7 +176,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
             id: item.id,
             escolaId: item.escola_id || undefined,
             nome: item.nome,
-            anoAdministrativo: item.ano_administrativo,
+            anoLetivo: item.ano_administrativo,
             dataInicial: item.data_inicial || '',
             dataFinal: item.data_final || '',
             situacao: item.situacao || 'Ativo',
@@ -184,7 +192,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
       id: item.id,
       escolaId: item.escola_id || undefined,
       nome: item.nome,
-      anoAdministrativo: item.ano_administrativo,
+      anoLetivo: item.ano_administrativo,
       dataInicial: item.data_inicial || '',
       dataFinal: item.data_final || '',
       situacao: item.situacao || 'Ativo',
@@ -210,7 +218,7 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
       id: periodoWithEscola.id,
       escola_id: targetEscolaId || null,
       nome: periodoWithEscola.nome,
-      ano_administrativo: Number(periodoWithEscola.anoAdministrativo),
+      ano_administrativo: Number(periodoWithEscola.anoLetivo),
       data_inicial: periodoWithEscola.dataInicial || null,
       data_final: periodoWithEscola.dataFinal || null,
       situacao: periodoWithEscola.situacao,
@@ -225,7 +233,7 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
 }
 
 export async function deletePeriodoLetivo(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: matrizes } = await fetchMatrizesCurriculares();
+  const { data: matrizes } = await fetchMatrizesCurriculares(undefined, null);
   const linkedMatriz = matrizes.find((m) => m.periodoLetivoId === id);
   if (linkedMatriz) {
     return {
@@ -248,7 +256,7 @@ export async function deletePeriodoLetivo(id: string): Promise<{ success: boolea
 
 // --- 2. DIVISÕES ---
 
-export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[]; error: string | null }> {
+export async function fetchDivisoes(escolaId?: string, periodoId?: string | null): Promise<{ data: Divisao[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
@@ -257,11 +265,17 @@ export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[
     if (escolaId) {
       query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
     }
+    const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
+    if (periodoEscopo) {
+      // Só as divisões do ano letivo escolhido; registro antigo sem
+      // vínculo não mistura com o ano novo.
+      query = query.eq('periodo_letivo_id', periodoEscopo);
+    }
 
     const { data, error } = await query;
     if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
-    if (!data || data.length === 0) {
+    if ((!data || data.length === 0) && !periodoEscopo) {
       for (const d of INITIAL_DIVISOES) {
         await client.from('divisoes').upsert({
           id: d.id,
@@ -283,6 +297,7 @@ export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[
           data: reFetch.data.map((item: any) => ({
             id: item.id,
             escolaId: item.escola_id || undefined,
+            periodoLetivoId: item.periodo_letivo_id || undefined,
             nome: item.nome,
             tipo: item.tipo,
             ordem: item.ordem || 1,
@@ -303,6 +318,7 @@ export async function fetchDivisoes(escolaId?: string): Promise<{ data: Divisao[
     const mapped: Divisao[] = (data || []).map((item: any) => ({
       id: item.id,
       escolaId: item.escola_id || undefined,
+      periodoLetivoId: item.periodo_letivo_id || undefined,
       nome: item.nome,
       tipo: item.tipo,
       ordem: item.ordem || 1,
@@ -333,6 +349,8 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
     const row = {
       id: divisaoWithEscola.id,
       escola_id: targetEscolaId || null,
+      periodo_letivo_id:
+        divisaoWithEscola.periodoLetivoId || periodoAnoLetivoSelecionado(targetEscolaId) || null,
       nome: divisaoWithEscola.nome,
       tipo: divisaoWithEscola.tipo,
       ordem: Number(divisaoWithEscola.ordem) || 1,
@@ -353,7 +371,7 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
 }
 
 export async function deleteDivisao(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: parametros } = await fetchParametros();
+  const { data: parametros } = await fetchParametros(undefined, null);
   const linkedParametro = parametros.find((p) => p.divisoes.some((d) => d.divisaoId === id));
   if (linkedParametro) {
     return {
@@ -376,7 +394,7 @@ export async function deleteDivisao(id: string): Promise<{ success: boolean; err
 
 // --- 3. PARÂMETROS ---
 
-export async function fetchParametros(escolaId?: string): Promise<{ data: Parametro[]; error: string | null }> {
+export async function fetchParametros(escolaId?: string, periodoId?: string | null): Promise<{ data: Parametro[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
@@ -389,11 +407,15 @@ export async function fetchParametros(escolaId?: string): Promise<{ data: Parame
     if (escolaId) {
       query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
     }
+    const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
+    if (periodoEscopo) {
+      query = query.eq('periodo_letivo_id', periodoEscopo);
+    }
 
     const { data: pData, error: pErr } = await query;
     if (pErr) return { data: [], error: limparMensagemTecnica(pErr.message) };
 
-    if (!pData || pData.length === 0) {
+    if ((!pData || pData.length === 0) && !periodoEscopo) {
       for (const p of INITIAL_PARAMETROS) {
         await saveParametro(p, escolaId);
       }
@@ -436,6 +458,7 @@ function mapParametroRow(p: any): Parametro {
   return {
     id: p.id,
     escolaId: p.escola_id || undefined,
+    periodoLetivoId: p.periodo_letivo_id || undefined,
     codigo: p.codigo || p.id,
     descricao: p.descricao,
     medida: p.medida || 'Nota',
@@ -474,6 +497,8 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
     const pRow = {
       id: parametroWithEscola.id,
       escola_id: targetEscolaId || null,
+      periodo_letivo_id:
+        parametroWithEscola.periodoLetivoId || periodoAnoLetivoSelecionado(targetEscolaId) || null,
       codigo: parametroWithEscola.codigo || parametroWithEscola.id,
       descricao: parametroWithEscola.descricao,
       medida: parametroWithEscola.medida,
@@ -522,7 +547,7 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
 }
 
 export async function deleteParametro(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: matrizes } = await fetchMatrizesCurriculares();
+  const { data: matrizes } = await fetchMatrizesCurriculares(undefined, null);
   const linkedMatriz = matrizes.find((m) => m.parametroId === id);
   if (linkedMatriz) {
     return {
@@ -546,7 +571,7 @@ export async function deleteParametro(id: string): Promise<{ success: boolean; e
 
 // --- 4. MATRIZ CURRICULAR ---
 
-export async function fetchMatrizesCurriculares(escolaId?: string): Promise<{ data: MatrizCurricular[]; error: string | null }> {
+export async function fetchMatrizesCurriculares(escolaId?: string, periodoId?: string | null): Promise<{ data: MatrizCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
@@ -559,11 +584,15 @@ export async function fetchMatrizesCurriculares(escolaId?: string): Promise<{ da
     if (escolaId) {
       query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
     }
+    const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
+    if (periodoEscopo) {
+      query = query.eq('periodo_letivo_id', periodoEscopo);
+    }
 
     const { data, error } = await query;
     if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
-    if (!data || data.length === 0) {
+    if ((!data || data.length === 0) && !periodoEscopo) {
       for (const m of INITIAL_MATRIZES) {
         await saveMatrizCurricular(m, escolaId);
       }
@@ -598,7 +627,7 @@ function mapMatrizRow(m: any): MatrizCurricular {
     curso: m.curso || '',
     turno: m.turno || 'MANHÃ / TARDE',
     especificidade: m.especificidade || 'NÃO SE APLICA',
-    anoAdministrativo: m.ano_administrativo || 2026,
+    anoLetivo: m.ano_administrativo || 2026,
     periodoLetivoId: m.periodo_letivo_id,
     periodoLetivoNome: m.periodos_letivos?.nome || 'Período Letivo',
     parametroId: m.parametro_id,
@@ -635,7 +664,7 @@ export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: 
       curso: matrizWithEscola.curso,
       turno: matrizWithEscola.turno,
       especificidade: matrizWithEscola.especificidade,
-      ano_administrativo: Number(matrizWithEscola.anoAdministrativo) || 2026,
+      ano_administrativo: Number(matrizWithEscola.anoLetivo) || 2026,
       periodo_letivo_id: matrizWithEscola.periodoLetivoId || null,
       parametro_id: matrizWithEscola.parametroId || null,
       situacao: matrizWithEscola.situacao,

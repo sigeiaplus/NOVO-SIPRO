@@ -192,7 +192,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                 <table className="w-full text-xs text-center border-collapse">
                   <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold">
                     <tr>
-                      <th className="p-2 border-r border-sky-800">Ano Administrativo</th>
+                      <th className="p-2 border-r border-sky-800">Ano Letivo</th>
                       <th className="p-2 border-r border-sky-800">Período Letivo</th>
                       <th className="p-2 border-r border-sky-800">Tipo de Ensino</th>
                       <th className="p-2 border-r border-sky-800">Nível</th>
@@ -204,7 +204,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                   </thead>
                   <tbody className="bg-slate-50 text-slate-800 font-medium text-[11px]">
                     <tr>
-                      <td className="p-2 border-r border-slate-200">{selectedTurma.anoAdministrativo || '2026'}</td>
+                      <td className="p-2 border-r border-slate-200">{selectedTurma.anoLetivo || '2026'}</td>
                       <td className="p-2 border-r border-slate-200">2026</td>
                       <td className="p-2 border-r border-slate-200">{selectedTurma.tipoEnsino || 'ENSINO REGULAR'}</td>
                       <td className="p-2 border-r border-slate-200">{selectedTurma.nivel || 'ENSINO MÉDIO'}</td>

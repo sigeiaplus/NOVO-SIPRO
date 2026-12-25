@@ -11,6 +11,9 @@ interface Props {
   onRefresh: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   activeSchool?: School;
+  anoLetivoPeriodoId?: string;
+  anoLetivo?: number;
+  anoLetivoSituacao?: string;
 }
 
 export const ParametroList: React.FC<Props> = ({
@@ -19,6 +22,7 @@ export const ParametroList: React.FC<Props> = ({
   onRefresh,
   onShowToast,
   activeSchool,
+  anoLetivoPeriodoId,
 }) => {
   const [filterCodigo, setFilterCodigo] = useState('');
   const [filterDescricao, setFilterDescricao] = useState('');
@@ -221,6 +225,7 @@ export const ParametroList: React.FC<Props> = ({
     const payload: Parametro = {
       id: selectedItem ? selectedItem.id : `par-${Date.now()}`,
       escolaId: selectedItem?.escolaId || activeSchool?.id,
+      periodoLetivoId: selectedItem?.periodoLetivoId || anoLetivoPeriodoId,
       codigo: formCodigo.trim(),
       descricao: formDescricao.trim().toUpperCase(),
       medida: formMedida,
