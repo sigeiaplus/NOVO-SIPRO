@@ -22,15 +22,17 @@ import {
   IndicadorFechamento,
   TurmaDisciplinaEscola,
   fecharDivisaoTurmaDisciplina,
+  fecharTodasDisciplinasTurmaDivisao,
   fetchFechamentosAtivosDetalhados,
   fetchIndicadoresDivisao,
   fetchTurmasDisciplinas,
   reabrirDivisaoTurmaDisciplina,
 } from '../../lib/fechamentoDivisaoApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
-import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
+import { confirmarAcao, iniciarProcessando, mostrarToast } from '../../lib/toastGlobal';
 import { aplicarFaltasPendentes } from '../../lib/aulasFaltasManualApi';
 import { consumirContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
+import { CustomSelect } from '../ui/CustomSelect';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 
 interface Props {
@@ -118,6 +120,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   const [disciplinaAbertaId, setDisciplinaAbertaId] = useState<string | null>(
     contextoPendencia?.turmaDisciplinaId ?? null);
   const [indicadores, setIndicadores] = useState<Record<string, IndicadorFechamento>>({});
+  const [divisaoLoteId, setDivisaoLoteId] = useState<string>(contextoPendencia?.divisaoId ?? '');
   const [carregandoIndicadores, setCarregandoIndicadores] = useState(false);
 
 
@@ -165,6 +168,12 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     carregar();
   }, [carregar]);
 
+  useEffect(() => {
+    if (divisoes.length > 0 && !divisoes.some((d) => d.id === divisaoLoteId)) {
+      setDivisaoLoteId(divisoes[0].id);
+    }
+  }, [divisoes, divisaoLoteId]);
+
   const turmas = useMemo(() => {
     const map = new Map<string, { id: string; nome: string; codigo?: string | null; etapa?: string | null; nivel?: string | null; turno?: string | null }>();
     tds.forEach((td) => {
@@ -209,7 +218,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       return;
     }
     carregarIndicadoresTurma(expandidaTurmaId);
-  }, [expandidaTurmaId, carregarIndicadoresTurma, fechamentos]);
+  }, [expandidaTurmaId, carregarIndicadoresTurma]);
 
   // Fluxo único: Atenção (vermelho no fechamento, só a data) →
   // Processando → Sucesso/Erro. Sem o card antigo de confirmação.
@@ -269,6 +278,135 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       res.turmas > 0 && aplicadas.success ? 'success' : 'info'
     );
     await carregar();
+  };
+
+  // Fechar todas de uma vez: turma + divisão escolhidas, só as disciplinas
+  // abertas, no mesmo Atenção vermelho com data do fechamento individual.
+  const abrirFecharTodas = async (
+    turma: { id: string; nome: string },
+    disciplinas: TurmaDisciplinaEscola[]
+  ) => {
+    const divisao = divisoes.find((d) => d.id === divisaoLoteId) || divisoes[0];
+    if (!divisao) return;
+    if (!podeFechar) {
+      onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
+      return;
+    }
+    const abertas = disciplinas.filter((td) => !combinacaoFechada(fechamentos, td.id, divisao));
+    const jaFechadas = disciplinas.filter((td) => combinacaoFechada(fechamentos, td.id, divisao));
+    if (abertas.length === 0) {
+      onShowToast(
+        `Todas as disciplinas de ${turma.nome} já estão fechadas em "${divisao.nome}".`,
+        'info'
+      );
+      return;
+    }
+    let dataOficial = divisao.dataFim || hojeISO();
+    for (;;) {
+      const resposta = await confirmarAcao({
+        mensagem:
+          `Deseja fechar todas as disciplinas de ${turma.nome} em "${divisao.nome}"? ` +
+          `${abertas.length} disciplina(s) aberta(s) serão fechadas` +
+          (jaFechadas.length > 0
+            ? ` e ${jaFechadas.length} já fechada(s) não serão duplicadas`
+            : '') +
+          '. Pendências de aulas ou notas não impedem o fechamento.',
+        variante: 'vermelho',
+        rotuloConfirmar: 'Confirmar fechamento',
+        campoData: { rotulo: 'Data de fechamento', valorInicial: dataOficial },
+        detalhes: [
+          ...abertas.map((td) => `Fechar: ${td.disciplinaNome || 'Disciplina sem nome'}`),
+          ...jaFechadas.map((td) => `Já fechada: ${td.disciplinaNome || 'Disciplina sem nome'}`),
+        ],
+      });
+      if (!resposta.confirmado) return;
+      dataOficial = resposta.data || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficial)) {
+        onShowToast('Informe a data de fechamento.', 'warning');
+        continue;
+      }
+      if (dataOficial > hojeISO()) {
+        const futura = await confirmarAcao({
+          mensagem: 'Você selecionou uma data futura para o fechamento destas disciplinas. Deseja continuar?',
+          variante: 'vermelho',
+          rotuloConfirmar: 'Confirmar data futura',
+        });
+        if (!futura.confirmado) continue;
+      }
+      break;
+    }
+
+    iniciarProcessando();
+    let res;
+    try {
+      res = await fecharTodasDisciplinasTurmaDivisao(
+        divisao, turma.id, activeSchool.id, dataOficial
+      );
+    } catch {
+      res = {
+        success: false,
+        error: 'Não foi possível fechar as disciplinas. Tente novamente.',
+        resultados: [],
+        fechadas: 0,
+        jaFechadas: 0,
+        erros: abertas.length,
+      };
+    }
+
+    // Fechou alguma: faltas pendentes da divisão vão para as chamadas/SIDEGE
+    // uma vez só, cruzando com o que o professor já gravou, sem duplicar.
+    let textoFaltas = '';
+    let faltasOk = true;
+    if (res.fechadas > 0) {
+      try {
+        const aplicadas = await aplicarFaltasPendentes({
+          escolaId: activeSchool.id,
+          turmaId: turma.id,
+          divisao: { id: divisao.id, nome: divisao.nome, ordem: Number(divisao.ordem), dataInicio: divisao.dataInicio, dataFim: divisao.dataFim } as any,
+          turmaDisciplinaIds: disciplinas.map((td) => td.id),
+        });
+        faltasOk = aplicadas.success;
+        if (aplicadas.aplicadas > 0) textoFaltas += ` Faltas pendentes aplicadas: ${aplicadas.aplicadas}.`;
+        if (!aplicadas.success) textoFaltas += ` Faltas pendentes não aplicadas: ${aplicadas.error}`;
+      } catch {
+        faltasOk = false;
+        textoFaltas += ' Faltas pendentes não aplicadas. Tente novamente.';
+      }
+    }
+
+    // Atualiza só os fechamentos (leve), sem recarregar a tela inteira.
+    try {
+      const fechRes = await fetchFechamentosAtivosDetalhados(tds.map((td) => td.id));
+      if (!fechRes.error) setFechamentos(fechRes.data);
+    } catch {
+      // O resultado disciplina por disciplina já está no card abaixo.
+    }
+
+    const resultados = res.resultados.length > 0
+      ? res.resultados
+      : disciplinas.map((td) => ({
+          turmaDisciplinaId: td.id,
+          disciplinaNome: td.disciplinaNome || 'Disciplina sem nome',
+          status: 'erro' as const,
+          error: res.error || 'Não foi possível fechar esta disciplina. Tente novamente.',
+        }));
+    const fechadas = resultados.filter((r) => r.status === 'fechada').length;
+    const jaEstavam = resultados.filter((r) => r.status === 'ja_fechada').length;
+    const erros = resultados.filter((r) => r.status === 'erro').length;
+    mostrarToast(
+      `"${divisao.nome}" · ${turma.nome}: ${fechadas} fechada(s), ` +
+        `${jaEstavam} já estava(m) fechada(s) e ${erros} com erro.${textoFaltas}`,
+      erros > 0 ? (fechadas + jaEstavam > 0 ? 'warning' : 'error') : faltasOk ? 'success' : 'warning',
+      'Fechamento de todas as disciplinas',
+      resultados.map((r) => ({
+        aluno: turma.nome,
+        disciplina: r.disciplinaNome,
+        resultado: r.status === 'fechada' ? 'Fechada' : r.status === 'ja_fechada' ? 'Já estava fechada' : 'Erro',
+        motivo: r.error || undefined,
+        ok: r.status !== 'erro',
+      })),
+      ['Turma', 'Disciplina', 'Resultado']
+    );
   };
 
   const abrirReabrir = async (td: TurmaDisciplinaEscola, divisao: Divisao) => {
@@ -385,6 +523,13 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         const disciplinas = tds
           .filter((td) => td.turmaId === expandidaTurmaId)
           .sort((a, b) => String(a.disciplinaNome || '').localeCompare(String(b.disciplinaNome || ''), 'pt-BR'));
+        const divisaoLote = divisoes.find((d) => d.id === divisaoLoteId) || divisoes[0];
+        const abertasLote = divisaoLote
+          ? disciplinas.filter((td) => !combinacaoFechada(fechamentos, td.id, divisaoLote))
+          : [];
+        const fechadasLote = divisaoLote
+          ? disciplinas.filter((td) => combinacaoFechada(fechamentos, td.id, divisaoLote))
+          : [];
         return (
       <div className="space-y-3">
         <div className="bg-white rounded-2xl border border-sky-200 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -398,6 +543,76 @@ export const FechamentoTrimestres: React.FC<Props> = ({
           </div>
           <span className="text-[11px] font-extrabold bg-sky-100 text-sky-900 px-3 py-1.5 rounded-full">{disciplinas.length} disciplina(s)</span>
         </div>
+        {turma && disciplinas.length > 0 && divisoes.length > 0 && divisaoLote && (
+          <div className="bg-white rounded-2xl border border-sky-200 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-black text-sky-950">Fechar todas de uma vez</h3>
+              <p className="text-[11px] font-semibold text-slate-500">
+                Escolha a divisão e feche todas as disciplinas desta turma nela.
+                As já fechadas não são duplicadas.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-3 sm:items-end">
+              <CustomSelect
+                label="Divisão"
+                value={divisaoLote.id}
+                onChange={setDivisaoLoteId}
+                options={divisoes.map((d) => {
+                  const fechadas = disciplinas.filter((td) => combinacaoFechada(fechamentos, td.id, d)).length;
+                  const abertas = disciplinas.length - fechadas;
+                  return {
+                    value: d.id,
+                    label: d.nome,
+                    badge: `${abertas} aberta(s)`,
+                    badgeColor: abertas > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800',
+                    description: `${fechadas} fechada(s) de ${disciplinas.length} disciplina(s)`,
+                  };
+                })}
+              />
+              <button
+                type="button"
+                data-sirede-confirmacao-propria="true"
+                onClick={() => abrirFecharTodas(turma, disciplinas)}
+                disabled={!podeFechar || abertasLote.length === 0}
+                title={
+                  !podeFechar
+                    ? 'Seu perfil não tem permissão para fechar divisões'
+                    : abertasLote.length === 0
+                      ? 'Todas as disciplinas já estão fechadas nesta divisão'
+                      : 'Fechar todas as disciplinas abertas nesta divisão'
+                }
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-800 text-white text-xs font-extrabold hover:bg-sky-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Lock className="w-4 h-4 shrink-0" />
+                {abertasLote.length === 0
+                  ? 'Todas já fechadas'
+                  : `Fechar todas as disciplinas (${abertasLote.length} aberta(s))`}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                <span className="block text-[9px] font-extrabold uppercase text-amber-800">
+                  Abertas ({abertasLote.length})
+                </span>
+                <span className="font-semibold text-slate-700">
+                  {abertasLote.length > 0
+                    ? abertasLote.map((td) => td.disciplinaNome || 'Disciplina sem nome').join(', ')
+                    : 'Nenhuma.'}
+                </span>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                <span className="block text-[9px] font-extrabold uppercase text-emerald-800">
+                  Fechadas ({fechadasLote.length})
+                </span>
+                <span className="font-semibold text-slate-700">
+                  {fechadasLote.length > 0
+                    ? fechadasLote.map((td) => td.disciplinaNome || 'Disciplina sem nome').join(', ')
+                    : 'Nenhuma.'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
                     <div className="space-y-2">
                       {carregandoIndicadores && (
                         <CarregandoPadrao tela="indicadores de aulas e notas" compacto />

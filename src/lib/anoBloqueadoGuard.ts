@@ -4,7 +4,7 @@ const norm = (v: unknown) =>
   String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 const ACAO_BLOQUEADA =
-  /\b(criar|novo|nova|adicionar|incluir|editar|alterar|salvar|excluir|remover|apagar|reabrir|lançar|lancar|registrar|enturmar|matricular|confirmar|associar|remanejar|inativar|ativar|gerar|distribuir|encerrar|fechar divisao|fechar trimestre|fechar ano|cancelar matricula|sobrescrever|importar)\b/;
+  /\b(criar|novo|nova|adicionar|incluir|editar|alterar|salvar|excluir|remover|apagar|reabrir|lançar|lancar|registrar|enturmar|matricular|confirmar|associar|remanejar|inativar|ativar|gerar|distribuir|encerrar|fechar todas|fechar divisao|fechar trimestre|fechar ano|cancelar matricula|sobrescrever|importar)\b/;
 const ACAO_PERMITIDA =
   /^(voltar|cancelar|fechar|entendi|ok|ver todos|visualizar|consultar|pesquisar|buscar|filtrar|atualizar|trocar de turma|trocar turma|trocar de disciplina|abrir ano letivo|criar novo periodo|novo periodo|adicionar periodo)/;
 
@@ -49,9 +49,12 @@ export function instalarGuardAnoBloqueado(
     const texto = norm(
       botao.getAttribute('aria-label') || botao.getAttribute('title') || botao.textContent,
     );
-    if (!texto || ACAO_PERMITIDA.test(texto)) return;
+    if (!texto) return;
     if (getView() === 'matriz-periodo' && /(novo|adicionar|criar).*periodo/.test(texto)) return;
-    if (ACAO_BLOQUEADA.test(texto)) barrar(e);
+    // Bloqueada antes da permitida: "Fechar todas as disciplinas" e
+    // "Fechar divisão" não são o "Fechar" de fechar um card.
+    if (ACAO_BLOQUEADA.test(texto)) { barrar(e); return; }
+    if (ACAO_PERMITIDA.test(texto)) return;
   };
 
   const campoPermitido = (campo: HTMLElement) => {

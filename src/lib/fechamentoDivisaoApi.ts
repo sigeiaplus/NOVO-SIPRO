@@ -168,32 +168,36 @@ export async function fetchTurmasDisciplinas(
   const porId = new Map<string, any>(listaTurmas.map((t: any) => [String(t.id), t]));
   const turmaIds = listaTurmas.map((t: any) => String(t.id));
 
-  const tds: any[] = [];
-  for (const lote of chunks(turmaIds, LOTE_IDS)) {
+  const lotesTds = await Promise.all(chunks(turmaIds, LOTE_IDS).map(async (lote) => {
     const { data, error: tdError } = await client
       .from('turma_disciplinas')
       .select('id,turma_id,disciplina_id,professor_id')
       .in('turma_id', lote);
-    if (tdError) return { data: [], error: 'Erro ao consultar as disciplinas da turma. Tente novamente.' };
-    tds.push(...((data ?? []) as any[]));
+    return { data: (data ?? []) as any[], error: tdError };
+  }));
+  if (lotesTds.some((lote) => lote.error)) {
+    return { data: [], error: 'Erro ao consultar as disciplinas da turma. Tente novamente.' };
   }
+  const tds: any[] = lotesTds.flatMap((lote) => lote.data);
 
   // Nomes das disciplinas para a tela de fechamento (fonte: tabela disciplinas).
   const discIds = [...new Set(tds.map((td: any) => td.disciplina_id).filter(Boolean).map(String))];
   const discPorId = new Map<string, string>();
-  for (const lote of chunks(discIds, LOTE_IDS)) {
-    const { data, error: discError } = await client.from('disciplinas').select('id,nome').in('id', lote);
-    if (!discError) {
-      (data ?? []).forEach((d: any) => discPorId.set(String(d.id), String(d.nome ?? d.id)));
-    }
-  }
-
   const profIds = [...new Set(tds.map((td: any) => td.professor_id).filter(Boolean).map(String))];
   const profPorId = new Map<string, string>();
-  for (const lote of chunks(profIds, LOTE_IDS)) {
-    const { data: profs } = await client.from('professores').select('id,nome').in('id', lote);
-    (profs ?? []).forEach((u: any) => profPorId.set(String(u.id), String(u.nome || u.id)));
-  }
+  // Nomes de disciplina e professor(a) em paralelo: a tela abre mais rápido.
+  await Promise.all([
+    ...chunks(discIds, LOTE_IDS).map(async (lote) => {
+      const { data, error: discError } = await client.from('disciplinas').select('id,nome').in('id', lote);
+      if (!discError) {
+        (data ?? []).forEach((d: any) => discPorId.set(String(d.id), String(d.nome ?? d.id)));
+      }
+    }),
+    ...chunks(profIds, LOTE_IDS).map(async (lote) => {
+      const { data: profs } = await client.from('professores').select('id,nome').in('id', lote);
+      (profs ?? []).forEach((u: any) => profPorId.set(String(u.id), String(u.nome || u.id)));
+    }),
+  ]);
 
   const data: TurmaDisciplinaEscola[] = tds.map((td: any) => {
     const turma = porId.get(String(td.turma_id));
@@ -749,6 +753,176 @@ export async function reabrirDivisaoAcademica(
   return { success: true, error: null, turmas: reabertas };
 }
 
+function mensagemErroFechamento(error: any): string {
+  const msg = String(error?.message || '');
+  if (/ano letivo encerrado/i.test(msg)) {
+    return 'Ano letivo encerrado: somente consulta. Não é possível fechar divisões deste ano.';
+  }
+  const limpa = limparMensagemTecnica(msg);
+  return limpa === 'Algo deu errado. Tente novamente.'
+    ? 'Não foi possível fechar esta disciplina. Tente novamente.'
+    : limpa;
+}
+
+/** Grava UMA linha de fechamento, com os mesmos fallbacks do fluxo atual. */
+async function inserirFechamento(
+  td: TurmaDisciplinaEscola,
+  divisao: Divisao,
+  dataOficialFinal: string
+): Promise<{ success: boolean; error: string | null; divisaoIdRegistrada: boolean }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return { success: false, error: 'Sistema indisponível no momento. Tente novamente.', divisaoIdRegistrada: false };
+  }
+  const base = {
+    turma_disciplina_id: td.id,
+    turma_id: td.turmaId,
+    trimestre: Number(divisao.ordem),
+    fechado_em: fechadoEmDaDataOficial(dataOficialFinal),
+    aberto_em: null,
+  };
+
+  let { error } = await client
+    .from('trimestres_fechados')
+    .insert({ ...base, divisao_id: divisao.id, data_fechamento: dataOficialFinal });
+  if (!error) return { success: true, error: null, divisaoIdRegistrada: true };
+
+  // Banco sem a coluna da data oficial: `fechado_em` já leva a data oficial.
+  if (/data_fechamento/i.test(error.message)) {
+    const semData = await client
+      .from('trimestres_fechados')
+      .insert({ ...base, divisao_id: divisao.id });
+    error = semData.error;
+    if (!error) return { success: true, error: null, divisaoIdRegistrada: true };
+  }
+
+  if (error && colunaDivisaoIdAusente(error.message)) {
+    const { error: erroLegado } = await client.from('trimestres_fechados').insert(base);
+    if (!erroLegado) return { success: true, error: null, divisaoIdRegistrada: false };
+    return { success: false, error: mensagemErroFechamento(erroLegado), divisaoIdRegistrada: false };
+  }
+
+  return { success: false, error: mensagemErroFechamento(error), divisaoIdRegistrada: false };
+}
+
+export interface ResultadoFechamentoDisciplinaLote {
+  turmaDisciplinaId: string;
+  disciplinaNome: string;
+  status: 'fechada' | 'ja_fechada' | 'erro';
+  error: string | null;
+}
+
+export interface ResultadoFechamentoTodasDisciplinas {
+  success: boolean;
+  error: string | null;
+  resultados: ResultadoFechamentoDisciplinaLote[];
+  fechadas: number;
+  jaFechadas: number;
+  erros: number;
+}
+
+/**
+ * Fecha TODAS as disciplinas de UMA turma em UMA divisão, de uma vez
+ * (ex.: 1º trimestre de todas as disciplinas da turma X). Só fecha as
+ * abertas, sem duplicar já fechadas; cada disciplina grava separada, então
+ * falha numa não esconde nem desfaz as outras. Pendências de aulas ou
+ * notas não impedem, igual ao fechamento individual.
+ */
+export async function fecharTodasDisciplinasTurmaDivisao(
+  divisao: Divisao,
+  turmaId: string,
+  escolaId?: string,
+  dataOficial?: string | null
+): Promise<ResultadoFechamentoTodasDisciplinas> {
+  const vazio = (error: string): ResultadoFechamentoTodasDisciplinas => ({
+    success: false, error, resultados: [], fechadas: 0, jaFechadas: 0, erros: 0,
+  });
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) return vazio('Sistema indisponível no momento. Tente novamente.');
+  if (!divisao?.id || !turmaId) return vazio('Selecione a turma e a divisão.');
+
+  const dataOficialFinal = String(dataOficial || divisao.dataFim || '').trim() ||
+    new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataOficialFinal)) {
+    return vazio('Data oficial inválida. Informe a data no formato AAAA-MM-DD.');
+  }
+
+  // Escola conferida uma vez só: só entram disciplinas da turma na escola ativa.
+  const tdsRes = await fetchTurmasDisciplinas(escolaId);
+  if (tdsRes.error) return vazio(tdsRes.error);
+  const disciplinas = tdsRes.data
+    .filter((td) => td.turmaId === turmaId)
+    .sort((a, b) => String(a.disciplinaNome || '').localeCompare(String(b.disciplinaNome || ''), 'pt-BR'));
+  if (disciplinas.length === 0) {
+    return vazio('A turma selecionada não possui disciplinas nesta escola.');
+  }
+  const nome = (td: TurmaDisciplinaEscola) => td.disciplinaNome || 'Disciplina sem nome';
+  const montar = (
+    resultados: ResultadoFechamentoDisciplinaLote[],
+    error: string | null = null
+  ): ResultadoFechamentoTodasDisciplinas => ({
+    success: resultados.every((r) => r.status !== 'erro'),
+    error,
+    resultados,
+    fechadas: resultados.filter((r) => r.status === 'fechada').length,
+    jaFechadas: resultados.filter((r) => r.status === 'ja_fechada').length,
+    erros: resultados.filter((r) => r.status === 'erro').length,
+  });
+
+  const ativos = await fetchFechamentosAtivosPorTurmas(
+    disciplinas.map((td) => td.id),
+    [Number(divisao.ordem)]
+  );
+  if (ativos.error && !tabelaFechamentoAusente(ativos.error)) {
+    return montar(
+      disciplinas.map((td) => ({
+        turmaDisciplinaId: td.id, disciplinaNome: nome(td), status: 'erro' as const, error: ativos.error,
+      })),
+      ativos.error
+    );
+  }
+  const jaFechadas = new Set(ativos.data.map((l: any) => String(l.turma_disciplina_id)));
+
+  const erroFormula = await validarFormulaDivisao(divisao);
+  if (erroFormula) {
+    return montar(
+      disciplinas.map((td) => jaFechadas.has(td.id)
+        ? { turmaDisciplinaId: td.id, disciplinaNome: nome(td), status: 'ja_fechada' as const, error: null }
+        : { turmaDisciplinaId: td.id, disciplinaNome: nome(td), status: 'erro' as const, error: erroFormula }),
+      erroFormula
+    );
+  }
+
+  const resultados: ResultadoFechamentoDisciplinaLote[] = disciplinas.map((td) => ({
+    turmaDisciplinaId: td.id,
+    disciplinaNome: nome(td),
+    status: jaFechadas.has(td.id) ? 'ja_fechada' as const : 'erro' as const,
+    error: jaFechadas.has(td.id) ? null : 'Não foi possível fechar esta disciplina. Tente novamente.',
+  }));
+  const abertas = disciplinas.filter((td) => !jaFechadas.has(td.id));
+
+  // Em lotes curtos em paralelo: rápido sem disparar tudo de uma vez.
+  for (const lote of chunks(abertas, 6)) {
+    await Promise.all(lote.map(async (td) => {
+      const indice = resultados.findIndex((r) => r.turmaDisciplinaId === td.id);
+      const res = await inserirFechamento(td, divisao, dataOficialFinal);
+      if (res.success) {
+        resultados[indice] = { ...resultados[indice], status: 'fechada', error: null };
+        return;
+      }
+      // Outra pessoa fechou no meio do caminho: já estava fechada, sem duplicar.
+      const conferencia = await fetchFechamentosAtivosPorTurmas([td.id], [Number(divisao.ordem)]);
+      if (!conferencia.error && conferencia.data.length > 0) {
+        resultados[indice] = { ...resultados[indice], status: 'ja_fechada', error: null };
+        return;
+      }
+      resultados[indice] = { ...resultados[indice], status: 'erro', error: res.error };
+    }));
+  }
+
+  return montar(resultados);
+}
+
 /**
  * Fecha UMA turma/disciplina em UMA divisão. Pendências de aulas ou notas
  * não impedem o fechamento. `fechado_em` recebe a data oficial informada
@@ -792,42 +966,15 @@ export async function fecharDivisaoTurmaDisciplina(
     return { success: true, error: null, turmas: 0, pendencias: [], divisaoIdRegistrada: true };
   }
 
-  const base = {
-    turma_disciplina_id: td.id,
-    turma_id: td.turmaId,
-    trimestre: Number(divisao.ordem),
-    fechado_em: fechadoEmDaDataOficial(dataOficialFinal),
-    aberto_em: null,
+  const res = await inserirFechamento(td, divisao, dataOficialFinal);
+  if (!res.success) return falhaFechamento(res.error || 'Erro ao fechar a divisão. Tente novamente.');
+  return {
+    success: true,
+    error: null,
+    turmas: 1,
+    pendencias: [],
+    divisaoIdRegistrada: res.divisaoIdRegistrada,
   };
-
-  let { error } = await client
-    .from('trimestres_fechados')
-    .insert({ ...base, divisao_id: divisao.id, data_fechamento: dataOficialFinal });
-  if (!error) {
-    return { success: true, error: null, turmas: 1, pendencias: [], divisaoIdRegistrada: true };
-  }
-
-  // Banco sem a coluna da data oficial: `fechado_em` já leva a data oficial.
-  if (/data_fechamento/i.test(error.message)) {
-    const semData = await client
-      .from('trimestres_fechados')
-      .insert({ ...base, divisao_id: divisao.id });
-    error = semData.error;
-    if (!error) {
-      return { success: true, error: null, turmas: 1, pendencias: [], divisaoIdRegistrada: true };
-    }
-  }
-
-  if (error && colunaDivisaoIdAusente(error.message)) {
-    const { error: erroLegado } = await client.from('trimestres_fechados').insert(base);
-    if (erroLegado) return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
-    return { success: true, error: null, turmas: 1, pendencias: [], divisaoIdRegistrada: false };
-  }
-
-  const dica = tabelaFechamentoAusente(error!.message)
-    ? ''
-    : '';
-  return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
 }
 
 /**

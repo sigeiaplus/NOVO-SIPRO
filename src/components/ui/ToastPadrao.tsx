@@ -290,7 +290,7 @@ export const ToastGlobalHost: React.FC = () => {
                 <div className="sirede-modal-tabela-caixa">
                   <table className="sirede-modal-tabela">
                     <thead>
-                      <tr><th>Aluno(a)</th><th>Disciplina</th><th>Resultado</th></tr>
+                      <tr><th>{atual.tabelaCabecalhos?.[0] || 'Aluno(a)'}</th><th>{atual.tabelaCabecalhos?.[1] || 'Disciplina'}</th><th>{atual.tabelaCabecalhos?.[2] || 'Resultado'}</th></tr>
                     </thead>
                     <tbody>
                       {atual.tabela.map((linha, i) => (

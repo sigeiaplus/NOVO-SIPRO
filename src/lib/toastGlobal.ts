@@ -11,6 +11,8 @@ export interface ToastGlobalDetalhe {
   titulo?: string;
   /** Tabelinha do resultado (recuperação final): aluno, disciplina, resultado. */
   tabela?: LinhaTabelaToast[];
+  /** Títulos das 3 colunas da tabelinha; padrão Aluno(a) | Disciplina | Resultado. */
+  tabelaCabecalhos?: [string, string, string];
 }
 
 export interface LinhaTabelaToast {
@@ -34,11 +36,12 @@ export function mostrarToast(
   mensagem: string,
   tipo: TipoToast = 'success',
   titulo?: string,
-  tabela?: LinhaTabelaToast[]
+  tabela?: LinhaTabelaToast[],
+  tabelaCabecalhos?: [string, string, string]
 ): void {
   const texto = limparMensagemToast(mensagem);
   if (!texto || typeof window === 'undefined') return;
-  const detalhe: ToastGlobalDetalhe = { mensagem: texto, tipo, titulo, tabela };
+  const detalhe: ToastGlobalDetalhe = { mensagem: texto, tipo, titulo, tabela, tabelaCabecalhos };
   window.dispatchEvent(new CustomEvent<ToastGlobalDetalhe>(EVENTO_TOAST_SIREDE, { detail: detalhe }));
 }
 
