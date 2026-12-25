@@ -36,6 +36,8 @@ import {
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
 import { CarregandoPadrao } from './components/ui/CarregandoPadrao';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
+import { fetchAnoBloqueado } from './lib/anoLetivoApi';
+import { instalarGuardAnoBloqueado } from './lib/anoBloqueadoGuard';
 
 // Route Helper utilities
 const parseHashRoute = (hash: string) => {
@@ -82,6 +84,7 @@ const parseHashRoute = (hash: string) => {
     if (sub === 'parametros') return { view: 'matriz-parametro', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'divisoes') return { view: 'matriz-divisao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'periodos') return { view: 'matriz-periodo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'ano-letivo') return { view: 'matriz-ano-letivo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
 
@@ -153,6 +156,8 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '#/matriz-curricular/divisoes';
     case 'matriz-periodo':
       return '#/matriz-curricular/periodos';
+    case 'matriz-ano-letivo':
+      return '#/matriz-curricular/ano-letivo';
     default:
       return `#/${view}`;
   }
@@ -253,6 +258,9 @@ export default function App() {
   });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
+  const [anoBloqueado, setAnoBloqueado] = useState<number | null>(null);
+  const currentViewRef = useRef(currentView);
+  currentViewRef.current = currentView;
   const [selectedStudent, setSelectedStudent] = useState<Student | undefined>(undefined);
 
   // Draft indicator state
@@ -322,6 +330,29 @@ export default function App() {
     setIsSidebarOpen(false);
     syncRouteToWindow(viewId, false, 'INCLUIR');
   };
+
+  // Ano letivo encerrado: somente consulta em todo o sistema, até criar
+  // o período do ano seguinte. A trava de verdade também está no banco.
+  useEffect(() => {
+    if (!currentUser || !activeSchool?.id) { setAnoBloqueado(null); return; }
+    let cancelado = false;
+    const conferir = () => {
+      fetchAnoBloqueado(activeSchool.id).then((ano) => {
+        if (!cancelado) setAnoBloqueado(ano);
+      }).catch(() => {});
+    };
+    conferir();
+    window.addEventListener('sirede:ano-letivo-encerrado', conferir);
+    return () => {
+      cancelado = true;
+      window.removeEventListener('sirede:ano-letivo-encerrado', conferir);
+    };
+  }, [currentUser?.id, activeSchool?.id, currentView]);
+
+  useEffect(() => {
+    if (!anoBloqueado) return;
+    return instalarGuardAnoBloqueado(anoBloqueado, () => currentViewRef.current);
+  }, [anoBloqueado]);
 
   // Modals & Notifications
   // Mensagem padrão do sistema inteiro: card sucesso/erro/atenção/informação
@@ -722,6 +753,23 @@ export default function App() {
             onClearDraft={clearAllDrafts}
           />
 
+          {anoBloqueado && (
+            <div data-ano-letivo-permitido className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-xs sm:flex-row sm:items-center">
+              <p className="flex-1 text-sm font-bold text-slate-700">
+                Ano letivo {anoBloqueado} encerrado: somente consulta. Não é
+                possível criar ou editar turma, matriz e nada deste ano.
+              </p>
+              <div className="flex shrink-0 gap-2">
+                <button type="button" onClick={() => handleNavigateView('matriz-ano-letivo')} className="cursor-pointer rounded-xl border border-[#0C326F]/25 bg-[#eef4fb] px-3.5 py-2 text-xs font-extrabold text-[#0C326F]">
+                  Abrir Ano Letivo
+                </button>
+                <button type="button" onClick={() => handleNavigateView('matriz-periodo')} className="cursor-pointer rounded-xl bg-[#12A437] px-3.5 py-2 text-xs font-extrabold text-white">
+                  Criar novo período
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Animação/remontagem só do conteúdo da tela; caminho e
               barra de cima ficam estáveis ao navegar. */}
           <div key={currentView} className="sirede-entrada">
@@ -774,7 +822,7 @@ export default function App() {
               currentUser={currentUser}
             />
           ) : currentView.startsWith('matriz') ? (
-            <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} />
+            <MatrizCurricularMain activeSchool={activeSchool} onShowToast={showToast} currentSubView={currentView} currentUser={currentUser} onNavigate={handleNavigateView} />
           ) : currentView === 'fechamento-trimestres' ? (
             <FechamentoTrimestres
               activeSchool={activeSchool}

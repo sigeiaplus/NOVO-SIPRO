@@ -13,6 +13,7 @@ import { DivisaoList } from './DivisaoList';
 import { ParametroList } from './ParametroList';
 import { MatrizCurricularList } from './MatrizCurricularList';
 import { ComponentesCurricularesManager } from './ComponentesCurricularesManager';
+import { AnoLetivoEncerramento } from './AnoLetivoEncerramento';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
@@ -20,16 +21,18 @@ interface Props {
   currentSubView?: string;
   activeSchool?: School;
   currentUser?: SiproUser | null;
+  onNavigate?: (view: string) => void;
 }
 
-export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool, currentUser }) => {
+export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool, currentUser, onNavigate }) => {
   const [activeTab, setActiveTab] = useState<
-    'periodo' | 'divisao' | 'parametro' | 'matriz' | 'componente'
-  >('matriz');
+    'periodo' | 'ano' | 'divisao' | 'parametro' | 'matriz' | 'componente'
+  >(currentSubView === 'matriz-ano-letivo' ? 'ano' : 'matriz');
   const [selectedMatrizIdForComponentes, setSelectedMatrizIdForComponentes] = useState<string>('');
 
   useEffect(() => {
     if (currentSubView === 'matriz-periodo') setActiveTab('periodo');
+    else if (currentSubView === 'matriz-ano-letivo') setActiveTab('ano');
     else if (currentSubView === 'matriz-divisao') setActiveTab('divisao');
     else if (currentSubView === 'matriz-parametro') setActiveTab('parametro');
     else if (currentSubView === 'matriz-matriz') setActiveTab('matriz');
@@ -71,6 +74,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
   return (
     <div className="space-y-5">
       {/* Module Title Banner */}
+      {activeTab !== 'ano' && (
       <div className="bg-gradient-to-r from-sky-950 via-sky-900 to-sky-800 text-white p-5 rounded-2xl shadow-md border border-sky-700/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center space-x-2">
@@ -106,6 +110,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
           <span>Atualizar Estrutura</span>
         </button>
       </div>
+      )}
 
       {/* Tab Content */}
       {loading ? (
@@ -114,6 +119,13 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
         <div className="pt-2">
           {activeTab === 'periodo' && (
             <PeriodoLetivoList activeSchool={activeSchool} periodos={periodos} onRefresh={loadAllData} onShowToast={onShowToast} />
+          )}
+
+          {activeTab === 'ano' && (
+            <AnoLetivoEncerramento
+              activeSchool={activeSchool}
+              onNavigate={(view) => onNavigate?.(view)}
+            />
           )}
 
           {activeTab === 'divisao' && (

@@ -4,6 +4,7 @@ import {
   BookOpen,
   Building2,
   Bus,
+  CalendarCheck2,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -50,6 +51,12 @@ export const MODULOS: Record<string, ModuloInfo> = {
         descricao: 'Anos letivos, datas de início e término.',
         view: 'matriz-periodo',
         icon: CalendarDays,
+      },
+      {
+        titulo: 'Ano Letivo',
+        descricao: 'Pendências da escola e encerramento do ano.',
+        view: 'matriz-ano-letivo',
+        icon: CalendarCheck2,
       },
       {
         titulo: 'Divisões',

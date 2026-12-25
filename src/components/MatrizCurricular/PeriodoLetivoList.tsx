@@ -187,7 +187,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
   if (modalMode) {
     return (
-      <div className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden animate-in fade-in duration-150 space-y-6">
+      <div data-ano-letivo-permitido={modalMode === 'INCLUIR' ? true : undefined} className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden animate-in fade-in duration-150 space-y-6">
         {/* Full Screen Top Navigation Header */}
         <div className="bg-sky-900 text-white p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-sky-800">
           <div className="flex items-center space-x-3">
