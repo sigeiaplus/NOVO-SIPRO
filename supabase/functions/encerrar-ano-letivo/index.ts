@@ -70,18 +70,38 @@ function pendencia(parcial: Partial<Pendencia> & {
   };
 }
 
+// Páginas em paralelo depois da primeira: notas são milhares de linhas e
+// buscar página a página em série deixava a conferência lenta no celular.
 async function buscarTodos(montar: (de: number, ate: number) => any): Promise<any[]> {
-  const linhas: any[] = [];
-  for (let de = 0; ; de += 1000) {
-    const { data, error } = await montar(de, de + 999);
-    if (error) throw error;
-    linhas.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
+  const primeira = await montar(0, 999);
+  if (primeira.error) throw primeira.error;
+  const linhas: any[] = [...(primeira.data ?? [])];
+  if (linhas.length < 1000) return linhas;
+  for (let de = 1000; ; de += 4000) {
+    const paginas = await Promise.all(
+      [0, 1, 2, 3].map((i) => montar(de + i * 1000, de + i * 1000 + 999)),
+    );
+    let acabou = false;
+    for (const pagina of paginas) {
+      if (pagina.error) throw pagina.error;
+      linhas.push(...(pagina.data ?? []));
+      if (!pagina.data || pagina.data.length < 1000) acabou = true;
+    }
+    if (acabou) break;
   }
   return linhas;
 }
 
-function lotes<T>(itens: T[], tamanho = 200): T[][] {
+/** Motivo exato do erro, em português simples, sem esconder a causa. */
+function motivoErro(erro: any): string {
+  const partes = [erro?.message, erro?.details, erro?.hint]
+    .map((parte) => String(parte ?? "").trim())
+    .filter(Boolean);
+  const motivo = [...new Set(partes)].join(" — ") || String(erro ?? "erro desconhecido");
+  return motivo.replace(/https?:\/\/\S+/g, "").slice(0, 300).trim() || "erro desconhecido";
+}
+
+function lotes<T>(itens: T[], tamanho = 100): T[][] {
   const saida: T[][] = [];
   for (let i = 0; i < itens.length; i += tamanho) saida.push(itens.slice(i, i + tamanho));
   return saida;
@@ -91,15 +111,17 @@ async function buscarPorIds(
   admin: any, tabela: string, colunas: string, coluna: string, ids: string[],
   ajustar?: (q: any) => any,
 ): Promise<any[]> {
-  const linhas: any[] = [];
-  for (const lote of lotes([...new Set(ids.filter(Boolean))])) {
-    linhas.push(...await buscarTodos((de, ate) => {
-      let q = admin.from(tabela).select(colunas).in(coluna, lote).order("id").range(de, ate);
-      if (ajustar) q = ajustar(q);
-      return q;
-    }));
-  }
-  return linhas;
+  // Lotes em paralelo e curtos: lote de 500 ids estourava o tamanho da
+  // URL da consulta (foi o que derrubou a conferência na tela dele).
+  const partes = await Promise.all(
+    lotes([...new Set(ids.filter(Boolean))]).map((lote) =>
+      buscarTodos((de, ate) => {
+        let q = admin.from(tabela).select(colunas).in(coluna, lote).order("id").range(de, ate);
+        if (ajustar) q = ajustar(q);
+        return q;
+      })),
+  );
+  return partes.flat();
 }
 
 /** Conferência real, item a item. Nada agregado, nada inventado. */
@@ -121,7 +143,9 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
         .eq("periodo_letivo", ano).is("turma_id", null).order("nome_completo").range(de, ate)),
       buscarTodos((de, ate) => admin.from("recuperacoes")
         .select("id,aluno_id,turma_id,turma_disciplina_id,disciplina_id,divisao_id,situacao")
-        .eq("escola_id", escolaId).eq("ano_letivo", ano).order("id").range(de, ate)),
+        .eq("escola_id", escolaId).eq("ano_letivo", ano)
+        .not("situacao", "in", "(concluida,cancelada)")
+        .order("id").range(de, ate)),
     ]);
   const turmas = turmasBrutas.filter((t: any) => ativo(t.status));
   const divisoes = divisoesBrutas.filter((d: any) => ativo(d.situacao));
@@ -138,19 +162,33 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
   ]);
   const tdIds = tds.map((td: any) => String(td.id));
   const tdPorId = new Map(tds.map((td: any) => [String(td.id), td]));
-  const [disciplinas, encerramentos, fechamentos, aulas, notas, faltasPendentes] =
+  const [disciplinas, encerramentos, fechamentos, aulasPendentes, aulasSemChamada, notas, faltasPendentes] =
     await Promise.all([
       buscarPorIds(admin, "disciplinas", "id,nome", "id",
         tds.map((td: any) => String(td.disciplina_id ?? ""))),
       buscarTodos((de, ate) => admin.from("encerramentos_ano_letivo")
-        .select("id,turma_id,aluno_id").eq("escola_id", escolaId)
+        .select("turma_id,aluno_id").eq("escola_id", escolaId)
         .eq("ano_letivo", ano).order("id").range(de, ate)),
-      buscarPorIds(admin, "trimestres_fechados", "id,turma_disciplina_id,divisao_id,trimestre",
+      buscarPorIds(admin, "trimestres_fechados", "turma_disciplina_id,divisao_id,trimestre",
         "turma_disciplina_id", tdIds, (q: any) => q.is("aberto_em", null)),
+      // Só a aula pendente vem do servidor. Antes vinham TODAS as aulas
+      // (4.995 nesta escola) e depois lotes de 500 ids para a chamada:
+      // URL gigante, conferência lenta e erro na tela.
       buscarPorIds(admin, "aulas", "id,data,nome,status,turma_disciplina_id,divisao_id",
-        "turma_disciplina_id", tdIds),
+        "turma_disciplina_id", tdIds, (q: any) => {
+          let consulta = q.or(
+            "status.is.null,and(status.not.ilike.lecionada,status.not.ilike.*cancelad*)",
+          );
+          if (periodo.data_final) consulta = consulta.lte("data", periodo.data_final);
+          return consulta;
+        }),
+      // Aula dada sem chamada direto no servidor (anti-join chamadas
+      // vazia). Recuperação final é filtrada logo abaixo, como antes.
+      buscarPorIds(admin, "aulas", "id,data,nome,turma_disciplina_id,divisao_id,chamadas()",
+        "turma_disciplina_id", tdIds,
+        (q: any) => q.ilike("status", "lecionada").is("chamadas", null)),
       buscarPorIds(admin, "notas_confirmadas",
-        "id,aluno_id,turma_disciplina_id,divisao_id,trimestre,nota_final",
+        "aluno_id,turma_disciplina_id,divisao_id,trimestre,nota_final",
         "turma_disciplina_id", tdIds),
       buscarTodos((de, ate) => admin.from("faltas_pendentes")
         .select("id,turma_id,turma_disciplina_id,aluno_id,divisao_id,divisao_ordem")
@@ -291,9 +329,7 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
     }));
   }
 
-  const aulasLecionadas = aulas.filter((a: any) =>
-    String(a.status ?? "").trim().toLowerCase() === "lecionada");
-  for (const aula of aulas) {
+  for (const aula of aulasPendentes) {
     const status = String(aula.status ?? "").trim().toLowerCase();
     if (status === "lecionada" || status.includes("cancelad")) continue;
     if (periodo.data_final && String(aula.data) > String(periodo.data_final)) continue;
@@ -309,20 +345,11 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
       divisao_nome: divisao ? String(divisao.nome) : null,
     }));
   }
-  // Aula dada sem chamada. Recuperação final fora: nela não se lança falta.
-  const aulasParaChamada = aulasLecionadas.filter((a: any) =>
+  // Aula dada sem chamada já veio filtrada do servidor.
+  // Recuperação final fora: nela não se lança falta.
+  const aulasParaChamada = aulasSemChamada.filter((a: any) =>
     !divisaoPorId.get(String(a.divisao_id))?.recuperacao_final);
-  const comChamada = new Set<string>();
-  for (const lote of lotes(aulasParaChamada.map((a: any) => String(a.id)), 500)) {
-    const linhas = await buscarTodos((de, ate) => admin.from("aulas")
-      .select("id,chamadas(id)").in("id", lote)
-      .limit(1, { foreignTable: "chamadas" }).order("id").range(de, ate));
-    for (const linha of linhas) {
-      if ((linha.chamadas ?? []).length > 0) comChamada.add(String(linha.id));
-    }
-  }
   for (const aula of aulasParaChamada) {
-    if (comChamada.has(String(aula.id))) continue;
     const td = tdPorId.get(String(aula.turma_disciplina_id));
     const divisao = divisaoPorId.get(String(aula.divisao_id));
     pendencias.push(pendencia({
@@ -493,7 +520,9 @@ Deno.serve(async (req) => {
     .select("escola_id,perfil(nivel_acesso,ativo)")
     .eq("auth_uid", user.id)
     .eq("ativo", true);
-  if (errVinculos) return json({ erro: "não foi possível validar o vínculo" }, 500);
+  if (errVinculos) {
+    return json({ erro: `Não foi possível validar o vínculo: ${motivoErro(errVinculos)}` }, 500);
+  }
   perfis = (vinculos ?? [])
     .filter((v: any) => v.perfil?.ativo !== false)
     .map((v: any) => ({
@@ -506,7 +535,9 @@ Deno.serve(async (req) => {
       .select("papel,escola_id")
       .eq("auth_uid", user.id)
       .eq("ativo", true);
-    if (errAntigos) return json({ erro: "não foi possível validar o vínculo" }, 500);
+    if (errAntigos) {
+      return json({ erro: `Não foi possível validar o vínculo: ${motivoErro(errAntigos)}` }, 500);
+    }
     perfis = (antigos ?? []).map((p: any) => ({
       papel: String(p.papel ?? "").toLowerCase(),
       escola_id: p.escola_id,
@@ -532,7 +563,8 @@ Deno.serve(async (req) => {
     admin.rpc("ano_bloqueado_escola", { p_escola_id: escolaId }),
   ]);
   if (periodosRes.error || encerradosRes.error || bloqueadoRes.error) {
-    return json({ erro: "Não foi possível conferir o ano letivo agora." }, 500);
+    const causa = periodosRes.error ?? encerradosRes.error ?? bloqueadoRes.error;
+    return json({ erro: `Não foi possível conferir o ano letivo: ${motivoErro(causa)}` }, 500);
   }
   const periodos = periodosRes.data ?? [];
   const encerrados = encerradosRes.data ?? [];
@@ -577,8 +609,18 @@ Deno.serve(async (req) => {
   let conferencia;
   try {
     conferencia = await conferirPendencias(admin, escolaId, periodo);
-  } catch (_e) {
-    return json({ erro: "Não foi possível conferir as pendências agora." }, 500);
+  } catch (e) {
+    // Erro exato e período real junto: a tela mostra o período da escola
+    // e o motivo, em vez de "Nenhum período cadastrado" escondendo tudo.
+    return json({
+      erro: `Não foi possível conferir as pendências: ${motivoErro(e)}`,
+      ...situacao,
+      periodo: {
+        id: periodo.id, nome: periodo.nome, ano: periodo.ano_administrativo,
+        data_inicial: periodo.data_inicial, data_final: periodo.data_final,
+        situacao: periodo.situacao,
+      },
+    }, 500);
   }
   const encerrado = !!registroEncerrado;
   const pendencias = encerrado ? [] : conferencia.pendencias;
@@ -617,7 +659,7 @@ Deno.serve(async (req) => {
     if (error) {
       const mensagem = /pendências/i.test(error.message)
         ? "Ainda há pendências na escola. Resolva todas antes de encerrar o ano letivo."
-        : "Não foi possível encerrar o ano letivo agora.";
+        : `Não foi possível encerrar o ano letivo: ${motivoErro(error)}`;
       return json({ erro: mensagem }, 409);
     }
     const { data: bloqueado } = await admin.rpc("ano_bloqueado_escola", {

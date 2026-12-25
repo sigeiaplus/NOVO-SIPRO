@@ -69,28 +69,58 @@ async function chamar(body: Record<string, unknown>): Promise<{ data: StatusAnoL
   }
   const { data, error } = await client.functions.invoke('encerrar-ano-letivo', { body });
   if (error || !data?.ok) {
-    let erroCorpo: string | null = data?.erro ?? null;
-    if (!erroCorpo && error) {
-      try {
-        const corpo = await (error as any).context?.json?.();
-        erroCorpo = corpo?.erro || corpo?.message || null;
-      } catch {}
+    // Corpo do erro pode trazer período real e motivo exato: aproveita os
+    // dois, em vez de a tela cair em "Nenhum período cadastrado".
+    let corpo: any = data ?? null;
+    if (!corpo?.erro && error) {
+      try { corpo = await (error as any).context?.json?.(); } catch {}
     }
-    return { data: null, error: erroCorpo || 'Não foi possível conferir o ano letivo agora.' };
+    return {
+      data: corpo?.periodos ? (corpo as StatusAnoLetivo) : null,
+      error: corpo?.erro || corpo?.message || 'Não foi possível conferir o ano letivo agora.',
+    };
   }
   return { data: data as StatusAnoLetivo, error: null };
 }
 
-export function fetchStatusAnoLetivo(escolaId: string, periodoId?: string) {
-  return chamar({ acao: 'status', escola_id: escolaId, periodo_letivo_id: periodoId ?? '' });
+// Cache curto por escola/período e uma conferência por vez: voltar à tela
+// ou trocar de aba não reconsulta tudo; "Atualizar conferência" força.
+const CACHE_MS = 30_000;
+const cacheStatus = new Map<string, { em: number; res: { data: StatusAnoLetivo | null; error: string | null } }>();
+const emAndamento = new Map<string, Promise<{ data: StatusAnoLetivo | null; error: string | null }>>();
+
+export function fetchStatusAnoLetivo(escolaId: string, periodoId?: string, forcar = false) {
+  const chave = `${escolaId}|${periodoId ?? ''}`;
+  const guardado = cacheStatus.get(chave);
+  if (!forcar && guardado && Date.now() - guardado.em < CACHE_MS) {
+    return Promise.resolve(guardado.res);
+  }
+  const andando = emAndamento.get(chave);
+  if (!forcar && andando) return andando;
+  const promessa = chamar({ acao: 'status', escola_id: escolaId, periodo_letivo_id: periodoId ?? '' })
+    .then((res) => {
+      if (!res.error && res.data) cacheStatus.set(chave, { em: Date.now(), res });
+      return res;
+    })
+    .finally(() => { emAndamento.delete(chave); });
+  emAndamento.set(chave, promessa);
+  return promessa;
 }
 
-export function encerrarAnoLetivo(escolaId: string, periodoId: string) {
-  return chamar({ acao: 'encerrar', escola_id: escolaId, periodo_letivo_id: periodoId });
+export async function encerrarAnoLetivo(escolaId: string, periodoId: string) {
+  const res = await chamar({ acao: 'encerrar', escola_id: escolaId, periodo_letivo_id: periodoId });
+  cacheStatus.clear();
+  cacheSituacao.clear();
+  return res;
 }
 
 /** Situação para a trava de somente consulta do App. Erro não trava a tela. */
+const cacheSituacao = new Map<string, { em: number; ano: number | null }>();
 export async function fetchAnoBloqueado(escolaId: string): Promise<number | null> {
+  const guardado = cacheSituacao.get(escolaId);
+  if (guardado && Date.now() - guardado.em < 60_000) return guardado.ano;
   const res = await chamar({ acao: 'situacao', escola_id: escolaId });
-  return res.data?.ano_bloqueado ?? null;
+  const ano = res.data?.ano_bloqueado ?? null;
+  if (!res.error) cacheSituacao.set(escolaId, { em: Date.now(), ano });
+  return ano;
 }

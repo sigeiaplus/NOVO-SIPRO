@@ -6,7 +6,7 @@ import {
 import { School as Escola } from '../../types/student';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
-  encerrarAnoLetivo, fetchStatusAnoLetivo, PendenciaAnoLetivo, StatusAnoLetivo,
+  encerrarAnoLetivo, fetchStatusAnoLetivo, PendenciaAnoLetivo, PeriodoAnoLetivo, StatusAnoLetivo,
 } from '../../lib/anoLetivoApi';
 import { guardarContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 import { confirmarAcao, iniciarProcessando, mostrarToast } from '../../lib/toastGlobal';
@@ -24,14 +24,19 @@ const dataBr = (iso?: string | null) => {
 
 export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigate }) => {
   const [status, setStatus] = useState<StatusAnoLetivo | null>(null);
+  const [periodos, setPeriodos] = useState<PeriodoAnoLetivo[]>([]);
   const [periodoId, setPeriodoId] = useState('');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
-  const carregar = useCallback(async (periodo?: string) => {
+  const carregar = useCallback(async (periodo?: string, forcar = false) => {
     if (!activeSchool?.id) return;
     setLoading(true);
-    const res = await fetchStatusAnoLetivo(activeSchool.id, periodo);
+    const res = await fetchStatusAnoLetivo(activeSchool.id, periodo, forcar);
+    // Período real aparece mesmo se a conferência falhar: nunca mostrar
+    // "Nenhum período cadastrado" para escola que tem período.
+    if (res.data?.periodos?.length) setPeriodos(res.data.periodos);
+    if (res.data?.periodo?.id) setPeriodoId(res.data.periodo.id);
     if (res.error || !res.data) {
       setErro(res.error || 'Não foi possível conferir o ano letivo agora.');
       setStatus(null);
@@ -200,7 +205,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
           </div>
           <button
             type="button"
-            onClick={() => carregar(periodoId || undefined)}
+            onClick={() => carregar(periodoId || undefined, true)}
             disabled={loading}
             className="inline-flex shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl border border-[#0C326F]/20 bg-[#eef4fb] px-3.5 py-2 text-xs font-extrabold text-[#0C326F] transition-colors hover:bg-[#dbe7f5] disabled:opacity-50"
           >
@@ -214,13 +219,21 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
             <span className="text-xs font-black text-slate-700">Período letivo</span>
             <select
               value={periodoId}
-              disabled={loading || !status?.periodos.length}
+              disabled={loading || !periodos.length}
               onChange={(e) => carregar(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 outline-none focus:border-[#12A437]"
             >
-              {!status?.periodos.length && <option value="">Nenhum período cadastrado</option>}
-              {status?.periodos.map((p) => {
-                const encerrado = status.encerrados.some(
+              {!periodos.length && (
+                <option value="">
+                  {loading
+                    ? 'Carregando período letivo…'
+                    : erro
+                      ? 'Não foi possível carregar o período'
+                      : 'Nenhum período cadastrado'}
+                </option>
+              )}
+              {periodos.map((p) => {
+                const encerrado = (status?.encerrados ?? []).some(
                   (e) => String(e.periodo_letivo_id) === String(p.id));
                 return (
                   <option key={p.id} value={p.id}>
@@ -294,7 +307,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {status.pendencias.map((pendencia) => (
-                    <tr key={pendencia.id} className="hover:bg-amber-50/40 align-top">
+                    <tr key={pendencia.id} className="hover:bg-amber-50/40 align-top [content-visibility:auto] [contain-intrinsic-size:auto_56px]">
                       <td className="px-4 py-3 font-extrabold text-slate-800 whitespace-nowrap">
                         {pendencia.componente_curricular}
                       </td>
