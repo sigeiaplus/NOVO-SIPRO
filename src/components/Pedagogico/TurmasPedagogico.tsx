@@ -149,8 +149,7 @@ function regrasTurma(form: TurmaPedagogico) {
     eixo: eixoEtapa || (iftp && form.itinerarioTipoCurso === 'Qualificação profissional técnica'),
     curso: cursoEtapa || (iftp && form.itinerarioTipoCurso === 'Curso técnico'),
     cargaTotal: cargaEtapa || iftp,
-    bncc: curricular && form.etapaAgregada !== 'Educação Infantil'
-      && !(ensinoMedio && !form.organizacaoCurricular.includes('Formação Geral Básica (FGB)')),
+    bncc: false,
   };
 }
 function limparOcultos(form: TurmaPedagogico): TurmaPedagogico {
@@ -383,8 +382,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (regras.iftp && !form.itinerarioTipoCurso) {
       lista.push('Informe o tipo do curso do itinerário técnico e profissional.');
     }
-    if (regras.bncc && form.etapaEnsino && form.componentesBncc.length === 0) {
-      lista.push('Selecione ao menos um componente curricular BNCC.');
+    if (regras.curricular && !form.programaCurricularId) {
+      lista.push('Selecione o Programa Curricular: os componentes já vêm dele.');
     }
     if (form.enderecoTipo === 'outro' && (!form.endereco.logradouro.trim() || !form.endereco.municipio.trim())) {
       lista.push('Informe logradouro e município do endereço da turma, ou use o endereço da escola.');
@@ -409,8 +408,14 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (!resposta.confirmado) return;
     setSalvando(true);
     iniciarProcessando();
+    const enderecoManualVazio = Object.values(form.endereco).every((v) => !v.trim());
     const res = await salvarTurmaPedagogico({
       ...limparOcultos(form),
+      enderecoTipo: enderecoManualVazio ? 'escola' : form.enderecoTipo,
+      endereco: {
+        ...form.endereco,
+        complemento: '',
+      },
       nome: nomeGerado,
       ordemTurma: form.ordemTurma.trim().toLocaleUpperCase('pt-BR'),
       cargaSemanalMinutos: cargaSemanal,
@@ -497,7 +502,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
     );
   }
 
-  const abas = ['Identificação', 'Funcionamento', 'Estrutura', 'Componentes'];
+  const abas = ['Identificação', 'Funcionamento', 'Estrutura'];
   const curricular = regras?.curricular ?? false;
   const comComplementar = regras?.comComplementar ?? false;
 
@@ -683,10 +688,12 @@ export const TurmasPedagogico: React.FC<Props> = ({
               <textarea className={`${campo} min-h-20`} value={form.descricao}
                 onChange={(e) => mudar({ descricao: e.target.value })} /></label>
 
-            <label className="block"><span className={rotulo}>Programa Curricular</span>
-              <select className={campo} value={form.programaCurricularId}
+            <label className="block"><span className={rotulo}>Programa Curricular{curricular ? ' *' : ''}</span>
+              <select className={`${campo}${campoInvalido(curricular && !form.programaCurricularId)}`}
+                aria-invalid={curricular && !form.programaCurricularId}
+                value={form.programaCurricularId}
                 onChange={(e) => void selecionarPrograma(e.target.value)}>
-                <option value="">Selecione o Programa Curricular</option>
+                <option value="">Selecione o Programa Curricular (componentes vêm dele)</option>
                 {programas.map((programa) => (
                   <option key={programa.id} value={programa.id}>{programa.nome}</option>
                 ))}
@@ -729,7 +736,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
               )}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {([
-                  ['cep', 'CEP'], ['logradouro', 'Logradouro'], ['numero', 'Número'], ['complemento', 'Complemento'],
+                  ['cep', 'CEP'], ['logradouro', 'Logradouro'], ['numero', 'Número'],
                   ['bairro', 'Bairro'], ['municipio', 'Município'], ['uf', 'UF'],
                 ] as const).map(([chave, nome]) => (
                   <label key={chave} className={chave === 'logradouro' ? 'col-span-2' : ''}>
@@ -1022,36 +1029,6 @@ export const TurmasPedagogico: React.FC<Props> = ({
           </section>
         )}
 
-        {aba === 3 && (
-          <section className={`${cartao} space-y-4`}>
-            {!regras?.bncc ? (
-              <p className="text-sm font-bold text-slate-700">
-                Componentes BNCC não são exigidos para este tipo/etapa de turma.
-              </p>
-            ) : BNCC.map((grupo) => (
-              <div key={grupo.area}>
-                <span className={rotulo}>{grupo.area}</span>
-                <div className="flex flex-wrap gap-2">
-                  {grupo.itens.map(([codigo, nome]) => {
-                    const marcado = form.componentesBncc.includes(codigo);
-                    return (
-                      <button key={codigo} type="button" aria-pressed={marcado}
-                        onClick={() => mudar({
-                          componentesBncc: marcado
-                            ? form.componentesBncc.filter((c) => c !== codigo)
-                            : [...form.componentesBncc, codigo].sort((a, b) => a - b),
-                        })}
-                        className={`min-h-11 rounded-xl px-3 text-xs font-extrabold ${
-                          marcado ? 'bg-[#12A437] text-white' : 'border border-slate-300 bg-white text-[#0C326F]'}`}>
-                        {codigo}. {nome}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </section>
-        )}
       </fieldset>
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">

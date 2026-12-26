@@ -198,8 +198,7 @@ export function normalizarTurmaCondicional(t: TurmaPedagogico): TurmaPedagogico 
   const carga = (curricular && (/Curso técnico – (concomitante|subsequente)/i.test(t.etapaEnsino)
     || /Qualificação profissional/i.test(t.etapaEnsino) || /FIC integrado/i.test(t.etapaEnsino)
     || /Curso técnico integrado/i.test(t.etapaEnsino))) || iftp;
-  const bncc = curricular && t.etapaAgregada !== 'Educação Infantil'
-    && !(em && !t.organizacaoCurricular.includes('Formação Geral Básica (FGB)'));
+  const bncc = false; // componentes vêm do Programa Curricular, não da turma
   return {
     ...t,
     etapaAgregada: curricular ? t.etapaAgregada : '',
