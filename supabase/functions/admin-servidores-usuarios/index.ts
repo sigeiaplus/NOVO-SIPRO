@@ -194,6 +194,74 @@ function montarPergunta(
   };
 }
 
+
+// Vincula a pessoa de Servidores ao perfil de acesso (users +
+// perfil_usuario) pelo CPF. Usado ao salvar o usuário e também ao
+// gerar o link: pessoa migrada que completou o CPF depois em
+// Servidores não precisa salvar o usuário de novo para ativar.
+async function vincularPerfilPessoa(
+  admin: any, escolaId: string, servidor: any,
+  sistemas: string[], situacao: string,
+): Promise<{ userId: string | null; erro?: string; aviso?: string }> {
+  const documento = digitos(servidor.documento);
+  if (documento.length !== 11) return { userId: null };
+  const { data: existente } = await admin
+    .from("users").select("id,email").eq("cpf", documento).limit(2);
+  if (existente && existente.length > 1) {
+    return { userId: null, erro: "Há mais de um usuário com este CPF. Conferir antes de dar acesso." };
+  }
+  let userId: string;
+  if (existente?.length === 1) {
+    userId = existente[0].id;
+    const emailNovo = texto(servidor.email).toLowerCase();
+    if (emailNovo && !existente[0].email) {
+      await admin.from("users").update({ email: emailNovo }).eq("id", userId);
+    }
+  } else {
+    const { data: criado, error: erroCriar } = await admin
+      .from("users")
+      .insert({
+        nome: servidor.nome,
+        cpf: documento,
+        login: documento,
+        email: texto(servidor.email).toLowerCase() || null,
+        role: sistemas.includes("SIREDE") ? "secretaria" : "professor",
+        escola_id: escolaId,
+      })
+      .select("id").single();
+    if (erroCriar) return { userId: null, erro: String(erroCriar.message || erroCriar) };
+    userId = criado.id;
+  }
+  const codigos = sistemas.map((x) => x === "SIREDE" ? "secretaria" : "professor");
+  const { data: perfis } = await admin
+    .from("perfil").select("id,codigo").in("codigo", codigos).eq("ativo", true);
+  for (const perfil of perfis ?? []) {
+    const { error } = await admin.from("perfil_usuario").upsert(
+      {
+        user_id: userId,
+        perfil_id: perfil.id,
+        escola_id: escolaId,
+        ativo: situacao === "Ativo",
+        criado_por: "sirede-usuarios",
+      },
+      { onConflict: "user_id,perfil_id,escola_id" },
+    );
+    if (error) return { userId: null, erro: String(error.message || error) };
+  }
+  const aviso = (perfis ?? []).length < codigos.length
+    ? "Acesso registrado, mas algum perfil padrão não foi encontrado para vincular."
+    : undefined;
+  return { userId, aviso };
+}
+
+function sistemasPeloCargo(cargos: unknown): string[] {
+  const listaCargos = lista(cargos);
+  const sistemas: string[] = [];
+  if (listaCargos.some((c) => /gestor|secret|supervisor|coordenador/i.test(c))) sistemas.push("SIREDE");
+  if (listaCargos.some((c) => /professor/i.test(c))) sistemas.push("SIDEGE");
+  return sistemas;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Método não permitido." }, 405);
@@ -382,53 +450,10 @@ Deno.serve(async (req) => {
     let userId: string | null = null;
     let aviso: string | null = null;
     if (documento.length === 11) {
-      // Com CPF: usuário antigo pelo CPF + perfil_usuario. A conta
-      // Auth nasce/ativa no link de identidade, sem e-mail sintético.
-      const { data: existente } = await admin
-        .from("users").select("id,email").eq("cpf", documento).limit(2);
-      if (existente && existente.length > 1) {
-        return json({ erro: "Há mais de um usuário com este CPF. Conferir antes de dar acesso." }, 400);
-      }
-      if (existente?.length === 1) {
-        userId = existente[0].id;
-        const emailNovo = texto(servidor.email).toLowerCase();
-        if (emailNovo && !existente[0].email) {
-          await admin.from("users").update({ email: emailNovo }).eq("id", userId);
-        }
-      } else {
-        const { data: criado, error: erroCriar } = await admin
-          .from("users")
-          .insert({
-            nome: servidor.nome,
-            cpf: documento,
-            login: documento,
-            email: texto(servidor.email).toLowerCase() || null,
-            role: sistemas.includes("SIREDE") ? "secretaria" : "professor",
-            escola_id: escolaId,
-          })
-          .select("id").single();
-        if (erroCriar) return erroBanco(erroCriar);
-        userId = criado.id;
-      }
-      const codigos = sistemas.map((x) => x === "SIREDE" ? "secretaria" : "professor");
-      const { data: perfis } = await admin
-        .from("perfil").select("id,codigo").in("codigo", codigos).eq("ativo", true);
-      for (const perfil of perfis ?? []) {
-        const { error } = await admin.from("perfil_usuario").upsert(
-          {
-            user_id: userId,
-            perfil_id: perfil.id,
-            escola_id: escolaId,
-            ativo: situacao === "Ativo",
-            criado_por: "sirede-usuarios",
-          },
-          { onConflict: "user_id,perfil_id,escola_id" },
-        );
-        if (error) return erroBanco(error);
-      }
-      if ((perfis ?? []).length < codigos.length) {
-        aviso = "Acesso registrado, mas algum perfil padrão não foi encontrado para vincular.";
-      }
+      const vinculo = await vincularPerfilPessoa(admin, escolaId, servidor, sistemas, situacao);
+      if (vinculo.erro) return json({ erro: vinculo.erro }, 400);
+      userId = vinculo.userId;
+      aviso = vinculo.aviso ?? null;
     } else if (documento.length === 14) {
       aviso = "CNPJ registrado sem login: o acesso ao SIGEIA é por CPF da pessoa responsável.";
     } else {
@@ -470,11 +495,57 @@ Deno.serve(async (req) => {
     if (acesso.situacao !== "Ativo") {
       return json({ erro: "Usuário não está ativo. Ative antes de gerar o link." }, 400);
     }
-    if (digitos(acesso.documento).length !== 11) {
-      return json({ erro: "Pessoa sem CPF: complete o CPF em Servidores antes de gerar o link. Sem CPF não há login no SIGEIA-AUTH." }, 400);
+    const { data: servidor } = acesso.servidor_id
+      ? await admin.from("servidores").select("*").eq("id", acesso.servidor_id).maybeSingle()
+      : { data: null as any };
+    if (!servidor) {
+      return json({ erro: "Pessoa não encontrada em Servidores nesta escola. Confira o cadastro em Servidores." }, 404);
     }
-    if (!acesso.user_id) {
-      return json({ erro: "Salve o usuário selecionando a pessoa para vincular o perfil antes de gerar o link." }, 400);
+    // Pendência real, dita com clareza: CPF, nascimento e e-mail vêm
+    // de Servidores. Sem inventar dado e sem exigir salvar de novo.
+    const documentoPessoa = digitos(servidor.documento || acesso.documento);
+    if (documentoPessoa.length !== 11) {
+      return json({ erro: "Falta o CPF da pessoa. Complete o CPF em Servidores e gere o link de novo. Sem CPF não há login no SIGEIA-AUTH." }, 400);
+    }
+    const nascimento = texto(servidor.data_nascimento || acesso.data_nascimento);
+    if (!nascimento) {
+      return json({
+        erro: "Falta a data de nascimento da pessoa. Complete em Servidores e gere o link de novo: sem nascimento não dá para confirmar a identidade.",
+      }, 400);
+    }
+    const { data: pessoaAtual } = acesso.user_id
+      ? await admin.from("users").select("email").eq("id", acesso.user_id).maybeSingle()
+      : { data: null as any };
+    const email = texto(servidor.email || pessoaAtual?.email).toLowerCase();
+    if (!email) {
+      return json({ erro: "Falta o e-mail da pessoa. Complete o e-mail em Servidores e gere o link de novo." }, 400);
+    }
+    const sistemasAcesso = lista(acesso.sistemas).filter((x) => ["SIREDE", "SIDEGE"].includes(x));
+    const sistemas = sistemasAcesso.length ? sistemasAcesso : sistemasPeloCargo(servidor.cargos);
+    if (sistemas.length === 0) {
+      return json({ erro: "Falta o sistema de acesso (SIREDE, SIDEGE ou os dois). Edite o usuário, marque o sistema e gere o link de novo." }, 400);
+    }
+
+    // Pessoa migrada que completou o CPF depois: o vínculo com o
+    // perfil é feito aqui, na hora de gerar o link, sem precisar
+    // salvar o usuário de novo selecionando a pessoa.
+    const vinculo = await vincularPerfilPessoa(admin, escolaId, servidor, sistemas, acesso.situacao);
+    if (vinculo.erro) return json({ erro: vinculo.erro }, 400);
+    if (!vinculo.userId) {
+      return json({ erro: "Não foi possível vincular o perfil da pessoa. Confira CPF e sistema em Usuários." }, 400);
+    }
+    if (acesso.user_id !== vinculo.userId || digitos(acesso.documento) !== documentoPessoa) {
+      await admin.from("usuarios_acesso").update({
+        user_id: vinculo.userId,
+        nome: servidor.nome,
+        documento: documentoPessoa,
+        data_nascimento: nascimento,
+        sistemas,
+      }).eq("id", acesso.id).eq("escola_id", escolaId);
+      acesso.user_id = vinculo.userId;
+      acesso.documento = documentoPessoa;
+      acesso.data_nascimento = nascimento;
+      acesso.sistemas = sistemas;
     }
 
     const { data: pessoa } = await admin
@@ -482,20 +553,6 @@ Deno.serve(async (req) => {
       .select("nome,email,cpf")
       .eq("id", acesso.user_id)
       .maybeSingle();
-    const { data: servidor } = acesso.servidor_id
-      ? await admin.from("servidores").select("*").eq("id", acesso.servidor_id).maybeSingle()
-      : { data: null as any };
-
-    const email = texto(pessoa?.email || servidor?.email).toLowerCase();
-    if (!email) {
-      return json({ erro: "Usuário sem e-mail cadastrado. Preencha o e-mail em Servidores antes de gerar o link." }, 400);
-    }
-    const nascimento = texto(acesso.data_nascimento || servidor?.data_nascimento);
-    if (!nascimento) {
-      return json({
-        erro: "Sem data de nascimento cadastrada não dá para confirmar a identidade. Complete em Servidores ou Usuários antes de gerar o link.",
-      }, 400);
-    }
 
     // Perguntas censuradas a partir dos vínculos reais da pessoa.
     // Sem dado real, a pergunta simplesmente não entra (nada inventado).

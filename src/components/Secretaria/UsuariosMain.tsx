@@ -22,7 +22,7 @@ interface Props {
 // Caminho confirmado por Henrique: cria a pessoa em Servidores e, em
 // Usuários, seleciona a pessoa. Sem usuário solto. Pessoa sem CPF
 // fica pendente; com CPF, o link ativa o SIGEIA-AUTH/perfil_usuario.
-export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
+const UsuariosMainInterno: React.FC<Props> = ({ activeSchool }) => {
   const [carregando, setCarregando] = useState(true);
   const [usuarios, setUsuarios] = useState<UsuarioAcesso[]>([]);
   const [servidores, setServidores] = useState<Servidor[]>([]);
@@ -64,7 +64,20 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
 
   const abrir = (servidor?: Servidor, usuario?: UsuarioAcesso) => {
     const base: UsuarioAcesso = usuario
-      ? { ...usuario }
+      ? {
+          ...usuarioVazio(activeSchool.id),
+          ...usuario,
+          servidorId: usuario.servidorId || servidor?.id || '',
+          nome: usuario.nome || servidor?.nome || '',
+          documento: servidor?.documento || usuario.documento || '',
+          dataNascimento: servidor?.dataNascimento || usuario.dataNascimento || '',
+          cargos: Array.isArray(usuario.cargos) ? usuario.cargos : (servidor?.cargos ?? []),
+          email: servidor?.email || usuario.email || '',
+          sistemas: Array.isArray(usuario.sistemas) && usuario.sistemas.length
+            ? usuario.sistemas
+            : sistemasPeloCargo(servidor?.cargos ?? []),
+          situacao: usuario.situacao || 'Ativo',
+        }
       : {
           ...usuarioVazio(activeSchool.id),
           servidorId: servidor?.id ?? '',
@@ -78,6 +91,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
     setForm(base);
     setInicial(JSON.stringify(base));
     setMensagemLink('');
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'auto' }));
   };
 
   const mudar = (patch: Partial<UsuarioAcesso>) =>
@@ -140,6 +154,21 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
   };
 
   const gerarLink = async (usuario: UsuarioAcesso) => {
+    const pessoa = servidores.find((x) => x.id === usuario.servidorId);
+    const pendencias = [
+      ...(somenteDigitos(pessoa?.documento || usuario.documento).length !== 11
+        ? ['CPF em Servidores'] : []),
+      ...(!(pessoa?.dataNascimento || usuario.dataNascimento)
+        ? ['data de nascimento em Servidores'] : []),
+      ...(!(pessoa?.email || usuario.email) ? ['e-mail em Servidores'] : []),
+    ];
+    if (pendencias.length) {
+      mostrarToast(
+        `Falta completar ${pendencias.join(', ')} para gerar o link de ${usuario.nome}.`,
+        'error',
+      );
+      return;
+    }
     const resposta = await confirmarAcao({
       mensagem: `Gerar link para ${usuario.nome} criar/redefinir a senha?`,
       detalhes: [
@@ -165,7 +194,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
   };
 
   const filtradas = useMemo(() => pessoas.filter(({ servidor, estadoAcesso }) => {
-    const texto = `${servidor.nome} ${servidor.documento} ${servidor.cargos.join(' ')}`
+    const texto = `${servidor.nome} ${servidor.documento} ${(servidor.cargos ?? []).join(' ')}`
       .toLocaleLowerCase('pt-BR');
     return texto.includes(busca.trim().toLocaleLowerCase('pt-BR'))
       && (!filtroEstado || estadoAcesso === filtroEstado);
@@ -257,7 +286,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
                 </div>
                 <p className="mt-1 text-xs font-semibold text-slate-600">
                   {servidor.documento ? formatarDocumento(servidor.documento) : 'CPF pendente'}
-                  {' · '}{servidor.cargos.join(' · ') || 'Sem cargo'}
+                  {' · '}{(servidor.cargos ?? []).join(' · ') || 'Sem cargo'}
                 </p>
                 <p className="mt-2 flex flex-wrap gap-1 text-[11px] font-black">
                   <span className={`rounded-full px-2 py-0.5 ${
@@ -266,7 +295,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
                     : 'bg-amber-100 text-amber-900'}`}>{estadoAcesso}</span>
                   {usuario && (
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
-                      {usuario.sistemas.join(' e ')} · {usuario.situacao}
+                      {(usuario.sistemas ?? []).join(' e ')} · {usuario.situacao}
                     </span>
                   )}
                 </p>
@@ -313,7 +342,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
             <option value="">Selecione a pessoa</option>
             {servidores.map((servidor) => (
               <option key={servidor.id} value={servidor.id}>
-                {servidor.nome} · {servidor.cargos.join(' · ') || 'Sem cargo'}
+                {servidor.nome} · {(servidor.cargos ?? []).join(' · ') || 'Sem cargo'}
                 {somenteDigitos(servidor.documento).length === 11 ? '' : ' · CPF pendente'}
               </option>
             ))}
@@ -336,10 +365,14 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
               <p className="text-sm font-extrabold text-slate-900">{form.estadoAcesso ?? (semCpf ? 'Falta CPF' : 'Falta ativar')}</p></div>
           </div>
         )}
-        {pessoaSelecionada && semCpf && (
+        {pessoaSelecionada && (semCpf || !pessoaSelecionada.dataNascimento || !pessoaSelecionada.email) && (
           <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
-            Sem CPF, o usuário fica pendente e não gera link. Complete o CPF,
-            nascimento e e-mail em Servidores para ativar o SIGEIA-AUTH.
+            Para gerar o link e ativar o SIGEIA-AUTH, falta completar em Servidores:{' '}
+            {[
+              ...(semCpf ? ['CPF'] : []),
+              ...(!pessoaSelecionada.dataNascimento ? ['data de nascimento'] : []),
+              ...(!pessoaSelecionada.email ? ['e-mail'] : []),
+            ].join(', ')}.
           </p>
         )}
 
@@ -392,3 +425,39 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
     </div>
   );
 };
+
+
+// Editar usuário nunca pode virar tela branca: se algo falhar na
+// tela, mostra o erro com botão de voltar/recarregar.
+class UsuariosErrorBoundary extends React.Component<
+  { children: React.ReactNode }, { erro: string }
+> {
+  declare props: { children: React.ReactNode };
+  state = { erro: '' };
+  static getDerivedStateFromError(error: Error) {
+    return { erro: error?.message || 'Erro ao abrir Usuários.' };
+  }
+  render() {
+    if (!this.state.erro) return this.props.children;
+    return (
+      <div className="space-y-4 pb-24">
+        <section className={cartao}>
+          <h1 className="text-xl font-black tracking-tight text-slate-900">Usuários</h1>
+          <p className="mt-2 text-sm font-bold text-red-700">
+            Não foi possível abrir esta tela: {this.state.erro}
+          </p>
+          <button type="button" onClick={() => window.location.reload()}
+            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#0C326F] px-4 text-xs font-extrabold text-white">
+            Recarregar a tela
+          </button>
+        </section>
+      </div>
+    );
+  }
+}
+
+export const UsuariosMain: React.FC<Props> = (props) => (
+  <UsuariosErrorBoundary>
+    <UsuariosMainInterno {...props} />
+  </UsuariosErrorBoundary>
+);
