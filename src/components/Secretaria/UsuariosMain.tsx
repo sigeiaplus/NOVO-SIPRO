@@ -160,7 +160,7 @@ const UsuariosMainInterno: React.FC<Props> = ({ activeSchool }) => {
         ? ['CPF em Servidores'] : []),
       ...(!(pessoa?.dataNascimento || usuario.dataNascimento)
         ? ['data de nascimento em Servidores'] : []),
-      ...(!(pessoa?.email || usuario.email) ? ['e-mail em Servidores'] : []),
+      // E-mail e telefone são opcionais: não travam o link.
     ];
     if (pendencias.length) {
       mostrarToast(
@@ -350,7 +350,7 @@ const UsuariosMainInterno: React.FC<Props> = ({ activeSchool }) => {
         </label>
         <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-bold text-slate-700">
           Primeiro a pessoa em Servidores, depois o usuário aqui selecionando a pessoa.
-          Nome, CPF, nascimento e e-mail vêm de Servidores, sem usuário solto.
+          Nome, CPF e nascimento vêm de Servidores, sem usuário solto. E-mail e telefone são opcionais.
         </p>
 
         {pessoaSelecionada && (
@@ -365,13 +365,12 @@ const UsuariosMainInterno: React.FC<Props> = ({ activeSchool }) => {
               <p className="text-sm font-extrabold text-slate-900">{form.estadoAcesso ?? (semCpf ? 'Falta CPF' : 'Falta ativar')}</p></div>
           </div>
         )}
-        {pessoaSelecionada && (semCpf || !pessoaSelecionada.dataNascimento || !pessoaSelecionada.email) && (
+        {pessoaSelecionada && (semCpf || !pessoaSelecionada.dataNascimento) && (
           <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
             Para gerar o link e ativar o SIGEIA-AUTH, falta completar em Servidores:{' '}
             {[
               ...(semCpf ? ['CPF'] : []),
               ...(!pessoaSelecionada.dataNascimento ? ['data de nascimento'] : []),
-              ...(!pessoaSelecionada.email ? ['e-mail'] : []),
             ].join(', ')}.
           </p>
         )}

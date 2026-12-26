@@ -155,10 +155,14 @@ Deno.serve(async (req) => {
     const { data: pessoa } = await admin
       .from("users").select("nome,email").eq("id", acesso.user_id).maybeSingle();
     const { data: servidor } = registro.servidor_id
-      ? await admin.from("servidores").select("email").eq("id", registro.servidor_id).maybeSingle()
+      ? await admin.from("servidores").select("email,telefone1").eq("id", registro.servidor_id).maybeSingle()
       : { data: null as any };
+    // E-mail e telefone opcionais: a identidade já foi confirmada por
+    // CPF, nome, nascimento e perguntas; falta deles não trava.
     const email = texto(pessoa?.email || servidor?.email).toLowerCase();
-    if (!email) return json({ erro: ERRO_LINK }, 400);
+    const telefoneDigitos = texto(servidor?.telefone1).replace(/\D/g, "");
+    const telefone = [10, 11].includes(telefoneDigitos.length)
+      ? `+55${telefoneDigitos}` : "";
 
     // Conta Auth: vínculo existente, ou conta pelo e-mail, ou primeira
     // ativação agora que a identidade foi confirmada.
@@ -168,10 +172,11 @@ Deno.serve(async (req) => {
       .eq("user_id", acesso.user_id).eq("ativo", true);
     authUid = (vinculos ?? []).find((v: any) => v.auth_uid)?.auth_uid ?? null;
 
-    if (!authUid) {
+    if (!authUid && (email || telefone)) {
       const { data: lista } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       authUid = (lista?.users ?? []).find(
-        (u: any) => texto(u.email).toLowerCase() === email,
+        (u: any) => (email && texto(u.email).toLowerCase() === email)
+          || (telefone && texto(u.phone).replace(/\D/g, "") === telefone.replace(/\D/g, "")),
       )?.id ?? null;
     }
 
@@ -180,11 +185,11 @@ Deno.serve(async (req) => {
       if (error) return json({ erro: "Não foi possível criar a senha agora. Tente novamente." }, 400);
     } else {
       const { data: criado, error } = await admin.auth.admin.createUser({
-        email,
+        ...(email ? { email, email_confirm: true } : {}),
+        ...(!email && telefone ? { phone: telefone, phone_confirm: true } : {}),
         password: senha,
-        email_confirm: true,
         user_metadata: { nome: texto(pessoa?.nome || acesso.nome) },
-      });
+      } as any);
       if (error || !criado?.user) {
         return json({ erro: "Não foi possível criar a senha agora. Tente novamente." }, 400);
       }

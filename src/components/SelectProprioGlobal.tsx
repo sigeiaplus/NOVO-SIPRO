@@ -7,6 +7,16 @@ import { useEffect } from 'react';
  * original fica oculto e continua sendo a fonte do valor; escolher na
  * lista dispara input/change como o navegador faria.
  *
+ * REMOVECHILD (corrigido): o embrulho próprio era inserido antes do
+ * select e o select era MOVIDO para dentro dele (appendChild). O React
+ * continuava achando que o select era filho do pai original; ao trocar
+ * de tela/formulário (ex.: editar em Usuários), ele tentava remover o
+ * select do pai antigo e quebrava com "removeChild: The node to be
+ * removed is not a child of this node", derrubando a tela. Agora o
+ * embrulho entra como IRMÃO, logo depois do select oculto no lugar, e
+ * nenhum nó do React é movido/removido. Embrulho órfão (select saiu da
+ * tela) é limpo na varredura.
+ *
  * DUPLICAÇÃO (corrigido): o select original era escondido só pela classe
  * `sirede-select-oculto`. Ao selecionar, o campo deixava de ser inválido,
  * o React reescrevia o className do select e apagava a classe que o
@@ -54,10 +64,10 @@ export function SelectProprioGlobal() {
       }
     };
 
+    const registro = new Map<HTMLSelectElement, { wrap: HTMLElement; botao: HTMLButtonElement }>();
     const sincronizar = (sel: HTMLSelectElement) => {
       esconder(sel);
-      const wrap = sel.parentElement;
-      const botao = wrap?.querySelector<HTMLButtonElement>(':scope > .sirede-select-botao');
+      const botao = registro.get(sel)?.botao;
       if (!botao) return;
       // CONGELAMENTO (corrigido): escrever no DOM sem conferir se mudou
       // realimentava o MutationObserver abaixo — textContent novo gera
@@ -180,9 +190,8 @@ export function SelectProprioGlobal() {
       // desenhava caixa dentro de caixa (borda dupla) em volta do botão.
       wrap.className += ' ' + sel.className.split(/\s+/)
         .filter((c) => /^(w-|min-w-|max-w-|flex-1|basis-|col-span)/.test(c)).join(' ');
-      sel.parentNode?.insertBefore(wrap, sel);
-      wrap.appendChild(sel);
       esconder(sel);
+      sel.after(wrap); // irmão, sem mover o select do React
       sel.setAttribute('aria-hidden', 'true');
       sel.tabIndex = -1;
       const botao = document.createElement('button');
@@ -201,6 +210,7 @@ export function SelectProprioGlobal() {
         }
       });
       wrap.appendChild(botao);
+      registro.set(sel, { wrap, botao });
       sel.addEventListener('change', () => sincronizar(sel));
       sincronizar(sel);
     };
@@ -220,6 +230,10 @@ export function SelectProprioGlobal() {
       varrendo = true;
       obs.disconnect();
       try {
+        // Limpa embrulho de select que o React já tirou da tela.
+        registro.forEach(({ wrap }, sel) => {
+          if (!sel.isConnected) { wrap.remove(); registro.delete(sel); }
+        });
         document.querySelectorAll<HTMLSelectElement>('select').forEach(melhorar);
       } finally {
         varrendo = false;
@@ -236,7 +250,8 @@ export function SelectProprioGlobal() {
       const temSelect = (n: Node) =>
         n instanceof HTMLSelectElement ||
         (n instanceof Element && n.querySelector('select') !== null);
-      return Array.from(m.addedNodes).some(temSelect);
+      return Array.from(m.addedNodes).some(temSelect)
+        || Array.from(m.removedNodes).some(temSelect);
     };
     const obs = new MutationObserver((mutacoes) => {
       if (mutacoes.some(envolveSelect)) agendarVarrer();
@@ -275,6 +290,8 @@ export function SelectProprioGlobal() {
     return () => {
       if (quadroAgendado) cancelAnimationFrame(quadroAgendado);
       obs.disconnect(); fechar();
+      registro.forEach(({ wrap }) => wrap.remove());
+      registro.clear();
       document.removeEventListener('mousedown', aoClicarFora);
       document.removeEventListener('keydown', aoTeclar);
       window.removeEventListener('resize', aoRolar);

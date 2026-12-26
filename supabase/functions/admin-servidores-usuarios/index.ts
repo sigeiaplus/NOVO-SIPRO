@@ -343,6 +343,13 @@ Deno.serve(async (req) => {
     if (documento.length === 11 && !texto(s.dataNascimento)) {
       return json({ erro: "Com CPF, informe a data de nascimento para confirmar a identidade no link." }, 400);
     }
+    // E-mail e telefone opcionais: formato só se preenchido.
+    if (texto(s.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(texto(s.email))) {
+      return json({ erro: "Confira o e-mail informado ou deixe vazio." }, 400);
+    }
+    if ([s.telefone1, s.telefone2].some((t) => texto(t) && ![10, 11].includes(digitos(t).length))) {
+      return json({ erro: "Confira o telefone informado (com DDD) ou deixe vazio." }, 400);
+    }
     if (!lista(s.cargos).length) {
       return json({ erro: "Selecione ao menos um cargo." }, 400);
     }
@@ -501,8 +508,9 @@ Deno.serve(async (req) => {
     if (!servidor) {
       return json({ erro: "Pessoa não encontrada em Servidores nesta escola. Confira o cadastro em Servidores." }, 404);
     }
-    // Pendência real, dita com clareza: CPF, nascimento e e-mail vêm
-    // de Servidores. Sem inventar dado e sem exigir salvar de novo.
+    // Pendência real, dita com clareza: CPF e nascimento vêm de
+    // Servidores. E-mail e telefone são opcionais e não travam o link.
+    // Sem inventar dado e sem exigir salvar de novo.
     const documentoPessoa = digitos(servidor.documento || acesso.documento);
     if (documentoPessoa.length !== 11) {
       return json({ erro: "Falta o CPF da pessoa. Complete o CPF em Servidores e gere o link de novo. Sem CPF não há login no SIGEIA-AUTH." }, 400);
@@ -512,13 +520,6 @@ Deno.serve(async (req) => {
       return json({
         erro: "Falta a data de nascimento da pessoa. Complete em Servidores e gere o link de novo: sem nascimento não dá para confirmar a identidade.",
       }, 400);
-    }
-    const { data: pessoaAtual } = acesso.user_id
-      ? await admin.from("users").select("email").eq("id", acesso.user_id).maybeSingle()
-      : { data: null as any };
-    const email = texto(servidor.email || pessoaAtual?.email).toLowerCase();
-    if (!email) {
-      return json({ erro: "Falta o e-mail da pessoa. Complete o e-mail em Servidores e gere o link de novo." }, 400);
     }
     const sistemasAcesso = lista(acesso.sistemas).filter((x) => ["SIREDE", "SIDEGE"].includes(x));
     const sistemas = sistemasAcesso.length ? sistemasAcesso : sistemasPeloCargo(servidor.cargos);

@@ -70,6 +70,9 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
       ? ['CPF válido do sócio/administrador'] : []),
     ...(form.cargos.length === 0 ? ['ao menos um cargo'] : []),
     ...(form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ? ['e-mail válido'] : []),
+    // Telefone opcional: formato só é conferido se preenchido.
+    ...([form.telefone1, form.telefone2].some((t) => t.trim()
+      && ![10, 11].includes(somenteDigitos(t).length)) ? ['telefone válido com DDD'] : []),
   ];
 
   const salvar = async () => {
@@ -88,6 +91,10 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
     if (form.cargos.length === 0) { mostrarToast('Selecione ao menos um cargo.', 'warning'); return; }
     if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       mostrarToast('Confira o e-mail informado.', 'warning'); return;
+    }
+    if ([form.telefone1, form.telefone2].some((t) => t.trim()
+      && ![10, 11].includes(somenteDigitos(t).length))) {
+      mostrarToast('Confira o telefone informado (com DDD) ou deixe vazio.', 'warning'); return;
     }
     const resposta = await confirmarAcao({
       mensagem: form.id ? `Salvar as alterações de ${form.nome}?` : `Cadastrar ${form.nome} como servidor?`,
