@@ -173,8 +173,13 @@ function mapear(row: any): TurmaPedagogico {
     endereco,
     localDiferenciado: row.local_funcionamento_diferenciado ?? base.localDiferenciado,
     mesmoHorario: row.mesmo_horario_todos_dias ?? true,
-    diasSemana: arr<number>(row.dias_semana),
-    horarios: arr<HorarioDiaTurma>(row.horarios_funcionamento),
+    // A coluna antiga dias_semana é texto[] no banco ("1".."5"); a
+    // tela trabalha com número, então a leitura converte de volta.
+    diasSemana: arr<unknown>(row.dias_semana)
+      .map((dia) => Number(dia))
+      .filter((dia) => Number.isInteger(dia) && dia >= 0 && dia <= 6),
+    horarios: arr<HorarioDiaTurma>(row.horarios_funcionamento)
+      .map((h) => ({ ...h, dia: Number(h.dia) })),
     cargaSemanalMinutos: Number(row.carga_horaria_semanal_minutos) || 0,
     tipoTurma: row.tipo_turma_inep ?? base.tipoTurma,
     etapaAgregada: canonico(row.etapa_agregada, ETAPAS_AGREGADAS),
@@ -299,7 +304,9 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
       : {},
     local_funcionamento_diferenciado: turma.localDiferenciado,
     mesmo_horario_todos_dias: turma.mesmoHorario,
-    dias_semana: turma.diasSemana,
+    // Coluna antiga é texto[]: grava "1".."5", igual ao que já está
+    // gravado, sem depender de conversão do servidor.
+    dias_semana: turma.diasSemana.map((dia) => String(dia)),
     horarios_funcionamento: turma.horarios,
     carga_horaria_semanal_minutos: turma.cargaSemanalMinutos,
     tipo_turma_inep: turma.tipoTurma,
@@ -330,14 +337,66 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
     : client.from('turmas').insert(row);
   const { error } = await query;
   if (error) {
-    const msg = String(error.message || '');
-    if (/column|schema cache|does not exist/i.test(msg)) {
-      return {
-        success: false,
-        error: 'Os campos novos da turma ainda dependem da migration aprovada. Nada foi salvo pela metade.',
-      };
+    // Erro específico por campo/motivo, sem despejar nome técnico na
+    // tela e sem cair no genérico "Algo deu errado".
+    const bruto = [error.message, (error as any).details, (error as any).hint, (error as any).code]
+      .filter(Boolean).join(' ');
+    const especifico = (texto: string) => ({ success: false, error: texto });
+    if (/permission denied for table servidores|validar_coordenador_turma/i.test(bruto)) {
+      return especifico('Não foi possível conferir o Coordenador(a)/Supervisor(a) em Servidores. Nada foi salvo; tente de novo ou salve sem coordenador e avise a secretaria.');
     }
-    return { success: false, error: limparMensagemTecnica(msg) || 'Erro ao salvar a turma. Tente novamente.' };
+    if (/coordenador.*precisa ser de Servidores/i.test(bruto)) {
+      return especifico('Coordenador(a)/Supervisor(a) precisa ser de Servidores, da mesma escola e com esse cargo. Confira esse campo na Identificação.');
+    }
+    if (/turmas_nome_unico|duplicate key.*nome/i.test(bruto)) {
+      return especifico(`Já existe a turma ${turma.nome} neste ano letivo. Confira etapa, tipo de ensino e turno.`);
+    }
+    if (/turmas_nome_simples_unico/i.test(bruto)) {
+      return especifico(`Já existe turma com nome simples ${turma.nomeSimples} neste ano letivo. Troque o nome simples na Estrutura.`);
+    }
+    if (/turmas_codigo_key/i.test(bruto)) {
+      return especifico('Já existe turma com esse código. Confira o código da turma.');
+    }
+    if (/turmas_turno_check/i.test(bruto)) {
+      return especifico('Turno não aceito pelo servidor. Selecione Manhã, Tarde, Noite, Integral ou Outros na Identificação.');
+    }
+    if (/mediacao_didatico_pedagogica_check/i.test(bruto)) {
+      return especifico('Tipo de mediação não aceito pelo servidor. Confira esse campo na Identificação.');
+    }
+    if (/numero_maximo_alunos_check/i.test(bruto)) {
+      return especifico('Número máximo de alunos precisa ser maior que zero, ou ficar vazio.');
+    }
+    if (/ordem_turma_check/i.test(bruto)) {
+      return especifico('O número final do nome da turma ficou inválido. Confira etapa, tipo de ensino e turno.');
+    }
+    if (/endereco_tipo_check/i.test(bruto)) {
+      return especifico('Endereço da turma inválido. Use o endereço da escola ou informe outro endereço completo.');
+    }
+    if (/programa_curricular_id.*foreign key|foreign key.*programa_curricular/i.test(bruto)) {
+      return especifico('Programa Curricular não encontrado para esta escola/ano. Selecione o programa de novo na Identificação.');
+    }
+    if (/periodo_letivo_id.*foreign key|foreign key.*periodo_letivo/i.test(bruto)) {
+      return especifico('Ano letivo não encontrado. Escolha o ano letivo no cabeçalho e tente de novo.');
+    }
+    if (/coordenador_servidor_id.*foreign key|foreign key.*coordenador/i.test(bruto)) {
+      return especifico('Coordenador(a)/Supervisor(a) não encontrado em Servidores. Selecione de novo na Identificação.');
+    }
+    if (/ano letivo encerrado/i.test(bruto)) {
+      return especifico('Ano letivo encerrado: somente consulta. Reabra temporariamente para editar esta turma.');
+    }
+    if (/column|schema cache|does not exist/i.test(bruto)) {
+      return especifico('Os campos novos da turma ainda dependem da migration aprovada. Nada foi salvo pela metade.');
+    }
+    if (/invalid input syntax|invalid.*uuid|22P02/i.test(bruto)) {
+      return especifico('Algum campo foi recusado pelo servidor pelo formato. Confira dias da semana, horários, número máximo de alunos e coordenador(a).');
+    }
+    if (/permission denied|42501|row-level security/i.test(bruto)) {
+      return especifico('Sem permissão para salvar esta turma com o seu acesso. Nada foi salvo.');
+    }
+    const limpa = limparMensagemTecnica(String(error.message || ''));
+    return especifico(limpa && limpa !== 'Algo deu errado. Tente novamente.'
+      ? limpa
+      : 'O servidor recusou salvar a turma e não informou o campo. Nada foi salvo; confira Coordenador(a), Programa Curricular, turno e horários.');
   }
   return { success: true, error: null };
 }

@@ -355,6 +355,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
     else if (regras.curricular && !form.etapaEnsino) falta('Selecione a etapa de ensino da turma.', 0);
     if (!form.tipoEnsinoSigla.trim()) falta('Selecione o tipo de ensino.', 0);
     if (!form.turno) falta('Selecione o turno.', 0);
+    if (form.numeroMaximoAlunos !== null
+      && (!Number.isInteger(form.numeroMaximoAlunos) || form.numeroMaximoAlunos <= 0)) {
+      falta('Número máximo de alunos precisa ser um número inteiro maior que zero, ou ficar vazio.', 0);
+    }
     if (nomeGerado && turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
       falta(`Já existe a turma ${nomeGerado} neste ano letivo.`, 0);
     }
@@ -551,11 +555,20 @@ export const TurmasPedagogico: React.FC<Props> = ({
         ['Horário', form.horarios.length === 0 ? '—' : form.mesmoHorario
           ? `${form.horarios[0].inicio} às ${form.horarios[0].fim} todos os dias`
           : form.horarios.map((h) => `${DIAS[h.dia]} ${h.inicio} às ${h.fim}`).join(' · ')],
-        ['Intervalo', form.horarios.some((h) => h.intervaloInicio && h.intervaloFim)
-          ? form.horarios.filter((h) => h.intervaloInicio && h.intervaloFim)
-            .map((h) => form.mesmoHorario ? `${h.intervaloInicio} às ${h.intervaloFim}`
-              : `${DIAS[h.dia]} ${h.intervaloInicio} às ${h.intervaloFim}`).join(' · ')
-          : 'Sem intervalo'],
+        ['Intervalo', (() => {
+          const comIntervalo = form.horarios.filter((h) => h.intervaloInicio && h.intervaloFim);
+          if (comIntervalo.length === 0) return 'Sem intervalo';
+          const iguais = comIntervalo.every((h) =>
+            h.intervaloInicio === comIntervalo[0].intervaloInicio
+            && h.intervaloFim === comIntervalo[0].intervaloFim);
+          // Mesmo horário (ou intervalo igual em todos os dias): mostra
+          // uma vez só, sem repetir 20:15 às 20:30 cinco vezes.
+          if (form.mesmoHorario || iguais) {
+            return `${comIntervalo[0].intervaloInicio} às ${comIntervalo[0].intervaloFim}`;
+          }
+          return comIntervalo
+            .map((h) => `${DIAS[h.dia]} ${h.intervaloInicio} às ${h.intervaloFim}`).join(' · ');
+        })()],
         ['Carga horária semanal', `${horas(cargaSemanal)} · já descontando o intervalo`],
       ],
     },
