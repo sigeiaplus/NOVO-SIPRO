@@ -102,7 +102,7 @@ export const MatriculaDetailModal: React.FC<MatriculaDetailModalProps> = ({
 
             <div className="flex items-center space-x-4 text-xs font-mono font-bold text-slate-700">
               <span>INEP: <strong className="text-slate-900">{inep}</strong></span>
-              <span>SIMADE: <strong className="text-slate-900">{simade}</strong></span>
+              <span>Matrícula: <strong className="text-slate-900">{simade}</strong></span>
               <span>Ano Letivo: <strong className="text-sky-700">{matricula.anoLetivo}</strong></span>
             </div>
           </div>

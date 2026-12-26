@@ -275,7 +275,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                         <div>
                           <p className="font-extrabold text-slate-900">{s.nomeCompleto}</p>
                           <p className="text-[10px] text-slate-500 font-mono">
-                            SIMADE: <strong className="text-sky-800">{s.codigoSimade || 'N/I'}</strong> | INEP: {s.codigoInep || 'N/I'} | CPF: {s.documentos?.cpf || 'N/I'}
+                            Matrícula: <strong className="text-sky-800">{s.codigoSimade || 'N/I'}</strong> | INEP: {s.codigoInep || 'N/I'} | CPF: {s.documentos?.cpf || 'N/I'}
                           </p>
                         </div>
                         <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-md">
@@ -303,7 +303,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                           </span>
                         </div>
                         <p className="text-xs text-slate-600 font-mono mt-0.5">
-                          SIMADE: <strong className="text-sky-900">{selectedStudent.codigoSimade || 'N/I'}</strong> | INEP: {selectedStudent.codigoInep || 'N/I'} | Data Nasc: {formatDateToDisplay(selectedStudent.dataNascimento)} | CPF: {selectedStudent.documentos?.cpf || 'N/I'}
+                          Matrícula: <strong className="text-sky-900">{selectedStudent.codigoSimade || 'N/I'}</strong> | INEP: {selectedStudent.codigoInep || 'N/I'} | Data Nasc: {formatDateToDisplay(selectedStudent.dataNascimento)} | CPF: {selectedStudent.documentos?.cpf || 'N/I'}
                         </p>
                       </div>
                     </div>

@@ -135,7 +135,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
                     {singleStudent.nomeCompleto}
                   </span>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 mt-1">
-                    <span>Matrícula SIMADE: <strong className="text-slate-800">{singleStudent.codigoSimade || 'N/A'}</strong></span>
+                    <span>Matrícula: <strong className="text-slate-800">{singleStudent.codigoSimade || 'N/A'}</strong></span>
                     <span>Série: <strong className="text-slate-800">{singleStudent.matricula?.anoSeriePretendida || 'Não inf.'}</strong></span>
                     <span>Turma Atual: <strong className="text-slate-800">{singleStudent.matricula?.turma || 'Sem Turma'}</strong></span>
                   </div>

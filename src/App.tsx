@@ -825,7 +825,7 @@ export default function App() {
     if (actionName === 'Averbar Nome') {
       handleOpenForm('ASSOCIAR', student);
     } else if (actionName === 'Emitir Declaração') {
-      mostrarToast(`A Declaração de Frequência e Vínculo Escolar do aluno ${student.nomeCompleto} (Código SIMADE: ${student.codigoSimade}) foi gerada para a unidade ${activeSchool.name}.`, 'info', 'Declaração de Matrícula Gerada');
+      mostrarToast(`A Declaração de Frequência e Vínculo Escolar do aluno ${student.nomeCompleto} (Matrícula: ${student.codigoSimade}) foi gerada para a unidade ${activeSchool.name}.`, 'info', 'Declaração de Matrícula Gerada');
     } else if (actionName === 'Ficha de Saúde') {
       mostrarToast(`Relatório de saúde e laudos AEE do aluno ${student.nomeCompleto} consolidados no sistema SIREDE.`, 'info', 'Ficha de Saúde & AEE');
     }

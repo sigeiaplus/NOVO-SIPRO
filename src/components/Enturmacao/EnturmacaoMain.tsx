@@ -560,7 +560,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                       />
                     </th>
                     <th className="p-2.5 border-r border-sky-800 text-center">SITUAÇÃO</th>
-                    <th className="p-2.5 border-r border-sky-800">CÓDIGO SIMADE</th>
+                    <th className="p-2.5 border-r border-sky-800">MATRÍCULA</th>
                     <th className="p-2.5 border-r border-sky-800">CÓDIGO INEP</th>
                     <th className="p-2.5 border-r border-sky-800">NOME DO ALUNO + ETAPA DA MATRÍCULA</th>
                     <th className="p-2.5 border-r border-sky-800 text-center">DATA DE NASCIMENTO</th>
@@ -598,7 +598,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                             )}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900">
-                            {student.codigoSimade || '12087494'}
+                            {student.codigoSimade || 'Não informado'}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 font-medium text-slate-600">
                             {student.codigoInep || '-'}

@@ -65,7 +65,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
           <div>
             <span className="text-slate-500 block">Aluno:</span>
             <strong className="text-slate-900 text-sm font-bold block">{student.nomeCompleto}</strong>
-            <span className="text-slate-600">SIMADE: {student.codigoSimade}</span>
+            <span className="text-slate-600">Matrícula: {student.codigoSimade}</span>
           </div>
           <div>
             <span className="text-slate-500 block">Unidade Escolar:</span>

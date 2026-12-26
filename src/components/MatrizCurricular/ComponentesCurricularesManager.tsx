@@ -443,7 +443,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
               <div>
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Código Interno / SIMADE
+                  Código Interno / Matrícula
                 </label>
                 <input
                   type="text"

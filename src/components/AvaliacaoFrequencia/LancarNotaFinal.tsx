@@ -310,7 +310,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
                     <tr key={aluno.id} className="hover:bg-sky-50/50 transition-colors">
                       <td className="py-2.5 px-3 border-r border-slate-200">
                         <div className="text-[11px] font-mono text-sky-800 font-bold">
-                          {aluno.codigo_simade || 'SIMADE-N/A'}
+                          {aluno.codigo_simade || 'Matrícula N/A'}
                         </div>
                         <div className="text-xs font-black text-slate-900">{aluno.nome_completo}</div>
                       </td>

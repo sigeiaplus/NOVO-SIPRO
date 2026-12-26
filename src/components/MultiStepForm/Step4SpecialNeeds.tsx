@@ -73,12 +73,12 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
   return (
     <div className="space-y-6">
       
-      {/* SIMADE Official Section (Matching User's Uploaded Screenshot) */}
+      {/* Seção de necessidades especiais */}
       <div className="bg-white p-5 rounded-2xl border border-sky-200 shadow-xs space-y-5">
         <div className="border-b border-sky-100 pb-2 flex items-center justify-between">
           <h3 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center space-x-2">
             <Sparkles className="h-4 w-4 text-sky-600" />
-            <span>Necessidades Especiais do Aluno (SIMADE)</span>
+            <span>Necessidades Especiais do Aluno</span>
           </h3>
           <span className="text-[10px] text-slate-500 font-medium hidden sm:inline">
             Caso o aluno não possua necessidades especiais, basta deixar os campos em branco.

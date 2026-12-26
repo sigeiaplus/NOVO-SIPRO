@@ -43,7 +43,44 @@ const situacaoCanonica = (v: unknown) => {
 // Situações que encerram a matrícula e pedem justificativa.
 const ENCERRAM = ["Transferida", "Cancelada", "Concluída", "Abandono", "Falecido"];
 
+
+const etapaEnsinoCanonica = (v: unknown) => {
+  const bruto = texto(v);
+  const norm = normalizar(bruto);
+  const ano = norm.match(/^([1-9])\s*[ºO°]?\s*(ANO)?$/);
+  if (ano) return `${ano[1]}º ano`;
+  const serie = norm.match(/^([1-3])\s*[ªAºO°]?\s*(SERIE)$/);
+  if (serie) return `${serie[1]}ª série`;
+  return bruto;
+};
+const etapaAgregadaCanonica = (v: unknown, etapaEnsino?: unknown) => {
+  const norm = normalizar(v);
+  const ensino = etapaEnsinoCanonica(etapaEnsino);
+  if (norm.includes("FUNDAMENTAL") || /^[1-9]º ano$/.test(ensino)) return "Ensino Fundamental";
+  if (norm.includes("MEDIO") || /^[1-3]ª série$/.test(ensino)) return "Ensino Médio";
+  if (norm.includes("INFANTIL")) return "Educação Infantil";
+  return texto(v);
+};
+const tipoEnsinoCanonico = (v: unknown) => {
+  const norm = normalizar(v);
+  if (norm === "REG" || norm.includes("REGULAR")) return "Regular";
+  if (norm === "EJA") return "EJA";
+  if (norm.includes("TECNICO")) return "Técnico";
+  return texto(v);
+};
+const turnoCanonico = (v: unknown) => {
+  const norm = normalizar(v);
+  if (norm === "MANHA") return "Manhã";
+  if (norm === "TARDE") return "Tarde";
+  if (norm === "NOITE") return "Noite";
+  if (norm === "INTEGRAL") return "Integral";
+  if (norm === "OUTROS") return "Outros";
+  return texto(v);
+};
+
 function mapear(row: any, aluno?: any, turma?: any) {
+  const etapaEnsino = etapaEnsinoCanonica(row.etapa_ensino ?? row.serie ?? turma?.ano_serie ?? turma?.etapa_ensino_inep ?? turma?.etapa_ensino ?? turma?.ano);
+  const etapaAgregada = etapaAgregadaCanonica(row.etapa_agregada ?? turma?.etapa_agregada ?? turma?.nivel, etapaEnsino);
   return {
     id: row.id,
     alunoId: row.aluno_id,
@@ -51,7 +88,7 @@ function mapear(row: any, aluno?: any, turma?: any) {
     anoLetivo: Number(row.ano_letivo),
     turmaId: row.turma_id ?? "",
     turmaNome: turma?.nome ?? "",
-    serie: row.etapa_ensino ?? row.serie ?? turma?.ano_serie ?? turma?.etapa_ensino ?? "", tipoEnsino: row.tipo_ensino ?? "", etapaAgregada: row.etapa_agregada ?? turma?.etapa_agregada ?? "", etapaEnsino: row.etapa_ensino ?? row.serie ?? turma?.ano_serie ?? "", turno: row.turno ?? turma?.turno ?? "", motivoEncerramento: row.motivo_encerramento ?? "",
+    serie: etapaEnsino, tipoEnsino: tipoEnsinoCanonico(row.tipo_ensino ?? turma?.tipo_ensino_sigla), etapaAgregada, etapaEnsino, turno: turnoCanonico(row.turno ?? turma?.turno), motivoEncerramento: row.motivo_encerramento ?? "",
     situacao: row.situacao,
     tipoMatricula: row.tipo_matricula ?? "Regular",
     dataMatricula: row.data_matricula ?? "",
@@ -145,7 +182,7 @@ Deno.serve(async (req) => {
           .in("id", alunoIds)
         : Promise.resolve({ data: [] as any[] }),
       turmaIds.length
-        ? admin.from("turmas").select("id,nome,ano_serie,etapa_ensino,etapa_agregada,turno").in("id", turmaIds)
+        ? admin.from("turmas").select("id,nome,ano,ano_serie,etapa_ensino,etapa_ensino_inep,etapa_agregada,nivel,tipo_ensino_sigla,turno").in("id", turmaIds)
         : Promise.resolve({ data: [] as any[] }),
     ]);
     const alunos = new Map((alunosRes.data ?? []).map((a: any) => [a.id, a]));
@@ -179,7 +216,7 @@ Deno.serve(async (req) => {
     const f = body.filtros ?? {};
     const turmaId = uuid(f.turmaId) ? texto(f.turmaId) : "";
     const inep = digitos(f.inep);
-    const codigoMatricula = texto(f.simade);
+    const codigoMatricula = texto(f.codigoMatricula || f.simade);
     const ano = Number(f.anoLetivo) || 0;
     const situacao = situacaoCanonica(f.situacao);
     const rows: any[] = [];
@@ -197,11 +234,11 @@ Deno.serve(async (req) => {
     }
     let lista = await juntar(rows);
     const igual = (a: unknown, b: unknown) => normalizar(a) === normalizar(b);
-    if (texto(f.tipoEnsino)) lista = lista.filter((m) => igual(m.tipoEnsino, f.tipoEnsino));
-    if (texto(f.etapaAgregada)) lista = lista.filter((m) => igual(m.etapaAgregada, f.etapaAgregada));
+    if (texto(f.tipoEnsino)) lista = lista.filter((m) => tipoEnsinoCanonico(m.tipoEnsino) === tipoEnsinoCanonico(f.tipoEnsino));
+    if (texto(f.etapaAgregada)) lista = lista.filter((m) => etapaAgregadaCanonica(m.etapaAgregada, m.etapaEnsino) === etapaAgregadaCanonica(f.etapaAgregada, f.etapaEnsino || f.serie));
     const etapaEnsino = texto(f.etapaEnsino || f.serie);
-    if (etapaEnsino) lista = lista.filter((m) => igual(m.etapaEnsino || m.serie, etapaEnsino));
-    if (texto(f.turno)) lista = lista.filter((m) => igual(m.turno, f.turno));
+    if (etapaEnsino) lista = lista.filter((m) => etapaEnsinoCanonica(m.etapaEnsino || m.serie) === etapaEnsinoCanonica(etapaEnsino));
+    if (texto(f.turno)) lista = lista.filter((m) => turnoCanonico(m.turno) === turnoCanonico(f.turno));
     const nome = normalizar(f.nomeAluno);
     if (nome) lista = lista.filter((m) => normalizar(m.alunoNome).includes(nome));
     if (inep) lista = lista.filter((m) => digitos(m.alunoInep).includes(inep));
@@ -271,7 +308,7 @@ Deno.serve(async (req) => {
     let turma: any = null;
     if (uuid(entrada.turmaId) || texto(entrada.turmaNome)) {
       let q = admin.from("turmas")
-        .select("id,nome,ano_serie,etapa_ensino,etapa_ensino_inep,etapa_agregada,turno,periodo_letivo_id,numero_maximo_alunos,limite_vagas")
+        .select("id,nome,ano,ano_serie,etapa_ensino,etapa_ensino_inep,etapa_agregada,nivel,tipo_ensino_sigla,turno,periodo_letivo_id,numero_maximo_alunos,limite_vagas")
         .eq("escola_id", escolaId);
       q = uuid(entrada.turmaId) ? q.eq("id", texto(entrada.turmaId)) : q.ilike("nome", texto(entrada.turmaNome));
       const { data: turmas } = await q;
@@ -308,10 +345,10 @@ Deno.serve(async (req) => {
       }
     }
 
-    const tipoEnsino = texto(entrada.tipoEnsino) || existente?.tipo_ensino || "";
-    const etapaAgregada = texto(entrada.etapaAgregada) || existente?.etapa_agregada || "";
-    const etapaEnsino = texto(entrada.etapaEnsino) || texto(entrada.serie) || existente?.etapa_ensino || existente?.serie || "";
-    const turno = texto(entrada.turno) || existente?.turno || "";
+    const etapaEnsino = etapaEnsinoCanonica(texto(entrada.etapaEnsino) || texto(entrada.serie) || existente?.etapa_ensino || existente?.serie || turma?.ano_serie || turma?.etapa_ensino_inep || turma?.etapa_ensino || turma?.ano);
+    const tipoEnsino = tipoEnsinoCanonico(texto(entrada.tipoEnsino) || existente?.tipo_ensino || turma?.tipo_ensino_sigla);
+    const etapaAgregada = etapaAgregadaCanonica(texto(entrada.etapaAgregada) || existente?.etapa_agregada || turma?.etapa_agregada || turma?.nivel, etapaEnsino);
+    const turno = turnoCanonico(texto(entrada.turno) || existente?.turno || turma?.turno);
     if (!existente && (!tipoEnsino || !etapaAgregada || !etapaEnsino || !turno)) {
       return { erro: "Falta: tipo de ensino, etapa agregada, etapa de ensino e turno da pré-enturmação.", status: 400 };
     }
@@ -323,12 +360,11 @@ Deno.serve(async (req) => {
     }
     // Enturmar/remanejar: só mesma etapa de ensino e turno, com vaga real.
     if (turma && existente && (existente.turma_id ?? "") !== turma.id) {
-      const etapaTurma = texto(turma.ano_serie || turma.etapa_ensino_inep || turma.etapa_ensino);
-      const normEtapa = (v: string) => normalizar(v).replace(/[^A-Z0-9]/g, "");
-      if (etapaEnsino && etapaTurma && normEtapa(etapaEnsino) !== normEtapa(etapaTurma) && !normEtapa(etapaTurma).startsWith(normEtapa(etapaEnsino))) {
+      const etapaTurma = etapaEnsinoCanonica(turma.ano_serie || turma.etapa_ensino_inep || turma.etapa_ensino || turma.ano);
+      if (etapaEnsino && etapaTurma && etapaEnsino !== etapaTurma) {
         return { erro: `Turma é da etapa de ensino ${etapaTurma}; pré-enturmação é ${etapaEnsino}.`, status: 409 };
       }
-      if (turno && turma.turno && normalizar(turno) !== normalizar(turma.turno)) {
+      if (turno && turma.turno && turno !== turnoCanonico(turma.turno)) {
         return { erro: `Turma é do turno ${turma.turno}; pré-enturmação é ${turno}.`, status: 409 };
       }
       const capacidade = Number(turma.numero_maximo_alunos ?? turma.limite_vagas ?? 0);

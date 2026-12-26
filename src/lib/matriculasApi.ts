@@ -63,8 +63,28 @@ export async function fetchTurmasDaEscola(
   const { data, error } = await consulta.order('nome');
   if (error || !data) return { data: [], error: 'Erro ao carregar as turmas da escola. Tente novamente.' };
   const seen = new Set<string>();
+  const etapaEnsinoCanonica = (valor?: string | null) => {
+    const norm = String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    const ano = norm.match(/^([1-9])\s*[ºO°]?\s*(ANO)?$/);
+    if (ano) return `${ano[1]}º ano`;
+    const serie = norm.match(/^([1-3])\s*[ªAºO°]?\s*(SERIE)$/);
+    if (serie) return `${serie[1]}ª série`;
+    return String(valor || '').trim();
+  };
+  const etapaAgregadaCanonica = (valor?: string | null, etapaEnsino?: string | null) => {
+    const norm = String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const ensino = etapaEnsinoCanonica(etapaEnsino);
+    if (norm.includes('FUNDAMENTAL') || /^[1-9]º ano$/.test(ensino)) return 'Ensino Fundamental';
+    if (norm.includes('MEDIO') || /^[1-3]ª série$/.test(ensino)) return 'Ensino Médio';
+    if (norm.includes('INFANTIL')) return 'Educação Infantil';
+    return String(valor || '').trim();
+  };
   const turmas = data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))
-    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.ano_serie || t.etapa_ensino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: t.ano_serie || t.etapa_ensino || null, etapaAgregada: t.etapa_agregada || t.nivel || null, etapaEnsino: t.ano_serie || t.etapa_ensino_inep || t.etapa_ensino || null, capacidade: t.numero_maximo_alunos ?? t.limite_vagas ?? null, nivel: t.nivel || null, turno: t.turno || null }));
+    .map((t: any) => {
+      const etapaEnsino = etapaEnsinoCanonica(t.ano_serie || t.etapa_ensino_inep || t.etapa_ensino);
+      const etapaAgregada = etapaAgregadaCanonica(t.etapa_agregada || t.nivel, etapaEnsino);
+      return { id: t.id, nome: t.nome, serie: etapaEnsino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: etapaEnsino || null, etapaAgregada: etapaAgregada || null, etapaEnsino: etapaEnsino || null, capacidade: t.numero_maximo_alunos ?? t.limite_vagas ?? null, nivel: etapaAgregada || null, turno: t.turno || null };
+    });
   return { data: turmas, error: null };
 }
 
@@ -83,6 +103,7 @@ export interface FiltrosBuscaMatriculas {
   cpf?: string;
   inep?: string;
   simade?: string;
+  codigoMatricula?: string;
 }
 
 /**

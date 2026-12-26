@@ -103,7 +103,7 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
               <strong className="text-slate-900 text-sm">{student.nomeCompleto}</strong>
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-slate-500">Matrícula SIMADE:</span>
+              <span className="text-slate-500">Matrícula:</span>
               <strong className="text-slate-800">{student.codigoSimade}</strong>
             </div>
             <div className="flex justify-between items-center">

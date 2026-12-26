@@ -79,7 +79,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
   const [rowsPerPage, setRowsPerPage] = useState<number>(10);
 
   // Validation Rule for Pesquisar Button:
-  // Habilita se Código SIMADE OU Código INEP estiver preenchido isoladamente, 
+  // Habilita se Matrícula OU Código INEP estiver preenchido isoladamente, 
   // OU se pelo menos 2 dos 3 campos (Nome do Aluno, Data de Nascimento, Nome da Filiação) estiverem preenchidos.
   const checkCanSearch = (): boolean => {
     if (filters.codigoSimade.trim() !== '' || filters.codigoInep.trim() !== '') {
@@ -181,7 +181,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     return formatDateToDisplay(dateStr);
   };
 
-  // Quick Auto-Generator for SIMADE and INEP using SIREDE+ strict rules
+  // Gerador de Matrícula e INEP
   const handleAutoGenerateCodes = (student: Student) => {
     const newSimade = student.codigoSimade || generateSimadeCode(student.dataNascimento);
     const newInep = student.codigoInep || generateInepCode();
@@ -211,7 +211,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
   return (
     <div className="space-y-4 w-full min-w-0">
       
-      {/* Top Filter Card styled according to SIMADE layout */}
+      {/* Card de filtros */}
       <div className="bg-white rounded-3xl shadow-sm border border-slate-200 p-6 space-y-5">
         
         {/* Top Header & Incluir Novo Aluno button */}
@@ -286,7 +286,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-sky-100 text-sky-950 text-xs font-extrabold uppercase tracking-wider border-b border-sky-200">
-                <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Código SIMADE</th>
+                <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Matrícula</th>
                 <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Nome do Aluno</th>
                 <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Nome da Filiação</th>
                 <th className="py-3.5 px-4 font-extrabold text-center border-r border-sky-200">Data de Nascimento</th>
@@ -326,7 +326,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                   return (
                     <tr key={student.id} className="hover:bg-blue-50/40 transition-colors">
                       
-                      {/* Código SIMADE */}
+                      {/* Matrícula */}
                       <td className="py-3.5 px-4 font-mono font-semibold text-slate-700 whitespace-nowrap">
                         {student.codigoSimade || 'XXXXXXX'}
                       </td>
@@ -500,7 +500,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                                     className="w-full text-left px-3 py-2 text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 font-semibold"
                                   >
                                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                                    <span>Gerar Código SIMADE / INEP</span>
+                                    <span>Gerar Matrícula / INEP</span>
                                   </button>
                                 </div>
                               </div>
@@ -612,7 +612,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                     {historyModalType === 'ESCOLAS' ? 'Histórico de Vínculos de Escolas' : 'Histórico de Matrículas e Ano Letivo'}
                   </h3>
                   <p className="text-xs text-blue-100">
-                    Estudante: <strong>{historyModalStudent.nomeCompleto}</strong> (SIMADE: {historyModalStudent.codigoSimade})
+                    Estudante: <strong>{historyModalStudent.nomeCompleto}</strong> (Matrícula: {historyModalStudent.codigoSimade})
                   </p>
                 </div>
               </div>

@@ -1226,7 +1226,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                             <span className="text-xs font-extrabold text-slate-800">{aluno.nome}</span>
                             {aluno.codigoSimade && (
                               <span className="text-[10px] font-bold text-slate-400">
-                                SIMADE {aluno.codigoSimade}
+                                Matrícula {aluno.codigoSimade}
                               </span>
                             )}
                             {encerrado ? (
@@ -1413,7 +1413,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 <h3 className="text-sm font-black text-slate-800 truncate">{alunoOlho.nome}</h3>
                 <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
                   {turmaSelecionada.nome}
-                  {alunoOlho.codigoSimade ? ` · SIMADE ${alunoOlho.codigoSimade}` : ''}
+                  {alunoOlho.codigoSimade ? ` · Matrícula ${alunoOlho.codigoSimade}` : ''}
                   {alunoOlho.situacaoCadastro ? ` · ${alunoOlho.situacaoCadastro}` : ''}
                 </p>
                 <div className="flex items-center gap-2 flex-wrap mt-2">

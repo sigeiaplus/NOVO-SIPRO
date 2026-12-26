@@ -98,7 +98,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
       setSiblingSearchResult({
         searched: true,
         candidate: null,
-        errorMsg: 'Por favor, informe pelo menos o SIMADE, INEP ou CPF para pesquisar o irmão na rede.',
+        errorMsg: 'Por favor, informe pelo menos a Matrícula, INEP ou CPF para pesquisar o irmão na rede.',
       });
       return;
     }
@@ -433,7 +433,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
             <form onSubmit={handleSearchSibling} className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Código SIMADE do Irmão
+                  Matrícula do irmão
                 </label>
                 <input
                   type="text"
@@ -517,7 +517,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-emerald-900 font-medium">
                       <div>
-                        <span className="text-slate-500 block text-[10px]">SIMADE:</span>
+                        <span className="text-slate-500 block text-[10px]">Matrícula:</span>
                         <span className="font-mono font-bold">{siblingSearchResult.candidate.codigoSimade || 'Não cadastrado'}</span>
                       </div>
                       <div>
@@ -568,7 +568,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
               <thead className="bg-slate-50 text-slate-700 uppercase font-bold text-[10px] tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="px-3 py-2.5">Nome Completo do Irmão(ã)</th>
-                  <th className="px-3 py-2.5">Código SIMADE</th>
+                  <th className="px-3 py-2.5">Matrícula</th>
                   <th className="px-3 py-2.5">Código INEP</th>
                   <th className="px-3 py-2.5">CPF</th>
                   {!isReadOnly && <th className="px-3 py-2.5 text-right">Ação</th>}

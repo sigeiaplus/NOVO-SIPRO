@@ -351,7 +351,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
                           <tr key={aluno.id} className={encerrado ? 'bg-slate-100 text-slate-500' : 'hover:bg-sky-50/40'}>
                             <td className="py-2 px-3">
                               <div className="text-[10px] font-mono text-sky-800 font-bold">
-                                {aluno.codigo_simade || 'SIMADE-N/A'}
+                                {aluno.codigo_simade || 'Matrícula N/A'}
                               </div>
                               <div className="text-xs font-bold text-slate-900">{aluno.nome_completo}{encerrado && <span title="Matrícula encerrada" className="ml-2 px-2 py-0.5 rounded text-[10px] font-black bg-slate-300 text-slate-700">ENCERRADO</span>}</div>
                             </td>

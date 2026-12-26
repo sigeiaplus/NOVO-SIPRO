@@ -265,11 +265,11 @@ export const Step1Identification: React.FC<Step1Props> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           
-          {/* SIMADE */}
+          {/* Matrícula */}
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="block text-xs font-bold text-slate-600">
-                Código SIMADE
+                Matrícula
               </label>
               {!isReadOnly && (
                 <button
@@ -278,7 +278,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
                   className="text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-blue-100 hover:bg-blue-200 border border-blue-300 px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
                 >
                   <Sparkles className="w-3 h-3 text-amber-500" />
-                  Gerar Código SIMADE
+                  Gerar Matrícula
                 </button>
               )}
             </div>

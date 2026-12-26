@@ -29,6 +29,47 @@ import { fetchAlunosEncerradosComErro } from '../../lib/encerradosApi';
 import { situacaoMatriculaEfetiva } from '../../lib/matriculasContagem';
 import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
+
+const textoNormMatricula = (valor?: string | null) =>
+  (valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+const etapaEnsinoCanonica = (valor?: string | null) => {
+  const bruto = (valor || '').trim();
+  const norm = textoNormMatricula(bruto);
+  const ano = norm.match(/^([1-9])\s*[ºO°]?\s*(ANO)?$/);
+  if (ano) return `${ano[1]}º ano`;
+  const serie = norm.match(/^([1-3])\s*[ªAºO°]?\s*(SERIE)$/);
+  if (serie) return `${serie[1]}ª série`;
+  return bruto;
+};
+const etapaAgregadaCanonica = (valor?: string | null, etapaEnsino?: string | null) => {
+  const norm = textoNormMatricula(valor);
+  const ensino = etapaEnsinoCanonica(etapaEnsino);
+  if (norm.includes('FUNDAMENTAL') || /^[1-9]º ano$/.test(ensino)) return 'Ensino Fundamental';
+  if (norm.includes('MEDIO') || /^[1-3]ª série$/.test(ensino)) return 'Ensino Médio';
+  if (norm.includes('INFANTIL')) return 'Educação Infantil';
+  return (valor || '').trim();
+};
+const tipoEnsinoCanonico = (valor?: string | null) => {
+  const norm = textoNormMatricula(valor);
+  if (norm === 'REG' || norm.includes('REGULAR')) return 'Regular';
+  if (norm === 'EJA') return 'EJA';
+  if (norm.includes('TECNICO')) return 'Técnico';
+  return (valor || '').trim();
+};
+const turnoCanonico = (valor?: string | null) => {
+  const norm = textoNormMatricula(valor);
+  if (norm === 'MANHA') return 'Manhã';
+  if (norm === 'TARDE') return 'Tarde';
+  if (norm === 'NOITE') return 'Noite';
+  if (norm === 'INTEGRAL') return 'Integral';
+  if (norm === 'OUTROS') return 'Outros';
+  return (valor || '').trim();
+};
+const mesmaEtapaEnsino = (a?: string | null, b?: string | null) =>
+  etapaEnsinoCanonica(a) === etapaEnsinoCanonica(b);
+const mesmaEtapaAgregada = (a: string | null | undefined, b: string | null | undefined, ensinoA?: string | null, ensinoB?: string | null) =>
+  etapaAgregadaCanonica(a, ensinoA) === etapaAgregadaCanonica(b, ensinoB);
+
 interface MatriculasListProps {
   matriculas: Matricula[];
   porTurma?: Record<string, number>;
@@ -98,6 +139,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filtroNascimento, setFiltroNascimento] = useState('');
   const [filtroFiliacao, setFiltroFiliacao] = useState('');
+  const [mostrarMaisFiltros, setMostrarMaisFiltros] = useState(false);
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filteredMatriculas.length && filteredMatriculas.length > 0) {
@@ -115,7 +157,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const itemsPerPage = 10;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   // School turmas loaded from database/config
   const [dbTurmas, setDbTurmas] = useState<SchoolTurmaOption[]>([]);
@@ -154,38 +196,44 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const seriesDisponiveis = useMemo(() => {
     const setSeries = new Set<string>();
     matriculas.forEach((m) => {
-      const etapaEnsino = m.etapaEnsino || m.serie; if (etapaEnsino) setSeries.add(etapaEnsino);
+      const etapaEnsino = etapaEnsinoCanonica(m.etapaEnsino || m.serie); if (etapaEnsino) setSeries.add(etapaEnsino);
     });
-    dbTurmas.forEach((t) => { if (t.serie) setSeries.add(t.serie); });
+    dbTurmas.forEach((t) => { const etapaEnsino = etapaEnsinoCanonica(t.serie); if (etapaEnsino) setSeries.add(etapaEnsino); });
     return Array.from(setSeries);
   }, [matriculas, dbTurmas]);
 
   const opcoesUnicas = (valores: (string | null | undefined)[]) =>
     [...new Set(valores.map((v) => (v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const tiposEnsinoDisponiveis = useMemo(
-    () => opcoesUnicas([...matriculas.map((m) => m.tipoEnsino), 'Regular', 'EJA', 'Técnico']),
+    () => opcoesUnicas([...matriculas.map((m) => tipoEnsinoCanonico(m.tipoEnsino)), 'Regular', 'EJA', 'Técnico']),
     [matriculas],
   );
   const etapasAgregadasDisponiveis = useMemo(
-    () => opcoesUnicas([...matriculas.map((m) => m.etapaAgregada), ...dbTurmas.map((t) => t.etapaAgregada || t.nivel)]),
+    () => opcoesUnicas([
+      ...matriculas.map((m) => etapaAgregadaCanonica(m.etapaAgregada, m.etapaEnsino || m.serie)),
+      ...dbTurmas.map((t) => etapaAgregadaCanonica(t.etapaAgregada || t.nivel, t.serie)),
+    ]),
     [matriculas, dbTurmas],
   );
   const turnosDisponiveis = useMemo(
-    () => opcoesUnicas([...matriculas.map((m) => m.turno), ...dbTurmas.map((t) => t.turno), 'Manhã', 'Tarde', 'Noite', 'Integral', 'Outros']),
+    () => opcoesUnicas([...matriculas.map((m) => turnoCanonico(m.turno)), ...dbTurmas.map((t) => turnoCanonico(t.turno)), 'Manhã', 'Tarde', 'Noite', 'Integral', 'Outros']),
     [matriculas, dbTurmas],
   );
 
   const cardsEtapas = useMemo(() => {
     const mapa = new Map<string, { etapaAgregada: string; etapaEnsino: string; total: number }>();
-    const registrar = (agregada?: string | null, ensino?: string | null, contar = false) => {
-      const a = (agregada || '').trim(); const e = (ensino || '').trim(); if (!a && !e) return;
-      const chave = `${a}|${e}`; const atual = mapa.get(chave) || { etapaAgregada: a, etapaEnsino: e, total: 0 };
-      if (contar) atual.total += 1; mapa.set(chave, atual);
-    };
-    dbTurmas.forEach((t) => registrar(t.etapaAgregada || t.nivel, t.serie));
-    matriculas.forEach((m) => registrar(m.etapaAgregada, m.etapaEnsino || m.serie, true));
-    return [...mapa.values()].sort((x,y)=>`${x.etapaAgregada} ${x.etapaEnsino}`.localeCompare(`${y.etapaAgregada} ${y.etapaEnsino}`,'pt-BR'));
-  }, [matriculas, dbTurmas]);
+    matriculas.forEach((m) => {
+      const etapaEnsino = etapaEnsinoCanonica(m.etapaEnsino || m.serie);
+      const etapaAgregada = etapaAgregadaCanonica(m.etapaAgregada, etapaEnsino);
+      if (!etapaEnsino && !etapaAgregada) return;
+      const chave = `${etapaAgregada}|${etapaEnsino}`;
+      const atual = mapa.get(chave) || { etapaAgregada, etapaEnsino, total: 0 };
+      atual.total += 1;
+      mapa.set(chave, atual);
+    });
+    return [...mapa.values()].sort((x, y) =>
+      `${x.etapaAgregada} ${x.etapaEnsino}`.localeCompare(`${y.etapaAgregada} ${y.etapaEnsino}`, 'pt-BR'));
+  }, [matriculas]);
 
   // Filtered matrículas: lista completa da escola/ano; campos do topo
   // são filtros comuns (diferente de Pesquisar Alunos, que segue LGPD).
@@ -204,7 +252,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
         turno: filters.turno && filters.turno !== 'TODOS' ? filters.turno : undefined,
         nomeAluno: filters.nomeAluno, nascimento: filtroNascimento,
         filiacao: filtroFiliacao, cpf: filters.cpf,
-        inep: filters.inep, simade: filters.simade,
+        inep: filters.inep, codigoMatricula: filters.simade,
       });
     }, 400);
     return () => clearTimeout(timer);
@@ -223,12 +271,12 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       if (filters.anoLetivo !== 'TODOS' && String(m.anoLetivo) !== filters.anoLetivo) {
         return false;
       }
-      if (filters.serie !== 'TODAS' && (m.etapaEnsino || m.serie) !== filters.serie) {
+      if (filters.serie !== 'TODAS' && !mesmaEtapaEnsino(m.etapaEnsino || m.serie, filters.serie)) {
         return false;
       }
-      if (filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' && (m.tipoEnsino || '') !== filters.tipoEnsino) return false;
-      if (filters.etapaAgregada && filters.etapaAgregada !== 'TODAS' && (m.etapaAgregada || '') !== filters.etapaAgregada) return false;
-      if (filters.turno && filters.turno !== 'TODOS' && (m.turno || '') !== filters.turno) return false;
+      if (filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' && tipoEnsinoCanonico(m.tipoEnsino) !== tipoEnsinoCanonico(filters.tipoEnsino)) return false;
+      if (filters.etapaAgregada && filters.etapaAgregada !== 'TODAS' && !mesmaEtapaAgregada(m.etapaAgregada, filters.etapaAgregada, m.etapaEnsino || m.serie, filters.serie)) return false;
+      if (filters.turno && filters.turno !== 'TODOS' && turnoCanonico(m.turno) !== turnoCanonico(filters.turno)) return false;
       if (filters.situacao !== 'TODAS' &&
           situacaoMatriculaEfetiva(m.situacao, alunosEncerrados.has(m.alunoId)) !== filters.situacao) {
         return false;
@@ -262,7 +310,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const paginatedMatriculas = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return filteredMatriculas.slice(start, start + itemsPerPage);
-  }, [filteredMatriculas, currentPage]);
+  }, [filteredMatriculas, currentPage, itemsPerPage]);
 
   const handleResetFilters = () => {
     setFilters({
@@ -329,7 +377,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   };
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <div className="w-full min-w-0 space-y-5 animate-fade-in">
       
       {/* Top Bar with School Context & Primary CTA */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -354,7 +402,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
       {/* Etapas: filtro principal de Matrículas, sem cards de turma */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-        <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Etapas ({cardsEtapas.length})</h3>
+        <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Etapas</h3>
         {(erroTurmas || erroEncerrados) ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
             <p className="text-xs font-bold text-red-800">{erroTurmas || erroEncerrados}</p>
@@ -363,16 +411,16 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
         ) : cardsEtapas.length === 0 ? (
           <p className="text-xs font-semibold text-slate-500">Nenhuma etapa encontrada.</p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {cardsEtapas.map((card) => {
-              const selecionada = (filters.etapaAgregada || 'TODAS') === (card.etapaAgregada || 'TODAS') && filters.serie === (card.etapaEnsino || 'TODAS');
+              const selecionada = mesmaEtapaAgregada(filters.etapaAgregada, card.etapaAgregada, filters.serie, card.etapaEnsino) && mesmaEtapaEnsino(filters.serie, card.etapaEnsino);
               return (
                 <button key={`${card.etapaAgregada}|${card.etapaEnsino}`} type="button" aria-pressed={selecionada}
                   onClick={() => { setFilters({ ...filters, etapaAgregada: selecionada ? 'TODAS' : (card.etapaAgregada || 'TODAS'), serie: selecionada ? 'TODAS' : (card.etapaEnsino || 'TODAS') }); setCurrentPage(1); }}
-                  className={`aspect-square cursor-pointer rounded-2xl border p-3 text-left transition-all ${selecionada ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-slate-50 hover:border-[#0C326F]'}`}>
+                  className={`min-h-[132px] w-full max-w-sm cursor-pointer rounded-2xl border p-4 text-left transition-all ${selecionada ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-slate-50 hover:border-[#0C326F]'}`}>
                   <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">{card.etapaAgregada || 'Etapa agregada'}</span>
-                  <span className="mt-1 block text-sm font-black text-[#0C326F]">{card.etapaEnsino || 'Etapa de ensino'}</span>
-                  <span className="mt-2 block text-[11px] font-bold text-slate-600">{card.total} matrícula(s)</span>
+                  <span className="mt-1 block text-xl font-black text-[#0C326F]">{card.etapaEnsino || 'Etapa de ensino'}</span>
+                  <span className="mt-2 block text-sm font-bold text-slate-600">{card.total} matrícula(s)</span>
                 </button>
               );
             })}
@@ -385,173 +433,146 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
       {/* FILTROS DE BUSCA */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center space-x-2 text-xs font-black text-slate-800 uppercase tracking-wider">
-            <Filter className="w-4 h-4 text-sky-600" />
-            <span>Filtrar matrículas</span><span className="normal-case font-semibold text-slate-500">Lista completa da escola no ano letivo. Use os campos para filtrar.</span>
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-black text-slate-800 uppercase tracking-wider">
+              <Filter className="w-4 h-4 shrink-0 text-sky-600" />
+              <span>Filtrar matrículas</span>
+            </div>
+            <p className="mt-1 text-xs font-semibold text-slate-500">
+              Lista completa da escola no ano letivo. Use os campos para filtrar.
+            </p>
           </div>
 
           <button
+            type="button"
             onClick={handleResetFilters}
-            className="text-[11px] font-bold text-sky-600 hover:text-sky-800 flex items-center space-x-1 cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1 self-start text-[11px] font-bold text-sky-600 hover:text-sky-800 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 inline" />
-            <span>Limpar Filtros</span>
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Limpar filtros</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          
-          {/* Nome Aluno */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Nome do Aluno
-            </label>
+            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Nome do aluno</label>
             <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 placeholder="Buscar por nome..."
                 value={filters.nomeAluno}
-                onChange={(e) => {
-                  setFilters({ ...filters, nomeAluno: e.target.value });
-                  setCurrentPage(1);
-                }}
-                className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50"
+                onChange={(e) => { setFilters({ ...filters, nomeAluno: e.target.value }); setCurrentPage(1); }}
+                style={{ paddingLeft: '2.75rem' }}
+                className="w-full pr-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50"
               />
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             </div>
-          </div>
-
-          {/* Ano Letivo */}
-          <CustomSelect
-            label="Ano Letivo"
-            value={filters.anoLetivo}
-            onChange={(val) => {
-              setFilters({ ...filters, anoLetivo: val });
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: 'TODOS', label: 'Todos os Anos' },
-              ...anosLetivosDisponiveis.map((a) => ({ value: a, label: a })),
-            ]}
-          />
-
-          {/* Situação */}
-          <CustomSelect
-            label="Situação da Matrícula"
-            value={filters.situacao}
-            onChange={(val) => {
-              setFilters({ ...filters, situacao: val });
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: 'TODAS', label: 'Todas as Situações' },
-              { value: 'Ativa', label: 'Ativa' },
-              { value: 'Pendente', label: 'Pendente' },
-              { value: 'Concluída', label: 'Concluída' },
-              { value: 'Transferida', label: 'Transferida' },
-              { value: 'Cancelada', label: 'Cancelada' },
-              { value: 'Abandono', label: 'Abandono' },
-              { value: 'Falecido', label: 'Falecido' },
-            ]}
-          />
-
-          {/* Série */}
-          <CustomSelect
-            label="Etapa de ensino"
-            value={filters.serie}
-            onChange={(val) => {
-              setFilters({ ...filters, serie: val });
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: 'TODAS', label: 'Todas as etapas de ensino' },
-              ...seriesDisponiveis.map((s) => ({ value: s, label: s })),
-            ]}
-          />
-
-          <CustomSelect
-            label="Tipo de ensino"
-            value={filters.tipoEnsino || 'TODOS'}
-            onChange={(val) => { setFilters({ ...filters, tipoEnsino: val }); setCurrentPage(1); }}
-            options={[{ value: 'TODOS', label: 'Todos os tipos' }, ...tiposEnsinoDisponiveis.map((v) => ({ value: v, label: v }))]}
-          />
-          <CustomSelect
-            label="Etapa agregada"
-            value={filters.etapaAgregada || 'TODAS'}
-            onChange={(val) => { setFilters({ ...filters, etapaAgregada: val }); setCurrentPage(1); }}
-            options={[{ value: 'TODAS', label: 'Todas as etapas agregadas' }, ...etapasAgregadasDisponiveis.map((v) => ({ value: v, label: v }))]}
-          />
-          <CustomSelect
-            label="Turno"
-            value={filters.turno || 'TODOS'}
-            onChange={(val) => { setFilters({ ...filters, turno: val }); setCurrentPage(1); }}
-            options={[{ value: 'TODOS', label: 'Todos os turnos' }, ...turnosDisponiveis.map((v) => ({ value: v, label: v }))]}
-          />
-          {/* SIMADE */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Código de matrícula
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: 10123456"
-              value={filters.simade}
-              onChange={(e) => {
-                setFilters({ ...filters, simade: e.target.value });
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs border border-sky-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-sky-50/40 text-sky-950 font-mono"
-            />
-          </div>
-
-          {/* INEP */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Código INEP
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: 1192837401"
-              value={filters.inep}
-              onChange={(e) => {
-                setFilters({ ...filters, inep: e.target.value });
-                setCurrentPage(1);
-              }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50 font-mono"
-            />
           </div>
 
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Data de nascimento</label>
-            <input type="text" placeholder="DD/MM/AAAA" value={filtroNascimento}
-              onChange={(e) => { setFiltroNascimento(e.target.value); setCurrentPage(1); }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
-          </div>
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Filiação</label>
-            <input type="text" placeholder="Filiação 1 ou 2" value={filtroFiliacao}
-              onChange={(e) => { setFiltroFiliacao(e.target.value); setCurrentPage(1); }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
-          </div>
-          {/* CPF */}
-          <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              CPF do Aluno
-            </label>
             <input
               type="text"
-              placeholder="000.000.000-00"
-              value={filters.cpf}
+              inputMode="numeric"
+              placeholder="DD/MM/AAAA"
+              value={filtroNascimento}
               onChange={(e) => {
-                setFilters({ ...filters, cpf: e.target.value });
+                const digitos = e.target.value.replace(/\D/g, '').slice(0, 8);
+                const formatado = digitos.length > 4
+                  ? `${digitos.slice(0, 2)}/${digitos.slice(2, 4)}/${digitos.slice(4)}`
+                  : digitos.length > 2 ? `${digitos.slice(0, 2)}/${digitos.slice(2)}` : digitos;
+                setFiltroNascimento(formatado);
                 setCurrentPage(1);
               }}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50 font-mono"
+              className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl font-medium bg-slate-50/50"
             />
           </div>
-
         </div>
+
+        <button
+          type="button"
+          aria-expanded={mostrarMaisFiltros}
+          onClick={() => setMostrarMaisFiltros((v) => !v)}
+          className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0C326F] hover:border-[#12A437]"
+        >
+          <SlidersHorizontal className="h-4 w-4" />
+          {mostrarMaisFiltros ? 'Menos filtros' : 'Mais filtros'}
+        </button>
+
+        {mostrarMaisFiltros && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <CustomSelect
+              label="Ano Letivo"
+              value={filters.anoLetivo}
+              onChange={(val) => { setFilters({ ...filters, anoLetivo: val }); setCurrentPage(1); }}
+              options={[{ value: 'TODOS', label: 'Todos os Anos' }, ...anosLetivosDisponiveis.map((a) => ({ value: a, label: a }))]}
+            />
+            <CustomSelect
+              label="Situação da Matrícula"
+              value={filters.situacao}
+              onChange={(val) => { setFilters({ ...filters, situacao: val }); setCurrentPage(1); }}
+              options={[
+                { value: 'TODAS', label: 'Todas as Situações' },
+                { value: 'Ativa', label: 'Ativa' },
+                { value: 'Pendente', label: 'Pendente' },
+                { value: 'Concluída', label: 'Concluída' },
+                { value: 'Transferida', label: 'Transferida' },
+                { value: 'Cancelada', label: 'Cancelada' },
+                { value: 'Abandono', label: 'Abandono' },
+                { value: 'Falecido', label: 'Falecido' },
+              ]}
+            />
+            <CustomSelect
+              label="Etapa de ensino"
+              value={filters.serie}
+              onChange={(val) => { setFilters({ ...filters, serie: val }); setCurrentPage(1); }}
+              options={[{ value: 'TODAS', label: 'Todas as etapas de ensino' }, ...seriesDisponiveis.map((s) => ({ value: s, label: s }))]}
+            />
+            <CustomSelect
+              label="Tipo de ensino"
+              value={filters.tipoEnsino || 'TODOS'}
+              onChange={(val) => { setFilters({ ...filters, tipoEnsino: val }); setCurrentPage(1); }}
+              options={[{ value: 'TODOS', label: 'Todos os tipos' }, ...tiposEnsinoDisponiveis.map((v) => ({ value: v, label: v }))]}
+            />
+            <CustomSelect
+              label="Etapa agregada"
+              value={filters.etapaAgregada || 'TODAS'}
+              onChange={(val) => { setFilters({ ...filters, etapaAgregada: val }); setCurrentPage(1); }}
+              options={[{ value: 'TODAS', label: 'Todas as etapas agregadas' }, ...etapasAgregadasDisponiveis.map((v) => ({ value: v, label: v }))]}
+            />
+            <CustomSelect
+              label="Turno"
+              value={filters.turno || 'TODOS'}
+              onChange={(val) => { setFilters({ ...filters, turno: val }); setCurrentPage(1); }}
+              options={[{ value: 'TODOS', label: 'Todos os turnos' }, ...turnosDisponiveis.map((v) => ({ value: v, label: v }))]}
+            />
+            <div>
+              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Matrícula</label>
+              <input type="text" placeholder="Ex: 10123456" value={filters.simade}
+                onChange={(e) => { setFilters({ ...filters, simade: e.target.value }); setCurrentPage(1); }}
+                className="w-full px-3 py-2 text-xs border border-sky-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-sky-50/40 text-sky-950 font-mono" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Código INEP</label>
+              <input type="text" placeholder="Ex: 1192837401" value={filters.inep}
+                onChange={(e) => { setFilters({ ...filters, inep: e.target.value }); setCurrentPage(1); }}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50 font-mono" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Filiação</label>
+              <input type="text" placeholder="Filiação 1 ou 2" value={filtroFiliacao}
+                onChange={(e) => { setFiltroFiliacao(e.target.value); setCurrentPage(1); }}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
+            </div>
+            <div>
+              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">CPF do Aluno</label>
+              <input type="text" placeholder="000.000.000-00" value={filters.cpf}
+                onChange={(e) => { setFilters({ ...filters, cpf: e.target.value }); setCurrentPage(1); }}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50 font-mono" />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Batch Actions Bar */}
@@ -593,10 +614,22 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       {/* LISTAGEM DE MATRÍCULAS (TABELA) */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         
-        <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-bold text-slate-700">
+        <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm font-bold text-slate-700">
             Exibindo <strong className="text-sky-700">{filteredMatriculas.length}</strong> matrícula(s) da lista completa
           </div>
+          <label className="flex items-center gap-2 text-xs font-extrabold text-slate-700">
+            Por página
+            <select
+              value={itemsPerPage}
+              onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }}
+              className="cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold text-[#0C326F]"
+            >
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </label>
         </div>
 
         {paginatedMatriculas.length === 0 ? (
@@ -620,10 +653,10 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[1220px] text-left border-collapse">
               <thead>
-                <tr className="bg-slate-100/80 text-slate-700 text-[11px] font-black uppercase tracking-wider border-b border-slate-200">
-                  <th className="py-3 px-3 text-center w-10">
+                <tr className="bg-slate-100/80 text-slate-700 text-xs font-black uppercase tracking-wider border-b border-slate-200">
+                  <th className="py-4 px-4 text-center w-10">
                     <input
                       type="checkbox"
                       checked={selectedIds.length === filteredMatriculas.length && filteredMatriculas.length > 0}
@@ -631,18 +664,18 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                     />
                   </th>
-                  <th className="py-3 px-4">Aluno / Filiação</th>
-                  <th className="py-3 px-3">SIMADE / INEP / CPF</th>
-                  <th className="py-3 px-3">Nascimento</th>
-                  <th className="py-3 px-3 text-center">Ano</th>
-                  <th className="py-3 px-3">Etapa de ensino</th>
-                  <th className="py-3 px-3">Turma</th>
-                  <th className="py-3 px-3 text-center">Data Matrícula</th>
-                  <th className="py-3 px-3 text-center">Situação</th>
-                  <th className="py-3 px-4 text-center">Ações</th>
+                  <th className="py-4 px-4">Aluno / Filiação</th>
+                  <th className="py-4 px-4">Matrícula / INEP / CPF</th>
+                  <th className="py-4 px-4">Nascimento</th>
+                  <th className="py-4 px-4 text-center">Ano</th>
+                  <th className="py-4 px-4">Etapa de ensino</th>
+                  <th className="py-4 px-4">Turma</th>
+                  <th className="py-4 px-4 text-center">Data Matrícula</th>
+                  <th className="py-4 px-4 text-center">Situação</th>
+                  <th className="py-4 px-4 text-center">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
+              <tbody className="divide-y divide-slate-200 text-[13px]">
                 {paginatedMatriculas.map((m) => {
                   const isSelected = selectedIds.includes(m.id);
                   return (
@@ -652,7 +685,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                         isSelected ? 'bg-sky-100/70 hover:bg-sky-100' : 'hover:bg-sky-50/50'
                       }`}
                     >
-                      <td className="py-3.5 px-3 text-center">
+                      <td className="py-4 px-4 text-center">
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -662,7 +695,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       </td>
                     
                     {/* Aluno */}
-                    <td className="py-3.5 px-4 font-bold text-slate-900">
+                    <td className="py-4 px-4 font-bold text-slate-900">
                       <div className="flex items-start space-x-2.5">
                         <div className="p-2 rounded-xl bg-sky-100 text-sky-800 font-black shrink-0 mt-0.5">
                           {m.alunoNome ? m.alunoNome.charAt(0) : 'A'}
@@ -685,11 +718,11 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       </div>
                     </td>
 
-                    {/* SIMADE / INEP / CPF */}
-                    <td className="py-3.5 px-3 font-mono font-medium text-slate-700">
+                    {/* Matrícula / INEP / CPF */}
+                    <td className="py-4 px-4 font-mono font-medium text-slate-700">
                       <div className="space-y-0.5">
                         <span className="inline-block bg-sky-100 text-sky-900 font-black text-[10px] px-1.5 py-0.2 rounded border border-sky-300">
-                          SIMADE: {m.alunoSimade || '--'}
+                          Matrícula: {m.alunoSimade || '--'}
                         </span>
                         <span className="block text-slate-800 font-bold text-[11px]">INEP: {m.alunoInep || '--'}</span>
                         <span className="text-[10px] text-slate-500 block">CPF: {m.alunoCpf || '--'}</span>
@@ -697,22 +730,22 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                     </td>
 
                     {/* Data Nascimento */}
-                    <td className="py-3.5 px-3 text-slate-700 font-medium whitespace-nowrap">
+                    <td className="py-4 px-4 text-slate-700 font-medium whitespace-nowrap">
                       {formatDateToDisplay(m.alunoDataNascimento) || '--'}
                     </td>
 
                     {/* Ano Letivo */}
-                    <td className="py-3.5 px-3 text-center font-black text-sky-900">
+                    <td className="py-4 px-4 text-center font-black text-sky-900">
                       {m.anoLetivo}
                     </td>
 
                     {/* Série */}
-                    <td className="py-3.5 px-3 font-semibold text-slate-800">
-                      {m.serie}
+                    <td className="py-4 px-4 font-semibold text-slate-800">
+                      {etapaEnsinoCanonica(m.etapaEnsino || m.serie)}
                     </td>
 
                     {/* Turma */}
-                    <td className="py-3.5 px-3">
+                    <td className="py-4 px-4">
                       {(() => {
                         const name = resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas);
                         return name ? (
@@ -728,12 +761,12 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                     </td>
 
                     {/* Data Matrícula */}
-                    <td className="py-3.5 px-3 text-center text-slate-600 font-medium whitespace-nowrap">
+                    <td className="py-4 px-4 text-center text-slate-600 font-medium whitespace-nowrap">
                       {formatDateToDisplay(m.dataMatricula)}
                     </td>
 
                     {/* Situação */}
-                    <td className="py-3.5 px-3 text-center">
+                    <td className="py-4 px-4 text-center">
                       <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
                         alunosEncerrados.has(m.alunoId)
                           ? 'bg-slate-300 text-slate-700 border border-slate-400'
@@ -750,7 +783,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                     </td>
 
                     {/* Ações */}
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-4 px-4 text-center">
                       <div className="flex items-center justify-center space-x-1">
                         
                         <button
@@ -809,9 +842,10 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
         {/* PAGINAÇÃO */}
         {totalPages > 1 && (
-          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-            <div className="text-xs text-slate-500 font-medium">
+          <div className="px-5 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm text-slate-500 font-medium">
               Página <strong className="text-slate-800">{currentPage}</strong> de <strong className="text-slate-800">{totalPages}</strong>
+              {' · '}{filteredMatriculas.length} matrícula(s)
             </div>
 
             <div className="flex items-center space-x-1">

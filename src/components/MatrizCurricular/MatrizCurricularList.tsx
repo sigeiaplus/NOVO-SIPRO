@@ -524,7 +524,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
           <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-2xl text-[11px] text-amber-950 space-y-1">
             <p className="font-extrabold flex items-center space-x-1">
-              <span>📌 Diretriz do Sistema SIMADE / SIREDE</span>
+              <span>📌 Diretriz do SIREDE</span>
             </p>
             <p>
               Esta Programa vincula a período pedagógica do Parâmetro selecionado. Na próxima etapa, os componentes curriculares (Disciplinas) e suas cargas horárias serão vinculados diretamente a esta programa para a abertura e alocação de Turmas.
