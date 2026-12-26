@@ -17,6 +17,7 @@ import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain'
 import { AnoLetivoEscolher } from './components/AnoLetivoEscolher';
 import { TurmasPedagogico } from './components/Pedagogico/TurmasPedagogico';
 import { VinculosProfessores } from './components/Pedagogico/VinculosProfessores';
+import { DocumentosPedagogico } from './components/Pedagogico/DocumentosPedagogico';
 import { ServidoresMain } from './components/Secretaria/ServidoresMain';
 import { UsuariosMain } from './components/Secretaria/UsuariosMain';
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
@@ -92,6 +93,9 @@ const parseHashRoute = (hash: string) => {
   }
   if (clean === 'pedagogico/vincular-professores' || clean === 'pedagogico-vinculos-professores') {
     return { view: 'pedagogico-vinculos-professores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
+    return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'secretaria/servidores' || clean === 'secretaria-servidores') {
     return { view: 'secretaria-servidores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -172,6 +176,8 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/pedagogico/turmas';
     case 'pedagogico-vinculos-professores':
       return '/pedagogico/vincular-professores';
+    case 'pedagogico-documentos':
+      return '/pedagogico/documentos';
     case 'secretaria-servidores':
       return '/secretaria/servidores';
     case 'secretaria-usuarios':
@@ -909,6 +915,14 @@ export default function App() {
             />
           ) : currentView === 'pedagogico-vinculos-professores' ? (
             <VinculosProfessores
+              activeSchool={activeSchool}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
+              anoLetivo={anoLetivoAtual?.ano}
+              anoLetivoSituacao={anoLetivoAtual?.situacao}
+              onShowToast={showToast}
+            />
+          ) : currentView === 'pedagogico-documentos' ? (
+            <DocumentosPedagogico
               activeSchool={activeSchool}
               anoLetivoPeriodoId={anoLetivoPeriodoId}
               anoLetivo={anoLetivoAtual?.ano}

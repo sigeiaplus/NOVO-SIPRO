@@ -135,6 +135,12 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: Users,
       },
       {
+        titulo: 'Documentos',
+        descricao: 'Declarações e documentos escolares dos alunos.',
+        view: 'pedagogico-documentos',
+        icon: FileText,
+      },
+      {
         titulo: 'Distribuição Semanal',
         descricao: 'Quantas aulas de cada disciplina em cada dia.',
         view: 'aulas-distribuicao',
