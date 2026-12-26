@@ -229,6 +229,12 @@ Deno.serve(async (req) => {
     if (![11, 14].includes(documento.length) || !texto(s.nome)) {
       return json({ erro: "Informe nome e CPF/CNPJ válido." }, 400);
     }
+    if (tipoDocumento === "CPF" && !texto(s.dataNascimento)) {
+      return json({ erro: "Informe a data de nascimento." }, 400);
+    }
+    if (!lista(s.cargos).length) {
+      return json({ erro: "Selecione ao menos um cargo." }, 400);
+    }
     const socio = s.socioAdministrador ?? {};
     const row: Record<string, unknown> = {
       escola_id: escolaId,
@@ -293,6 +299,12 @@ Deno.serve(async (req) => {
     const sistemas = lista(u.sistemas).filter((s) => ["SIREDE", "SIDEGE"].includes(s));
     if (![11, 14].includes(documento.length) || !texto(u.nome) || sistemas.length === 0) {
       return json({ erro: "Informe pessoa, CPF/CNPJ e ao menos um sistema (SIREDE ou SIDEGE)." }, 400);
+    }
+    const { data: servidorCadastrado } = await admin
+      .from("servidores").select("id,data_nascimento")
+      .eq("escola_id", escolaId).eq("documento", documento).maybeSingle();
+    if (!servidorCadastrado && !texto(u.dataNascimento)) {
+      return json({ erro: "Pessoa não encontrada em Servidores: informe nome e data de nascimento." }, 400);
     }
     const situacao = texto(u.situacao) || "Ativo";
 

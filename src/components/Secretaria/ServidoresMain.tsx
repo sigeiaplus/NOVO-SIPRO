@@ -12,6 +12,7 @@ import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 const campo =
   'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F]';
 const rotulo = 'mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-600';
+const campoInvalido = (i: boolean) => i ? ' border-red-500 ring-2 ring-red-100' : '';
 const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
 
 interface Props {
@@ -60,6 +61,16 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
   };
 
   const alterado = !!form && JSON.stringify(form) !== inicial;
+  const faltando: string[] = !form ? [] : [
+    ...(!form.nome.trim() ? [form.tipoDocumento === 'CPF' ? 'nome completo' : 'razão social'] : []),
+    ...(!(form.tipoDocumento === 'CPF' ? cpfValido(form.documento) : cnpjValido(form.documento))
+      ? [`${form.tipoDocumento} válido`] : []),
+    ...(form.tipoDocumento === 'CPF' && !form.dataNascimento ? ['data de nascimento'] : []),
+    ...(form.tipoDocumento === 'CNPJ' && form.socioAdministrador.cpf && !cpfValido(form.socioAdministrador.cpf)
+      ? ['CPF válido do sócio/administrador'] : []),
+    ...(form.cargos.length === 0 ? ['ao menos um cargo'] : []),
+    ...(form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ? ['e-mail válido'] : []),
+  ];
 
   const salvar = async () => {
     if (!form || salvando) return;
@@ -204,18 +215,19 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
           ))}
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label><span className={rotulo}>{form.tipoDocumento}</span>
-            <input className={campo} inputMode="numeric" data-preserve-case
+          <label><span className={rotulo}>{form.tipoDocumento} *</span>
+            <input className={`${campo}${campoInvalido(!(form.tipoDocumento === 'CPF' ? cpfValido(form.documento) : cnpjValido(form.documento)))}`}
+              inputMode="numeric" data-preserve-case
               value={formatarDocumento(form.documento)}
               onChange={(e) => mudar({ documento: somenteDigitos(e.target.value) })} /></label>
           <label className="sm:col-span-2"><span className={rotulo}>
-            {form.tipoDocumento === 'CPF' ? 'Nome completo' : 'Razão social'}
+            {form.tipoDocumento === 'CPF' ? 'Nome completo *' : 'Razão social *'}
           </span>
-            <input className={campo} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} /></label>
+            <input className={`${campo}${campoInvalido(!form.nome.trim())}`} aria-invalid={!form.nome.trim()} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} /></label>
           {form.tipoDocumento === 'CPF' ? (
             <>
-              <label><span className={rotulo}>Data de nascimento</span>
-                <input className={campo} type="date" value={form.dataNascimento}
+              <label><span className={rotulo}>Data de nascimento *</span>
+                <input className={`${campo}${campoInvalido(!form.dataNascimento)}`} aria-invalid={!form.dataNascimento} type="date" value={form.dataNascimento}
                   onChange={(e) => mudar({ dataNascimento: e.target.value })} /></label>
               <label><span className={rotulo}>Naturalidade</span>
                 <input className={campo} value={form.naturalidade}
@@ -288,7 +300,7 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
         </div>
 
         <div>
-          <span className={rotulo}>Cargo</span>
+          <span className={rotulo}>Cargo *</span>
           <div className="flex flex-wrap gap-2">
             {CARGOS_SERVIDOR.map((cargo) => (
               <button key={cargo} type="button" aria-pressed={form.cargos.includes(cargo)}
@@ -349,10 +361,11 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
-          <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-slate-700">
-            {form.nome || 'Novo servidor'}
+          <span className="min-w-0 flex-1 text-xs font-extrabold text-slate-700">
+            <span className="block truncate">{form.nome || 'Novo servidor'}</span>
+            {faltando.length > 0 && <span className="block font-bold text-red-700">Falta: {faltando.join(' · ')}</span>}
           </span>
-          <button type="button" disabled={!alterado || salvando} onClick={() => void salvar()}
+          <button type="button" disabled={!alterado || salvando || faltando.length > 0} onClick={() => void salvar()}
             className="min-h-11 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:bg-slate-300">
             Salvar servidor
           </button>

@@ -31,6 +31,7 @@ interface LinhaVinculo extends VinculoProfessorTurma {
   justificativaRemocao: string;
 }
 
+const campoInvalido = (i: boolean) => i ? ' border-red-500 ring-2 ring-red-100' : '';
 const campo =
   'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F] disabled:bg-slate-100 disabled:text-slate-500';
 const rotulo = 'mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-600';
@@ -549,6 +550,8 @@ export const VinculosProfessores: React.FC<Props> = ({
               const bloqueada = anoEncerrado || linha.remover
                 || linha.situacao === 'Encerrado';
               const situacao = situacaoLinha(linha);
+              const linhaPreenchida = !linha.remover && linha.situacao !== 'Encerrado'
+                && Boolean(linha.servidorId || linha.dataInicio || linha.dataFim || linha.id);
               return (
                 <article
                   key={linha.chave}
@@ -570,7 +573,8 @@ export const VinculosProfessores: React.FC<Props> = ({
                     <label>
                       <span className={`${rotulo} lg:sr-only`}>Componente curricular</span>
                       <select
-                        className={campo}
+                        className={`${campo}${campoInvalido(linhaPreenchida && !linha.disciplinaId)}`}
+                        aria-invalid={linhaPreenchida && !linha.disciplinaId}
                         disabled={bloqueada}
                         value={`${linha.componenteId}|${linha.disciplinaId}`}
                         onChange={(e) => {
@@ -603,7 +607,8 @@ export const VinculosProfessores: React.FC<Props> = ({
                     <label>
                       <span className={`${rotulo} lg:sr-only`}>Professor(a)</span>
                       <select
-                        className={campo}
+                        className={`${campo}${campoInvalido(linhaPreenchida && !linha.servidorId)}`}
+                        aria-invalid={linhaPreenchida && !linha.servidorId}
                         disabled={bloqueada}
                         value={linha.servidorId}
                         onChange={(e) => {
@@ -633,7 +638,8 @@ export const VinculosProfessores: React.FC<Props> = ({
                     <label>
                       <span className={`${rotulo} lg:sr-only`}>Data de início</span>
                       <input
-                        className={campo}
+                        className={`${campo}${campoInvalido(linhaPreenchida && !linha.dataInicio)}`}
+                        aria-invalid={linhaPreenchida && !linha.dataInicio}
                         type="date"
                         disabled={bloqueada}
                         value={linha.dataInicio}

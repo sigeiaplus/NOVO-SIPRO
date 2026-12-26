@@ -181,7 +181,46 @@ export async function fetchEnderecoEscola(escolaId: string): Promise<EnderecoTur
   };
 }
 
-export async function salvarTurmaPedagogico(turma: TurmaPedagogico) {
+
+// Mesma regra condicional da tela, na camada que grava: campo que não
+// se aplica ao tipo/etapa é limpo, nunca salvo como lixo oculto.
+export function normalizarTurmaCondicional(t: TurmaPedagogico): TurmaPedagogico {
+  const curricular = t.tipoTurma.startsWith('Curricular');
+  const comComplementar = t.tipoTurma === 'Atividade Complementar'
+    || t.tipoTurma === 'Curricular (etapa de ensino) com Atividade Complementar';
+  const em = curricular && t.etapaAgregada === 'Ensino Médio';
+  const ifa = em && t.organizacaoCurricular.includes('Itinerário Formativo de Aprofundamento (IFA)');
+  const iftp = em && t.organizacaoCurricular.includes('Itinerário de Formação Técnica e Profissional (IFTP)');
+  const eixo = (curricular && (/FIC integrado/i.test(t.etapaEnsino) || /Qualificação profissional/i.test(t.etapaEnsino)))
+    || (iftp && t.itinerarioTipoCurso === 'Qualificação profissional técnica');
+  const curso = (curricular && /Curso técnico/i.test(t.etapaEnsino))
+    || (iftp && t.itinerarioTipoCurso === 'Curso técnico');
+  const carga = (curricular && (/Curso técnico – (concomitante|subsequente)/i.test(t.etapaEnsino)
+    || /Qualificação profissional/i.test(t.etapaEnsino) || /FIC integrado/i.test(t.etapaEnsino)
+    || /Curso técnico integrado/i.test(t.etapaEnsino))) || iftp;
+  const bncc = curricular && t.etapaAgregada !== 'Educação Infantil'
+    && !(em && !t.organizacaoCurricular.includes('Formação Geral Básica (FGB)'));
+  return {
+    ...t,
+    etapaAgregada: curricular ? t.etapaAgregada : '',
+    etapaEnsino: curricular ? t.etapaEnsino : '',
+    nivel: curricular ? t.nivel : '', anoSerie: curricular ? t.anoSerie : '',
+    etapaSigla: curricular ? t.etapaSigla : '', serieSigla: curricular ? t.serieSigla : '',
+    formaOrganizacao: curricular && t.etapaAgregada !== 'Educação Infantil' ? t.formaOrganizacao : '',
+    organizacaoCurricular: em ? t.organizacaoCurricular : [],
+    itinerarioAreas: ifa ? t.itinerarioAreas : [],
+    itinerarioTipoCurso: iftp ? t.itinerarioTipoCurso : '',
+    eixoCodigo: eixo ? t.eixoCodigo : '', eixoNome: eixo ? t.eixoNome : '',
+    cursoTecnicoCodigo: curso ? t.cursoTecnicoCodigo : '',
+    cursoTecnicoNome: curso ? t.cursoTecnicoNome : '',
+    cargaHorariaTotalCurso: carga ? t.cargaHorariaTotalCurso : null,
+    componentesBncc: bncc ? t.componentesBncc : [],
+    atividadesComplementares: comComplementar ? t.atividadesComplementares : [],
+  };
+}
+
+export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
+  const turma = normalizarTurmaCondicional(turmaBruta);
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   const row: Record<string, unknown> = {

@@ -122,6 +122,58 @@ const rotulosContagens = (c: ContagensTurma): string[] => [
   `Beneficiários: ${c.beneficiarios}`,
 ];
 
+
+// Regras condicionais do Questionário de Turma (INEP/Educacenso 2026),
+// num lugar só: campo só aparece/exige quando o tipo e a etapa pedem.
+type RegrasTurma = ReturnType<typeof regrasTurma>;
+function regrasTurma(form: TurmaPedagogico) {
+  const curricular = form.tipoTurma.startsWith('Curricular');
+  const comComplementar = form.tipoTurma === 'Atividade Complementar'
+    || form.tipoTurma === 'Curricular (etapa de ensino) com Atividade Complementar';
+  const etapa = form.etapaEnsino;
+  const ensinoMedio = curricular && form.etapaAgregada === 'Ensino Médio';
+  const ifa = ensinoMedio && form.organizacaoCurricular.includes('Itinerário Formativo de Aprofundamento (IFA)');
+  const iftp = ensinoMedio && form.organizacaoCurricular.includes('Itinerário de Formação Técnica e Profissional (IFTP)');
+  const eixoEtapa = curricular && (/FIC integrado/i.test(etapa) || /Qualificação profissional/i.test(etapa));
+  const cursoEtapa = curricular && /Curso técnico/i.test(etapa);
+  const cargaEtapa = curricular && (
+    /Curso técnico – (concomitante|subsequente)/i.test(etapa)
+    || /Qualificação profissional/i.test(etapa)
+    || /FIC integrado/i.test(etapa)
+    || /Curso técnico integrado/i.test(etapa));
+  return {
+    curricular, comComplementar, ensinoMedio, ifa, iftp,
+    etapa: curricular,
+    formaOrganizacao: curricular && form.etapaAgregada !== 'Educação Infantil',
+    organizacaoCurricular: ensinoMedio,
+    eixo: eixoEtapa || (iftp && form.itinerarioTipoCurso === 'Qualificação profissional técnica'),
+    curso: cursoEtapa || (iftp && form.itinerarioTipoCurso === 'Curso técnico'),
+    cargaTotal: cargaEtapa || iftp,
+    bncc: curricular && form.etapaAgregada !== 'Educação Infantil'
+      && !(ensinoMedio && !form.organizacaoCurricular.includes('Formação Geral Básica (FGB)')),
+  };
+}
+function limparOcultos(form: TurmaPedagogico): TurmaPedagogico {
+  const r = regrasTurma(form);
+  const limpo = { ...form };
+  if (!r.etapa) {
+    limpo.etapaAgregada = ''; limpo.etapaEnsino = ''; limpo.nivel = ''; limpo.anoSerie = '';
+    limpo.etapaSigla = ''; limpo.serieSigla = '';
+  }
+  if (!r.formaOrganizacao) limpo.formaOrganizacao = '';
+  if (!r.organizacaoCurricular) limpo.organizacaoCurricular = [];
+  if (!r.ifa) limpo.itinerarioAreas = [];
+  if (!r.iftp) limpo.itinerarioTipoCurso = '';
+  if (!r.eixo) { limpo.eixoCodigo = ''; limpo.eixoNome = ''; }
+  if (!r.curso) { limpo.cursoTecnicoCodigo = ''; limpo.cursoTecnicoNome = ''; }
+  if (!r.cargaTotal) limpo.cargaHorariaTotalCurso = null;
+  if (!r.bncc) limpo.componentesBncc = [];
+  if (!r.comComplementar) limpo.atividadesComplementares = [];
+  return limpo;
+}
+const campoInvalido = (invalido: boolean) =>
+  invalido ? ' border-red-500 ring-2 ring-red-100' : '';
+
 const dataBr = (iso?: string) => {
   if (!iso) return '';
   const [a, m, d] = iso.slice(0, 10).split('-');
@@ -167,10 +219,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
   useEffect(() => { void carregar(); }, [carregar]);
 
+  const regras = form ? regrasTurma(form) : null;
   const baseNomeCompleta = !!form
-    && !!form.etapaSigla.trim()
+    && (!regras?.curricular || (!!form.etapaEnsino && !!form.etapaSigla.trim() && !!form.serieSigla.trim()))
     && !!form.tipoEnsinoSigla.trim()
-    && !!form.serieSigla.trim()
     && !!form.turno;
   const sugestaoOrdem = useMemo(
     () => (form && baseNomeCompleta ? proximaOrdemTurma(turmas, form) : ''),
@@ -193,10 +245,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (turma) {
       // Turma antiga sem as siglas novas: completa só para editar, sem
       // inventar etapa/série/tipo/turno numa turma nova.
-      if (!base.etapaAgregada) base.etapaAgregada = 'Ensino Fundamental';
-      if (!base.etapaEnsino) base.etapaEnsino = '8º ano';
-      base.serieSigla = base.serieSigla || serieDaEtapa(base.etapaEnsino);
-      base.etapaSigla = base.etapaSigla || siglaEtapa(base.etapaAgregada, base.etapaEnsino);
+      if (base.etapaAgregada && base.etapaEnsino) {
+        base.serieSigla = base.serieSigla || serieDaEtapa(base.etapaEnsino);
+        base.etapaSigla = base.etapaSigla || siglaEtapa(base.etapaAgregada, base.etapaEnsino);
+      }
       base.tipoEnsinoSigla = base.tipoEnsinoSigla || 'REG';
       base.turno = base.turno || 'Noite';
       if (!base.ordemTurma) {
@@ -204,6 +256,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
         base.ordemTurma = partes.length > 1 ? partes[partes.length - 1] : '';
       }
     }
+    const baseLimpa = limparOcultos(base);
+    Object.assign(base, baseLimpa);
     setForm(base);
     setInicial(JSON.stringify({
       ...base,
@@ -220,7 +274,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
   };
 
   const mudar = (patch: Partial<TurmaPedagogico>) =>
-    setForm((atual) => (atual ? { ...atual, ...patch } : atual));
+    setForm((atual) => (atual ? limparOcultos({ ...atual, ...patch }) : atual));
 
   const mudarEtapa = (etapaAgregada: string, etapaEnsino: string) =>
     mudar({
@@ -268,82 +322,76 @@ export const TurmasPedagogico: React.FC<Props> = ({
     });
   };
 
-  const validar = (): string | null => {
-    if (!form) return 'Turma não aberta.';
-    if (encerrado) return `Ano letivo ${anoLetivo ?? ''} encerrado: somente consulta.`;
-    if (!anoLetivoPeriodoId) return 'Escolha o Ano letivo no cabeçalho antes de criar a turma.';
-    if (!form.serieSigla.trim() || !form.etapaSigla.trim() || !form.tipoEnsinoSigla.trim() || !form.turno) {
-      return 'Informe etapa, tipo de ensino, série e turno para desbloquear a ordem da turma.';
-    }
-    if (!form.ordemTurma.trim()) return 'Informe a ordem da turma: 1, 2, A, B ou outro texto curto.';
-    if (form.ordemTurma.trim().length > 20) return 'A ordem da turma precisa ser um texto curto.';
-    if (turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
-      return `Já existe a turma ${nomeGerado} neste ano letivo.`;
+  const coordenadores = servidores.filter((sv) =>
+    sv.cargos.some((cargo) => /supervisor|coordenador/i.test(cargo)));
+  const faltando: string[] = (() => {
+    if (!form || !regras) return [];
+    const lista: string[] = [];
+    if (encerrado) lista.push(`Ano letivo ${anoLetivo ?? ''} encerrado: somente consulta.`);
+    if (!anoLetivoPeriodoId) lista.push('Escolha o Ano letivo no cabeçalho.');
+    if (regras.curricular && !form.etapaEnsino) lista.push('Selecione a etapa da turma.');
+    if (!form.tipoEnsinoSigla.trim()) lista.push('Selecione o tipo de ensino.');
+    if (!form.turno) lista.push('Selecione o turno.');
+    if (baseNomeCompleta && !form.ordemTurma.trim()) lista.push('Informe a ordem da turma: 1, 2, A, B ou outro texto curto.');
+    if (form.ordemTurma.trim().length > 20) lista.push('A ordem da turma precisa ser um texto curto.');
+    if (nomeGerado && turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
+      lista.push(`Já existe a turma ${nomeGerado} neste ano letivo.`);
     }
     const nomeSimples = form.nomeSimples.trim().toLocaleUpperCase('pt-BR');
-    if (nomeSimples.length > 20) return 'O nome simples precisa ser um texto curto, tipo 801.';
+    if (nomeSimples.length > 20) lista.push('O nome simples precisa ser um texto curto, tipo 801.');
     if (nomeSimples && turmas.some((t) => t.id !== form.id
       && t.nomeSimples.trim().toLocaleUpperCase('pt-BR') === nomeSimples)) {
-      return `Já existe turma com nome simples ${nomeSimples} neste ano letivo.`;
+      lista.push(`Já existe turma com nome simples ${nomeSimples} neste ano letivo.`);
     }
     if (form.coordenadorServidorId && !coordenadores.some((sv) => sv.id === form.coordenadorServidorId)) {
-      return 'Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.';
+      lista.push('Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.');
     }
-    if (form.diasSemana.length === 0) return 'Selecione ao menos um dia da semana.';
-    if (form.horarios.some((h) => !h.inicio || !h.fim || minutos(h.inicio, h.fim) <= 0)) {
-      return 'Confira o horário de funcionamento: o fim precisa ser depois do início.';
+    if (form.diasSemana.length === 0) lista.push('Selecione ao menos um dia da semana.');
+    if (form.diasSemana.length > 0 && form.horarios.some((h) => !h.inicio || !h.fim || minutos(h.inicio, h.fim) <= 0)) {
+      lista.push('Confira o horário: o fim precisa ser depois do início.');
     }
     if (form.horarios.some((h) => Boolean(h.intervaloInicio) !== Boolean(h.intervaloFim))) {
-      return 'Informe início e fim do intervalo, ou deixe os dois vazios.';
+      lista.push('Informe início e fim do intervalo, ou deixe os dois vazios.');
     }
     if (form.horarios.some((h) => h.intervaloInicio && h.intervaloFim && (
       minutos(h.intervaloInicio, h.intervaloFim) <= 0
-      || h.intervaloInicio < h.inicio
-      || h.intervaloFim > h.fim
-      || minutosDia(h) <= 0
-    ))) {
-      return 'O intervalo precisa ficar dentro do horário da aula, com fim depois do início.';
+      || h.intervaloInicio < h.inicio || h.intervaloFim > h.fim || minutosDia(h) <= 0))) {
+      lista.push('O intervalo precisa ficar dentro do horário da aula.');
     }
-    const curricular = form.tipoTurma.startsWith('Curricular');
-    if (curricular && (!form.etapaAgregada || !form.etapaEnsino)) return 'Informe a etapa de ensino.';
-    if (curricular && form.etapaAgregada !== 'Educação Infantil' && !form.formaOrganizacao) {
-      return 'Informe a forma de organização da turma.';
+    if (regras.formaOrganizacao && form.etapaEnsino && !form.formaOrganizacao) {
+      lista.push('Informe a forma de organização da turma.');
     }
-    if ((form.tipoTurma.includes('Atividade Complementar') || form.tipoTurma === 'Atividade Complementar')
-      && form.atividadesComplementares.length === 0) {
-      return 'Adicione ao menos um tipo de atividade complementar.';
+    if (regras.comComplementar && form.atividadesComplementares.length === 0) {
+      lista.push('Adicione ao menos um tipo de atividade complementar.');
     }
-    if (form.atividadesComplementares.length > 6) return 'São no máximo 6 tipos de atividade complementar.';
-    const precisaEixo = /FIC integrado|Qualificação profissional/i.test(form.etapaEnsino)
-      || form.itinerarioTipoCurso === 'Qualificação profissional técnica';
-    if (precisaEixo && (!form.eixoCodigo.trim() || !form.eixoNome.trim())) {
-      return 'Informe código e nome do eixo tecnológico.';
+    if (form.atividadesComplementares.length > 6) lista.push('São no máximo 6 tipos de atividade complementar.');
+    if (regras.eixo && (!form.eixoCodigo.trim() || !form.eixoNome.trim())) {
+      lista.push('Informe código e nome do eixo tecnológico.');
     }
-    const precisaCurso = /Curso técnico/i.test(form.etapaEnsino)
-      || form.itinerarioTipoCurso === 'Curso técnico';
-    if (precisaCurso && (!form.cursoTecnicoCodigo.trim() || !form.cursoTecnicoNome.trim())) {
-      return 'Informe código e nome do curso técnico.';
+    if (regras.curso && (!form.cursoTecnicoCodigo.trim() || !form.cursoTecnicoNome.trim())) {
+      lista.push('Informe código e nome do curso técnico.');
     }
-    if (/Ensino Médio/.test(form.etapaAgregada) && form.organizacaoCurricular.length === 0) {
-      return 'Informe a organização curricular do Ensino Médio.';
+    if (regras.cargaTotal && !(form.cargaHorariaTotalCurso && form.cargaHorariaTotalCurso > 0)) {
+      lista.push('Informe a carga horária total do curso.');
     }
-    if (form.organizacaoCurricular.includes('Itinerário Formativo de Aprofundamento (IFA)')
-      && form.itinerarioAreas.length === 0) {
-      return 'Informe a área do itinerário formativo de aprofundamento.';
+    if (regras.organizacaoCurricular && form.organizacaoCurricular.length === 0) {
+      lista.push('Informe a organização curricular do Ensino Médio.');
     }
-    if (form.organizacaoCurricular.includes('Itinerário de Formação Técnica e Profissional (IFTP)')
-      && !form.itinerarioTipoCurso) {
-      return 'Informe o tipo do curso do itinerário técnico e profissional.';
+    if (regras.ifa && form.itinerarioAreas.length === 0) {
+      lista.push('Informe a área do itinerário formativo de aprofundamento.');
     }
-    const bnccObrigatorio = curricular && form.etapaAgregada !== 'Educação Infantil';
-    if (bnccObrigatorio && form.componentesBncc.length === 0) {
-      return 'Selecione ao menos um componente curricular BNCC.';
+    if (regras.iftp && !form.itinerarioTipoCurso) {
+      lista.push('Informe o tipo do curso do itinerário técnico e profissional.');
+    }
+    if (regras.bncc && form.etapaEnsino && form.componentesBncc.length === 0) {
+      lista.push('Selecione ao menos um componente curricular BNCC.');
     }
     if (form.enderecoTipo === 'outro' && (!form.endereco.logradouro.trim() || !form.endereco.municipio.trim())) {
-      return 'Informe o endereço da turma ou use o endereço da escola.';
+      lista.push('Informe logradouro e município do endereço da turma, ou use o endereço da escola.');
     }
-    return null;
-  };
+    return lista;
+  })();
+  const validar = (): string | null => faltando[0] ?? null;
 
   const salvar = async () => {
     if (!form || salvando) return;
@@ -362,7 +410,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
     setSalvando(true);
     iniciarProcessando();
     const res = await salvarTurmaPedagogico({
-      ...form,
+      ...limparOcultos(form),
       nome: nomeGerado,
       ordemTurma: form.ordemTurma.trim().toLocaleUpperCase('pt-BR'),
       cargaSemanalMinutos: cargaSemanal,
@@ -377,8 +425,6 @@ export const TurmasPedagogico: React.FC<Props> = ({
     await carregar();
   };
 
-  const coordenadores = servidores.filter((sv) =>
-    sv.cargos.some((cargo) => /supervisor|coordenador/i.test(cargo)));
   const contagemAtual = form?.id ? contagens.get(form.id) : undefined;
   const filtradas = turmas.filter((t) =>
     `${t.nome} ${t.nomeSimples} ${t.coordenadorNome} ${t.etapaEnsino} ${t.turno} ${t.tipoTurma}`
@@ -452,8 +498,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
   }
 
   const abas = ['Identificação', 'Funcionamento', 'Estrutura', 'Componentes'];
-  const curricular = form.tipoTurma.startsWith('Curricular');
-  const comComplementar = form.tipoTurma.includes('Atividade Complementar');
+  const curricular = regras?.curricular ?? false;
+  const comComplementar = regras?.comComplementar ?? false;
 
   return (
     <div className="space-y-4 pb-28">
@@ -467,7 +513,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
             {form.id ? 'Editar turma' : 'Nova turma'} · {nomeGerado || 'nome vai aparecendo aqui'}
           </h1>
           <p className="text-xs font-semibold text-slate-600">
-            Etapa + tipo de ensino + série + turno formam o nome; a ordem fecha o nome
+            Etapa + tipo de ensino + turno formam o nome; a ordem fecha o nome
           </p>
         </div>
       </div>
@@ -486,26 +532,54 @@ export const TurmasPedagogico: React.FC<Props> = ({
       <fieldset disabled={encerrado} className="space-y-4">
         {aba === 0 && (
           <section className={`${cartao} space-y-4`}>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-              <label><span className={rotulo}>Etapa</span>
-                <input className={campo} value={form.etapaSigla} onChange={(e) => mudar({ etapaSigla: e.target.value })} placeholder="EF AF" /></label>
-              <label><span className={rotulo}>Tipo de ensino</span>
-                <select className={campo} value={form.tipoEnsinoSigla} onChange={(e) => mudar({ tipoEnsinoSigla: e.target.value })}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <label><span className={rotulo}>Tipo de turma *</span>
+                <select className={campo} value={form.tipoTurma}
+                  onChange={(e) => mudar({ tipoTurma: e.target.value })}>
+                  {TIPOS_TURMA.map((tipo) => <option key={tipo}>{tipo}</option>)}
+                </select></label>
+              {curricular && (
+                <label><span className={rotulo}>Etapa *</span>
+                  <select className={`${campo}${campoInvalido(!form.etapaEnsino)}`}
+                    aria-invalid={!form.etapaEnsino}
+                    value={form.etapaEnsino ? `${form.etapaAgregada}|${form.etapaEnsino}` : ''}
+                    onChange={(e) => {
+                      const [agregada, ensino] = e.target.value.split('|');
+                      if (agregada && ensino) mudarEtapa(agregada, ensino);
+                    }}>
+                    <option value="">Selecione a etapa</option>
+                    {Object.entries(ETAPAS).map(([grupo, etapas]) => (
+                      <optgroup key={grupo} label={grupo}>
+                        {etapas.map((etapa) => (
+                          <option key={`${grupo}|${etapa}`} value={`${grupo}|${etapa}`}>{etapa}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                    Um campo só: a etapa já traz série e sigla do nome.
+                  </span></label>
+              )}
+              <label><span className={rotulo}>Tipo de ensino *</span>
+                <select className={`${campo}${campoInvalido(!form.tipoEnsinoSigla)}`}
+                  aria-invalid={!form.tipoEnsinoSigla}
+                  value={form.tipoEnsinoSigla} onChange={(e) => mudar({ tipoEnsinoSigla: e.target.value })}>
                   <option value="">Selecione</option>
                   {TIPOS_ENSINO.map(([sigla, nome]) => <option key={sigla} value={sigla}>{sigla} · {nome}</option>)}
                 </select></label>
-              <label><span className={rotulo}>Série</span>
-                <input className={campo} value={form.serieSigla} onChange={(e) => mudar({ serieSigla: e.target.value })} placeholder="8º" /></label>
-              <label><span className={rotulo}>Turno</span>
-                <select className={campo} value={form.turno} onChange={(e) => mudar({ turno: e.target.value })}>
+              <label><span className={rotulo}>Turno *</span>
+                <select className={`${campo}${campoInvalido(!form.turno)}`} aria-invalid={!form.turno}
+                  value={form.turno} onChange={(e) => mudar({ turno: e.target.value })}>
                   <option value="">Selecione</option>
                   {TURNOS.map((turno) => <option key={turno} value={turno}>{turno}</option>)}
                 </select></label>
-              <label><span className={rotulo}>Ordem da turma</span>
-                <input className={campo} value={form.ordemTurma} maxLength={20}
+              <label><span className={rotulo}>Ordem da turma *</span>
+                <input className={`${campo}${campoInvalido(baseNomeCompleta && !form.ordemTurma.trim())}`}
+                  aria-invalid={baseNomeCompleta && !form.ordemTurma.trim()}
+                  value={form.ordemTurma} maxLength={20}
                   disabled={!baseNomeCompleta}
                   list="ordens-turma-sugeridas"
-                  placeholder={baseNomeCompleta ? '1, 2, A, B…' : 'Preencha etapa, ensino, série e turno'}
+                  placeholder={baseNomeCompleta ? '1, 2, A, B…' : 'Preencha etapa, ensino e turno'}
                   onChange={(e) => mudar({ ordemTurma: e.target.value.toLocaleUpperCase('pt-BR') })} />
                 <datalist id="ordens-turma-sugeridas">
                   {[sugestaoOrdem, '1', '2', '3', 'A', 'B', 'C'].filter(Boolean)
@@ -785,28 +859,15 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
         {aba === 2 && (
           <section className={`${cartao} space-y-4`}>
-            <label className="block"><span className={rotulo}>Tipo de turma</span>
-              <select className={campo} value={form.tipoTurma} onChange={(e) => mudar({ tipoTurma: e.target.value })}>
-                {TIPOS_TURMA.map((tipo) => <option key={tipo}>{tipo}</option>)}
-              </select></label>
-
             {curricular && (
               <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label><span className={rotulo}>Etapa agregada</span>
-                    <select className={campo} value={form.etapaAgregada}
-                      onChange={(e) => mudarEtapa(e.target.value, ETAPAS[e.target.value]?.[0] || '')}>
-                      {Object.keys(ETAPAS).map((etapa) => <option key={etapa}>{etapa}</option>)}
-                    </select></label>
-                  <label><span className={rotulo}>Etapa de ensino</span>
-                    <select className={campo} value={form.etapaEnsino}
-                      onChange={(e) => mudarEtapa(form.etapaAgregada, e.target.value)}>
-                      {(ETAPAS[form.etapaAgregada] || []).map((etapa) => <option key={etapa}>{etapa}</option>)}
-                    </select></label>
-                </div>
-                {form.etapaAgregada !== 'Educação Infantil' && (
-                  <label className="block"><span className={rotulo}>Forma de organização da turma</span>
-                    <select className={campo} value={form.formaOrganizacao}
+                <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-bold text-slate-700">
+                  {form.tipoTurma} · Etapa: {form.etapaEnsino || 'selecione na Identificação'}
+                </p>
+                {regras?.formaOrganizacao && (
+                  <label className="block"><span className={rotulo}>Forma de organização da turma *</span>
+                    <select className={`${campo}${campoInvalido(!form.formaOrganizacao)}`}
+                      aria-invalid={!form.formaOrganizacao} value={form.formaOrganizacao}
                       onChange={(e) => mudar({ formaOrganizacao: e.target.value })}>
                       <option value="">Selecione</option>
                       <option>Série/ano (séries anuais)</option>
@@ -816,9 +877,9 @@ export const TurmasPedagogico: React.FC<Props> = ({
                       <option>Módulos</option>
                     </select></label>
                 )}
-                {/Ensino Médio/.test(form.etapaAgregada) && (
+                {regras?.organizacaoCurricular && (
                   <div>
-                    <span className={rotulo}>Organização curricular</span>
+                    <span className={rotulo}>Organização curricular *</span>
                     <div className="flex flex-wrap gap-2">
                       {['Formação Geral Básica (FGB)', 'Itinerário Formativo de Aprofundamento (IFA)',
                         'Itinerário de Formação Técnica e Profissional (IFTP)'].map((opcao) => {
@@ -839,7 +900,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                     </div>
                   </div>
                 )}
-                {form.organizacaoCurricular.includes('Itinerário Formativo de Aprofundamento (IFA)') && (
+                {regras?.ifa && (
                   <div>
                     <span className={rotulo}>Áreas do itinerário formativo</span>
                     <div className="flex flex-wrap gap-2">
@@ -862,7 +923,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                     </div>
                   </div>
                 )}
-                {form.organizacaoCurricular.includes('Itinerário de Formação Técnica e Profissional (IFTP)') && (
+                {regras?.iftp && (
                   <label className="block"><span className={rotulo}>Tipo do curso do itinerário</span>
                     <select className={campo} value={form.itinerarioTipoCurso}
                       onChange={(e) => mudar({ itinerarioTipoCurso: e.target.value })}>
@@ -871,27 +932,40 @@ export const TurmasPedagogico: React.FC<Props> = ({
                       <option>Qualificação profissional técnica</option>
                     </select></label>
                 )}
+                {(regras?.eixo || regras?.curso || regras?.cargaTotal) && (
+                <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label><span className={rotulo}>Código do eixo tecnológico</span>
-                    <input className={campo} data-preserve-case value={form.eixoCodigo}
+                  {regras?.eixo && (<>
+                  <label><span className={rotulo}>Código do eixo tecnológico *</span>
+                    <input className={`${campo}${campoInvalido(!form.eixoCodigo.trim())}`} data-preserve-case value={form.eixoCodigo}
                       onChange={(e) => mudar({ eixoCodigo: e.target.value })} /></label>
-                  <label><span className={rotulo}>Nome do eixo tecnológico</span>
-                    <input className={campo} value={form.eixoNome}
+                  <label><span className={rotulo}>Nome do eixo tecnológico *</span>
+                    <input className={`${campo}${campoInvalido(!form.eixoNome.trim())}`} value={form.eixoNome}
                       onChange={(e) => mudar({ eixoNome: e.target.value })} /></label>
-                  <label><span className={rotulo}>Código do curso técnico</span>
-                    <input className={campo} data-preserve-case value={form.cursoTecnicoCodigo}
+                  </>)}
+                  {regras?.curso && (<>
+                  <label><span className={rotulo}>Código do curso técnico *</span>
+                    <input className={`${campo}${campoInvalido(!form.cursoTecnicoCodigo.trim())}`} data-preserve-case value={form.cursoTecnicoCodigo}
                       onChange={(e) => mudar({ cursoTecnicoCodigo: e.target.value })} /></label>
-                  <label><span className={rotulo}>Nome do curso técnico</span>
-                    <input className={campo} value={form.cursoTecnicoNome}
+                  <label><span className={rotulo}>Nome do curso técnico *</span>
+                    <input className={`${campo}${campoInvalido(!form.cursoTecnicoNome.trim())}`} value={form.cursoTecnicoNome}
                       onChange={(e) => mudar({ cursoTecnicoNome: e.target.value })} /></label>
-                  <label><span className={rotulo}>Carga horária total do curso</span>
-                    <input className={campo} type="number" min={0} value={form.cargaHorariaTotalCurso ?? ''}
+                  </>)}
+                  {regras?.cargaTotal && (
+                  <label><span className={rotulo}>Carga horária total do curso *</span>
+                    <input className={`${campo}${campoInvalido(!(form.cargaHorariaTotalCurso && form.cargaHorariaTotalCurso > 0))}`}
+                      type="number" min={1} value={form.cargaHorariaTotalCurso ?? ''}
                       onChange={(e) => mudar({ cargaHorariaTotalCurso: e.target.value ? Number(e.target.value) : null })} /></label>
+                  )}
                 </div>
+                {(regras?.eixo || regras?.curso) && (
                 <p className="text-[11px] font-semibold text-slate-500">
                   Códigos de eixo e curso vêm das tabelas oficiais do Caderno de Conceitos e
                   Orientações; catálogo no sistema é pendência, sem código inventado.
                 </p>
+                )}
+                </>
+                )}
               </>
             )}
 
@@ -950,9 +1024,9 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
         {aba === 3 && (
           <section className={`${cartao} space-y-4`}>
-            {!curricular || form.etapaAgregada === 'Educação Infantil' ? (
+            {!regras?.bncc ? (
               <p className="text-sm font-bold text-slate-700">
-                Componentes BNCC não são exigidos para este tipo de turma.
+                Componentes BNCC não são exigidos para este tipo/etapa de turma.
               </p>
             ) : BNCC.map((grupo) => (
               <div key={grupo.area}>
@@ -982,7 +1056,12 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
-          <span className="min-w-0 flex-1 truncate text-xs font-extrabold text-slate-700">{nomeGerado}</span>
+          <span className="min-w-0 flex-1 text-xs font-extrabold text-slate-700">
+            <span className="block truncate">{nomeGerado}</span>
+            {faltando.length > 0 && (
+              <span className="block font-bold text-red-700">Falta: {faltando.join(' · ')}</span>
+            )}
+          </span>
           {aba > 0 && (
             <button type="button" onClick={() => setAba(aba - 1)}
               className="min-h-11 rounded-xl border border-slate-300 px-4 text-xs font-extrabold text-[#0C326F]">
@@ -995,7 +1074,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
               Continuar
             </button>
           )}
-          <button type="button" disabled={!alterado || encerrado || salvando} onClick={() => void salvar()}
+          <button type="button" disabled={!alterado || encerrado || salvando || faltando.length > 0} onClick={() => void salvar()}
             className="min-h-11 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:bg-slate-300">
             Salvar turma
           </button>

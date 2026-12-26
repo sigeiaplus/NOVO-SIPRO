@@ -50,7 +50,7 @@ import { instalarGuardAnoBloqueado } from './lib/anoBloqueadoGuard';
 
 // Route Helper utilities
 const parseHashRoute = (hash: string) => {
-  const clean = hash.replace(/^#\/?/, '').trim();
+  const clean = hash.replace(/^#\/?/, '').replace(/^\/+/, '').replace(/\/+$/, '').trim();
   if (!clean || clean === 'inicio' || clean === 'dashboard') {
     return { view: 'inicio', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
@@ -127,35 +127,35 @@ const parseHashRoute = (hash: string) => {
   return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
 };
 
-const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) => {
+const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) => {
   if (isFormOpen) {
-    if (formMode === 'INCLUIR') return '#/aluno/novo';
-    if (formMode === 'EDITAR') return '#/aluno/editar';
-    if (formMode === 'ASSOCIAR') return '#/aluno/associar';
-    return '#/aluno/novo';
+    if (formMode === 'INCLUIR') return '/aluno/novo';
+    if (formMode === 'EDITAR') return '/aluno/editar';
+    if (formMode === 'ASSOCIAR') return '/aluno/associar';
+    return '/aluno/novo';
   }
   switch (view) {
     case 'inicio':
     case 'dashboard':
-      return '#/inicio';
+      return '/inicio';
     case 'pesquisar-aluno':
     case 'aluno':
-      return '#/aluno/pesquisa';
+      return '/aluno/pesquisa';
     case 'matriculas':
     case 'matricula':
-      return '#/aluno/matricula';
+      return '/aluno/matricula';
     case 'enturmar':
     case 'turma':
-      return '#/aluno/enturmar';
+      return '/aluno/enturmar';
     case 'avaliacao-frequencia':
-      return '#/aluno/avaliacao-frequencia';
+      return '/aluno/avaliacao-frequencia';
     case 'encerramento-ano-letivo':
-      return '#/aluno/encerramento';
+      return '/aluno/encerramento';
     case 'transporte-escolar':
     case 'transporte':
-      return '#/escola/transporte-escolar';
+      return '/escola/transporte-escolar';
     case 'horarios-aulas':
-      return '#/escola/horarios-aulas';
+      return '/escola/horarios-aulas';
     case 'modulo-matriz':
     case 'modulo-alunos':
     case 'modulo-pedagogico':
@@ -167,34 +167,34 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'aulas-dadas':
     case 'relatorios':
     case 'configuracoes':
-      return `#/${view}`;
+      return `/${view}`;
     case 'pedagogico-turmas':
-      return '#/pedagogico/turmas';
+      return '/pedagogico/turmas';
     case 'pedagogico-vinculos-professores':
-      return '#/pedagogico/vincular-professores';
+      return '/pedagogico/vincular-professores';
     case 'secretaria-servidores':
-      return '#/secretaria/servidores';
+      return '/secretaria/servidores';
     case 'secretaria-usuarios':
-      return '#/secretaria/usuarios';
+      return '/secretaria/usuarios';
     case 'ano-letivo-escolher':
-      return '#/ano-letivo';
+      return '/ano-letivo';
     case 'fechamento-trimestres':
-      return '#/pedagogico/fechamento-periodo';
+      return '/pedagogico/fechamento-periodo';
     case 'matriz-matriz':
     case 'matriz-curricular':
-      return '#/matriz-curricular/programa';
+      return '/matriz-curricular/programa';
     case 'matriz-componentes':
-      return '#/matriz-curricular/componentes';
+      return '/matriz-curricular/componentes';
     case 'matriz-parametro':
-      return '#/matriz-curricular/parametros';
+      return '/matriz-curricular/parametros';
     case 'matriz-divisao':
-      return '#/matriz-curricular/divisoes';
+      return '/matriz-curricular/divisoes';
     case 'matriz-periodo':
-      return '#/matriz-curricular/periodos';
+      return '/matriz-curricular/periodos';
     case 'matriz-ano-letivo':
-      return '#/matriz-curricular/ano-letivo';
+      return '/matriz-curricular/ano-letivo';
     default:
-      return `#/${view}`;
+      return `/${view}`;
   }
 };
 
@@ -245,7 +245,7 @@ export default function App() {
       if (token) {
         params.delete('redefinir');
         const resto = params.toString();
-        window.history.replaceState(null, '', window.location.pathname + (resto ? `?${resto}` : ''));
+        window.history.replaceState(null, '', window.location.pathname);
       }
       return token;
     } catch { return ''; }
@@ -257,16 +257,18 @@ export default function App() {
     try {
       const h = window.location.hash;
       const temHandoff = Boolean(new URLSearchParams(window.location.search).get('handoff'));
-      return !temHandoff && (!h || h === '#');
+      const temToken = Boolean(new URLSearchParams(window.location.search).get('redefinir'));
+      return !temHandoff && !temToken && window.location.pathname === '/' && (!h || h === '#');
     } catch { return true; }
   });
 
   // App Navigation & Form View State with Hash & LocalStorage persistence
   const [currentView, setCurrentView] = useState<string>(() => {
     try {
-      const initialHash = window.location.hash;
-      if (initialHash && initialHash !== '#') {
-        return parseHashRoute(initialHash).view;
+      const rotaInicial = window.location.pathname !== '/'
+        ? window.location.pathname : window.location.hash;
+      if (rotaInicial && rotaInicial !== '#') {
+        return parseHashRoute(rotaInicial).view;
       }
       const savedRoute = localStorage.getItem('sipro_current_route');
       if (savedRoute) {
@@ -279,9 +281,10 @@ export default function App() {
 
   const [isFormOpen, setIsFormOpen] = useState<boolean>(() => {
     try {
-      const initialHash = window.location.hash;
-      if (initialHash && initialHash !== '#') {
-        return parseHashRoute(initialHash).isFormOpen;
+      const rotaInicial = window.location.pathname !== '/'
+        ? window.location.pathname : window.location.hash;
+      if (rotaInicial && rotaInicial !== '#') {
+        return parseHashRoute(rotaInicial).isFormOpen;
       }
       const savedRoute = localStorage.getItem('sipro_current_route');
       if (savedRoute) {
@@ -294,9 +297,10 @@ export default function App() {
 
   const [formMode, setFormMode] = useState<FormMode>(() => {
     try {
-      const initialHash = window.location.hash;
-      if (initialHash && initialHash !== '#') {
-        return parseHashRoute(initialHash).formMode;
+      const rotaInicial = window.location.pathname !== '/'
+        ? window.location.pathname : window.location.hash;
+      if (rotaInicial && rotaInicial !== '#') {
+        return parseHashRoute(rotaInicial).formMode;
       }
       const savedRoute = localStorage.getItem('sipro_current_route');
       if (savedRoute) {
@@ -345,11 +349,15 @@ export default function App() {
     } catch {}
   };
 
-  // Synchronize route changes to window.location.hash and localStorage
+  // URL limpa: /pedagogico/turmas, sem escola_id, sistema ou #.
+  // Escola, ano e sessão ficam guardados internamente; link antigo
+  // com ?escola_id=...&sistema=...#/rota é limpo ao sincronizar.
   const syncRouteToWindow = useCallback((view: string, formOpen: boolean, mode: FormMode) => {
-    const hash = buildHashRoute(view, formOpen, mode);
-    if (window.location.hash !== hash) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search + hash);
+    const rota = buildPathRoute(view, formOpen, mode);
+    const params = new URLSearchParams(window.location.search);
+    const aguardandoEntrada = params.has('handoff') || params.has('redefinir');
+    if (!aguardandoEntrada && (window.location.pathname !== rota || window.location.search || window.location.hash)) {
+      window.history.replaceState(null, '', rota);
     }
     try {
       localStorage.setItem(
@@ -362,14 +370,21 @@ export default function App() {
   // Listen to browser Back / Forward buttons and URL hash changes
   useEffect(() => {
     const handleHashChange = () => {
-      const parsed = parseHashRoute(window.location.hash);
+      const rota = window.location.hash.startsWith('#/')
+        ? window.location.hash : window.location.pathname;
+      if (rota === '/') return;
+      const parsed = parseHashRoute(rota);
       setCurrentView(parsed.view);
       setIsFormOpen(parsed.isFormOpen);
       setFormMode(parsed.formMode);
     };
 
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+      window.removeEventListener('popstate', handleHashChange);
+    };
   }, []);
 
   // Sync initial or updated state
@@ -523,9 +538,7 @@ export default function App() {
         showToast('Acesso expirado. Entre novamente pelo SIGEIA-AUTH.', 'warning');
       } finally {
         setHandoffPendente(false);
-        params.delete('handoff');
-        const q = params.toString();
-        window.history.replaceState({}, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash);
+        window.history.replaceState({}, '', window.location.pathname === '/' ? '/inicio' : window.location.pathname);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -560,7 +573,7 @@ export default function App() {
     sessionStorage.removeItem('sipro_user');
     sessionStorage.removeItem('ded_user');
     try { sessionStorage.removeItem('sirede-auth-session'); localStorage.removeItem('sirede-auth-session'); localStorage.removeItem('sirede_renovacao_em'); } catch {}
-    window.location.replace(window.location.pathname);
+    window.location.replace('/');
   };
 
   // Load Data directly from Backend Database
