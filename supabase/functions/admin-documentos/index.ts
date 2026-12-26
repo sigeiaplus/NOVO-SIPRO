@@ -28,7 +28,15 @@ const uuid = (v: unknown) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(texto(v));
 
 const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
+const DOCUMENTO_BOLETIM = "Boletim Escolar";
 const SITUACOES = ["Cursando", "Aprovado/Transferido", "Concluinte"];
+// Situação que sai na validação pública do boletim: situação letiva
+// e final do aluno no ano, sem dado de nota ou frequência.
+const SITUACOES_BOLETIM = [
+  "Ativa · Cursando", "Encerrada · Aprovado", "Encerrada · Reprovado",
+  "Encerrada · Concluída", "Encerrada · Transferida", "Encerrada",
+  "Ativa", "Sem matrícula no ano",
+];
 
 // Código legível, sem caracteres que confundem (0/O, 1/I/L).
 function gerarCodigo(): string {
@@ -135,7 +143,7 @@ Deno.serve(async (req) => {
 
     const { data: alunos, error: erroAlunos } = await admin
       .from("alunos")
-      .select("id,nome_completo,data_nascimento,nome_mae,nome_pai,filiacao")
+      .select("id,nome_completo,data_nascimento,nome_mae,nome_pai,filiacao,matricula,codigo_simade")
       .eq("escola_id", escolaId).eq("turma_id", turmaId)
       .order("nome_completo")
       .limit(500);
@@ -173,6 +181,37 @@ Deno.serve(async (req) => {
             ? "Reprovado"
             : texto(e.situacao_final),
         );
+      }
+    }
+
+    // Decisões de reclassificação de frequência registradas nas
+    // observações do encerramento, por aluno e disciplina, para o
+    // boletim refletir a mesma situação final da grade (RF decidido
+    // vira Aprovado/Reprovado). Vale a mais recente.
+    const decisoesReclassificacao: Array<{
+      alunoId: string; disciplina: string; decisao: string;
+    }> = [];
+    if (alunoIds.length) {
+      const { data: observacoes } = await admin
+        .from("encerramento_observacoes")
+        .select("aluno_id,texto,criado_em")
+        .eq("escola_id", escolaId).eq("ano_letivo", anoLetivo)
+        .in("aluno_id", alunoIds)
+        .order("criado_em", { ascending: true });
+      // Formato gravado pela grade:
+      // "[RECLASSIFICACAO_FREQUENCIA td=<turma_disciplina_id>] APROVADO"
+      const padrao = /\[RECLASSIFICACAO_FREQUENCIA td=([0-9a-f-]{36})\]\s*(APROVADO|REPROVADO|NAO REALIZADA|OUTROS)/gi;
+      for (const obs of observacoes ?? []) {
+        const textoObs = texto(obs.texto);
+        let m: RegExpExecArray | null;
+        padrao.lastIndex = 0;
+        while ((m = padrao.exec(textoObs)) !== null) {
+          decisoesReclassificacao.push({
+            alunoId: String(obs.aluno_id),
+            disciplina: m[1],
+            decisao: m[2].toUpperCase(),
+          });
+        }
       }
     }
 
@@ -231,26 +270,57 @@ Deno.serve(async (req) => {
           filiacao2: filiacao[1] ?? "",
           situacaoMatricula: matriculas.get(a.id) ?? "",
           situacaoEncerramento: encerramentos.get(a.id) ?? "",
+          idMatricula: texto(
+            typeof a.matricula === "string" ? a.matricula : "",
+          ) || texto(a.codigo_simade),
         };
       }),
       diretor,
+      decisoesReclassificacao,
     });
+  }
+
+  // Brasão A/B da escola, cadastrados pela secretaria na tela de
+  // Documentos. Só imagem real enviada; sem brasão, a emissão do
+  // boletim mostra pendência, nada é inventado.
+  if (acao === "salvar_brasoes") {
+    const brasaoA = texto(body.brasaoA);
+    const brasaoB = texto(body.brasaoB);
+    const valida = (v: string) =>
+      v === "" || /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v);
+    if (!valida(brasaoA) || !valida(brasaoB)) {
+      return json({ erro: "Imagem de brasão não reconhecida. Envie JPG ou PNG." }, 400);
+    }
+    if (brasaoA.length > 600000 || brasaoB.length > 600000) {
+      return json({ erro: "Imagem de brasão muito grande. Envie uma imagem menor." }, 400);
+    }
+    const { error } = await admin.from("escolas")
+      .update({ brasao_a: brasaoA || null, brasao_b: brasaoB || null })
+      .eq("id", escolaId);
+    if (error) return json({ erro: "Erro ao salvar os brasões da escola." }, 500);
+    return json({ ok: true });
   }
 
   // Registra a emissão e gera o código de autenticidade de cada
   // documento. Um registro por aluno/documento; o histórico da
   // tela continua mostrando só documento, data e horário.
   if (acao === "registrar_emissao") {
-    const documento = texto(body.documento);
-    if (documento !== DOCUMENTO_UNIFICADO) {
-      return json({ erro: "Documento não reconhecido." }, 400);
-    }
     const itens = Array.isArray(body.itens) ? body.itens.slice(0, 500) : [];
     if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
     for (const item of itens) {
-      if (!uuid(item?.alunoId) || !SITUACOES.includes(texto(item?.situacao))) {
+      const documentoItem = texto(item?.documento) || texto(body.documento);
+      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM
+        ? SITUACOES_BOLETIM
+        : documentoItem === DOCUMENTO_UNIFICADO
+        ? SITUACOES
+        : null;
+      if (!situacoesValidas) {
+        return json({ erro: "Documento não reconhecido." }, 400);
+      }
+      if (!uuid(item?.alunoId) || !situacoesValidas.includes(texto(item?.situacao))) {
         return json({ erro: "Aluno ou situação não reconhecido na emissão." }, 400);
       }
+      item.documento = documentoItem;
     }
     const alunoIds = [...new Set(itens.map((i: any) => texto(i.alunoId)))];
     const { data: alunos, error: erroAlunos } = await admin
@@ -268,7 +338,7 @@ Deno.serve(async (req) => {
         const codigo = gerarCodigo();
         const { error } = await admin.from("documentos_emissoes").insert({
           escola_id: escolaId,
-          documento,
+          documento: texto(item.documento),
           situacao: texto(item.situacao),
           aluno_id: texto(item.alunoId),
           codigo_verificacao: codigo,

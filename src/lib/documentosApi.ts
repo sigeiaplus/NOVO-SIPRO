@@ -1,5 +1,7 @@
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
+import { fetchConsolidacaoAcademica } from './siproGridApi';
+import { rotuloDAnoTodo } from './resultadosApi';
 
 // Documentos do Pedagógico. Fluxo: tela 1 turma, tela 2 aluno(s),
 // tela 3 emitir. Dados sempre reais do cadastro: escola, turma do
@@ -13,6 +15,7 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 // documento, situação e data.
 
 export const DOCUMENTO_UNIFICADO = 'Declaração de Matrícula e Escolaridade';
+export const DOCUMENTO_BOLETIM = 'Boletim Escolar';
 
 export interface EscolaDocumento {
   nome: string;
@@ -20,6 +23,8 @@ export interface EscolaDocumento {
   municipio: string;
   uf: string;
   codigoInep: string;
+  brasaoA: string; // imagem real cadastrada (data URL) ou vazio
+  brasaoB: string;
 }
 
 export type SituacaoDeclaracao = 'Cursando' | 'Aprovado/Transferido' | 'Concluinte';
@@ -32,6 +37,7 @@ export interface AlunoDocumento {
   filiacao2: string;
   situacaoMatricula: string; // situação real da matrícula do ano
   situacaoEncerramento: string; // Aprovado/Reprovado do encerramento, se houver
+  idMatricula: string; // matrícula/código real da ficha, ou vazio
 }
 
 export interface TurmaDocumento {
@@ -107,7 +113,7 @@ export async function fetchEscolaDocumento(escolaId: string) {
   }
   const { data, error } = await client
     .from('escolas')
-    .select('nome,endereco,numero,bairro,municipio,uf,cep,codigo_inep')
+    .select('nome,endereco,numero,bairro,municipio,uf,cep,codigo_inep,brasao_a,brasao_b')
     .eq('id', escolaId)
     .maybeSingle();
   if (error || !data) {
@@ -123,6 +129,8 @@ export async function fetchEscolaDocumento(escolaId: string) {
       municipio: texto(data.municipio),
       uf: texto(data.uf),
       codigoInep: texto(data.codigo_inep),
+      brasaoA: texto((data as any).brasao_a),
+      brasaoB: texto((data as any).brasao_b),
     } as EscolaDocumento,
     error: null,
   };
@@ -163,6 +171,7 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
     return {
       data: null as {
         turma: TurmaDocumento; alunos: AlunoDocumento[]; diretor: DiretorDocumento;
+        decisoesReclassificacao: DecisaoReclassificacaoDocumento[];
       } | null,
       error: error || 'Erro ao carregar os dados da emissão. Tente novamente.',
     };
@@ -184,13 +193,20 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
     filiacao2: texto(a.filiacao2),
     situacaoMatricula: texto(a.situacaoMatricula),
     situacaoEncerramento: texto(a.situacaoEncerramento),
+    idMatricula: texto(a.idMatricula),
   }));
   const diretor: DiretorDocumento = {
     nome: texto(data.diretor?.nome),
     registro: texto(data.diretor?.registro),
     gestores: Number(data.diretor?.gestores) || 0,
   };
-  return { data: { turma, alunos, diretor }, error: null };
+  const decisoesReclassificacao: DecisaoReclassificacaoDocumento[] =
+    (data.decisoesReclassificacao ?? []).map((d: any) => ({
+      alunoId: String(d.alunoId),
+      turmaDisciplinaId: texto(d.disciplina),
+      decisao: texto(d.decisao),
+    }));
+  return { data: { turma, alunos, diretor, decisoesReclassificacao }, error: null };
 }
 
 /**
@@ -199,12 +215,22 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
  */
 export async function registrarEmissoes(
   escolaId: string,
-  itens: Array<{ alunoId: string; situacao: SituacaoDeclaracao }>,
+  itens: Array<{ alunoId: string; documento: string; situacao: string }>,
 ) {
   const { data, error } = await chamarFuncao({
-    acao: 'registrar_emissao', escolaId, documento: DOCUMENTO_UNIFICADO, itens,
+    acao: 'registrar_emissao', escolaId, itens,
   });
   return { codigos: (data?.codigos ?? []) as string[], error };
+}
+
+/** Salva os brasões A/B reais da escola (imagem enviada pela secretaria). */
+export async function salvarBrasoesEscola(
+  escolaId: string, brasaoA: string, brasaoB: string,
+) {
+  const { error } = await chamarFuncao({
+    acao: 'salvar_brasoes', escolaId, brasaoA, brasaoB,
+  });
+  return { error };
 }
 
 export interface ResultadoValidacao {
@@ -575,14 +601,15 @@ const crc32 = (bytes: Uint8Array) => {
   return (crc ^ 0xffffffff) >>> 0;
 };
 
-function zipArmazenado(arquivos: Array<{ nome: string; conteudo: string }>): Blob {
+function zipArmazenado(arquivos: Array<{ nome: string; conteudo: string | Uint8Array }>): Blob {
   const codificador = new TextEncoder();
   const partes: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let deslocamento = 0;
   for (const arquivo of arquivos) {
     const nomeBytes = codificador.encode(arquivo.nome);
-    const dados = codificador.encode(arquivo.conteudo);
+    const dados = typeof arquivo.conteudo === 'string'
+      ? codificador.encode(arquivo.conteudo) : arquivo.conteudo;
     const crc = crc32(dados);
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
@@ -675,5 +702,663 @@ export function gerarDocxDeclaracoes(documentos: DeclaracaoDados[]): Blob {
     { nome: '[Content_Types].xml', conteudo: tiposXml },
     { nome: '_rels/.rels', conteudo: relsXml },
     { nome: 'word/document.xml', conteudo: documentoXml },
+  ]);
+}
+
+// ------------------------------------------------------------------
+// Boletim Escolar: identificação da escola no mesmo estilo da
+// declaração (nome, INEP, endereço, ano letivo, brasão A e B nos
+// lados do cabeçalho) e identificação do aluno. Tabela nos períodos
+// reais configurados, disciplinas do Programa sem duplicar, N/F/
+// %Freq por período e Avaliação/Situação com média/total oficial,
+// %Freq total e situação AP/RC/RF/RP em texto e cor. Nota oficial
+// de notas_confirmadas via consolidação; período sem nota é INC,
+// nunca zero inventado.
+// ------------------------------------------------------------------
+
+export interface DecisaoReclassificacaoDocumento {
+  alunoId: string;
+  turmaDisciplinaId: string;
+  decisao: string; // APROVADO | REPROVADO | NAO REALIZADA | OUTROS
+}
+
+export interface CelulaBoletim {
+  nota: number | null;
+  faltas: number | null;
+  frequencia: number | null;
+}
+
+export interface LinhaBoletim {
+  disciplina: string;
+  celulas: CelulaBoletim[];
+  media: number | null;
+  frequenciaTotal: number | null;
+  situacao: 'AP' | 'RC' | 'RF' | 'RP' | 'INC';
+  situacaoTexto: string;
+}
+
+export interface BoletimDados {
+  escola: EscolaDocumento;
+  alunoId: string;
+  alunoNome: string;
+  alunoNascimento: string;
+  idMatricula: string;
+  turmaNome: string;
+  anoLetivo: number;
+  etapaAgregada: string;
+  turno: string;
+  situacaoLetiva: string; // Ativa | Encerrada | Sem matrícula no ano
+  situacaoFinal: string; // Aprovado | Reprovado | Cursando | situação real
+  situacaoEmissao: string; // texto da validação pública
+  periodos: Array<{ nome: string; recuperacaoFinal: boolean }>;
+  linhas: LinhaBoletim[];
+  dataEmissao: string;
+  codigoVerificacao: string;
+  urlValidacao: string;
+}
+
+export const TEXTO_SITUACAO_BOLETIM: Record<LinhaBoletim['situacao'], string> = {
+  AP: 'Aprovado',
+  RC: 'Recuperação',
+  RF: 'Reclassificação',
+  RP: 'Reprovado',
+  INC: 'Incompleto',
+};
+
+/** Situação letiva/final do aluno no ano, pela matrícula e encerramento reais. */
+export function situacaoLetivaFinal(aluno: AlunoDocumento): {
+  letiva: string; final: string; emissao: string;
+} {
+  const encerramento = aluno.situacaoEncerramento;
+  if (/aprovado/i.test(encerramento)) {
+    return { letiva: 'Encerrada', final: 'Aprovado', emissao: 'Encerrada · Aprovado' };
+  }
+  if (/reprovado/i.test(encerramento)) {
+    return { letiva: 'Encerrada', final: 'Reprovado', emissao: 'Encerrada · Reprovado' };
+  }
+  const matricula = aluno.situacaoMatricula;
+  if (/^ativa$/i.test(matricula)) {
+    return { letiva: 'Ativa', final: 'Cursando', emissao: 'Ativa · Cursando' };
+  }
+  if (/conclu/i.test(matricula)) {
+    return { letiva: 'Encerrada', final: 'Concluída', emissao: 'Encerrada · Concluída' };
+  }
+  if (/transferida/i.test(matricula)) {
+    return { letiva: 'Encerrada', final: 'Transferida', emissao: 'Encerrada · Transferida' };
+  }
+  if (!matricula && !encerramento) {
+    return { letiva: 'Sem matrícula no ano', final: '—', emissao: 'Sem matrícula no ano' };
+  }
+  const encerrada = /(encerr|cancel|abandon|falec)/i.test(matricula);
+  return encerrada
+    ? { letiva: 'Encerrada', final: matricula, emissao: 'Encerrada' }
+    : { letiva: 'Ativa', final: matricula, emissao: 'Ativa' };
+}
+
+const normalizarNomeDisciplina = (nome: string) => nome
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLocaleUpperCase('pt-BR').replace(/\s+/g, ' ').trim();
+
+/**
+ * Monta os boletins dos alunos selecionados a partir da consolidação
+ * oficial da turma. Disciplina repetida no vínculo aparece uma vez
+ * só (a com mais notas lançadas); período sem nota oficial é INC.
+ */
+export async function fetchBoletins(params: {
+  escola: EscolaDocumento;
+  escolaId: string;
+  turma: TurmaDocumento;
+  alunos: AlunoDocumento[];
+  anoLetivo: number;
+  decisoesReclassificacao: DecisaoReclassificacaoDocumento[];
+  urlValidacao: string;
+}): Promise<{ data: BoletimDados[]; error: string | null }> {
+  const { data: consolidacao, error } = await fetchConsolidacaoAcademica(
+    params.turma.id, params.escolaId,
+  );
+  if (error || !consolidacao) {
+    return { data: [], error: error || 'Erro ao carregar notas e frequência do boletim.' };
+  }
+  const divisoes = consolidacao.parametro.divisoes;
+  const periodos = divisoes.map((d) => ({
+    nome: d.nome, recuperacaoFinal: d.recuperacaoFinal,
+  }));
+  const regulares = divisoes.filter((d) => !d.recuperacaoFinal);
+  const mediaAnualMinima = regulares.reduce((soma, d) => soma + d.valorDivisao, 0) * 0.6;
+
+  // Decisão de reclassificação mais recente por aluno/disciplina.
+  const decisaoPorChave = new Map<string, string>();
+  for (const d of params.decisoesReclassificacao) {
+    decisaoPorChave.set(`${d.alunoId}|${d.turmaDisciplinaId}`, d.decisao);
+  }
+
+  const boletins: BoletimDados[] = params.alunos.map((aluno) => {
+    const doAluno = consolidacao.disciplinas.filter((d) => d.alunoId === aluno.id);
+    // Sem duplicar disciplina: fica o vínculo com mais notas lançadas.
+    const porDisciplina = new Map<string, (typeof doAluno)[number]>();
+    for (const disc of doAluno) {
+      const chave = normalizarNomeDisciplina(disc.disciplinaNome);
+      const atual = porDisciplina.get(chave);
+      const lancadas = (x: (typeof doAluno)[number]) =>
+        x.divisoes.filter((d) => d.notaTotal !== null).length;
+      if (!atual || lancadas(disc) > lancadas(atual)) porDisciplina.set(chave, disc);
+    }
+
+    const linhas: LinhaBoletim[] = [...porDisciplina.values()].map((disc) => {
+      const celulas: CelulaBoletim[] = divisoes.map((div) => {
+        const celula = disc.divisoes.find((d) => d.divisaoId === div.id);
+        return {
+          nota: celula?.notaTotal ?? null,
+          // Recuperação final não tem falta: sai —, sem inventar zero.
+          faltas: div.recuperacaoFinal ? null : celula?.faltas ?? null,
+          frequencia: div.recuperacaoFinal ? null : celula?.frequenciaPercentual ?? null,
+        };
+      });
+      const celulasRegulares = celulas.filter((_, i) => !divisoes[i].recuperacaoFinal);
+      const todasLancadas = celulasRegulares.length > 0
+        && celulasRegulares.every((c) => c.nota !== null);
+      const somaOriginal = todasLancadas
+        ? celulasRegulares.reduce((soma, c) => soma + (c.nota ?? 0), 0)
+        : null;
+      const notaRecuperacao = celulas.find((_, i) => divisoes[i].recuperacaoFinal)?.nota ?? null;
+      const aulasDadasAno = disc.divisoes
+        .filter((d) => !divisoes.find((x) => x.id === d.divisaoId)?.recuperacaoFinal)
+        .reduce((soma, d) => soma + d.aulasDadas, 0);
+      const faltasAno = disc.divisoes
+        .filter((d) => !divisoes.find((x) => x.id === d.divisaoId)?.recuperacaoFinal)
+        .reduce((soma, d) => soma + (d.faltas ?? 0), 0);
+      const frequenciaTotal = aulasDadasAno > 0
+        ? Math.round(((aulasDadasAno - faltasAno) / aulasDadasAno) * 1000) / 10
+        : null;
+      const media = disc.notaFinal ?? disc.mediaAnual;
+
+      let situacao: LinhaBoletim['situacao'];
+      if (!todasLancadas || somaOriginal === null) {
+        situacao = 'INC';
+      } else {
+        const rotulo = rotuloDAnoTodo({
+          somaOriginal,
+          notaRecuperacao,
+          mediaAnual: mediaAnualMinima || null,
+          faltasAno: aulasDadasAno > 0 ? faltasAno : null,
+          aulasDadasAno: aulasDadasAno > 0 ? aulasDadasAno : null,
+        });
+        situacao = rotulo === '-' ? 'INC' : rotulo;
+        // RF decidido no Encerramento/Avaliações vira o resultado da decisão.
+        if (situacao === 'RF') {
+          const decisao = decisaoPorChave.get(`${aluno.id}|${disc.turmaDisciplinaId}`);
+          if (decisao === 'APROVADO') situacao = 'AP';
+          else if (decisao === 'REPROVADO') situacao = 'RP';
+        }
+      }
+      return {
+        disciplina: disc.disciplinaNome,
+        celulas,
+        media,
+        frequenciaTotal,
+        situacao,
+        situacaoTexto: TEXTO_SITUACAO_BOLETIM[situacao],
+      };
+    }).sort((a, b) => a.disciplina.localeCompare(b.disciplina, 'pt-BR'));
+
+    const situacao = situacaoLetivaFinal(aluno);
+    return {
+      escola: params.escola,
+      alunoId: aluno.id,
+      alunoNome: aluno.nome,
+      alunoNascimento: aluno.dataNascimento,
+      idMatricula: aluno.idMatricula,
+      turmaNome: params.turma.nomeSimples || params.turma.nome,
+      anoLetivo: params.anoLetivo,
+      etapaAgregada: params.turma.etapa,
+      turno: params.turma.turno,
+      situacaoLetiva: situacao.letiva,
+      situacaoFinal: situacao.final,
+      situacaoEmissao: situacao.emissao,
+      periodos,
+      linhas,
+      dataEmissao: hojeBr(),
+      codigoVerificacao: '',
+      urlValidacao: params.urlValidacao,
+    };
+  });
+  return { data: boletins, error: null };
+}
+
+export const formatarNotaBoletim = (nota: number | null): string =>
+  nota === null || !Number.isFinite(nota) ? 'INC' : nota.toFixed(2).replace('.', ',');
+
+export const formatarFrequenciaBoletim = (freq: number | null): string =>
+  freq === null || !Number.isFinite(freq) ? '—' : `${Math.round(freq)}%`;
+
+// ---- Imagem do brasão (JPEG real cadastrado) para PDF/DOCX ----
+
+interface ImagemJpeg { bytes: Uint8Array; largura: number; altura: number }
+
+function decodificarJpeg(dataUrl: string): ImagemJpeg | null {
+  const m = dataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  try {
+    const binario = atob(m[1]);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i += 1) bytes[i] = binario.charCodeAt(i);
+    // Dimensões no marcador SOF0/SOF2 do JPEG.
+    for (let i = 2; i + 9 < bytes.length; i += 1) {
+      if (bytes[i] !== 0xff) continue;
+      const marcador = bytes[i + 1];
+      if (marcador === 0xc0 || marcador === 0xc2) {
+        const altura = (bytes[i + 5] << 8) + bytes[i + 6];
+        const largura = (bytes[i + 7] << 8) + bytes[i + 8];
+        if (largura > 0 && altura > 0) return { bytes, largura, altura };
+      }
+      if (marcador === 0xd8 || marcador === 0x01 || (marcador >= 0xd0 && marcador <= 0xd7)) continue;
+      const tamanho = (bytes[i + 2] << 8) + bytes[i + 3];
+      i += tamanho + 1;
+    }
+  } catch { return null; }
+  return null;
+}
+
+// ---------------- PDF do boletim (A4 paisagem, tabela) ----------------
+
+export function gerarPdfBoletins(boletins: BoletimDados[]): Blob {
+  const LARGURA = 841.89;
+  const ALTURA = 595.28;
+  const MARGEM = 36;
+  const util = LARGURA - MARGEM * 2;
+  const paginas: Array<{ comandos: string; imagens: Array<{ nome: string; imagem: ImagemJpeg }> }> = [];
+
+  for (const boletim of boletins) {
+    const comandos: string[] = [];
+    const imagens: Array<{ nome: string; imagem: ImagemJpeg }> = [];
+    comandos.push('0.047 0.196 0.435 rg');
+    comandos.push(`0 ${ALTURA - 12} ${LARGURA} 12 re f`);
+    comandos.push('0.071 0.643 0.216 rg');
+    comandos.push(`0 ${ALTURA - 15} ${LARGURA} 3 re f`);
+
+    const escrever = (
+      textoLinha: string, x: number, y: number, tamanho: number,
+      negrito: boolean, cor = '0.08 0.1 0.16', alinhamento: 'esquerda' | 'centro' = 'esquerda',
+      larguraCelula = 0,
+    ) => {
+      const fonte = negrito ? '/F2' : '/F1';
+      const largura = larguraTexto(textoLinha, tamanho, negrito);
+      const posX = alinhamento === 'centro' ? x + (larguraCelula - largura) / 2 : x;
+      const escapado = winAnsi(textoLinha)
+        .map((b) => (b === 40 || b === 41 || b === 92 ? `\\${String.fromCharCode(b)}` : String.fromCharCode(b)))
+        .join('');
+      comandos.push(`BT ${fonte} ${tamanho} Tf ${cor} rg ${posX.toFixed(1)} ${y.toFixed(1)} Td (${escapado}) Tj ET`);
+    };
+    const retangulo = (x: number, y: number, largura: number, altura: number, cor: string) => {
+      comandos.push(`${cor} rg ${x.toFixed(1)} ${y.toFixed(1)} ${largura.toFixed(1)} ${altura.toFixed(1)} re f`);
+    };
+    const borda = (x: number, y: number, largura: number, altura: number) => {
+      comandos.push(`0.62 0.68 0.76 RG 0.6 w ${x.toFixed(1)} ${y.toFixed(1)} ${largura.toFixed(1)} ${altura.toFixed(1)} re S`);
+    };
+
+    // Cabeçalho da escola com brasão A e B nos lados.
+    const topo = ALTURA - 28;
+    const desenharBrasao = (dataUrl: string, nome: string, x: number) => {
+      const imagem = decodificarJpeg(dataUrl);
+      if (!imagem) return;
+      imagens.push({ nome, imagem });
+      const altura = 54;
+      const largura = Math.min(64, altura * (imagem.largura / imagem.altura));
+      comandos.push(`q ${largura.toFixed(1)} 0 0 ${altura} ${x.toFixed(1)} ${(topo - altura).toFixed(1)} cm /${nome} Do Q`);
+    };
+    desenharBrasao(boletim.escola.brasaoA, 'BrasaoA', MARGEM);
+    desenharBrasao(boletim.escola.brasaoB, 'BrasaoB', LARGURA - MARGEM - 64);
+
+    let y = topo - 14;
+    const centro = (textoLinha: string, tamanho: number, negrito: boolean, espaco: number) => {
+      escrever(textoLinha, MARGEM, y, tamanho, negrito, '0.08 0.1 0.16', 'centro', util);
+      y -= espaco;
+    };
+    if (boletim.escola.nome) centro(boletim.escola.nome, 14, true, 17);
+    const linhaEndereco = [
+      boletim.escola.endereco,
+      [boletim.escola.municipio, boletim.escola.uf].filter(Boolean).join(' - '),
+    ].filter(Boolean).join(' · ');
+    if (linhaEndereco) centro(linhaEndereco, 9.5, false, 13);
+    const linhaInep = [
+      boletim.escola.codigoInep ? `Código INEP: ${boletim.escola.codigoInep}` : '',
+      `Ano letivo: ${boletim.anoLetivo}`,
+    ].filter(Boolean).join(' · ');
+    centro(linhaInep, 9.5, false, 13);
+    y -= 4;
+    centro('BOLETIM ESCOLAR', 15, true, 22);
+
+    // Identificação do aluno.
+    const identificacao: Array<[string, string]> = [
+      ['Aluno', boletim.alunoNome],
+      ['Data de nascimento', boletim.alunoNascimento || 'Não informado'],
+      ['ID matrícula', boletim.idMatricula || 'Não informado'],
+      ['Turma', boletim.turmaNome],
+      ['Ano letivo', String(boletim.anoLetivo)],
+      ['Etapa agregada', boletim.etapaAgregada || 'Não informado'],
+      ['Turno', boletim.turno || 'Não informado'],
+      ['Situação letiva', boletim.situacaoLetiva],
+      ['Situação final', boletim.situacaoFinal],
+    ];
+    const colunasId = 3;
+    const larguraId = util / colunasId;
+    identificacao.forEach(([rotulo, valor], indice) => {
+      const x = MARGEM + (indice % colunasId) * larguraId;
+      const linhaY = y - Math.floor(indice / colunasId) * 15;
+      escrever(`${rotulo}: `, x, linhaY, 9, true);
+      escrever(valor, x + larguraTexto(`${rotulo}: `, 9, true), linhaY, 9, false);
+    });
+    y -= Math.ceil(identificacao.length / colunasId) * 15 + 10;
+
+    // Tabela: disciplina, períodos N/F/%Freq, Avaliação/Situação.
+    const nPeriodos = boletim.periodos.length;
+    const larguraDisciplina = 118;
+    const larguraSituacao = 92;
+    const larguraMedia = 52;
+    const larguraFreqTotal = 58;
+    const larguraPeriodo = (util - larguraDisciplina - larguraSituacao
+      - larguraMedia - larguraFreqTotal) / Math.max(nPeriodos, 1);
+    const sub = larguraPeriodo / 3;
+    const alturaCabecalho = 30;
+    const alturaLinha = 16;
+
+    retangulo(MARGEM, y - alturaCabecalho, util, alturaCabecalho, '0.047 0.196 0.435');
+    escrever('Disciplina', MARGEM + 4, y - 19, 9, true, '1 1 1');
+    boletim.periodos.forEach((periodo, i) => {
+      const x = MARGEM + larguraDisciplina + i * larguraPeriodo;
+      const nome = periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome;
+      escrever(nome, x, y - 12, 8, true, '1 1 1', 'centro', larguraPeriodo);
+      ['N', 'F', '% Freq'].forEach((rotulo, j) => {
+        escrever(rotulo, x + j * sub, y - 24, 7.5, true, '1 1 1', 'centro', sub);
+      });
+    });
+    const xAvaliacao = MARGEM + larguraDisciplina + nPeriodos * larguraPeriodo;
+    escrever('Avaliação / Situação', xAvaliacao, y - 12, 8, true, '1 1 1', 'centro',
+      larguraMedia + larguraFreqTotal + larguraSituacao);
+    escrever('Média', xAvaliacao, y - 24, 7.5, true, '1 1 1', 'centro', larguraMedia);
+    escrever('% Freq Total', xAvaliacao + larguraMedia, y - 24, 7.5, true, '1 1 1', 'centro', larguraFreqTotal);
+    escrever('Situação', xAvaliacao + larguraMedia + larguraFreqTotal, y - 24, 7.5, true, '1 1 1', 'centro', larguraSituacao);
+    borda(MARGEM, y - alturaCabecalho, util, alturaCabecalho);
+    y -= alturaCabecalho;
+
+    const corSituacao: Record<LinhaBoletim['situacao'], string> = {
+      AP: '0.071 0.643 0.216', RC: '0.72 0.53 0.04', RF: '0.85 0.42 0.05',
+      RP: '0.8 0.1 0.1', INC: '0.42 0.45 0.5',
+    };
+    boletim.linhas.forEach((linha, indice) => {
+      const topoLinha = y;
+      if (indice % 2 === 1) retangulo(MARGEM, topoLinha - alturaLinha, util, alturaLinha, '0.94 0.96 0.98');
+      borda(MARGEM, topoLinha - alturaLinha, util, alturaLinha);
+      const textoY = topoLinha - 11.5;
+      escrever(linha.disciplina, MARGEM + 4, textoY, 8.5, false);
+      linha.celulas.forEach((celula, i) => {
+        const x = MARGEM + larguraDisciplina + i * larguraPeriodo;
+        escrever(formatarNotaBoletim(celula.nota), x, textoY, 8.5, celula.nota !== null,
+          celula.nota === null ? '0.42 0.45 0.5' : '0.08 0.1 0.16', 'centro', sub);
+        escrever(celula.faltas === null ? '—' : String(celula.faltas), x + sub, textoY, 8.5, false,
+          '0.08 0.1 0.16', 'centro', sub);
+        escrever(formatarFrequenciaBoletim(celula.frequencia), x + 2 * sub, textoY, 8.5, false,
+          '0.08 0.1 0.16', 'centro', sub);
+      });
+      escrever(formatarNotaBoletim(linha.media), xAvaliacao, textoY, 8.5, linha.media !== null,
+        linha.media === null ? '0.42 0.45 0.5' : '0.08 0.1 0.16', 'centro', larguraMedia);
+      escrever(formatarFrequenciaBoletim(linha.frequenciaTotal), xAvaliacao + larguraMedia,
+        textoY, 8.5, false, '0.08 0.1 0.16', 'centro', larguraFreqTotal);
+      escrever(linha.situacaoTexto, xAvaliacao + larguraMedia + larguraFreqTotal, textoY,
+        8.5, true, corSituacao[linha.situacao], 'centro', larguraSituacao);
+      y -= alturaLinha;
+    });
+
+    y -= 16;
+    escrever('N: Nota · F: Faltas · INC: período sem nota oficial lançada.',
+      MARGEM, y, 8.5, false, '0.35 0.38 0.44');
+    y -= 22;
+    const localData = [
+      [boletim.escola.municipio, boletim.escola.uf].filter(Boolean).join(' - '),
+      dataExtenso(boletim.dataEmissao),
+    ].filter(Boolean).join(', ');
+    escrever(`${localData}.`, MARGEM, y, 9.5, false, '0.08 0.1 0.16', 'centro', util);
+    y -= 18;
+    escrever(boletim.codigoVerificacao
+      ? `Autenticidade: ${boletim.codigoVerificacao} | ${boletim.urlValidacao}`
+      : 'Autenticidade: código gerado ao emitir o documento.',
+    MARGEM, y, 8.5, false, '0.35 0.38 0.44', 'centro', util);
+
+    paginas.push({ comandos: comandos.join('\n'), imagens });
+  }
+
+  const objetos: Array<string | Uint8Array> = [];
+  const adicionar = (conteudo: string | Uint8Array) => { objetos.push(conteudo); return objetos.length; };
+  const fonteNormal = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const fonteNegrito = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const idsPaginas: number[] = [];
+  for (const pagina of paginas) {
+    const recursosImagens: string[] = [];
+    for (const { nome, imagem } of pagina.imagens) {
+      const cabecalho = `<< /Type /XObject /Subtype /Image /Width ${imagem.largura} `
+        + `/Height ${imagem.altura} /ColorSpace /DeviceRGB /BitsPerComponent 8 `
+        + `/Filter /DCTDecode /Length ${imagem.bytes.length} >>\nstream\n`;
+      const rodape = '\nendstream';
+      const corpo = new Uint8Array(cabecalho.length + imagem.bytes.length + rodape.length);
+      corpo.set(winAnsi(cabecalho), 0);
+      corpo.set(imagem.bytes, cabecalho.length);
+      corpo.set(winAnsi(rodape), cabecalho.length + imagem.bytes.length);
+      recursosImagens.push(`/${nome} ${adicionar(corpo)} 0 R`);
+    }
+    const bytes = winAnsi(pagina.comandos);
+    const fluxo = bytes.map((b) => String.fromCharCode(b)).join('');
+    const idConteudo = adicionar(`<< /Length ${bytes.length} >>\nstream\n${fluxo}\nendstream`);
+    idsPaginas.push(adicionar(
+      `<< /Type /Page /Parent PAGINAS 0 R /MediaBox [0 0 ${LARGURA} ${ALTURA}] `
+      + `/Resources << /Font << /F1 ${fonteNormal} 0 R /F2 ${fonteNegrito} 0 R >> `
+      + (recursosImagens.length ? `/XObject << ${recursosImagens.join(' ')} >> ` : '')
+      + `>> /Contents ${idConteudo} 0 R >>`,
+    ));
+  }
+  const idPaginas = adicionar(
+    `<< /Type /Pages /Kids [${idsPaginas.map((id) => `${id} 0 R`).join(' ')}] /Count ${idsPaginas.length} >>`,
+  );
+  const idCatalogo = adicionar(`<< /Type /Catalog /Pages ${idPaginas} 0 R >>`);
+
+  const partes: Uint8Array[] = [];
+  let tamanho = 0;
+  const empurrar = (bytes: Uint8Array) => { partes.push(bytes); tamanho += bytes.length; };
+  empurrar(new Uint8Array(winAnsi('%PDF-1.4\n')));
+  const deslocamentos: number[] = [];
+  objetos.forEach((objeto, indice) => {
+    deslocamentos.push(tamanho);
+    empurrar(new Uint8Array(winAnsi(`${indice + 1} 0 obj\n`)));
+    if (typeof objeto === 'string') {
+      empurrar(new Uint8Array(winAnsi(objeto.replace('PAGINAS', String(idPaginas)))));
+    } else {
+      empurrar(objeto);
+    }
+    empurrar(new Uint8Array(winAnsi('\nendobj\n')));
+  });
+  const inicioXref = tamanho;
+  let xref = `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+  for (const deslocamento of deslocamentos) {
+    xref += `${String(deslocamento).padStart(10, '0')} 00000 n \n`;
+  }
+  xref += `trailer\n<< /Size ${objetos.length + 1} /Root ${idCatalogo} 0 R >>\nstartxref\n${inicioXref}\n%%EOF`;
+  empurrar(new Uint8Array(winAnsi(xref)));
+  return new Blob(partes as BlobPart[], { type: 'application/pdf' });
+}
+
+// ---------------- DOCX do boletim (A4 paisagem, tabela) ----------------
+
+export function gerarDocxBoletins(boletins: BoletimDados[]): Blob {
+  const paragrafo = (
+    textoParagrafo: string,
+    opcoes: { tamanho: number; negrito?: boolean; alinhamento?: string; cor?: string; depois?: number },
+  ) => '<w:p><w:pPr>'
+    + `<w:jc w:val="${opcoes.alinhamento ?? 'center'}"/>`
+    + `<w:spacing w:after="${opcoes.depois ?? 60}" w:line="300" w:lineRule="auto"/>`
+    + '</w:pPr><w:r><w:rPr>'
+    + '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>'
+    + (opcoes.negrito ? '<w:b/>' : '')
+    + (opcoes.cor ? `<w:color w:val="${opcoes.cor}"/>` : '')
+    + `<w:sz w:val="${opcoes.tamanho * 2}"/>`
+    + '</w:rPr>'
+    + `<w:t xml:space="preserve">${escaparXml(textoParagrafo)}</w:t>`
+    + '</w:r></w:p>';
+
+  const corDocx: Record<LinhaBoletim['situacao'], string> = {
+    AP: '12A437', RC: 'B8860B', RF: 'D96C06', RP: 'CC1A1A', INC: '6B7280',
+  };
+  const celula = (
+    textoCelula: string,
+    opcoes: { negrito?: boolean; cor?: string; fundo?: string; alinhamento?: string } = {},
+  ) => '<w:tc><w:tcPr>'
+    + (opcoes.fundo ? `<w:shd w:fill="${opcoes.fundo}"/>` : '')
+    + '<w:tcBorders>'
+    + ['top', 'left', 'bottom', 'right'].map((lado) =>
+      `<w:${lado} w:val="single" w:sz="4" w:color="9EADBF"/>`).join('')
+    + '</w:tcBorders></w:tcPr>'
+    + paragrafo(textoCelula, {
+      tamanho: 9, negrito: opcoes.negrito, cor: opcoes.cor,
+      alinhamento: opcoes.alinhamento ?? 'center', depois: 20,
+    })
+    + '</w:tc>';
+
+  // Brasões reais como mídia do DOCX, um arquivo por imagem distinta.
+  const midias: Array<{ nome: string; bytes: Uint8Array; relId: string }> = [];
+  const relPorDataUrl = new Map<string, string>();
+  const registrarBrasao = (dataUrl: string): string => {
+    if (!dataUrl) return '';
+    const existente = relPorDataUrl.get(dataUrl);
+    if (existente) return existente;
+    const imagem = decodificarJpeg(dataUrl);
+    if (!imagem) return '';
+    const relId = `rIdBrasao${midias.length + 1}`;
+    midias.push({ nome: `word/media/brasao${midias.length + 1}.jpg`, bytes: imagem.bytes, relId });
+    relPorDataUrl.set(dataUrl, relId);
+    return relId;
+  };
+  const desenhoBrasao = (relId: string) => '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
+    + '<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+    + '<wp:extent cx="914400" cy="914400"/>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+    + '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:nvPicPr><pic:cNvPr id="1" name="brasao"/><pic:cNvPicPr/></pic:nvPicPr>'
+    + `<pic:blipFill><a:blip r:embed="${relId}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm>'
+    + '<a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>'
+    + '</wp:inline></w:drawing></w:r></w:p>';
+
+  const corpo: string[] = [];
+  boletins.forEach((boletim, indice) => {
+    if (indice > 0) corpo.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    const relA = registrarBrasao(boletim.escola.brasaoA);
+    const relB = registrarBrasao(boletim.escola.brasaoB);
+    const cabecalhoCentro = [
+      boletim.escola.nome
+        ? paragrafo(boletim.escola.nome, { tamanho: 14, negrito: true, depois: 20 }) : '',
+      paragrafo([
+        boletim.escola.endereco,
+        [boletim.escola.municipio, boletim.escola.uf].filter(Boolean).join(' - '),
+      ].filter(Boolean).join(' · '), { tamanho: 10, depois: 20 }),
+      paragrafo([
+        boletim.escola.codigoInep ? `Código INEP: ${boletim.escola.codigoInep}` : '',
+        `Ano letivo: ${boletim.anoLetivo}`,
+      ].filter(Boolean).join(' · '), { tamanho: 10, depois: 20 }),
+    ].join('');
+    corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tr>'
+      + `<w:tc>${relA ? desenhoBrasao(relA) : paragrafo('', { tamanho: 10 })}</w:tc>`
+      + `<w:tc>${cabecalhoCentro}</w:tc>`
+      + `<w:tc>${relB ? desenhoBrasao(relB) : paragrafo('', { tamanho: 10 })}</w:tc>`
+      + '</w:tr></w:tbl>');
+    corpo.push(paragrafo('BOLETIM ESCOLAR', { tamanho: 15, negrito: true, depois: 120 }));
+
+    const identificacao: Array<[string, string]> = [
+      ['Aluno', boletim.alunoNome],
+      ['Data de nascimento', boletim.alunoNascimento || 'Não informado'],
+      ['ID matrícula', boletim.idMatricula || 'Não informado'],
+      ['Turma', boletim.turmaNome],
+      ['Ano letivo', String(boletim.anoLetivo)],
+      ['Etapa agregada', boletim.etapaAgregada || 'Não informado'],
+      ['Turno', boletim.turno || 'Não informado'],
+      ['Situação letiva', boletim.situacaoLetiva],
+      ['Situação final', boletim.situacaoFinal],
+    ];
+    corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>');
+    for (let i = 0; i < identificacao.length; i += 3) {
+      corpo.push('<w:tr>' + identificacao.slice(i, i + 3).map(([rotulo, valor]) =>
+        celula(`${rotulo}: ${valor}`, { alinhamento: 'left' })).join('') + '</w:tr>');
+    }
+    corpo.push('</w:tbl>');
+
+    const cabecalho = ['Disciplina'];
+    for (const periodo of boletim.periodos) {
+      cabecalho.push(
+        `${periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome} N`,
+        `${periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome} F`,
+        `${periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome} % Freq`,
+      );
+    }
+    cabecalho.push('Média', '% Freq Total', 'Situação');
+    corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>');
+    corpo.push('<w:tr>' + cabecalho.map((titulo) =>
+      celula(titulo, { negrito: true, cor: 'FFFFFF', fundo: '0C326F' })).join('') + '</w:tr>');
+    for (const linha of boletim.linhas) {
+      const celulas = [celula(linha.disciplina, { alinhamento: 'left' })];
+      for (const celulaPeriodo of linha.celulas) {
+        celulas.push(celula(formatarNotaBoletim(celulaPeriodo.nota), {
+          negrito: celulaPeriodo.nota !== null,
+          cor: celulaPeriodo.nota === null ? '6B7280' : undefined,
+        }));
+        celulas.push(celula(celulaPeriodo.faltas === null ? '—' : String(celulaPeriodo.faltas)));
+        celulas.push(celula(formatarFrequenciaBoletim(celulaPeriodo.frequencia)));
+      }
+      celulas.push(celula(formatarNotaBoletim(linha.media), {
+        negrito: linha.media !== null,
+        cor: linha.media === null ? '6B7280' : undefined,
+      }));
+      celulas.push(celula(formatarFrequenciaBoletim(linha.frequenciaTotal)));
+      celulas.push(celula(linha.situacaoTexto, { negrito: true, cor: corDocx[linha.situacao] }));
+      corpo.push(`<w:tr>${celulas.join('')}</w:tr>`);
+    }
+    corpo.push('</w:tbl>');
+    corpo.push(paragrafo('N: Nota · F: Faltas · INC: período sem nota oficial lançada.',
+      { tamanho: 9, alinhamento: 'left', cor: '595959', depois: 120 }));
+    const localData = [
+      [boletim.escola.municipio, boletim.escola.uf].filter(Boolean).join(' - '),
+      dataExtenso(boletim.dataEmissao),
+    ].filter(Boolean).join(', ');
+    corpo.push(paragrafo(`${localData}.`, { tamanho: 10, depois: 60 }));
+    corpo.push(paragrafo(boletim.codigoVerificacao
+      ? `Autenticidade: ${boletim.codigoVerificacao} | ${boletim.urlValidacao}`
+      : 'Autenticidade: código gerado ao emitir o documento.',
+    { tamanho: 9, cor: '595959', depois: 20 }));
+  });
+
+  const documentoXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    + corpo.join('')
+    + '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
+    + '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>'
+    + '</w:body></w:document>';
+  const tiposXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Default Extension="jpg" ContentType="image/jpeg"/>'
+    + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    + '</Types>';
+  const relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+    + '</Relationships>';
+  const relsDocumentoXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + midias.map((m) => `<Relationship Id="${m.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${m.nome.replace('word/', '')}"/>`).join('')
+    + '</Relationships>';
+  return zipArmazenado([
+    { nome: '[Content_Types].xml', conteudo: tiposXml },
+    { nome: '_rels/.rels', conteudo: relsXml },
+    { nome: 'word/document.xml', conteudo: documentoXml },
+    { nome: 'word/_rels/document.xml.rels', conteudo: relsDocumentoXml },
+    ...midias.map((m) => ({ nome: m.nome, conteudo: m.bytes })),
   ]);
 }
