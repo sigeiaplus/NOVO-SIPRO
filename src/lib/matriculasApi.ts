@@ -2,7 +2,7 @@ import { Matricula, SituacaoMatricula, ImportPreviewItem, ImportPreviewSummary, 
 import { Student } from '../types/student';
 import { getSupabaseClient } from './supabase';
 import { resolveTurmaName, isTurmaId } from '../utils/codeAndDateUtils';
-import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
+import { anoLetivoSelecionado, periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 
 const STORAGE_KEYS = {
   MATRICULAS: 'sipro_matriculas_v1',
@@ -49,21 +49,28 @@ export interface SchoolTurmaOption {
 /**
  * Fetch list of available turmas for the given school
  */
-export async function fetchTurmasDaEscola(escolaId: string, _allStudents: Student[] = []): Promise<SchoolTurmaOption[]> {
-  // Só turmas reais da escola conectada. Sem turma simulada/padrão.
+export async function fetchTurmasDaEscola(
+  escolaId: string,
+  _allStudents: Student[] = [],
+): Promise<{ data: SchoolTurmaOption[]; error: string | null }> {
+  // Só turmas reais da escola conectada, no ano letivo escolhido.
+  // Sem turma simulada/padrão. Colunas reais de `turmas`: não existe
+  // coluna `etapa` (é etapa_ensino/ano_serie); pedir coluna que não
+  // existe fazia o banco recusar e a tela mostrar 0 turmas.
   const client = getSupabaseClient();
-  if (!client || !escolaId) return [];
+  if (!client || !escolaId) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   let consulta = client
     .from('turmas')
-    .select('id, nome, codigo, etapa, etapa_ensino, ano_serie, nivel, turno, escola_id, periodo_letivo_id')
+    .select('id, nome, codigo, etapa_ensino, ano_serie, nivel, turno, escola_id, periodo_letivo_id')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
   const { data, error } = await consulta.order('nome');
-  if (error || !data) return [];
+  if (error || !data) return { data: [], error: 'Erro ao carregar as turmas da escola. Tente novamente.' };
   const seen = new Set<string>();
-  return data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))
-    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.ano_serie || t.etapa_ensino || t.etapa || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: t.ano_serie || t.etapa_ensino || t.etapa || null, nivel: t.nivel || null, turno: t.turno || null }));
+  const turmas = data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))
+    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.ano_serie || t.etapa_ensino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: t.ano_serie || t.etapa_ensino || null, nivel: t.nivel || null, turno: t.turno || null }));
+  return { data: turmas, error: null };
 }
 
 /**
@@ -76,7 +83,7 @@ export async function fetchMatriculas(
   const mapById = new Map<string, Matricula>();
 
   // Load school turmas to resolve IDs to real names
-  const dbTurmas = await fetchTurmasDaEscola(escolaId, allStudents);
+  const { data: dbTurmas } = await fetchTurmasDaEscola(escolaId, allStudents);
 
   // 1. Try fetching from Supabase
   const client = getSupabaseClient();
@@ -179,7 +186,9 @@ export async function fetchMatriculas(
       const derivedMat: Matricula = {
         id: `mat-std-${s.id}`,
         alunoId: s.id,
-        anoLetivo: s.matricula?.anoLetivo ? Number(s.matricula.anoLetivo) : 2026,
+        anoLetivo: dbTurmas.some((t) => t.id === s.matricula?.turmaId) && anoLetivoSelecionado(escolaId)
+          ? anoLetivoSelecionado(escolaId)
+          : s.matricula?.anoLetivo ? Number(s.matricula.anoLetivo) : anoLetivoSelecionado(escolaId) || new Date().getFullYear(),
         turmaId: s.matricula?.turmaId || '',
         turmaNome: resolveTurmaName(s.matricula?.turma, s.matricula?.turmaId, dbTurmas),
         serie: s.matricula?.anoSeriePretendida || s.matricula?.etapaModalidade || '1º Ano - Ensino Fundamental I',
@@ -283,7 +292,8 @@ export async function saveMatricula(
   if (!isUuid(matricula.alunoId)) return { success: false, error: 'Aluno ainda não foi salvo no banco. Matrícula não foi salva.' };
   let turmaId: string | null = null;
   if (matricula.turmaId) {
-    const reais = await fetchTurmasDaEscola(escolaId);
+    const { data: reais, error: erroTurmas } = await fetchTurmasDaEscola(escolaId);
+    if (erroTurmas) return { success: false, error: erroTurmas };
     const turma = reais.find((t) => t.id === matricula.turmaId);
     if (!turma) return { success: false, error: 'Turma não pertence a esta escola. Matrícula não foi salva.' };
     turmaId = turma.id;

@@ -26,7 +26,8 @@ import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatric
 import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
-import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
+import { fetchAlunosEncerradosComErro } from '../../lib/encerradosApi';
+import { situacaoMatriculaEfetiva } from '../../lib/matriculasContagem';
 import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
 interface MatriculasListProps {
@@ -110,19 +111,34 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
   // School turmas loaded from database/config
   const [dbTurmas, setDbTurmas] = useState<SchoolTurmaOption[]>([]);
+  const [erroTurmas, setErroTurmas] = useState<string | null>(null);
+  const [recarregarTurmas, setRecarregarTurmas] = useState(0);
 
   useEffect(() => {
-    fetchTurmasDaEscola(activeSchool.id, allStudents).then((t) => setDbTurmas(t));
-  }, [activeSchool.id, allStudents]);
+    let ativo = true;
+    fetchTurmasDaEscola(activeSchool.id, allStudents).then(({ data, error }) => {
+      if (!ativo) return;
+      setDbTurmas(data);
+      setErroTurmas(error);
+    });
+    return () => { ativo = false; };
+  }, [activeSchool.id, allStudents, recarregarTurmas]);
 
   // Turmas da escola em Matrículas: filtro código/etapa/nível/turno, card clicável
   const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(dbTurmas);
   const [turmaSelecionadaId, setTurmaSelecionadaId] = useState('');
   const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
+  const [erroEncerrados, setErroEncerrados] = useState<string | null>(null);
   useEffect(() => {
-    fetchAlunosEncerrados(activeSchool.id).then(setAlunosEncerrados);
-  }, [activeSchool.id]);
+    let ativo = true;
+    fetchAlunosEncerradosComErro(activeSchool.id).then(({ data, error }) => {
+      if (!ativo) return;
+      setAlunosEncerrados(data);
+      setErroEncerrados(error);
+    });
+    return () => { ativo = false; };
+  }, [activeSchool.id, recarregarTurmas]);
 
   // Extract unique filter options dynamically from records and school turmas
   const anosLetivosDisponiveis = useMemo(() => {
@@ -167,7 +183,8 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       if (filters.serie !== 'TODAS' && m.serie !== filters.serie) {
         return false;
       }
-      if (filters.situacao !== 'TODAS' && m.situacao !== filters.situacao) {
+      if (filters.situacao !== 'TODAS' &&
+          situacaoMatriculaEfetiva(m.situacao, alunosEncerrados.has(m.alunoId)) !== filters.situacao) {
         return false;
       }
       if (filters.nomeAluno.trim()) {
@@ -192,7 +209,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
       return true;
     });
-  }, [matriculas, filters, podeBuscarAluno, filtroNascimento, filtroFiliacao, allStudents, turmaSelecionadaId, dbTurmas]);
+  }, [matriculas, filters, podeBuscarAluno, filtroNascimento, filtroFiliacao, allStudents, turmaSelecionadaId, dbTurmas, alunosEncerrados]);
 
   // Paginated matrículas
   const totalPages = Math.ceil(filteredMatriculas.length / itemsPerPage) || 1;
@@ -290,7 +307,15 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
           <TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} />
         </div>
         <FiltroTurmas filtro={filtroTurmas} />
-        {turmasFiltradas.length === 0 ? (
+        {(erroTurmas || erroEncerrados) ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+            <p className="text-xs font-bold text-red-800">{erroTurmas || erroEncerrados}</p>
+            <button type="button" onClick={() => setRecarregarTurmas((n) => n + 1)}
+              className="cursor-pointer rounded-lg bg-[#0C326F] px-3 py-1.5 text-[11px] font-extrabold text-white">
+              Tentar de novo
+            </button>
+          </div>
+        ) : turmasFiltradas.length === 0 ? (
           <p className="text-xs font-semibold text-slate-500">Nenhuma turma encontrada para esse filtro.</p>
         ) : (
           <div className={classeLayoutTurmas(layoutTurmas)}>

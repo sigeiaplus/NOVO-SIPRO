@@ -17,6 +17,9 @@ import { School as SchoolType, SiproUser, Student } from '../types/student';
 import { fetchTurmasFromSupabase, isSupabaseReady } from '../lib/supabase';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from '../lib/pendenciasInicioApi';
 import { CarregandoPadrao } from './ui/CarregandoPadrao';
+import { fetchAlunosEncerradosComErro } from '../lib/encerradosApi';
+import { resumoMatriculasAno } from '../lib/matriculasContagem';
+import { periodoAnoLetivoSelecionado } from '../lib/anoLetivoFiltro';
 
 interface InicioDashboardProps {
   activeSchool: SchoolType;
@@ -31,8 +34,15 @@ interface InicioDashboardProps {
 
 // Resultado guardado por escola: voltar ao Início não recarrega nem
 // repete a tela de carregamento; só busca de novo se trocar de escola.
+interface ContagemInicio {
+  totalTurmas: number;
+  totalAlunos: number;
+  matriculasAtivas: number;
+  encerrados: Set<string>;
+}
+
 const cacheInicio = new Map<string, {
-  totalTurmas: number | null;
+  contagem: ContagemInicio | null;
   pendEnc: PendenciasEncerramentoInicio | null;
 }>();
 
@@ -56,74 +66,82 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   onNavigate,
   dadosIniciais = null,
 }) => {
-  const fonteInicial = dadosIniciais ?? cacheInicio.get(activeSchool.id) ?? null;
-  // Turmas abertas da escola ativa, pela mesma consulta já usada nas
-  // telas de avaliação/frequência. Sem número inventado: se não carregar,
-  // o card mostra "--".
-  const [totalTurmas, setTotalTurmas] = useState<number | null>(fonteInicial?.totalTurmas ?? null);
-  const [pendEnc, setPendEnc] = useState<PendenciasEncerramentoInicio | null>(fonteInicial?.pendEnc ?? null);
-  const [pendCarregando, setPendCarregando] = useState(!fonteInicial);
+  // Conta do ano letivo escolhido no cabeçalho: turmas desse ano,
+  // alunos enturmados nelas e matrículas ativas (enturmado e não
+  // encerrado) — a mesma conta da tela de Matrículas. Cache por
+  // escola + ano: trocar o ano não mistura 2026 com 2027.
+  const chaveCache = `${activeSchool.id}|${periodoAnoLetivoSelecionado(activeSchool.id)}`;
+  const fonteInicial = cacheInicio.get(chaveCache) ?? null;
+  const [contagem, setContagem] = useState<ContagemInicio | null>(fonteInicial?.contagem ?? null);
+  const [pendEnc, setPendEnc] = useState<PendenciasEncerramentoInicio | null>(
+    fonteInicial?.pendEnc ?? dadosIniciais?.pendEnc ?? null,
+  );
+  const [pendCarregando, setPendCarregando] = useState(!fonteInicial && !dadosIniciais);
   const [turmasCarregando, setTurmasCarregando] = useState<boolean>(!fonteInicial);
 
   useEffect(() => {
-    // Já veio da carga inicial do App ou do guardado: abre pronto,
-    // sem segundo carregamento e sem buscar de novo.
-    const fonte = dadosIniciais ?? cacheInicio.get(activeSchool.id) ?? null;
+    const fonte = cacheInicio.get(chaveCache) ?? null;
     if (fonte) {
-      cacheInicio.set(activeSchool.id, fonte);
-      setTotalTurmas(fonte.totalTurmas);
+      setContagem(fonte.contagem);
       setPendEnc(fonte.pendEnc);
       setPendCarregando(false);
       setTurmasCarregando(false);
       return;
     }
     let isMounted = true;
-    setPendCarregando(true);
+    setPendCarregando(!dadosIniciais);
     setTurmasCarregando(true);
     Promise.all([
       isSupabaseReady()
         ? fetchTurmasFromSupabase(activeSchool.id).catch(() => null)
         : Promise.resolve(null),
-      fetchPendenciasEncerramentoInicio(activeSchool.id).catch(() => null),
-    ]).then(([turmasRes, pendRes]) => {
+      fetchAlunosEncerradosComErro(activeSchool.id).catch(() => null),
+      dadosIniciais
+        ? Promise.resolve(dadosIniciais.pendEnc)
+        : fetchPendenciasEncerramentoInicio(activeSchool.id).catch(() => null),
+    ]).then(([turmasRes, encRes, pendRes]) => {
       if (!isMounted) return;
-      const dados = {
-        totalTurmas: !turmasRes || turmasRes.error ? null : turmasRes.data.length,
-        pendEnc: pendRes,
-      };
-      cacheInicio.set(activeSchool.id, dados);
-      setTotalTurmas(dados.totalTurmas);
-      setPendEnc(dados.pendEnc);
+      let novaContagem: ContagemInicio | null = null;
+      if (turmasRes && !turmasRes.error && encRes && !encRes.error) {
+        const enturmados = turmasRes.data.flatMap((t: any) => t.alunosIds ?? []);
+        const resumoAno = resumoMatriculasAno(enturmados, encRes.data);
+        novaContagem = {
+          totalTurmas: turmasRes.data.length,
+          totalAlunos: resumoAno.totalAlunos,
+          matriculasAtivas: resumoAno.matriculasAtivas,
+          encerrados: encRes.data,
+        };
+      }
+      const dados = { contagem: novaContagem, pendEnc: pendRes };
+      cacheInicio.set(chaveCache, dados);
+      setContagem(novaContagem);
+      setPendEnc(pendRes);
       setPendCarregando(false);
       setTurmasCarregando(false);
     });
     return () => { isMounted = false; };
-  }, [activeSchool.id, dadosIniciais]);
+  }, [activeSchool.id, chaveCache, dadosIniciais]);
+
+  const totalTurmas = contagem?.totalTurmas ?? null;
 
   // Contagens reais a partir dos alunos já carregados, só da escola ativa.
   const resumo = useMemo(() => {
     const daEscola = students.filter((s) => s.escolaAtualId === activeSchool.id);
-    const matriculasAtivas = daEscola.filter((s) =>
-      s.matricula
-        ? s.matricula.situacaoMatricula === 'Ativa'
-        : s.situacaoCadastral === 'Ativo'
-    ).length;
-    const pendentes = daEscola.filter((s) => s.situacaoCadastral === 'Pendente');
+    const encerrados = contagem?.encerrados ?? new Set<string>();
+    const pendentes = daEscola.filter((s) => s.situacaoCadastral === 'Pendente' && !encerrados.has(s.id));
     const semEnturmacao = daEscola.filter(
       (s) =>
-        s.situacaoCadastral === 'Ativo' && !s.matricula?.turmaId && !s.matricula?.turma
+        s.situacaoCadastral === 'Ativo' && !encerrados.has(s.id) && !s.matricula?.turmaId && !s.matricula?.turma
     );
     // Pendência é aluno pendente OU ativo sem enturmação, sem contar
     // o mesmo aluno duas vezes.
     const comPendencia = new Set([...pendentes, ...semEnturmacao].map((s) => s.id));
     return {
-      totalAlunos: daEscola.length,
-      matriculasAtivas,
       pendentes: pendentes.length,
       semEnturmacao: semEnturmacao.length,
       totalPendencias: comPendencia.size,
     };
-  }, [students, activeSchool.id]);
+  }, [students, activeSchool.id, contagem]);
 
   // Encerramento só vira pendência na janela de 7 dias antes do fim
   // do ano letivo; fora dela, turma não encerrada não conta.
@@ -138,7 +156,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
   const cardsResumo = [
     {
       titulo: 'Total de Alunos',
-      valor: String(resumo.totalAlunos),
+      valor: turmasCarregando ? '...' : contagem ? String(contagem.totalAlunos) : '--',
       icon: Users,
       iconClass: 'bg-sky-100 text-sky-800',
       hoverClass: 'hover:border-sky-300',
@@ -146,7 +164,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
     },
     {
       titulo: 'Matrículas Ativas',
-      valor: String(resumo.matriculasAtivas),
+      valor: turmasCarregando ? '...' : contagem ? String(contagem.matriculasAtivas) : '--',
       icon: GraduationCap,
       iconClass: 'bg-emerald-100 text-emerald-800',
       hoverClass: 'hover:border-emerald-300',

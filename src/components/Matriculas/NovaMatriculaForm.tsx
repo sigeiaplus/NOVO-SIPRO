@@ -119,8 +119,9 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
   const [schoolTurmas, setSchoolTurmas] = useState<SchoolTurmaOption[]>([]);
 
   React.useEffect(() => {
-    fetchTurmasDaEscola(activeSchool.id, allStudents).then((turmas) => {
-      setSchoolTurmas(turmas);
+    fetchTurmasDaEscola(activeSchool.id, allStudents).then(({ data, error }) => {
+      setSchoolTurmas(data);
+      if (error) setFormError(error);
     });
   }, [activeSchool.id, allStudents]);
 
