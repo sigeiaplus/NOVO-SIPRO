@@ -38,9 +38,6 @@ async function chamarFuncao(body: Record<string, unknown>) {
       const corpo = await (error as any)?.context?.json?.();
       if (corpo?.erro) msg = String(corpo.erro);
     } catch {}
-    if (/not found|404|failed to send/i.test(msg)) {
-      return { data: null, error: 'Matrículas ainda dependem da migration e da função no servidor aprovadas. Nada foi salvo pela metade.' };
-    }
     return { data: null, error: limparMensagemTecnica(msg) || 'Erro ao comunicar com o servidor. Tente novamente.' };
   }
   if (data?.erro) return { data: null, error: String(data.erro) };

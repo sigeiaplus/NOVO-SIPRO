@@ -201,6 +201,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
   const [salvando, setSalvando] = useState(false);
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [contagens, setContagens] = useState<Map<string, ContagensTurma>>(new Map());
+  const [erroContagens, setErroContagens] = useState<string | null>(null);
   const [enderecoEscola, setEnderecoEscola] = useState<EnderecoTurma>(enderecoVazio());
 
   const carregar = useCallback(async () => {
@@ -216,6 +217,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
     setProgramas(p.data);
     setServidores(sv.data);
     setContagens(new Map(ct.data.map((c) => [c.turmaId, c])));
+    setErroContagens(ct.error);
+    setErroContagens(ct.error);
     setEnderecoEscola(end);
     if (t.error) mostrarToast(t.error, 'error');
     if (p.error) mostrarToast(p.error, 'error');
@@ -699,7 +702,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   </div>
                 ) : (
                   <p className="text-xs font-semibold text-slate-600">
-                    Contagens indisponíveis agora; nada é digitado aqui.
+                    {erroContagens || 'Sem alunos enturmados nesta turma neste ano.'} Nada é digitado aqui.
                   </p>
                 )}
               </div>

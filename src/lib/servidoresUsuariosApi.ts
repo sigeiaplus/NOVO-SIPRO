@@ -174,13 +174,12 @@ async function chamarFuncao(body: Record<string, unknown>) {
   }
   const { data, error } = await client.functions.invoke('admin-servidores-usuarios', { body });
   if (error) {
-    const msg = String((error as any)?.message || '');
-    if (/not found|404|failed to send/i.test(msg)) {
-      return {
-        data: null,
-        error: 'Servidores e Usuários ainda dependem da migration e da função no servidor aprovadas. Nada foi salvo pela metade.',
-      };
-    }
+    // Erro real da função no servidor, sem mensagem genérica de migration.
+    let msg = String((error as any)?.message || '');
+    try {
+      const corpo = await (error as any)?.context?.json?.();
+      if (corpo?.erro) msg = String(corpo.erro);
+    } catch { /* mantém a mensagem original */ }
     return { data: null, error: limparMensagemTecnica(msg) || 'Erro ao comunicar com o servidor. Tente novamente.' };
   }
   if (data?.erro) return { data: null, error: String(data.erro) };
