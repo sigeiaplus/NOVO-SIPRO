@@ -82,6 +82,11 @@ export interface UsuarioAcesso {
   situacao: string;
   cargos: string[];
   email: string;
+  cpfPendente?: boolean;
+  temPerfil?: boolean;
+  temAuth?: boolean;
+  convitePendente?: boolean;
+  estadoAcesso?: string;
 }
 
 export function usuarioVazio(escolaId: string): UsuarioAcesso {

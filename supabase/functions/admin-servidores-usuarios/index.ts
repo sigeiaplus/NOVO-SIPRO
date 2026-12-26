@@ -44,7 +44,7 @@ function mapearServidor(row: any) {
     id: row.id,
     escolaId: row.escola_id,
     tipoDocumento: row.tipo_documento,
-    documento: row.documento,
+    documento: row.documento ?? "",
     nome: row.nome ?? "",
     dataNascimento: row.data_nascimento ?? "",
     naturalidade: row.naturalidade ?? "",
@@ -73,18 +73,29 @@ function mapearServidor(row: any) {
   };
 }
 
-function mapearUsuario(row: any, servidor?: any) {
+function mapearUsuario(row: any, servidor?: any, acesso: any = {}) {
+  const documento = row.documento ?? servidor?.documento ?? "";
   return {
     id: row.id,
     escolaId: row.escola_id,
     servidorId: row.servidor_id ?? "",
-    nome: row.nome ?? "",
-    documento: row.documento,
-    dataNascimento: row.data_nascimento ?? "",
+    nome: row.nome ?? servidor?.nome ?? "",
+    documento,
+    dataNascimento: row.data_nascimento ?? servidor?.data_nascimento ?? "",
     sistemas: row.sistemas ?? [],
     situacao: row.situacao ?? "Ativo",
     cargos: servidor?.cargos ?? [],
     email: servidor?.email ?? "",
+    // Pessoa -> usuário -> perfil_usuario -> conta Auth (SIGEIA-AUTH).
+    cpfPendente: digitos(documento).length !== 11,
+    temPerfil: Boolean(acesso.temPerfil),
+    temAuth: Boolean(acesso.temAuth),
+    convitePendente: Boolean(acesso.convitePendente),
+    estadoAcesso: digitos(documento).length !== 11
+      ? "Falta CPF"
+      : acesso.temAuth ? "Já acessa"
+      : acesso.convitePendente ? "Convite pendente"
+      : "Falta ativar",
   };
 }
 
@@ -226,11 +237,13 @@ Deno.serve(async (req) => {
     const s = body.servidor ?? {};
     const documento = digitos(s.documento);
     const tipoDocumento = documento.length === 14 ? "CNPJ" : "CPF";
-    if (![11, 14].includes(documento.length) || !texto(s.nome)) {
-      return json({ erro: "Informe nome e CPF/CNPJ válido." }, 400);
+    // Pessoa pode nascer em Servidores com CPF pendente; sem CPF ela
+    // existe e vincula turmas, mas não gera login no SIGEIA-AUTH.
+    if ((documento && ![11, 14].includes(documento.length)) || !texto(s.nome)) {
+      return json({ erro: "Informe o nome e, se tiver, um CPF/CNPJ válido. Sem CPF, fica pendente." }, 400);
     }
-    if (tipoDocumento === "CPF" && !texto(s.dataNascimento)) {
-      return json({ erro: "Informe a data de nascimento." }, 400);
+    if (documento.length === 11 && !texto(s.dataNascimento)) {
+      return json({ erro: "Com CPF, informe a data de nascimento para confirmar a identidade no link." }, 400);
     }
     if (!lista(s.cargos).length) {
       return json({ erro: "Selecione ao menos um cargo." }, 400);
@@ -239,7 +252,7 @@ Deno.serve(async (req) => {
     const row: Record<string, unknown> = {
       escola_id: escolaId,
       tipo_documento: tipoDocumento,
-      documento,
+      documento: documento || null,
       nome: maiusculas(s.nome),
       data_nascimento: tipoDocumento === "CPF" ? texto(s.dataNascimento) || null : null,
       naturalidade: tipoDocumento === "CPF" ? maiusculas(s.naturalidade) || null : null,
@@ -273,6 +286,12 @@ Deno.serve(async (req) => {
       : admin.from("servidores").insert(row);
     const { data, error } = await query.select("*").single();
     if (error) return erroBanco(error);
+    // Usuário da pessoa acompanha nome/CPF/nascimento de Servidores.
+    await admin.from("usuarios_acesso").update({
+      nome: data.nome,
+      documento: data.documento,
+      data_nascimento: data.data_nascimento,
+    }).eq("servidor_id", data.id).eq("escola_id", escolaId);
     return json({ servidor: mapearServidor(data) });
   }
 
@@ -285,53 +304,63 @@ Deno.serve(async (req) => {
     if (error) return erroBanco(error);
     const servidorIds = [...new Set((data ?? []).map((u: any) => u.servidor_id).filter(Boolean))];
     const { data: servidores } = servidorIds.length
-      ? await admin.from("servidores").select("id,cargos,email").in("id", servidorIds)
+      ? await admin.from("servidores").select("id,nome,documento,data_nascimento,cargos,email").in("id", servidorIds)
       : { data: [] as any[] };
     const porId = new Map((servidores ?? []).map((s: any) => [s.id, s]));
+    const userIds = [...new Set((data ?? []).map((u: any) => u.user_id).filter(Boolean))];
+    const { data: perfisUsuario } = userIds.length
+      ? await admin.from("perfil_usuario").select("user_id,auth_uid,ativo").in("user_id", userIds)
+      : { data: [] as any[] };
+    const usuarioIds = (data ?? []).map((u: any) => u.id);
+    const { data: convites } = usuarioIds.length
+      ? await admin.from("redefinicoes_senha_identidade")
+        .select("usuario_acesso_id,expira_em")
+        .in("usuario_acesso_id", usuarioIds)
+        .is("usado_em", null).is("bloqueado_em", null)
+        .gt("expira_em", new Date().toISOString())
+      : { data: [] as any[] };
+    const comConvite = new Set((convites ?? []).map((c: any) => c.usuario_acesso_id));
     return json({
-      usuarios: (data ?? []).map((u: any) => mapearUsuario(u, porId.get(u.servidor_id))),
+      usuarios: (data ?? []).map((u: any) => mapearUsuario(u, porId.get(u.servidor_id), {
+        temPerfil: (perfisUsuario ?? []).some((p: any) => p.user_id === u.user_id && p.ativo),
+        temAuth: (perfisUsuario ?? []).some((p: any) => p.user_id === u.user_id && p.auth_uid),
+        convitePendente: comConvite.has(u.id),
+      })),
     });
   }
 
   if (acao === "salvar_usuario") {
+    // Caminho confirmado por Henrique: cria a pessoa em Servidores e,
+    // em Usuários, seleciona a pessoa. Sem usuário solto.
     const u = body.usuario ?? {};
-    const documento = digitos(u.documento);
-    const sistemas = lista(u.sistemas).filter((s) => ["SIREDE", "SIDEGE"].includes(s));
-    if (![11, 14].includes(documento.length) || !texto(u.nome) || sistemas.length === 0) {
-      return json({ erro: "Informe pessoa, CPF/CNPJ e ao menos um sistema (SIREDE ou SIDEGE)." }, 400);
+    const servidorId = texto(u.servidorId);
+    const sistemas = lista(u.sistemas).filter((x) => ["SIREDE", "SIDEGE"].includes(x));
+    if (!servidorId) {
+      return json({ erro: "Selecione a pessoa de Servidores. Usuário solto não entra: primeiro crie a pessoa em Servidores." }, 400);
     }
-    const { data: servidorCadastrado } = await admin
-      .from("servidores").select("id,data_nascimento")
-      .eq("escola_id", escolaId).eq("documento", documento).maybeSingle();
-    if (!servidorCadastrado && !texto(u.dataNascimento)) {
-      return json({ erro: "Pessoa não encontrada em Servidores: informe nome e data de nascimento." }, 400);
+    if (sistemas.length === 0) {
+      return json({ erro: "Selecione SIREDE, SIDEGE ou os dois." }, 400);
     }
+    const { data: servidor } = await admin
+      .from("servidores").select("*")
+      .eq("id", servidorId).eq("escola_id", escolaId).maybeSingle();
+    if (!servidor) return json({ erro: "Pessoa não encontrada em Servidores nesta escola." }, 404);
+    const documento = digitos(servidor.documento);
     const situacao = texto(u.situacao) || "Ativo";
 
-    // Pessoa em Servidores, quando o documento já está cadastrado.
-    const { data: servidor } = await admin
-      .from("servidores")
-      .select("*")
-      .eq("escola_id", escolaId)
-      .eq("documento", documento)
-      .maybeSingle();
-
-    // Login do SIGEIA é por CPF: CNPJ fica registrado sem vínculo de
-    // acesso até a pessoa física responsável ser cadastrada.
     let userId: string | null = null;
     let aviso: string | null = null;
     if (documento.length === 11) {
+      // Com CPF: usuário antigo pelo CPF + perfil_usuario. A conta
+      // Auth nasce/ativa no link de identidade, sem e-mail sintético.
       const { data: existente } = await admin
-        .from("users")
-        .select("id,email")
-        .eq("cpf", documento)
-        .limit(2);
+        .from("users").select("id,email").eq("cpf", documento).limit(2);
       if (existente && existente.length > 1) {
         return json({ erro: "Há mais de um usuário com este CPF. Conferir antes de dar acesso." }, 400);
       }
       if (existente?.length === 1) {
         userId = existente[0].id;
-        const emailNovo = texto(u.email || servidor?.email).toLowerCase();
+        const emailNovo = texto(servidor.email).toLowerCase();
         if (emailNovo && !existente[0].email) {
           await admin.from("users").update({ email: emailNovo }).eq("id", userId);
         }
@@ -339,26 +368,20 @@ Deno.serve(async (req) => {
         const { data: criado, error: erroCriar } = await admin
           .from("users")
           .insert({
-            nome: maiusculas(u.nome),
+            nome: servidor.nome,
             cpf: documento,
             login: documento,
-            email: texto(u.email || servidor?.email).toLowerCase() || null,
+            email: texto(servidor.email).toLowerCase() || null,
             role: sistemas.includes("SIREDE") ? "secretaria" : "professor",
             escola_id: escolaId,
           })
-          .select("id")
-          .single();
+          .select("id").single();
         if (erroCriar) return erroBanco(erroCriar);
         userId = criado.id;
       }
-
-      // Vínculo de acesso em perfil/perfil_usuario, sem senha.
-      const codigos = sistemas.map((s) => s === "SIREDE" ? "secretaria" : "professor");
+      const codigos = sistemas.map((x) => x === "SIREDE" ? "secretaria" : "professor");
       const { data: perfis } = await admin
-        .from("perfil")
-        .select("id,codigo")
-        .in("codigo", codigos)
-        .eq("ativo", true);
+        .from("perfil").select("id,codigo").in("codigo", codigos).eq("ativo", true);
       for (const perfil of perfis ?? []) {
         const { error } = await admin.from("perfil_usuario").upsert(
           {
@@ -375,22 +398,28 @@ Deno.serve(async (req) => {
       if ((perfis ?? []).length < codigos.length) {
         aviso = "Acesso registrado, mas algum perfil padrão não foi encontrado para vincular.";
       }
-    } else {
+    } else if (documento.length === 14) {
       aviso = "CNPJ registrado sem login: o acesso ao SIGEIA é por CPF da pessoa responsável.";
+    } else {
+      aviso = "Pessoa sem CPF: usuário fica pendente, sem login no SIGEIA-AUTH. Complete o CPF em Servidores e gere o link.";
     }
 
     const row: Record<string, unknown> = {
       escola_id: escolaId,
-      servidor_id: servidor?.id ?? (texto(u.servidorId) || null),
+      servidor_id: servidor.id,
       user_id: userId,
-      nome: maiusculas(u.nome),
-      documento,
-      data_nascimento: texto(u.dataNascimento || servidor?.data_nascimento) || null,
+      nome: servidor.nome,
+      documento: documento || null,
+      data_nascimento: servidor.data_nascimento || null,
       sistemas,
       situacao,
     };
-    const query = texto(u.id)
-      ? admin.from("usuarios_acesso").update(row).eq("id", texto(u.id)).eq("escola_id", escolaId)
+    // Um usuário por pessoa nesta escola: editar ou criar pelo vínculo.
+    const { data: existenteAcesso } = await admin
+      .from("usuarios_acesso").select("id")
+      .eq("escola_id", escolaId).eq("servidor_id", servidor.id).maybeSingle();
+    const query = existenteAcesso?.id
+      ? admin.from("usuarios_acesso").update(row).eq("id", existenteAcesso.id)
       : admin.from("usuarios_acesso").insert(row);
     const { data, error } = await query.select("*").single();
     if (error) return erroBanco(error);
@@ -410,8 +439,11 @@ Deno.serve(async (req) => {
     if (acesso.situacao !== "Ativo") {
       return json({ erro: "Usuário não está ativo. Ative antes de gerar o link." }, 400);
     }
-    if (!acesso.user_id || digitos(acesso.documento).length !== 11) {
-      return json({ erro: "Este cadastro ainda não tem login por CPF para redefinir a senha." }, 400);
+    if (digitos(acesso.documento).length !== 11) {
+      return json({ erro: "Pessoa sem CPF: complete o CPF em Servidores antes de gerar o link. Sem CPF não há login no SIGEIA-AUTH." }, 400);
+    }
+    if (!acesso.user_id) {
+      return json({ erro: "Salve o usuário selecionando a pessoa para vincular o perfil antes de gerar o link." }, 400);
     }
 
     const { data: pessoa } = await admin

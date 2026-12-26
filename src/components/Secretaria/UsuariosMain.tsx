@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Copy, Link2, Pencil, Plus, Search } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
-  SITUACOES_PESSOA, cnpjValido, cpfValido, fetchServidores, fetchUsuarios,
-  formatarDocumento, gerarLinkRedefinicao, salvarUsuario, sistemasPeloCargo,
-  somenteDigitos, usuarioVazio, type Servidor, type UsuarioAcesso,
+  SITUACOES_PESSOA, fetchServidores, fetchUsuarios, formatarDocumento,
+  gerarLinkRedefinicao, salvarUsuario, sistemasPeloCargo, somenteDigitos,
+  usuarioVazio, type Servidor, type UsuarioAcesso,
 } from '../../lib/servidoresUsuariosApi';
 import { confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
@@ -12,7 +12,6 @@ import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 const campo =
   'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F]';
 const rotulo = 'mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-600';
-const campoInvalido = (i: boolean) => i ? ' border-red-500 ring-2 ring-red-100' : '';
 const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
 
 interface Props {
@@ -20,12 +19,15 @@ interface Props {
   onShowToast?: (m: string, tipo?: string) => void;
 }
 
+// Caminho confirmado por Henrique: cria a pessoa em Servidores e, em
+// Usuários, seleciona a pessoa. Sem usuário solto. Pessoa sem CPF
+// fica pendente; com CPF, o link ativa o SIGEIA-AUTH/perfil_usuario.
 export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
   const [carregando, setCarregando] = useState(true);
   const [usuarios, setUsuarios] = useState<UsuarioAcesso[]>([]);
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [busca, setBusca] = useState('');
-  const [filtroSituacao, setFiltroSituacao] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState('');
   const [form, setForm] = useState<UsuarioAcesso | null>(null);
   const [inicial, setInicial] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -45,8 +47,34 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
 
   useEffect(() => { void carregar(); }, [carregar]);
 
-  const abrir = (usuario?: UsuarioAcesso) => {
-    const base = usuario ? { ...usuario } : usuarioVazio(activeSchool.id);
+  // Lista é de pessoas: quem já tem usuário e quem ainda não tem.
+  const pessoas = useMemo(() => servidores.map((servidor) => {
+    const usuario = usuarios.find((u) => u.servidorId === servidor.id);
+    const estadoAcesso = usuario?.estadoAcesso
+      ?? (somenteDigitos(servidor.documento).length === 11 ? 'Falta ativar' : 'Falta CPF');
+    return { servidor, usuario, estadoAcesso };
+  }), [servidores, usuarios]);
+
+  const contagens = useMemo(() => ({
+    faltaCpf: pessoas.filter((p) => p.estadoAcesso === 'Falta CPF').length,
+    faltaAtivar: pessoas.filter((p) => p.estadoAcesso === 'Falta ativar').length,
+    convite: pessoas.filter((p) => p.estadoAcesso === 'Convite pendente').length,
+    acessa: pessoas.filter((p) => p.estadoAcesso === 'Já acessa').length,
+  }), [pessoas]);
+
+  const abrir = (servidor?: Servidor, usuario?: UsuarioAcesso) => {
+    const base: UsuarioAcesso = usuario
+      ? { ...usuario }
+      : {
+          ...usuarioVazio(activeSchool.id),
+          servidorId: servidor?.id ?? '',
+          nome: servidor?.nome ?? '',
+          documento: servidor?.documento ?? '',
+          dataNascimento: servidor?.dataNascimento ?? '',
+          cargos: servidor?.cargos ?? [],
+          email: servidor?.email ?? '',
+          sistemas: servidor ? sistemasPeloCargo(servidor.cargos) : [],
+        };
     setForm(base);
     setInicial(JSON.stringify(base));
     setMensagemLink('');
@@ -55,64 +83,47 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
   const mudar = (patch: Partial<UsuarioAcesso>) =>
     setForm((atual) => (atual ? { ...atual, ...patch } : atual));
 
-  const servidorDoDocumento = useMemo(() => {
-    if (!form) return null;
-    const documento = somenteDigitos(form.documento);
-    return servidores.find((s) => s.documento === documento) ?? null;
-  }, [form, servidores]);
+  const pessoaSelecionada = useMemo(
+    () => servidores.find((s) => s.id === form?.servidorId) ?? null,
+    [form, servidores],
+  );
 
-  const aplicarDocumento = (documentoDigitado: string) => {
-    const documento = somenteDigitos(documentoDigitado);
-    const servidor = servidores.find((s) => s.documento === documento);
-    if (servidor) {
-      mudar({
-        documento,
-        servidorId: servidor.id,
-        nome: servidor.nome,
-        dataNascimento: servidor.dataNascimento || '',
-        cargos: servidor.cargos,
-        email: servidor.email,
-        sistemas: form?.sistemas.length ? form.sistemas : sistemasPeloCargo(servidor.cargos),
-      });
-    } else {
-      mudar({ documento, servidorId: '', cargos: [] });
-    }
+  const selecionarPessoa = (servidorId: string) => {
+    const servidor = servidores.find((s) => s.id === servidorId);
+    const existente = usuarios.find((u) => u.servidorId === servidorId);
+    if (!servidor) { mudar({ servidorId: '' }); return; }
+    mudar({
+      id: existente?.id ?? '',
+      servidorId: servidor.id,
+      nome: servidor.nome,
+      documento: servidor.documento,
+      dataNascimento: servidor.dataNascimento,
+      cargos: servidor.cargos,
+      email: servidor.email,
+      sistemas: existente?.sistemas.length
+        ? existente.sistemas : sistemasPeloCargo(servidor.cargos),
+      situacao: existente?.situacao ?? 'Ativo',
+      estadoAcesso: existente?.estadoAcesso,
+    });
   };
 
   const alterado = !!form && JSON.stringify(form) !== inicial;
-  const documentoValido = !!form && (somenteDigitos(form.documento).length === 11
-    ? cpfValido(form.documento) : somenteDigitos(form.documento).length === 14
-      ? cnpjValido(form.documento) : false);
   const faltando: string[] = !form ? [] : [
-    ...(!documentoValido ? ['CPF ou CNPJ válido'] : []),
-    ...(!form.nome.trim() ? ['nome completo'] : []),
-    ...(!servidorDoDocumento && !form.dataNascimento ? ['data de nascimento'] : []),
+    ...(!form.servidorId ? ['selecionar a pessoa de Servidores'] : []),
     ...(form.sistemas.length === 0 ? ['SIREDE, SIDEGE ou os dois'] : []),
   ];
 
   const salvar = async () => {
-    if (!form || salvando) return;
-    const documento = somenteDigitos(form.documento);
-    const valido = documento.length === 11 ? cpfValido(documento)
-      : documento.length === 14 ? cnpjValido(documento) : false;
-    if (!valido) { mostrarToast('Informe um CPF ou CNPJ válido.', 'warning'); return; }
-    if (!form.nome.trim()) { mostrarToast('Informe o nome da pessoa.', 'warning'); return; }
-    if (!servidorDoDocumento && !form.dataNascimento) {
-      mostrarToast('Pessoa não encontrada em Servidores: informe nome e data de nascimento.', 'warning');
-      return;
-    }
-    if (form.sistemas.length === 0) {
-      mostrarToast('Selecione SIREDE, SIDEGE ou os dois.', 'warning');
-      return;
-    }
+    if (!form || salvando || faltando.length) return;
+    const semCpf = somenteDigitos(pessoaSelecionada?.documento ?? '').length !== 11;
     const resposta = await confirmarAcao({
-      mensagem: form.id ? `Salvar o acesso de ${form.nome}?` : `Dar acesso ao SIGEIA para ${form.nome}?`,
+      mensagem: `Salvar o acesso de ${form.nome}?`,
       detalhes: [
-        `Sistema(s): ${form.sistemas.join(' e ')}`,
-        `Situação: ${form.situacao}`,
-        documento.length === 14
-          ? 'CNPJ fica registrado sem login: o acesso é por CPF da pessoa responsável.'
-          : 'O login é pelo CPF; a senha é definida pela própria pessoa pelo link.',
+        `Pessoa de Servidores: ${form.nome}`,
+        `Sistema(s): ${form.sistemas.join(' e ')} · Situação: ${form.situacao}`,
+        semCpf
+          ? 'Sem CPF: fica pendente, sem login no SIGEIA-AUTH. Complete o CPF em Servidores.'
+          : 'Com CPF: perfil vinculado; a senha é criada pela pessoa pelo link de identidade.',
       ],
       rotuloConfirmar: 'Confirmar e salvar',
     });
@@ -123,17 +134,17 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
     pararProcessando();
     setSalvando(false);
     if (!res.success) { mostrarToast(res.error || 'Erro ao salvar o usuário.', 'error'); return; }
-    mostrarToast(res.aviso || (form.id ? 'Usuário atualizado.' : 'Acesso registrado.'), res.aviso ? 'warning' : 'success');
+    mostrarToast(res.aviso || 'Usuário salvo e vinculado à pessoa.', res.aviso ? 'warning' : 'success');
     setForm(null);
     await carregar();
   };
 
   const gerarLink = async (usuario: UsuarioAcesso) => {
     const resposta = await confirmarAcao({
-      mensagem: `Gerar link de redefinição de senha para ${usuario.nome}?`,
+      mensagem: `Gerar link para ${usuario.nome} criar/redefinir a senha?`,
       detalhes: [
         'O link será copiado numa mensagem pronta para você analisar e enviar.',
-        'Vale por 30 minutos, uma única vez. Ao abrir, a pessoa confirma CPF, nome, nascimento e perguntas censuradas antes de criar a nova senha.',
+        'Vale por 30 minutos, uma única vez. A pessoa confirma CPF, nome, nascimento e perguntas censuradas e cria a senha, ativando o SIGEIA-AUTH.',
         'Gerar um link novo bloqueia o anterior.',
       ],
       rotuloConfirmar: 'Gerar link',
@@ -150,13 +161,15 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
     } catch {
       mostrarToast('Link gerado. Copie a mensagem abaixo antes de enviar.', 'warning');
     }
+    await carregar();
   };
 
-  const filtrados = useMemo(() => usuarios.filter((u) => {
-    const texto = `${u.nome} ${u.documento} ${u.sistemas.join(' ')}`.toLocaleLowerCase('pt-BR');
+  const filtradas = useMemo(() => pessoas.filter(({ servidor, estadoAcesso }) => {
+    const texto = `${servidor.nome} ${servidor.documento} ${servidor.cargos.join(' ')}`
+      .toLocaleLowerCase('pt-BR');
     return texto.includes(busca.trim().toLocaleLowerCase('pt-BR'))
-      && (!filtroSituacao || u.situacao === filtroSituacao);
-  }), [usuarios, busca, filtroSituacao]);
+      && (!filtroEstado || estadoAcesso === filtroEstado);
+  }), [pessoas, busca, filtroEstado]);
 
   if (carregando) return <CarregandoPadrao tela="Usuários" className="my-6" />;
 
@@ -167,7 +180,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-black tracking-tight text-slate-900">Usuários</h1>
             <p className="text-xs font-semibold text-slate-600">
-              Acesso ao SIGEIA, só SIREDE e SIDEGE · {usuarios.length} usuário(s)
+              Pessoa de Servidores → usuário → perfil → SIGEIA-AUTH · {pessoas.length} pessoa(s)
             </p>
           </div>
           <button type="button" onClick={() => abrir()}
@@ -175,15 +188,35 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
             <Plus className="h-4 w-4" /> Novo usuário
           </button>
         </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            ['Falta CPF', contagens.faltaCpf],
+            ['Falta ativar', contagens.faltaAtivar],
+            ['Convite pendente', contagens.convite],
+            ['Já acessa', contagens.acessa],
+          ].map(([rotuloEstado, total]) => (
+            <button key={rotuloEstado} type="button"
+              onClick={() => setFiltroEstado(filtroEstado === rotuloEstado ? '' : String(rotuloEstado))}
+              className={`${cartao} text-left ${filtroEstado === rotuloEstado ? 'border-[#12A437]' : ''}`}>
+              <span className="block text-2xl font-black text-[#0C326F]">{total}</span>
+              <span className="text-xs font-extrabold text-slate-600">{rotuloEstado}</span>
+            </button>
+          ))}
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_220px]">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input value={busca} onChange={(e) => setBusca(e.target.value)}
-              placeholder="Pesquisar nome, CPF ou CNPJ" className={`${campo} pl-9`} />
+              placeholder="Pesquisar pessoa, CPF ou cargo" className={`${campo} pl-9`} />
           </label>
-          <select className={campo} value={filtroSituacao} onChange={(e) => setFiltroSituacao(e.target.value)}>
-            <option value="">Todas as situações</option>
-            {SITUACOES_PESSOA.map((s) => <option key={s}>{s}</option>)}
+          <select className={campo} value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+            <option value="">Todos os estados de acesso</option>
+            <option>Falta CPF</option>
+            <option>Falta ativar</option>
+            <option>Convite pendente</option>
+            <option>Já acessa</option>
           </select>
         </div>
 
@@ -203,28 +236,54 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
           </section>
         )}
 
-        {filtrados.length === 0 ? (
+        {servidores.length === 0 ? (
           <div className={`${cartao} text-center text-sm font-bold text-slate-700`}>
-            Nenhum usuário encontrado.
+            Nenhuma pessoa em Servidores. Crie a pessoa em Servidores primeiro;
+            depois selecione ela aqui para dar acesso.
+          </div>
+        ) : filtradas.length === 0 ? (
+          <div className={`${cartao} text-center text-sm font-bold text-slate-700`}>
+            Nenhuma pessoa encontrada.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filtrados.map((usuario) => (
-              <article key={usuario.id} className={cartao}>
+            {filtradas.map(({ servidor, usuario, estadoAcesso }) => (
+              <article key={servidor.id} className={cartao}>
                 <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 truncate text-sm font-black text-slate-900">{usuario.nome}</span>
-                  <button type="button" aria-label={`Editar ${usuario.nome}`} onClick={() => abrir(usuario)}
+                  <span className="min-w-0 truncate text-sm font-black text-slate-900">{servidor.nome}</span>
+                  <button type="button" aria-label={`Editar acesso de ${servidor.nome}`}
+                    onClick={() => abrir(servidor, usuario)}
                     className="p-1 text-[#0C326F]"><Pencil className="h-4 w-4" /></button>
                 </div>
                 <p className="mt-1 text-xs font-semibold text-slate-600">
-                  {formatarDocumento(usuario.documento)} · {usuario.sistemas.join(' e ')}
+                  {servidor.documento ? formatarDocumento(servidor.documento) : 'CPF pendente'}
+                  {' · '}{servidor.cargos.join(' · ') || 'Sem cargo'}
                 </p>
-                <p className="mt-2 text-[11px] font-bold text-slate-500">{usuario.situacao}</p>
-                <button type="button" disabled={usuario.situacao !== 'Ativo'}
-                  onClick={() => void gerarLink(usuario)}
-                  className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#0C326F]/30 px-3 text-xs font-extrabold text-[#0C326F] disabled:border-slate-200 disabled:text-slate-400">
-                  <Link2 className="h-4 w-4" /> Link de redefinir senha
-                </button>
+                <p className="mt-2 flex flex-wrap gap-1 text-[11px] font-black">
+                  <span className={`rounded-full px-2 py-0.5 ${
+                    estadoAcesso === 'Já acessa' ? 'bg-emerald-100 text-emerald-800'
+                    : estadoAcesso === 'Falta CPF' ? 'bg-red-100 text-red-800'
+                    : 'bg-amber-100 text-amber-900'}`}>{estadoAcesso}</span>
+                  {usuario && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                      {usuario.sistemas.join(' e ')} · {usuario.situacao}
+                    </span>
+                  )}
+                </p>
+                {usuario && estadoAcesso !== 'Falta CPF' ? (
+                  <button type="button" disabled={usuario.situacao !== 'Ativo'}
+                    onClick={() => void gerarLink(usuario)}
+                    className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#0C326F]/30 px-3 text-xs font-extrabold text-[#0C326F] disabled:border-slate-200 disabled:text-slate-400">
+                    <Link2 className="h-4 w-4" />
+                    {estadoAcesso === 'Já acessa' ? 'Link de redefinir senha' : 'Gerar link e ativar'}
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => abrir(servidor, usuario)}
+                    className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#0C326F]/30 px-3 text-xs font-extrabold text-[#0C326F]">
+                    <Pencil className="h-4 w-4" />
+                    {usuario ? 'Editar usuário' : 'Selecionar e dar acesso'}
+                  </button>
+                )}
               </article>
             ))}
           </div>
@@ -233,6 +292,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
     );
   }
 
+  const semCpf = somenteDigitos(pessoaSelecionada?.documento ?? '').length !== 11;
   return (
     <div className="space-y-4 pb-28">
       <div className="flex flex-wrap items-center gap-3">
@@ -246,37 +306,50 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
       </div>
 
       <section className={`${cartao} space-y-4`}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label><span className={rotulo}>CPF/CNPJ cadastrado em Servidores *</span>
-            <input className={`${campo}${campoInvalido(!documentoValido)}`} aria-invalid={!documentoValido}
-              inputMode="numeric" data-preserve-case
-              value={formatarDocumento(form.documento)}
-              onChange={(e) => aplicarDocumento(e.target.value)} /></label>
-          <label className="sm:col-span-2"><span className={rotulo}>Nome completo *</span>
-            <input className={`${campo}${campoInvalido(!form.nome.trim())}`} aria-invalid={!form.nome.trim()} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} /></label>
-          <label><span className={rotulo}>Data de nascimento{servidorDoDocumento ? '' : ' *'}</span>
-            <input className={campo} type="date" value={form.dataNascimento}
-              onChange={(e) => mudar({ dataNascimento: e.target.value })} /></label>
-          <label><span className={rotulo}>E-mail</span>
-            <input className={campo} type="email" data-preserve-case autoComplete="email"
-              value={form.email} onChange={(e) => mudar({ email: e.target.value })} /></label>
+        <label className="block">
+          <span className={rotulo}>Pessoa de Servidores *</span>
+          <select className={campo} value={form.servidorId}
+            onChange={(e) => selecionarPessoa(e.target.value)}>
+            <option value="">Selecione a pessoa</option>
+            {servidores.map((servidor) => (
+              <option key={servidor.id} value={servidor.id}>
+                {servidor.nome} · {servidor.cargos.join(' · ') || 'Sem cargo'}
+                {somenteDigitos(servidor.documento).length === 11 ? '' : ' · CPF pendente'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-bold text-slate-700">
+          Primeiro a pessoa em Servidores, depois o usuário aqui selecionando a pessoa.
+          Nome, CPF, nascimento e e-mail vêm de Servidores, sem usuário solto.
+        </p>
+
+        {pessoaSelecionada && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div><span className={rotulo}>Nome completo</span>
+              <p className="text-sm font-extrabold text-slate-900">{pessoaSelecionada.nome}</p></div>
+            <div><span className={rotulo}>CPF</span>
+              <p className="text-sm font-extrabold text-slate-900">
+                {pessoaSelecionada.documento ? formatarDocumento(pessoaSelecionada.documento) : 'CPF pendente'}
+              </p></div>
+            <div><span className={rotulo}>Estado de acesso</span>
+              <p className="text-sm font-extrabold text-slate-900">{form.estadoAcesso ?? (semCpf ? 'Falta CPF' : 'Falta ativar')}</p></div>
+          </div>
+        )}
+        {pessoaSelecionada && semCpf && (
+          <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
+            Sem CPF, o usuário fica pendente e não gera link. Complete o CPF,
+            nascimento e e-mail em Servidores para ativar o SIGEIA-AUTH.
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label><span className={rotulo}>Situação</span>
             <select className={campo} value={form.situacao}
               onChange={(e) => mudar({ situacao: e.target.value })}>
               {SITUACOES_PESSOA.map((situacao) => <option key={situacao}>{situacao}</option>)}
             </select></label>
         </div>
-
-        {servidorDoDocumento ? (
-          <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-bold text-slate-700">
-            Pessoa encontrada em Servidores: {servidorDoDocumento.cargos.join(' · ') || 'sem cargo'}.
-            Sistema sugerido pelo cargo; você pode ajustar abaixo.
-          </p>
-        ) : somenteDigitos(form.documento).length >= 11 ? (
-          <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
-            Pessoa não encontrada em Servidores. Confira nome e data de nascimento.
-          </p>
-        ) : null}
 
         <div>
           <span className={rotulo}>Sistema designado *</span>
@@ -298,8 +371,8 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
             })}
           </div>
           <p className="mt-2 text-[11px] font-semibold text-slate-500">
-            Professor entra no SIDEGE; gestor, secretário, supervisor e coordenador entram no
-            SIREDE. O ajuste manual vale só para SIREDE e SIDEGE.
+            Professor entra no SIDEGE; gestor, secretário, supervisor e coordenador
+            entram no SIREDE. O login é pelo CPF no SIGEIA-AUTH.
           </p>
         </div>
       </section>
@@ -307,7 +380,7 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <span className="min-w-0 flex-1 text-xs font-extrabold text-slate-700">
-            <span className="block truncate">{form.nome || 'Novo usuário'}</span>
+            <span className="block truncate">{form.nome || 'Selecione a pessoa'}</span>
             {faltando.length > 0 && <span className="block font-bold text-red-700">Falta: {faltando.join(' · ')}</span>}
           </span>
           <button type="button" disabled={!alterado || salvando || faltando.length > 0} onClick={() => void salvar()}

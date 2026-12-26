@@ -63,9 +63,9 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
   const alterado = !!form && JSON.stringify(form) !== inicial;
   const faltando: string[] = !form ? [] : [
     ...(!form.nome.trim() ? [form.tipoDocumento === 'CPF' ? 'nome completo' : 'razão social'] : []),
-    ...(!(form.tipoDocumento === 'CPF' ? cpfValido(form.documento) : cnpjValido(form.documento))
+    ...(form.documento && !(form.tipoDocumento === 'CPF' ? cpfValido(form.documento) : cnpjValido(form.documento))
       ? [`${form.tipoDocumento} válido`] : []),
-    ...(form.tipoDocumento === 'CPF' && !form.dataNascimento ? ['data de nascimento'] : []),
+    ...(form.tipoDocumento === 'CPF' && form.documento && !form.dataNascimento ? ['data de nascimento'] : []),
     ...(form.tipoDocumento === 'CNPJ' && form.socioAdministrador.cpf && !cpfValido(form.socioAdministrador.cpf)
       ? ['CPF válido do sócio/administrador'] : []),
     ...(form.cargos.length === 0 ? ['ao menos um cargo'] : []),
@@ -75,11 +75,11 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
   const salvar = async () => {
     if (!form || salvando) return;
     const documento = somenteDigitos(form.documento);
-    const valido = form.tipoDocumento === 'CPF' ? cpfValido(documento) : cnpjValido(documento);
+    const valido = !documento || (form.tipoDocumento === 'CPF' ? cpfValido(documento) : cnpjValido(documento));
     if (!form.nome.trim()) { mostrarToast('Informe o nome completo ou a razão social.', 'warning'); return; }
-    if (!valido) { mostrarToast(`Informe um ${form.tipoDocumento} válido.`, 'warning'); return; }
-    if (form.tipoDocumento === 'CPF' && !form.dataNascimento) {
-      mostrarToast('Informe a data de nascimento.', 'warning'); return;
+    if (!valido) { mostrarToast(`Informe um ${form.tipoDocumento} válido ou deixe vazio como pendente.`, 'warning'); return; }
+    if (form.tipoDocumento === 'CPF' && documento && !form.dataNascimento) {
+      mostrarToast('Com CPF, informe a data de nascimento.', 'warning'); return;
     }
     if (form.tipoDocumento === 'CNPJ' && form.socioAdministrador.cpf
       && !cpfValido(form.socioAdministrador.cpf)) {
@@ -91,7 +91,7 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
     }
     const resposta = await confirmarAcao({
       mensagem: form.id ? `Salvar as alterações de ${form.nome}?` : `Cadastrar ${form.nome} como servidor?`,
-      detalhes: [`${form.tipoDocumento}: ${formatarDocumento(documento)}`, `Cargo(s): ${form.cargos.join(', ')}`],
+      detalhes: [documento ? `${form.tipoDocumento}: ${formatarDocumento(documento)}` : 'CPF pendente: sem login no SIGEIA-AUTH até completar.', `Cargo(s): ${form.cargos.join(', ')}`],
       rotuloConfirmar: 'Confirmar e salvar',
     });
     if (!resposta.confirmado) return;
@@ -160,7 +160,7 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
                   <Pencil className="h-4 w-4 shrink-0 text-[#0C326F]" />
                 </span>
                 <span className="mt-1 block text-xs font-semibold text-slate-600">
-                  {servidor.tipoDocumento} {formatarDocumento(servidor.documento)}
+                  {servidor.documento ? `${servidor.tipoDocumento} ${formatarDocumento(servidor.documento)}` : 'CPF pendente'}
                 </span>
                 <span className="mt-2 block text-[11px] font-bold text-slate-500">
                   {servidor.cargos.join(' · ') || 'Sem cargo'} · {servidor.situacao}
@@ -215,8 +215,9 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
           ))}
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label><span className={rotulo}>{form.tipoDocumento} *</span>
-            <input className={`${campo}${campoInvalido(!(form.tipoDocumento === 'CPF' ? cpfValido(form.documento) : cnpjValido(form.documento)))}`}
+          <label><span className={rotulo}>{form.tipoDocumento} (vazio = pendente)</span>
+            <input className={`${campo}${campoInvalido(!!form.documento && !(form.tipoDocumento === 'CPF' ? cpfValido(form.documento) : cnpjValido(form.documento)))}`}
+              placeholder="CPF pendente"
               inputMode="numeric" data-preserve-case
               value={formatarDocumento(form.documento)}
               onChange={(e) => mudar({ documento: somenteDigitos(e.target.value) })} /></label>
@@ -226,8 +227,8 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
             <input className={`${campo}${campoInvalido(!form.nome.trim())}`} aria-invalid={!form.nome.trim()} value={form.nome} onChange={(e) => mudar({ nome: e.target.value })} /></label>
           {form.tipoDocumento === 'CPF' ? (
             <>
-              <label><span className={rotulo}>Data de nascimento *</span>
-                <input className={`${campo}${campoInvalido(!form.dataNascimento)}`} aria-invalid={!form.dataNascimento} type="date" value={form.dataNascimento}
+              <label><span className={rotulo}>Data de nascimento{form.documento ? ' *' : ''}</span>
+                <input className={`${campo}${campoInvalido(!!form.documento && !form.dataNascimento)}`} aria-invalid={!!form.documento && !form.dataNascimento} type="date" value={form.dataNascimento}
                   onChange={(e) => mudar({ dataNascimento: e.target.value })} /></label>
               <label><span className={rotulo}>Naturalidade</span>
                 <input className={campo} value={form.naturalidade}
