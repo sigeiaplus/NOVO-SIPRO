@@ -14,10 +14,11 @@ import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 /**
- * Módulo Cadastro Escolar: tela 1 Cadastro Escolar (link público e
- * análise das solicitações) e tela 2 Renovação (origem → destino,
- * prévia, selecionar e efetivar). Solicitação aprovada vira matrícula
- * Pendente pré-enturmada; renovação idem no ano de destino.
+ * Cadastro Escolar (Alunos: link público e análise das solicitações)
+ * e Renovação (Programa Curricular: origem → destino, prévia,
+ * selecionar e efetivar), sem abas duplicadas entre as duas telas.
+ * Solicitação aprovada vira matrícula Pendente pré-enturmada;
+ * renovação idem no ano de destino.
  */
 
 interface Props {
@@ -48,7 +49,7 @@ const seloSituacao = (situacao: string) => {
 };
 
 export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, onShowToast, abaInicial = 'cadastro' }) => {
-  const [aba, setAba] = useState<'cadastro' | 'renovacao'>(abaInicial);
+  const aba = abaInicial;
   const ano = anoLetivo ?? new Date().getFullYear();
 
   // Cadastro Escolar
@@ -72,7 +73,7 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
     else setSolicitacoes(lista.data?.solicitacoes ?? []);
   }, [activeSchool.id, ano, filtroSituacao, onShowToast]);
 
-  useEffect(() => { void carregarCadastro(); }, [carregarCadastro]);
+  useEffect(() => { if (aba === 'cadastro') void carregarCadastro(); }, [aba, carregarCadastro]);
 
   const gerarLink = async () => {
     const resposta = await confirmarAcao({
@@ -209,24 +210,6 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
 
   return (
     <div className="space-y-5 pb-12">
-      <div className="flex flex-wrap gap-2">
-        {([
-          { id: 'cadastro', titulo: 'Cadastro Escolar' },
-          { id: 'renovacao', titulo: 'Renovação' },
-        ] as const).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setAba(t.id)}
-            className={`min-h-11 rounded-xl px-4 py-2.5 text-sm font-extrabold cursor-pointer ${
-              aba === t.id ? 'bg-[#0C326F] text-white' : 'bg-white text-slate-700 border border-slate-300'
-            }`}
-          >
-            {t.titulo}
-          </button>
-        ))}
-      </div>
-
       {aba === 'cadastro' && (
         <div className="space-y-5">
           <section className="space-y-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">

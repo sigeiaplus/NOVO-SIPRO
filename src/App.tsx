@@ -117,14 +117,17 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'administrativo' || clean === 'modulo-administrativo' || clean === 'secretaria' || clean === 'modulo-secretaria') {
     return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'cadastro-escolar/cadastro' || clean === 'cadastro-escolar') {
+  // Cadastro Escolar fica em Alunos e Renovação em Programa Curricular.
+  // Rotas antigas do módulo Cadastro Escolar caem nas rotas limpas novas;
+  // o link público /cadastro-escolar?token=... continua o mesmo.
+  if (clean === 'aluno/cadastro-escolar' || clean === 'cadastro-escolar/cadastro' || clean === 'cadastro-escolar') {
     return { view: 'cadastro-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'cadastro-escolar/renovacao' || clean === 'renovacao') {
-    return { view: 'cadastro-renovacao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  if (clean === 'matriz-curricular/renovacao' || clean === 'cadastro-escolar/renovacao' || clean === 'renovacao') {
+    return { view: 'matriz-renovacao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'modulo-cadastro-escolar') {
-    return { view: 'modulo-cadastro-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    return { view: 'modulo-alunos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'ano-letivo' || clean === 'ano-letivo-escolher') {
     return { view: 'ano-letivo-escolher', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -144,7 +147,7 @@ const parseHashRoute = (hash: string) => {
 
   if (
     clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
-    clean === 'modulo-escola' || clean === 'modulo-administrativo' || clean === 'modulo-cadastro-escolar' ||
+    clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
     clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas'
   ) {
     return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -208,11 +211,9 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'administrativo-configuracoes':
       return '/administrativo/configuracoes';
     case 'cadastro-escolar':
-      return '/cadastro-escolar/cadastro';
-    case 'cadastro-renovacao':
-      return '/cadastro-escolar/renovacao';
-    case 'modulo-cadastro-escolar':
-      return '/modulo-cadastro-escolar';
+      return '/aluno/cadastro-escolar';
+    case 'matriz-renovacao':
+      return '/matriz-curricular/renovacao';
     case 'ano-letivo-escolher':
       return '/ano-letivo';
     case 'fechamento-trimestres':
@@ -1005,12 +1006,12 @@ export default function App() {
               anoLetivoSituacao={anoLetivoAtual?.situacao}
               onShowToast={showToast}
             />
-          ) : currentView === 'cadastro-escolar' || currentView === 'cadastro-renovacao' ? (
+          ) : currentView === 'cadastro-escolar' || currentView === 'matriz-renovacao' ? (
             <CadastroEscolarMain
               key={currentView}
               activeSchool={activeSchool}
               anoLetivo={anoLetivoAtual?.ano}
-              abaInicial={currentView === 'cadastro-renovacao' ? 'renovacao' : 'cadastro'}
+              abaInicial={currentView === 'matriz-renovacao' ? 'renovacao' : 'cadastro'}
               onShowToast={showToast}
             />
           ) : currentView === 'administrativo-servidores' ? (
