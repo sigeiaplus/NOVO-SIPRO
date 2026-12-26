@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle, CalendarDays, Check, History, Link2, Plus, Save, Search, Trash2, Undo2, X,
+  AlertCircle, ArrowLeft, CalendarDays, Check, History, Link2, Plus, Save, Search, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
@@ -16,6 +16,10 @@ import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
   EditorJustificativa, JustificativaFormatada, textoPuroJustificativa,
 } from '../ui/EditorJustificativa';
+import {
+  FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle,
+  classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas,
+} from '../ui/TurmaCardQuadrado';
 
 interface Props {
   activeSchool: School;
@@ -83,9 +87,16 @@ const seloSituacao = (situacao: string) =>
         ? 'bg-red-100 text-red-800'
         : 'bg-slate-200 text-slate-700';
 
-/** Nome simples da turma quando vier; senão o código. */
+/** Nome simples da turma (801) quando vier; senão o nome oficial. */
 const nomeTurma = (turma: OpcaoTurmaVinculo) =>
-  (turma.nome ?? '').trim() || (turma.codigo ?? '').trim() || 'Turma sem nome';
+  (turma.nomeSimples ?? '').trim() || (turma.nome ?? '').trim()
+  || (turma.codigo ?? '').trim() || 'Turma sem nome';
+
+/** Nome oficial ao lado do simples, sem repetir quando são o mesmo. */
+const nomeOficialTurma = (turma: OpcaoTurmaVinculo) => {
+  const oficial = (turma.nome ?? '').trim();
+  return oficial && oficial !== nomeTurma(turma) ? oficial : '';
+};
 
 /** Documento pode vir vazio/null (CPF pendente): não formatar vazio. */
 const documentoProfessor = (professor: OpcaoProfessorVinculo) => {
@@ -197,9 +208,9 @@ const erroValidacaoDe = (bloco: BlocoTurma): string => {
   return '';
 };
 
-/** Pendências da Conferência, uma por uma, com a aba que corrige. */
-const pendenciasDoBloco = (bloco: BlocoTurma): { texto: string; aba: number }[] => {
-  const lista: { texto: string; aba: number }[] = [];
+/** Pendências da Conferência, uma por uma. */
+const pendenciasDoBloco = (bloco: BlocoTurma): string[] => {
+  const lista: string[] = [];
   const { linhas } = bloco;
   const chavesIniciais = new Set(
     (JSON.parse(bloco.inicial) as LinhaVinculo[]).map((l) => l.chave),
@@ -208,30 +219,21 @@ const pendenciasDoBloco = (bloco: BlocoTurma): { texto: string; aba: number }[] 
     const nome = linha.componenteNome || 'Novo vínculo';
     if (!chavesIniciais.has(linha.chave) && !linha.remover
       && !(linha.disciplinaId && linha.servidorId && linha.dataInicio)) {
-      lista.push({
-        texto: `${nome}: complete componente, professor(a) e data de início, ou exclua a linha.`,
-        aba: 2,
-      });
+      lista.push(`${nome}: complete componente, professor(a) e data de início, ou exclua a linha.`);
       continue;
     }
     if (linha.remover
       && textoPuroJustificativa(linha.justificativaRemocao).length < 3) {
-      lista.push({ texto: `${nome}: remover vínculo exige justificativa.`, aba: 2 });
+      lista.push(`${nome}: remover vínculo exige justificativa.`);
     }
   }
   for (const linha of linhasPreenchidasDe(linhas)) {
     if (!linha.disciplinaId || !linha.servidorId || !linha.dataInicio) {
       if (chavesIniciais.has(linha.chave)) {
-        lista.push({
-          texto: `${linha.componenteNome || 'Vínculo'}: complete componente, professor(a) e data de início.`,
-          aba: 2,
-        });
+        lista.push(`${linha.componenteNome || 'Vínculo'}: complete componente, professor(a) e data de início.`);
       }
     } else if (linha.dataFim && linha.dataFim < linha.dataInicio) {
-      lista.push({
-        texto: `${linha.componenteNome}: a data de término não pode ser antes da data de início.`,
-        aba: 2,
-      });
+      lista.push(`${linha.componenteNome}: a data de término não pode ser antes da data de início.`);
     }
   }
   const preenchidas = linhasPreenchidasDe(linhas);
@@ -243,10 +245,7 @@ const pendenciasDoBloco = (bloco: BlocoTurma): { texto: string; aba: number }[] 
       const sobrepoe = a.dataInicio <= (b.dataFim || '9999-12-31')
         && b.dataInicio <= (a.dataFim || '9999-12-31');
       if (sobrepoe) {
-        lista.push({
-          texto: `Já existe vínculo de ${a.componenteNome} nesta turma no mesmo período. Ajuste as datas ou remova um deles com justificativa.`,
-          aba: 2,
-        });
+        lista.push(`Já existe vínculo de ${a.componenteNome} nesta turma no mesmo período. Ajuste as datas ou remova um deles com justificativa.`);
       }
     }
   }
@@ -337,7 +336,19 @@ export const VinculosProfessores: React.FC<Props> = ({
     linha: LinhaVinculo;
   } | null>(null);
   const [justificativa, setJustificativa] = useState('');
-  const [abasPorTurma, setAbasPorTurma] = useState<Record<string, number>>({});
+  // Tela 1 = seleção de turmas; tela 2 = vínculos da turma escolhida.
+  const [turmaSelecionadaId, setTurmaSelecionadaId] = useState<string | null>(null);
+  const [conferencia, setConferencia] = useState(false);
+  const [layout, setLayout] = useLayoutTurmas();
+  const { filtradas: filtraveis, filtro } = useFiltroTurmas(
+    turmas.map((t) => ({
+      id: t.id,
+      codigo: `${t.codigo} ${t.nomeSimples}`,
+      etapa: t.anoSerieEtapa,
+      nivel: t.nivel,
+      turno: t.turno,
+    })),
+  );
 
   /**
    * Carrega todas as turmas do ano e monta um bloco por turma.
@@ -383,13 +394,13 @@ export const VinculosProfessores: React.FC<Props> = ({
   }, [componentes]);
 
   const turmasFiltradas = useMemo(() => {
+    const idsFiltro = new Set(filtraveis.map((t) => t.id));
     const busca = buscaTurma.trim().toLocaleLowerCase('pt-BR');
-    if (!busca) return turmas;
-    return turmas.filter((t) =>
-      `${t.codigo} ${t.nome} ${t.turno} ${t.anoSerieEtapa} ${t.nivel} ${t.tipoEnsino} ${t.tipoTurma}`
+    return turmas.filter((t) => idsFiltro.has(t.id) && (!busca
+      || `${t.codigo} ${t.nome} ${t.nomeSimples} ${t.turno} ${t.anoSerieEtapa} ${t.nivel} ${t.tipoEnsino} ${t.tipoTurma}`
         .toLocaleLowerCase('pt-BR')
-        .includes(busca));
-  }, [buscaTurma, turmas]);
+        .includes(busca)));
+  }, [buscaTurma, turmas, filtraveis]);
 
   const turmasComAlteracao = useMemo(
     () => turmas.filter((t) => alteracaoEfetiva(blocos[t.id])).length,
@@ -512,6 +523,7 @@ export const VinculosProfessores: React.FC<Props> = ({
     } else {
       mostrarToast(`Vínculos de ${nomeTurma(turma)} salvos.`, 'success');
     }
+    setConferencia(false);
     await carregar(preservar);
   };
 
@@ -708,7 +720,20 @@ export const VinculosProfessores: React.FC<Props> = ({
     );
   };
 
-  const renderTurma = (turma: OpcaoTurmaVinculo) => {
+  const abrirTurma = (turmaId: string) => {
+    setTurmaSelecionadaId(turmaId);
+    setConferencia(false);
+  };
+
+  const voltarSelecao = () => {
+    // Alterações não salvas ficam guardadas no bloco da turma e o
+    // card dela avisa na tela de seleção.
+    setTurmaSelecionadaId(null);
+    setConferencia(false);
+  };
+
+  /** Tela 2: vínculos só da turma escolhida, sem abas. */
+  const renderTurmaSelecionada = (turma: OpcaoTurmaVinculo) => {
     const bloco = blocos[turma.id] ?? blocoDe([]);
     const alterado = alteracaoEfetiva(bloco);
     const pendencias = pendenciasDoBloco(bloco);
@@ -716,33 +741,23 @@ export const VinculosProfessores: React.FC<Props> = ({
     const opcoesComponentes = componentesDaTurma(turma.id);
     const historico = historicoDaTurma(turma.id, vinculos);
     const salvandoEsta = salvandoTurmaId === turma.id;
-    const abas = ['Identificação', 'Funcionamento', 'Estrutura', 'Conferência'];
-    const aba = abasPorTurma[turma.id] ?? 2;
-    const setAba = (nova: number) =>
-      setAbasPorTurma((atuais) => ({ ...atuais, [turma.id]: nova }));
     const { removidas, paraSalvar } = mudancasDoBloco(bloco);
-    const resumoConferencia: { titulo: string; aba: number; itens: [string, string][] }[] = [
+    const resumoConferencia: { titulo: string; itens: [string, string][] }[] = [
       {
-        titulo: 'Identificação', aba: 0,
+        titulo: 'Turma',
         itens: [
-          ['Turma', nomeTurma(turma)],
+          ['Turma', nomeOficialTurma(turma)
+            ? `${nomeTurma(turma)} · ${nomeOficialTurma(turma)}`
+            : nomeTurma(turma)],
           ['Código', turma.codigo || 'Não informado'],
-          ['Tipo de turma', turma.tipoTurma || 'Não informado'],
-          ['Ano letivo', turma.anoLetivo || (anoLetivo ? String(anoLetivo) : 'Não informado')],
-          ['Endereço', turma.endereco || 'Não informado'],
-        ],
-      },
-      {
-        titulo: 'Funcionamento', aba: 1,
-        itens: [
-          ['Turno', turma.turno || 'Não informado'],
-          ['Tipo de ensino', turma.tipoEnsino || 'Não informado'],
+          ['Etapa', turma.anoSerieEtapa || 'Não informado'],
           ['Nível de ensino', turma.nivel || 'Não informado'],
-          ['Ano / Série / Etapa', turma.anoSerieEtapa || 'Não informado'],
+          ['Turno', turma.turno || 'Não informado'],
+          ['Ano letivo', turma.anoLetivo || (anoLetivo ? String(anoLetivo) : 'Não informado')],
         ],
       },
       {
-        titulo: 'Estrutura', aba: 2,
+        titulo: 'Vínculos',
         itens: [
           ...(paraSalvar.map((l) => [
             l.componenteNome || 'Componente',
@@ -759,15 +774,26 @@ export const VinculosProfessores: React.FC<Props> = ({
       },
     ];
     return (
-      <section
-        key={turma.id}
-        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
-      >
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <header className="bg-[#0C326F] px-4 py-3 text-white sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={voltarSelecao}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/15 px-3 text-xs font-extrabold text-white"
+            >
+              <ArrowLeft className="h-4 w-4" /> Turmas
+            </button>
             <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-black">
               <CalendarDays className="h-4 w-4 shrink-0 text-[#12A437]" />
-              <span className="break-words">{nomeTurma(turma)}</span>
+              <span className="break-words">
+                {nomeTurma(turma)}
+                {nomeOficialTurma(turma) && (
+                  <span className="font-bold text-white/80">
+                    {' '}· {nomeOficialTurma(turma)}
+                  </span>
+                )}
+              </span>
             </h2>
             {alterado && (
               <span className="shrink-0 rounded-full bg-amber-300 px-2 py-0.5 text-[10px] font-black text-amber-950">
@@ -781,58 +807,27 @@ export const VinculosProfessores: React.FC<Props> = ({
         </header>
 
         <div className="space-y-4 p-4 sm:p-5">
-          <div
-            className="flex gap-2 overflow-x-auto pb-1"
-            role="tablist"
-            aria-label={`Abas dos vínculos de ${nomeTurma(turma)}`}
-          >
-            {abas.map((nome, indice) => (
-              <button
-                key={nome}
-                type="button"
-                role="tab"
-                aria-selected={aba === indice}
-                onClick={() => setAba(indice)}
-                className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-extrabold ${
-                  aba === indice
-                    ? 'bg-[#0C326F] text-white'
-                    : 'border border-slate-300 bg-white text-[#0C326F]'}`}
-              >
-                {nome}
-              </button>
-            ))}
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
+            {dadoTurma('Código', turma.codigo)}
+            {dadoTurma('Etapa', turma.anoSerieEtapa)}
+            {dadoTurma('Nível de ensino', turma.nivel)}
+            {dadoTurma('Turno', turma.turno)}
+            {dadoTurma('Tipo de turma', turma.tipoTurma)}
+            {dadoTurma('Tipo de ensino', turma.tipoEnsino)}
+            {dadoTurma(
+              'Ano letivo',
+              turma.anoLetivo || (anoLetivo ? String(anoLetivo) : ''),
+            )}
+            {dadoTurma('Endereço', turma.endereco)}
           </div>
 
-          {aba === 0 && (
-            <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
-              {dadoTurma('Código', turma.codigo)}
-              {dadoTurma('Endereço', turma.endereco)}
-              {dadoTurma('Tipo de turma', turma.tipoTurma)}
-              {dadoTurma(
-                'Ano letivo',
-                turma.anoLetivo || (anoLetivo ? String(anoLetivo) : ''),
-              )}
-            </div>
-          )}
-
-          {aba === 1 && (
+          {!conferencia ? (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
-                {dadoTurma('Tipo de ensino', turma.tipoEnsino)}
-                {dadoTurma('Nível de ensino', turma.nivel)}
-                {dadoTurma('Ano / Série / Etapa', turma.anoSerieEtapa)}
-                {dadoTurma('Turno', turma.turno)}
-              </div>
               <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-semibold text-[#0C326F]">
                 Depois da data de término, a turma simplesmente some para o
                 professor. Antes do início, também não aparece. Remover
                 vínculo salvo exige justificativa.
               </p>
-            </div>
-          )}
-
-          {aba === 2 && (
-            <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="min-w-0 flex-1 text-sm font-black text-[#0C326F]">
                   Associação de professores
@@ -903,9 +898,7 @@ export const VinculosProfessores: React.FC<Props> = ({
                 </details>
               )}
             </div>
-          )}
-
-          {aba === 3 && (
+          ) : (
             <div className="space-y-4">
               <div>
                 <h3 className="text-base font-black text-slate-900">Conferência</h3>
@@ -919,12 +912,12 @@ export const VinculosProfessores: React.FC<Props> = ({
                     <AlertCircle className="h-4 w-4" />
                     {pendencias.length} pendência(s) obrigatória(s)
                   </p>
-                  {pendencias.map((item) => (
-                    <div key={item.texto} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-3 py-2">
-                      <span className="min-w-0 flex-1 text-xs font-bold text-red-800">{item.texto}</span>
+                  {pendencias.map((texto) => (
+                    <div key={texto} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-3 py-2">
+                      <span className="min-w-0 flex-1 text-xs font-bold text-red-800">{texto}</span>
                       <button
                         type="button"
-                        onClick={() => setAba(item.aba)}
+                        onClick={() => setConferencia(false)}
                         className="min-h-11 rounded-xl bg-[#0C326F] px-4 text-xs font-extrabold text-white"
                       >
                         Corrigir
@@ -944,13 +937,15 @@ export const VinculosProfessores: React.FC<Props> = ({
                 <div key={grupo.titulo} className="overflow-hidden rounded-2xl border border-slate-200">
                   <div className="flex items-center justify-between gap-3 bg-[#eef4fb] px-4 py-2">
                     <h4 className="text-xs font-black uppercase tracking-wide text-[#0C326F]">{grupo.titulo}</h4>
-                    <button
-                      type="button"
-                      onClick={() => setAba(grupo.aba)}
-                      className="min-h-11 px-2 text-xs font-extrabold text-[#0C326F] underline"
-                    >
-                      Corrigir
-                    </button>
+                    {grupo.titulo === 'Vínculos' && (
+                      <button
+                        type="button"
+                        onClick={() => setConferencia(false)}
+                        className="min-h-11 px-2 text-xs font-extrabold text-[#0C326F] underline"
+                      >
+                        Corrigir
+                      </button>
+                    )}
                   </div>
                   <dl>
                     {grupo.itens.map(([rotuloItem, valor], indice) => (
@@ -968,7 +963,7 @@ export const VinculosProfessores: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-slate-100 bg-white py-3">
             <span className="min-w-0 flex-1 text-xs font-semibold text-slate-600">
               {alterado && pendencias.length > 0
                 ? `${pendencias.length} pendência(s) para corrigir antes de confirmar.`
@@ -976,51 +971,44 @@ export const VinculosProfessores: React.FC<Props> = ({
                   ? 'Salvar abre a Conferência antes de gravar.'
                   : 'Sem alterações nesta turma.'}
             </span>
-            {aba > 0 && (
-              <button
-                type="button"
-                onClick={() => setAba(aba - 1)}
-                className="min-h-11 rounded-xl border border-slate-300 px-4 text-xs font-extrabold text-[#0C326F]"
-              >
-                Anterior
-              </button>
-            )}
-            {aba < abas.length - 1 && (
-              <button
-                type="button"
-                onClick={() => setAba(aba + 1)}
-                className="min-h-11 rounded-xl border border-[#0C326F] px-4 text-xs font-extrabold text-[#0C326F]"
-              >
-                Continuar
-              </button>
-            )}
-            {aba < 3 ? (
+            {!conferencia ? (
               <button
                 type="button"
                 disabled={!alterado || Boolean(salvandoTurmaId) || anoEncerrado}
-                onClick={() => setAba(3)}
+                onClick={() => setConferencia(true)}
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
               >
                 <Save className="h-4 w-4" />
                 {`Salvar ${nomeTurma(turma)}`}
               </button>
             ) : (
-              <button
-                type="button"
-                disabled={!alterado || pendencias.length > 0
-                  || Boolean(salvandoTurmaId) || anoEncerrado}
-                onClick={() => void salvarTurma(turma)}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
-              >
-                <Save className="h-4 w-4" />
-                {salvandoEsta ? 'Salvando…' : 'Confirmar e salvar'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setConferencia(false)}
+                  className="min-h-11 rounded-xl border border-slate-300 px-4 text-xs font-extrabold text-[#0C326F]"
+                >
+                  Voltar aos vínculos
+                </button>
+                <button
+                  type="button"
+                  disabled={!alterado || pendencias.length > 0
+                    || Boolean(salvandoTurmaId) || anoEncerrado}
+                  onClick={() => void salvarTurma(turma)}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  <Save className="h-4 w-4" />
+                  {salvandoEsta ? 'Salvando…' : 'Confirmar e salvar'}
+                </button>
+              </>
             )}
           </div>
         </div>
       </section>
     );
   };
+
+  const turmaSelecionada = turmas.find((t) => t.id === turmaSelecionadaId);
 
   return (
     <div className="space-y-4 pb-6">
@@ -1030,10 +1018,11 @@ export const VinculosProfessores: React.FC<Props> = ({
           Vincular Professores às Turmas
         </h1>
         <p className="text-xs font-semibold text-slate-600">
-          Todas as turmas do ano, uma embaixo da outra: em cada turma,
-          associe componente, professor(a) e período na Estrutura; Salvar abre a Conferência
+          {turmaSelecionada
+            ? `Vínculos de ${nomeTurma(turmaSelecionada)}`
+            : 'Selecione a turma para vincular os professores'}
           {anoLetivo ? ` · Ano Letivo ${anoLetivo}` : ''}
-          {turmas.length > 0
+          {!turmaSelecionada && turmas.length > 0
             ? ` · ${turmasFiltradas.length} de ${turmas.length} turma(s)`
             : ''}
           {turmasComAlteracao > 0
@@ -1054,40 +1043,66 @@ export const VinculosProfessores: React.FC<Props> = ({
         </p>
       )}
 
-      <section className={cartao}>
-        <label className="relative block">
-          <span className={rotulo}>Pesquisar / filtrar turma</span>
-          <Search className="pointer-events-none absolute bottom-3 left-3 h-4 w-4 text-slate-500" />
-          <input
-            value={buscaTurma}
-            onChange={(e) => setBuscaTurma(e.target.value)}
-            placeholder="Código, nome, etapa, nível ou turno"
-            className={`${campo} pl-9`}
-          />
-        </label>
-        {buscaTurma.trim() && (
-          <p className="mt-2 text-xs font-semibold text-slate-600">
-            Mostrando só as turmas que combinam com a busca. Limpe a busca
-            para ver todas. Alterações não salvas continuam guardadas nas
-            turmas escondidas pelo filtro.
-          </p>
-        )}
-      </section>
-
-      {turmas.length === 0 ? (
-        <section className={cartao}>
-          <p className="text-sm font-bold text-slate-700">
-            Nenhuma turma neste ano letivo para vincular professores.
-          </p>
-        </section>
-      ) : turmasFiltradas.length === 0 ? (
-        <section className={cartao}>
-          <p className="text-sm font-bold text-slate-700">
-            Nenhuma turma encontrada para “{buscaTurma.trim()}”.
-          </p>
-        </section>
+      {turmaSelecionada ? (
+        renderTurmaSelecionada(turmaSelecionada)
       ) : (
-        turmasFiltradas.map(renderTurma)
+        <>
+          <section className={`${cartao} space-y-3`}>
+            <label className="relative block">
+              <span className={rotulo}>Pesquisar turma</span>
+              <Search className="pointer-events-none absolute bottom-3 left-3 h-4 w-4 text-slate-500" />
+              <input
+                value={buscaTurma}
+                onChange={(e) => setBuscaTurma(e.target.value)}
+                placeholder="Nome simples, nome oficial, código, etapa, nível ou turno"
+                className={`${campo} pl-9`}
+              />
+            </label>
+            <FiltroTurmas filtro={filtro} />
+            <div className="flex justify-end">
+              <TurmasLayoutToggle layout={layout} onTrocar={setLayout} />
+            </div>
+          </section>
+
+          {turmas.length === 0 ? (
+            <section className={cartao}>
+              <p className="text-sm font-bold text-slate-700">
+                Nenhuma turma neste ano letivo para vincular professores.
+              </p>
+            </section>
+          ) : turmasFiltradas.length === 0 ? (
+            <section className={cartao}>
+              <p className="text-sm font-bold text-slate-700">
+                Nenhuma turma encontrada para esse filtro.
+              </p>
+            </section>
+          ) : (
+            <div className={classeLayoutTurmas(layout)}>
+              {turmasFiltradas.map((turma) => {
+                const bloco = blocos[turma.id];
+                const preenchidas = bloco
+                  ? linhasPreenchidasDe(bloco.linhas).length
+                  : 0;
+                const alterado = alteracaoEfetiva(bloco);
+                return (
+                  <TurmaCardQuadrado
+                    key={turma.id}
+                    nome={nomeTurma(turma)}
+                    codigo={nomeOficialTurma(turma) || turma.codigo}
+                    etapa={turma.anoSerieEtapa}
+                    turno={turma.turno}
+                    detalhe={`${preenchidas} vínculo(s) preenchido(s)${
+                      alterado ? ' · alterações não salvas' : ''}`}
+                    apenasCard
+                    onSelecionar={() => abrirTurma(turma.id)}
+                    onEditar={() => abrirTurma(turma.id)}
+                    tituloEditar="Vincular professores"
+                  />
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
       {removendo && (

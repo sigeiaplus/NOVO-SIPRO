@@ -805,7 +805,7 @@ Deno.serve(async (req) => {
       if (sincronizado.error) return erroBanco(sincronizado.error);
 
       let turmasQuery = admin.from("turmas")
-        .select("id,codigo,nome,turno,periodo_letivo_id,programa_curricular_id,endereco_tipo,endereco,tipo_turma_inep,etapa_agregada,etapa_ensino_inep,etapa_ensino,nivel,ano_serie,serie_sigla,etapa_sigla,tipo_ensino_sigla")
+        .select("id,codigo,nome,sigla,turno,periodo_letivo_id,programa_curricular_id,endereco_tipo,endereco,tipo_turma_inep,etapa_agregada,etapa_ensino_inep,etapa_ensino,nivel,ano_serie,serie_sigla,etapa_sigla,tipo_ensino_sigla")
         .eq("escola_id", escolaId).order("nome");
       if (periodoLetivoId) {
         turmasQuery = turmasQuery.eq("periodo_letivo_id", periodoLetivoId);
@@ -939,6 +939,7 @@ Deno.serve(async (req) => {
           id: String(t.id),
           codigo: t.codigo ?? "",
           nome: t.nome,
+          nomeSimples: t.sigla ?? "",
           endereco: t.endereco_tipo === "outro"
             ? formatarEndereco(t.endereco)
             : enderecoEscola,

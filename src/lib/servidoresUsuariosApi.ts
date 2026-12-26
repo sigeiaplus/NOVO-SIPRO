@@ -328,6 +328,7 @@ export interface OpcaoTurmaVinculo {
   id: string;
   codigo: string;
   nome: string;
+  nomeSimples: string;
   endereco: string;
   tipoTurma: string;
   anoLetivo: string;
