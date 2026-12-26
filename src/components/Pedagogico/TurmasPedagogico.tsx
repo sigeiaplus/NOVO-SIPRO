@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, Check, ClipboardCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { School } from '../../types/student';
 import type { MatrizCurricular } from '../../types/matrizCurricular';
 import { fetchMatrizesCurriculares } from '../../lib/matrizCurricularApi';
@@ -61,6 +61,11 @@ const TIPOS_TURMA = [
   'Atividade Complementar',
   'Atendimento Educacional Especializado (AEE)',
 ];
+
+// Na tela, nome curto e limpo; o valor guardado continua o mesmo.
+const tipoTurmaCurto = (tipo: string) => tipo
+  .replace('Curricular (etapa de ensino) com Atividade Complementar', 'Curricular com Atividade Complementar')
+  .replace('Curricular (etapa de ensino)', 'Curricular');
 
 const BNCC: { area: string; itens: [number, string][] }[] = [
   { area: 'Linguagens', itens: [[10, 'Arte'], [11, 'Educação Física'], [23, 'Libras'], [8, 'Língua/Literatura Estrangeira – Espanhol'], [30, 'Língua/Literatura Estrangeira – Francês'], [7, 'Língua/Literatura Estrangeira – Inglês'], [9, 'Língua/Literatura Estrangeira – outra'], [27, 'Língua Indígena'], [6, 'Língua/Literatura Portuguesa'], [31, 'Língua Portuguesa como Segunda Língua']] },
@@ -336,10 +341,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
       falta(`Já existe a turma ${nomeGerado} neste ano letivo.`, 0);
     }
     const nomeSimples = form.nomeSimples.trim().toLocaleUpperCase('pt-BR');
-    if (nomeSimples.length > 20) falta('O nome simples precisa ser um texto curto, tipo 801.', 0);
+    if (nomeSimples.length > 20) falta('O nome simples precisa ser um texto curto, tipo 801.', 2);
     if (nomeSimples && turmas.some((t) => t.id !== form.id
       && t.nomeSimples.trim().toLocaleUpperCase('pt-BR') === nomeSimples)) {
-      falta(`Já existe turma com nome simples ${nomeSimples} neste ano letivo.`, 0);
+      falta(`Já existe turma com nome simples ${nomeSimples} neste ano letivo.`, 2);
     }
     if (form.coordenadorServidorId && !coordenadores.some((sv) => sv.id === form.coordenadorServidorId)) {
       falta('Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.', 0);
@@ -474,7 +479,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   {turma.coordenadorNome ? ` · Coord.: ${turma.coordenadorNome}` : ''}
                 </span>
                 <span className="mt-2 block text-[11px] font-bold text-slate-500">
-                  {turma.tipoTurma} · {horas(turma.cargaSemanalMinutos)} por semana
+                  {tipoTurmaCurto(turma.tipoTurma)} · {horas(turma.cargaSemanalMinutos)} por semana
                 </span>
                 {contagens.get(turma.id) && (
                   <span className="mt-2 flex flex-wrap gap-1 text-[11px] font-extrabold text-[#0C326F]">
@@ -496,8 +501,6 @@ export const TurmasPedagogico: React.FC<Props> = ({
   const abas = ['Identificação', 'Funcionamento', 'Estrutura', 'Conferência'];
   const curricular = regras?.curricular ?? false;
   const comComplementar = regras?.comComplementar ?? false;
-  const pendenteNaAba = (indice: number) =>
-    indice === 3 ? pendencias.length > 0 : pendencias.some((item) => item.aba === indice);
   const programaNome = programas.find((programa) => programa.id === form.programaCurricularId)?.nome || '';
   const enderecoResumo = form.enderecoTipo === 'escola'
     ? [enderecoEscola.logradouro, enderecoEscola.numero, enderecoEscola.bairro,
@@ -508,9 +511,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
     {
       titulo: 'Identificação', aba: 0,
       itens: [
-        ['Nome da turma', nomeGerado || '—'],
-        ['Nome simples', form.nomeSimples || '—'],
-        ['Tipo de turma', form.tipoTurma],
+        ['Tipo de turma', tipoTurmaCurto(form.tipoTurma)],
         ...(curricular ? [['Etapa', form.etapaEnsino || 'Não selecionada'] as [string, string]] : []),
         ['Tipo de ensino', form.tipoEnsinoSigla || 'Não selecionado'],
         ['Turno', form.turno || 'Não selecionado'],
@@ -558,6 +559,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
           ? [['Atividades complementares', form.atividadesComplementares.map((item) => item.nome).join(' · ') || 'Nenhuma adicionada'] as [string, string]] : []),
         ...(detalhes && detalhes.componentes.length > 0
           ? [['Componentes do Programa', detalhes.componentes.map((c) => `${c.nome} (${c.cargaSemanal}/semana)`).join(' · ')] as [string, string]] : []),
+        ['Nome da turma', nomeGerado || '—'],
+        ['Nome simples', form.nomeSimples || '—'],
       ],
     },
   ];
@@ -571,40 +574,23 @@ export const TurmasPedagogico: React.FC<Props> = ({
         </button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-black tracking-tight text-slate-900">
-            {form.id ? 'Editar turma' : 'Nova turma'} · {nomeGerado || 'nome vai aparecendo aqui'}
+            {form.id ? 'Editar turma' : 'Nova turma'}
           </h1>
           <p className="text-xs font-semibold text-slate-600">
-            Etapa + tipo de ensino + turno formam o nome; o número final é automático
+            Preencha as etapas; o nome da turma fica no final, na Estrutura
           </p>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white" role="tablist" aria-label="Abas da turma">
-        <div className="flex min-w-max">
-          {abas.map((nome, indice) => {
-            const pendente = pendenteNaAba(indice);
-            const atual = aba === indice;
-            return (
-              <button key={nome} type="button" role="tab" aria-selected={atual}
-                onClick={() => setAba(indice)}
-                className={`flex min-h-14 flex-1 items-center justify-center gap-2 border-b-4 px-4 text-xs font-extrabold whitespace-nowrap ${
-                  atual
-                    ? 'border-[#12A437] bg-[#eef4fb] text-[#0C326F]'
-                    : 'border-transparent text-slate-600 hover:bg-slate-50'}`}>
-                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black ${
-                  pendente
-                    ? 'bg-red-100 text-red-700'
-                    : atual ? 'bg-[#0C326F] text-white' : 'bg-[#12A437] text-white'}`}>
-                  {pendente ? <AlertCircle className="h-4 w-4" />
-                    : indice === 3 ? <ClipboardCheck className="h-4 w-4" />
-                    : atual ? indice + 1 : <Check className="h-4 w-4" />}
-                </span>
-                {nome}
-                {pendente && <span className="text-[10px] font-black uppercase text-red-700">pendente</span>}
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Abas da turma">
+        {abas.map((nome, indice) => (
+          <button key={nome} type="button" role="tab" aria-selected={aba === indice}
+            onClick={() => setAba(indice)}
+            className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-extrabold ${
+              aba === indice ? 'bg-[#0C326F] text-white' : 'border border-slate-300 bg-white text-[#0C326F]'}`}>
+            {nome}
+          </button>
+        ))}
       </div>
 
       <fieldset disabled={encerrado} className="space-y-4">
@@ -614,7 +600,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
               <label><span className={rotulo}>Tipo de turma *</span>
                 <select className={campo} value={form.tipoTurma}
                   onChange={(e) => mudar({ tipoTurma: e.target.value })}>
-                  {TIPOS_TURMA.map((tipo) => <option key={tipo}>{tipo}</option>)}
+                  {TIPOS_TURMA.map((tipo) => <option key={tipo} value={tipo}>{tipoTurmaCurto(tipo)}</option>)}
                 </select></label>
               {curricular && (
                 <label><span className={rotulo}>Etapa *</span>
@@ -634,9 +620,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                       </optgroup>
                     ))}
                   </select>
-                  <span className="mt-1 block text-[11px] font-semibold text-slate-500">
-                    Um campo só: a etapa já traz série e sigla do nome.
-                  </span></label>
+</label>
               )}
               <label><span className={rotulo}>Tipo de ensino *</span>
                 <select className={`${campo}${campoInvalido(!form.tipoEnsinoSigla)}`}
@@ -651,19 +635,9 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   <option value="">Selecione</option>
                   {TURNOS.map((turno) => <option key={turno} value={turno}>{turno}</option>)}
                 </select></label>
-              <label><span className={rotulo}>Nome da turma</span>
-                <input className={`${campo} bg-[#eef4fb] font-black text-[#0C326F]`}
-                  value={nomeGerado} readOnly placeholder="Vai aparecendo aqui" /></label>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label><span className={rotulo}>Nome simples</span>
-                <input className={campo} value={form.nomeSimples} maxLength={20}
-                  placeholder="801"
-                  onChange={(e) => mudar({ nomeSimples: e.target.value.toLocaleUpperCase('pt-BR') })} />
-                <span className="mt-1 block text-[11px] font-semibold text-slate-500">
-                  Apelido curto ao lado do nome oficial, sem substituir.
-                </span></label>
               <label><span className={rotulo}>Coordenador(a)/Supervisor(a)</span>
                 <select className={campo} value={form.coordenadorServidorId}
                   onChange={(e) => {
@@ -923,7 +897,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
             {curricular && (
               <>
                 <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-bold text-slate-700">
-                  {form.tipoTurma} · Etapa: {form.etapaEnsino || 'selecione na Identificação'}
+                  {tipoTurmaCurto(form.tipoTurma)} · Etapa: {form.etapaEnsino || 'selecione na Identificação'}
                 </p>
                 {regras?.formaOrganizacao && (
                   <label className="block"><span className={rotulo}>Forma de organização da turma *</span>
@@ -1080,6 +1054,22 @@ export const TurmasPedagogico: React.FC<Props> = ({
                 </p>
               </div>
             )}
+
+            <div className="grid grid-cols-1 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2">
+              <label><span className={rotulo}>Nome da turma</span>
+                <input className={`${campo} bg-[#eef4fb] font-black text-[#0C326F]`}
+                  value={nomeGerado} readOnly placeholder="Vai aparecendo aqui" />
+                <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                  Etapa + tipo de ensino + turno formam o nome; o número final é automático.
+                </span></label>
+              <label><span className={rotulo}>Nome simples</span>
+                <input className={campo} value={form.nomeSimples} maxLength={20}
+                  placeholder="801"
+                  onChange={(e) => mudar({ nomeSimples: e.target.value.toLocaleUpperCase('pt-BR') })} />
+                <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                  Apelido curto ao lado do nome oficial, sem substituir.
+                </span></label>
+            </div>
           </section>
         )}
 
@@ -1145,7 +1135,6 @@ export const TurmasPedagogico: React.FC<Props> = ({
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <span className="min-w-0 flex-1 text-xs font-extrabold text-slate-700">
-            <span className="block truncate">{nomeGerado}</span>
             {faltando.length > 0 && (
               <span className="block font-bold text-red-700">Falta: {faltando.join(' · ')}</span>
             )}

@@ -26,14 +26,12 @@ export function SelectProprioGlobal() {
       aberto = null;
     };
 
-    // Rótulo com o grupo quando a opção está num <optgroup>: "3º ano"
-    // existe no Fundamental e no Médio; sem o grupo, parecem repetidas.
-    const rotuloOpcao = (op: HTMLOptionElement) => {
-      const texto = op.textContent?.trim() || op.value;
-      const grupo = op.parentElement instanceof HTMLOptGroupElement
-        ? op.parentElement.label?.trim() : '';
-      return grupo && !texto.startsWith(grupo) ? `${grupo} · ${texto}` : texto;
-    };
+    // Opção curta e limpa ("8º ano"); o grupo do <optgroup> aparece só
+    // como título visual na lista, nunca grudado no texto da opção.
+    const rotuloOpcao = (op: HTMLOptionElement) => op.textContent?.trim() || op.value;
+    const grupoOpcao = (op: HTMLOptionElement) =>
+      op.parentElement instanceof HTMLOptGroupElement
+        ? op.parentElement.label?.trim() || '' : '';
 
     const rotulo = (sel: HTMLSelectElement) => {
       const op = sel.options[sel.selectedIndex] || sel.options[0];
@@ -92,7 +90,17 @@ export function SelectProprioGlobal() {
       const itensWrap = document.createElement('div');
       itensWrap.className = 'sirede-select-itens';
       const vistos = new Set<string>();
+      let grupoAtual = '';
       Array.from(sel.options).forEach((op) => {
+        const grupo = grupoOpcao(op);
+        if (grupo && grupo !== grupoAtual) {
+          grupoAtual = grupo;
+          const titulo = document.createElement('div');
+          titulo.className = 'sirede-select-grupo';
+          titulo.textContent = grupo;
+          titulo.dataset.grupo = grupo;
+          itensWrap.appendChild(titulo);
+        }
         const rot = rotuloOpcao(op);
         const chave = op.value ? 'v:' + op.value : 'r:' + rot;
         if (vistos.has(chave)) return; // opção repetida não entra duas vezes
@@ -104,6 +112,7 @@ export function SelectProprioGlobal() {
         item.disabled = op.disabled;
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(op.value === sel.value));
+        if (grupo) item.dataset.grupo = grupo;
         item.addEventListener('click', () => escolher(sel, botao, op.value));
         itensWrap.appendChild(item);
       });
@@ -118,9 +127,16 @@ export function SelectProprioGlobal() {
         busca.setAttribute('aria-label', 'Buscar opção');
         busca.addEventListener('input', () => {
           const termo = busca!.value.trim().toLocaleLowerCase('pt-BR');
+          const gruposVisiveis = new Set<string>();
           itensWrap.querySelectorAll<HTMLButtonElement>('.sirede-select-item').forEach((item) => {
-            item.style.display = !termo || item.textContent!.toLocaleLowerCase('pt-BR').includes(termo)
-              ? '' : 'none';
+            const visivel = !termo
+              || item.textContent!.toLocaleLowerCase('pt-BR').includes(termo)
+              || (item.dataset.grupo || '').toLocaleLowerCase('pt-BR').includes(termo);
+            item.style.display = visivel ? '' : 'none';
+            if (visivel && item.dataset.grupo) gruposVisiveis.add(item.dataset.grupo);
+          });
+          itensWrap.querySelectorAll<HTMLElement>('.sirede-select-grupo').forEach((titulo) => {
+            titulo.style.display = gruposVisiveis.has(titulo.dataset.grupo || '') ? '' : 'none';
           });
         });
         lista.appendChild(busca);
@@ -130,7 +146,7 @@ export function SelectProprioGlobal() {
 
       // Posição: cabe na tela, abre para cima perto do fim, rolagem dentro.
       const r = botao.getBoundingClientRect();
-      const largura = Math.min(Math.max(r.width, 200), window.innerWidth - 16);
+      const largura = Math.min(r.width, window.innerWidth - 16);
       lista.style.width = `${largura}px`;
       lista.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - largura - 8))}px`;
       const abaixo = window.innerHeight - r.bottom - 14;

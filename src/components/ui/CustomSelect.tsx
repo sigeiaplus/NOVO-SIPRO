@@ -190,10 +190,10 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
       {/* Dropdown Menu */}
       {isOpen && !disabled && (
-        <div className={`absolute z-50 left-0 right-0 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${abrirParaCima ? 'bottom-full mb-1' : 'mt-1'}`}>
+        <div style={{ backgroundColor: '#fff', opacity: 1 }} className={`absolute z-[9999] left-0 right-0 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${abrirParaCima ? 'bottom-full mb-1' : 'mt-1'}`}>
           {/* Search box if searchable or options > 6 */}
           {(searchable || normalizedOptions.length > 6) && (
-            <div className="p-2 border-b border-slate-100 bg-slate-50 flex items-center space-x-2">
+            <div style={{ backgroundColor: '#f8fafc', opacity: 1 }} className="p-2 border-b border-slate-100 bg-slate-50 flex items-center space-x-2">
               <Search className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
               <input
                 type="text"
@@ -216,7 +216,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           )}
 
           {/* Options List */}
-          <div ref={listaRef} role="listbox" className="max-h-60 overflow-y-auto py-1 divide-y divide-slate-50">
+          <div ref={listaRef} role="listbox" style={{ backgroundColor: '#fff', opacity: 1 }} className="max-h-60 overflow-y-auto py-1 divide-y divide-slate-50">
             {filteredOptions.length === 0 ? (
               <div className="p-3 text-center text-xs text-slate-400 italic">
                 Nenhuma opção encontrada

@@ -1329,3 +1329,34 @@ a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
   top: 50% !important;
   transform: translateY(-50%) !important;
 }
+
+
+/* Lista suspensa com fundo sólido (Henrique, 2026-12-26): a regra global
+   div:has(> input) deixava a lista transparente e as opções sobrepunham
+   os campos de baixo. A lista e a busca vencem essa regra. */
+.sirede-select-lista {
+  background: #fff !important;
+  opacity: 1 !important;
+  border: 1px solid #b9d0ea !important;
+  box-shadow: 0 18px 40px rgb(12 50 111 / 0.22) !important;
+  isolation: isolate;
+}
+.sirede-select-lista .sirede-select-busca {
+  background: #eef4fb !important;
+  opacity: 1 !important;
+  flex-shrink: 0;
+}
+.sirede-select-lista .sirede-select-itens {
+  background: #fff !important;
+  opacity: 1 !important;
+}
+.sirede-select-lista .sirede-select-item { background: #fff; }
+.sirede-select-lista .sirede-select-item:hover,
+.sirede-select-lista .sirede-select-item:focus-visible { background: #eef4fb; }
+.sirede-select-lista .sirede-select-item-ativo { background: #dbe7f5; }
+
+.sirede-select-lista .sirede-select-grupo {
+  padding: 0.55rem 0.75rem 0.2rem;
+  font-size: 0.68rem; font-weight: 900; letter-spacing: 0.06em;
+  text-transform: uppercase; color: #0c326f; background: #fff;
+}
