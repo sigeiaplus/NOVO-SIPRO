@@ -92,6 +92,12 @@ export function caminhoDaPagina(
     case 'aulas-lancamento':
     case 'aulas-dadas':
       return ['Início', 'Alunos', 'Avaliação e Frequência'];
+    case 'modulo-cadastro-escolar':
+      return ['Início', 'Cadastro Escolar'];
+    case 'cadastro-escolar':
+      return ['Início', 'Cadastro Escolar', 'Cadastro Escolar'];
+    case 'cadastro-renovacao':
+      return ['Início', 'Cadastro Escolar', 'Renovação'];
     case 'modulo-escola':
       return ['Início', 'Escola'];
     case 'transporte-escolar':

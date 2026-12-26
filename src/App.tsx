@@ -27,6 +27,8 @@ import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './li
 import { LandingPage } from './components/LandingPage';
 import { RedefinirSenhaIdentidade } from './components/RedefinirSenhaIdentidade';
 import { ValidarDocumento } from './components/ValidarDocumento';
+import { CadastroEscolarMain } from './components/CadastroEscolar/CadastroEscolarMain';
+import { CadastroPublico } from './components/CadastroEscolar/CadastroPublico';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
   getSupabaseClient,
@@ -115,6 +117,15 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'administrativo' || clean === 'modulo-administrativo' || clean === 'secretaria' || clean === 'modulo-secretaria') {
     return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
+  if (clean === 'cadastro-escolar/cadastro' || clean === 'cadastro-escolar') {
+    return { view: 'cadastro-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'cadastro-escolar/renovacao' || clean === 'renovacao') {
+    return { view: 'cadastro-renovacao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'modulo-cadastro-escolar') {
+    return { view: 'modulo-cadastro-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
   if (clean === 'ano-letivo' || clean === 'ano-letivo-escolher') {
     return { view: 'ano-letivo-escolher', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
@@ -133,7 +144,7 @@ const parseHashRoute = (hash: string) => {
 
   if (
     clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
-    clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
+    clean === 'modulo-escola' || clean === 'modulo-administrativo' || clean === 'modulo-cadastro-escolar' ||
     clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas'
   ) {
     return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -196,6 +207,12 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/pedagogico/relatorios';
     case 'administrativo-configuracoes':
       return '/administrativo/configuracoes';
+    case 'cadastro-escolar':
+      return '/cadastro-escolar/cadastro';
+    case 'cadastro-renovacao':
+      return '/cadastro-escolar/renovacao';
+    case 'modulo-cadastro-escolar':
+      return '/modulo-cadastro-escolar';
     case 'ano-letivo-escolher':
       return '/ano-letivo';
     case 'fechamento-trimestres':
@@ -278,6 +295,16 @@ export default function App() {
       const codigo = new URLSearchParams(window.location.search).get('codigo') ?? '';
       return { aberto, codigo };
     } catch { return { aberto: false, codigo: '' }; }
+  });
+  // Cadastro Escolar público: link da escola/ano, sem login. O token
+  // sai da barra de endereço assim que a tela abre.
+  const [tokenCadastro] = useState<string>(() => {
+    try {
+      if (window.location.pathname.replace(/\/+$/, '') !== '/cadastro-escolar') return '';
+      const token = new URLSearchParams(window.location.search).get('token') ?? '';
+      if (token) window.history.replaceState(null, '', window.location.pathname);
+      return token;
+    } catch { return ''; }
   });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
   // Endereço do SIREDE sempre abre a landing; sistema só depois do login
@@ -808,6 +835,10 @@ export default function App() {
     return <ValidarDocumento codigoInicial={validarDocumento.codigo} />;
   }
 
+  if (tokenCadastro) {
+    return <CadastroPublico token={tokenCadastro} />;
+  }
+
   if (!currentUser && handoffPendente) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] font-sans antialiased">
@@ -972,6 +1003,14 @@ export default function App() {
               anoLetivoPeriodoId={anoLetivoPeriodoId}
               anoLetivo={anoLetivoAtual?.ano}
               anoLetivoSituacao={anoLetivoAtual?.situacao}
+              onShowToast={showToast}
+            />
+          ) : currentView === 'cadastro-escolar' || currentView === 'cadastro-renovacao' ? (
+            <CadastroEscolarMain
+              key={currentView}
+              activeSchool={activeSchool}
+              anoLetivo={anoLetivoAtual?.ano}
+              abaInicial={currentView === 'cadastro-renovacao' ? 'renovacao' : 'cadastro'}
               onShowToast={showToast}
             />
           ) : currentView === 'administrativo-servidores' ? (

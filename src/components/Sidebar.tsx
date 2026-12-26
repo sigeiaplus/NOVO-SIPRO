@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Building2, Home, Layers3, School, Users, X } from 'lucide-react';
+import { BookOpen, Building2, ClipboardList, Home, Layers3, School, Users, X } from 'lucide-react';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -18,6 +18,7 @@ export const MODULOS_MENU = [
   { titulo: 'Programa Curricular', icon: Layers3, id: 'modulo-matriz' },
   { titulo: 'Alunos', icon: Users, id: 'modulo-alunos' },
   { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
+  { titulo: 'Cadastro Escolar', icon: ClipboardList, id: 'modulo-cadastro-escolar' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
   { titulo: 'Administrativo', icon: Building2, id: 'modulo-administrativo' },
 ];
@@ -35,6 +36,9 @@ export const moduloDaView = (view: string): string => {
   }
   if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'pedagogico-vinculos-professores' || view === 'pedagogico-documentos' || view === 'pedagogico-relatorios' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
     return 'modulo-pedagogico';
+  }
+  if (view === 'modulo-cadastro-escolar' || view === 'cadastro-escolar' || view === 'cadastro-renovacao') {
+    return 'modulo-cadastro-escolar';
   }
   if (view === 'modulo-escola' || view === 'transporte-escolar' || view === 'transporte') {
     return 'modulo-escola';

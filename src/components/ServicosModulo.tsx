@@ -161,6 +161,23 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
     ],
   },
+  'modulo-cadastro-escolar': {
+    titulo: 'Cadastro Escolar',
+    servicos: [
+      {
+        titulo: 'Cadastro Escolar',
+        descricao: 'Link público para responsáveis e análise das solicitações.',
+        view: 'cadastro-escolar',
+        icon: ClipboardList,
+      },
+      {
+        titulo: 'Renovação',
+        descricao: 'Renova matrículas para o ano letivo seguinte, em lote.',
+        view: 'cadastro-renovacao',
+        icon: CalendarCheck2,
+      },
+    ],
+  },
   'modulo-escola': {
     titulo: 'Escola',
     servicos: [
