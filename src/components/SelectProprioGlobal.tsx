@@ -6,6 +6,14 @@ import { useEffect } from 'react';
  * sistema, sem mudar valor, opções nem onChange das telas. O select
  * original fica oculto e continua sendo a fonte do valor; escolher na
  * lista dispara input/change como o navegador faria.
+ *
+ * DUPLICAÇÃO (corrigido): o select original era escondido só pela classe
+ * `sirede-select-oculto`. Ao selecionar, o campo deixava de ser inválido,
+ * o React reescrevia o className do select e apagava a classe que o
+ * escondia — o select nativo reaparecia empilhado embaixo do botão
+ * próprio, dois campos idênticos. Agora o select é escondido com estilo
+ * inline `!important` (o React não apaga estilo que não controla) e a
+ * varredura reesconde se algo mexer.
  */
 export function SelectProprioGlobal() {
   useEffect(() => {
@@ -18,10 +26,38 @@ export function SelectProprioGlobal() {
       aberto = null;
     };
 
-    const rotulo = (sel: HTMLSelectElement) =>
-      sel.options[sel.selectedIndex]?.textContent?.trim() || sel.options[0]?.textContent?.trim() || 'Selecione';
+    // Rótulo com o grupo quando a opção está num <optgroup>: "3º ano"
+    // existe no Fundamental e no Médio; sem o grupo, parecem repetidas.
+    const rotuloOpcao = (op: HTMLOptionElement) => {
+      const texto = op.textContent?.trim() || op.value;
+      const grupo = op.parentElement instanceof HTMLOptGroupElement
+        ? op.parentElement.label?.trim() : '';
+      return grupo && !texto.startsWith(grupo) ? `${grupo} · ${texto}` : texto;
+    };
+
+    const rotulo = (sel: HTMLSelectElement) => {
+      const op = sel.options[sel.selectedIndex] || sel.options[0];
+      return op ? rotuloOpcao(op) : 'Selecione';
+    };
+
+    const ESCONDER: [string, string][] = [
+      ['position', 'absolute'], ['opacity', '0'], ['pointer-events', 'none'],
+      ['width', '1px'], ['height', '1px'], ['min-height', '0'],
+      ['padding', '0'], ['border', '0'], ['margin', '0'],
+    ];
+    const esconder = (sel: HTMLSelectElement) => {
+      for (const [prop, valor] of ESCONDER) {
+        if (sel.style.getPropertyValue(prop) !== valor) {
+          sel.style.setProperty(prop, valor, 'important');
+        }
+      }
+      if (!sel.classList.contains('sirede-select-oculto')) {
+        sel.classList.add('sirede-select-oculto');
+      }
+    };
 
     const sincronizar = (sel: HTMLSelectElement) => {
+      esconder(sel);
       const wrap = sel.parentElement;
       const botao = wrap?.querySelector<HTMLButtonElement>(':scope > .sirede-select-botao');
       if (!botao) return;
@@ -36,13 +72,14 @@ export function SelectProprioGlobal() {
       if (botao.title !== rot) botao.title = rot;
     };
 
-    const escolher = (sel: HTMLSelectElement, valor: string) => {
+    const escolher = (sel: HTMLSelectElement, botao: HTMLButtonElement, valor: string) => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set;
       if (setter) setter.call(sel, valor); else sel.value = valor;
       sel.dispatchEvent(new Event('input', { bubbles: true }));
       sel.dispatchEvent(new Event('change', { bubbles: true }));
       sincronizar(sel);
       fechar();
+      botao.focus({ preventScroll: true });
     };
 
     const abrir = (sel: HTMLSelectElement, wrap: HTMLElement, botao: HTMLButtonElement) => {
@@ -51,32 +88,70 @@ export function SelectProprioGlobal() {
       const lista = document.createElement('div');
       lista.className = 'sirede-select-lista';
       lista.setAttribute('role', 'listbox');
+
+      const itensWrap = document.createElement('div');
+      itensWrap.className = 'sirede-select-itens';
+      const vistos = new Set<string>();
       Array.from(sel.options).forEach((op) => {
+        const rot = rotuloOpcao(op);
+        const chave = op.value ? 'v:' + op.value : 'r:' + rot;
+        if (vistos.has(chave)) return; // opção repetida não entra duas vezes
+        vistos.add(chave);
         const item = document.createElement('button');
         item.type = 'button';
         item.className = 'sirede-select-item' + (op.value === sel.value ? ' sirede-select-item-ativo' : '');
-        item.textContent = op.textContent?.trim() || op.value;
+        item.textContent = rot;
         item.disabled = op.disabled;
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(op.value === sel.value));
-        item.addEventListener('click', () => escolher(sel, op.value));
-        lista.appendChild(item);
+        item.addEventListener('click', () => escolher(sel, botao, op.value));
+        itensWrap.appendChild(item);
       });
+
+      // Lista longa ganha busca; curta abre direto nas opções.
+      let busca: HTMLInputElement | null = null;
+      if (itensWrap.children.length > 8) {
+        busca = document.createElement('input');
+        busca.type = 'text';
+        busca.className = 'sirede-select-busca';
+        busca.placeholder = 'Buscar opção...';
+        busca.setAttribute('aria-label', 'Buscar opção');
+        busca.addEventListener('input', () => {
+          const termo = busca!.value.trim().toLocaleLowerCase('pt-BR');
+          itensWrap.querySelectorAll<HTMLButtonElement>('.sirede-select-item').forEach((item) => {
+            item.style.display = !termo || item.textContent!.toLocaleLowerCase('pt-BR').includes(termo)
+              ? '' : 'none';
+          });
+        });
+        lista.appendChild(busca);
+      }
+      lista.appendChild(itensWrap);
       document.body.appendChild(lista);
+
+      // Posição: cabe na tela, abre para cima perto do fim, rolagem dentro.
       const r = botao.getBoundingClientRect();
-      lista.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8))}px`;
-      lista.style.width = `${Math.max(r.width, 180)}px`;
-      const abaixo = window.innerHeight - r.bottom;
-      if (abaixo < 220 && r.top > abaixo) {
+      const largura = Math.min(Math.max(r.width, 200), window.innerWidth - 16);
+      lista.style.width = `${largura}px`;
+      lista.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - largura - 8))}px`;
+      const abaixo = window.innerHeight - r.bottom - 14;
+      const acima = r.top - 14;
+      if (abaixo < 240 && acima > abaixo) {
         lista.style.bottom = `${window.innerHeight - r.top + 6}px`;
-        lista.style.maxHeight = `${Math.min(320, r.top - 16)}px`;
+        lista.style.maxHeight = `${Math.max(140, Math.min(340, acima))}px`;
       } else {
         lista.style.top = `${r.bottom + 6}px`;
-        lista.style.maxHeight = `${Math.min(320, abaixo - 16)}px`;
+        lista.style.maxHeight = `${Math.max(140, Math.min(340, abaixo))}px`;
       }
       botao.setAttribute('aria-expanded', 'true');
       aberto = { wrap, lista, botao };
-      lista.querySelector<HTMLButtonElement>('.sirede-select-item-ativo')?.focus({ preventScroll: true });
+
+      const ativo = itensWrap.querySelector<HTMLButtonElement>('.sirede-select-item-ativo');
+      if (ativo) {
+        itensWrap.scrollTop = Math.max(0, ativo.offsetTop - itensWrap.clientHeight / 2);
+      }
+      if (busca) busca.focus({ preventScroll: true });
+      else (ativo || itensWrap.querySelector<HTMLButtonElement>('.sirede-select-item:not(:disabled)'))
+        ?.focus({ preventScroll: true });
     };
 
     const melhorar = (sel: HTMLSelectElement) => {
@@ -91,7 +166,7 @@ export function SelectProprioGlobal() {
         .filter((c) => /^(w-|min-w-|max-w-|flex-1|basis-|col-span)/.test(c)).join(' ');
       sel.parentNode?.insertBefore(wrap, sel);
       wrap.appendChild(sel);
-      sel.classList.add('sirede-select-oculto');
+      esconder(sel);
       sel.setAttribute('aria-hidden', 'true');
       sel.tabIndex = -1;
       const botao = document.createElement('button');
@@ -117,11 +192,12 @@ export function SelectProprioGlobal() {
     // Varredura sem se realimentar: o observador é desligado enquanto a
     // própria varredura mexe no DOM (wrap/botão/rótulo) e religado depois;
     // mutações em sequência são juntadas num quadro só (requestAnimationFrame)
-    // e só interessam se envolvem um <select> (novo ou disabled alterado).
+    // e só interessam se envolvem um <select> (novo, disabled ou className
+    // reescrito pelo React ao validar o campo).
     let varrendo = false;
     let quadroAgendado = 0;
     const opcoesObs: MutationObserverInit = {
-      childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'],
+      childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'class'],
     };
     const varrer = () => {
       if (varrendo) return;
@@ -139,7 +215,7 @@ export function SelectProprioGlobal() {
       quadroAgendado = requestAnimationFrame(() => { quadroAgendado = 0; varrer(); });
     };
     const envolveSelect = (m: MutationRecord): boolean => {
-      // disabled alterado ou opções trocadas dentro do próprio select
+      // disabled/className alterado ou opções trocadas dentro do próprio select
       if (m.target instanceof HTMLSelectElement) return true;
       const temSelect = (n: Node) =>
         n instanceof HTMLSelectElement ||
@@ -156,15 +232,26 @@ export function SelectProprioGlobal() {
     };
     const aoTeclar = (e: KeyboardEvent) => {
       if (!aberto) return;
-      const itens = Array.from(aberto.lista.querySelectorAll<HTMLButtonElement>('.sirede-select-item:not(:disabled)'));
+      const itens = Array.from(
+        aberto.lista.querySelectorAll<HTMLButtonElement>('.sirede-select-item:not(:disabled)'),
+      ).filter((item) => item.style.display !== 'none');
       const atual = itens.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === 'Escape') { fechar(); aberto?.botao.focus(); }
+      if (e.key === 'Escape') {
+        const botao = aberto.botao;
+        fechar();
+        botao.focus({ preventScroll: true });
+      }
       else if (e.key === 'ArrowDown') { e.preventDefault(); itens[Math.min(atual + 1, itens.length - 1)]?.focus(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); itens[Math.max(atual - 1, 0)]?.focus(); }
-      else if (e.key === 'Home') { e.preventDefault(); itens[0]?.focus(); }
-      else if (e.key === 'End') { e.preventDefault(); itens[itens.length - 1]?.focus(); }
+      else if (e.key === 'Home' && atual >= 0) { e.preventDefault(); itens[0]?.focus(); }
+      else if (e.key === 'End' && atual >= 0) { e.preventDefault(); itens[itens.length - 1]?.focus(); }
+      else if (e.key === 'Enter' && atual < 0 && itens.length === 1) { e.preventDefault(); itens[0].click(); }
     };
-    const aoRolar = () => fechar();
+    const aoRolar = (e: Event) => {
+      // Rolar dentro da própria lista não fecha; rolar a página fecha.
+      if (aberto && e.target instanceof Node && aberto.lista.contains(e.target)) return;
+      fechar();
+    };
     document.addEventListener('mousedown', aoClicarFora);
     document.addEventListener('keydown', aoTeclar);
     window.addEventListener('resize', aoRolar);

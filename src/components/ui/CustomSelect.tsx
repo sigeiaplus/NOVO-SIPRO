@@ -38,15 +38,20 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [abrirParaCima, setAbrirParaCima] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listaRef = useRef<HTMLDivElement>(null);
 
-  // Normalize options array
-  const normalizedOptions: CustomSelectOption[] = options.map((opt) => {
-    if (typeof opt === 'string') {
-      return { value: opt, label: opt };
-    }
-    return opt;
-  });
+  // Normalize options array, sem opção repetida (mesmo valor entra uma vez)
+  const normalizedOptions: CustomSelectOption[] = [];
+  const valoresVistos = new Set<string>();
+  for (const opt of options) {
+    const normalizada = typeof opt === 'string' ? { value: opt, label: opt } : opt;
+    if (valoresVistos.has(normalizada.value)) continue;
+    valoresVistos.add(normalizada.value);
+    normalizedOptions.push(normalizada);
+  }
 
   // Selected option
   const selectedOption = normalizedOptions.find((opt) => opt.value === value);
@@ -83,10 +88,57 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     onChange(val);
     setIsOpen(false);
     setSearchTerm('');
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  const alternar = () => {
+    if (!isOpen && containerRef.current) {
+      const r = containerRef.current.getBoundingClientRect();
+      const abaixo = window.innerHeight - r.bottom;
+      setAbrirParaCima(abaixo < 300 && r.top > abaixo);
+    }
+    setIsOpen(!isOpen);
+  };
+
+  // Item selecionado visível ao abrir, sem rolar a página.
+  useEffect(() => {
+    if (!isOpen || !listaRef.current) return;
+    const ativo = listaRef.current.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+    if (ativo) {
+      listaRef.current.scrollTop = Math.max(
+        0, ativo.offsetTop - listaRef.current.clientHeight / 2,
+      );
+    }
+  }, [isOpen]);
+
+  const aoTeclar = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      setIsOpen(false);
+      setSearchTerm('');
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !isOpen && !disabled) {
+      e.preventDefault();
+      alternar();
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && isOpen && listaRef.current) {
+      e.preventDefault();
+      const itens = Array.from(
+        listaRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+      );
+      const atual = itens.indexOf(document.activeElement as HTMLButtonElement);
+      const proximo = e.key === 'ArrowDown'
+        ? itens[Math.min(atual + 1, itens.length - 1)]
+        : itens[Math.max(atual - 1, 0)];
+      proximo?.focus();
+    }
   };
 
   return (
-    <div className={`relative w-full ${className}`} ref={containerRef}>
+    <div className={`relative w-full ${className}`} ref={containerRef} onKeyDown={aoTeclar}>
       {label && (
         <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
           {label} {required && <span className="text-rose-500">*</span>}
@@ -96,8 +148,11 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       {/* Trigger Button */}
       <button
         type="button"
+        ref={triggerRef}
         disabled={disabled}
-        onClick={() => setIsOpen(!isOpen)}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={alternar}
         className={`w-full text-left bg-white border transition-all duration-150 flex items-center justify-between cursor-pointer focus:outline-none ${
           isOpen
             ? 'border-sky-500 ring-2 ring-sky-500/20 shadow-xs'
@@ -135,7 +190,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
       {/* Dropdown Menu */}
       {isOpen && !disabled && (
-        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+        <div className={`absolute z-50 left-0 right-0 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 ${abrirParaCima ? 'bottom-full mb-1' : 'mt-1'}`}>
           {/* Search box if searchable or options > 6 */}
           {(searchable || normalizedOptions.length > 6) && (
             <div className="p-2 border-b border-slate-100 bg-slate-50 flex items-center space-x-2">
@@ -161,7 +216,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           )}
 
           {/* Options List */}
-          <div className="max-h-60 overflow-y-auto py-1 divide-y divide-slate-50">
+          <div ref={listaRef} role="listbox" className="max-h-60 overflow-y-auto py-1 divide-y divide-slate-50">
             {filteredOptions.length === 0 ? (
               <div className="p-3 text-center text-xs text-slate-400 italic">
                 Nenhuma opção encontrada
@@ -173,6 +228,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                   <button
                     key={opt.value}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected}
                     onClick={() => handleSelect(opt.value)}
                     className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-sky-50 transition-colors cursor-pointer ${
                       isSelected ? 'bg-sky-50/80 font-black text-sky-900' : 'font-medium text-slate-700'
