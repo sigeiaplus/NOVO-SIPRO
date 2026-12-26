@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   LockKeyhole,
   ShieldCheck,
+  FileSearch,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -177,6 +178,13 @@ export const LandingPage: React.FC = () => (
                 className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0e8a2e] bg-white px-7 py-[14px] text-sm font-extrabold tracking-wide text-[#0c326f] transition duration-300 hover:-translate-y-0.5 hover:bg-[#dbe7f5] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4]"
               >
                 CONHECER OS MÓDULOS
+              </a>
+              <a
+                href="/validar-documento"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0c326f] bg-white px-7 py-[14px] text-sm font-extrabold tracking-wide text-[#0c326f] transition duration-300 hover:-translate-y-0.5 hover:bg-[#dbe7f5] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4]"
+              >
+                <FileSearch className="h-5 w-5" aria-hidden="true" />
+                CHECAR AUTENTICIDADE DO BOLETIM
               </a>
             </div>
 

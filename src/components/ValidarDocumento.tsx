@@ -4,8 +4,9 @@ import { validarCodigoDocumento, type ResultadoValidacao } from '../lib/document
 
 /**
  * Página pública de validação do código impresso no documento.
- * Sem login: devolve só documento, situação e data da emissão.
- * Nenhum dado do estudante aparece aqui.
+ * Sem login e só pelo código: quando válido, devolve documento,
+ * aluno, ano letivo, situação e data/hora da emissão. Nenhum outro
+ * dado do estudante aparece aqui.
  */
 export const ValidarDocumento: React.FC<{ codigoInicial?: string }> = ({ codigoInicial = '' }) => {
   const [codigo, setCodigo] = useState(codigoInicial);
@@ -39,10 +40,10 @@ export const ValidarDocumento: React.FC<{ codigoInicial?: string }> = ({ codigoI
         <div className="space-y-2 text-center">
           <img src="/sipro_logo.svg" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
           <h1 className="text-xl font-black tracking-tight text-slate-900">
-            Validar documento
+            Checar autenticidade do boletim
           </h1>
           <p className="text-sm font-semibold text-slate-600">
-            Digite o código de autenticidade impresso no documento.
+            Digite apenas o código de autenticidade impresso no boletim.
           </p>
         </div>
 
@@ -84,6 +85,12 @@ export const ValidarDocumento: React.FC<{ codigoInicial?: string }> = ({ codigoI
               Documento válido
             </p>
             <p><span className="font-bold">Documento:</span> {resultado.documento}</p>
+            {resultado.aluno && (
+              <p><span className="font-bold">Aluno:</span> {resultado.aluno}</p>
+            )}
+            {resultado.anoLetivo && (
+              <p><span className="font-bold">Ano letivo:</span> {resultado.anoLetivo}</p>
+            )}
             {resultado.situacao && (
               <p><span className="font-bold">Situação:</span> {resultado.situacao}</p>
             )}

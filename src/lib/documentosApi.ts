@@ -12,7 +12,7 @@ import { rotuloDAnoTodo } from './resultadosApi';
 // admin-documentos, mostrando documento, data e horário. O código
 // de autenticidade de cada documento é gerado no servidor e pode
 // ser conferido na página pública de validação, que devolve só
-// documento, situação e data.
+// documento, aluno, ano letivo, situação e data/hora.
 
 export const DOCUMENTO_UNIFICADO = 'Declaração de Matrícula e Escolaridade';
 export const DOCUMENTO_BOLETIM = 'Boletim Escolar';
@@ -236,10 +236,11 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
  */
 export async function registrarEmissoes(
   escolaId: string,
+  anoLetivo: number,
   itens: Array<{ alunoId: string; documento: string; situacao: string }>,
 ) {
   const { data, error } = await chamarFuncao({
-    acao: 'registrar_emissao', escolaId, itens,
+    acao: 'registrar_emissao', escolaId, anoLetivo, itens,
   });
   return { codigos: (data?.codigos ?? []) as string[], error };
 }
@@ -251,11 +252,16 @@ export async function registrarEmissoes(
 export interface ResultadoValidacao {
   valido: boolean;
   documento: string;
+  aluno: string;
+  anoLetivo: number | null;
   situacao: string;
   emitidoEm: string;
 }
 
-/** Validação pública: só documento, situação e data, sem login. */
+/**
+ * Validação pública só pelo código, sem login: documento, aluno,
+ * ano letivo, situação e data/hora da emissão. Nada além disso.
+ */
 export async function validarCodigoDocumento(codigo: string) {
   const { data, error } = await chamarFuncao({ acao: 'validar_publico', codigo });
   if (error || !data) {
@@ -268,6 +274,8 @@ export async function validarCodigoDocumento(codigo: string) {
     data: {
       valido: Boolean(data.valido),
       documento: texto(data.documento),
+      aluno: texto(data.aluno),
+      anoLetivo: Number(data.anoLetivo) || null,
       situacao: texto(data.situacao),
       emitidoEm: texto(data.emitidoEm),
     } as ResultadoValidacao,

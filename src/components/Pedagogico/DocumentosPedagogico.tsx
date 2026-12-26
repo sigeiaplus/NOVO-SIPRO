@@ -466,7 +466,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   // Emitir registra no servidor e gera o código de cada documento;
   // depois disso PDF e DOCX baixam o mesmo documento emitido.
   const emitir = async () => {
-    if (!totalDocumentos || pendencias.length || emitido || carregandoBoletins) return;
+    if (!anoLetivo || !totalDocumentos || pendencias.length || emitido || carregandoBoletins) return;
     const itens = [
       ...declaracoes.map((d) => ({
         alunoId: d.alunoId, documento: DOCUMENTO_UNIFICADO, situacao: d.situacao as string,
@@ -477,7 +477,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     ];
     setEmitindo(true);
     try {
-      const { codigos: gerados, error } = await registrarEmissoes(activeSchool.id, itens);
+      const { codigos: gerados, error } = await registrarEmissoes(activeSchool.id, anoLetivo, itens);
       if (error || gerados.length !== itens.length) {
         onShowToast?.(`Não foi possível emitir: ${error || 'resposta incompleta do servidor.'}`, 'error');
         return;

@@ -7,8 +7,8 @@
 // a emissão gerando o código de autenticidade de cada documento.
 //
 // A validação pública é a única ação sem login: recebe só o código
-// e devolve somente documento, situação e data da emissão. Nenhum
-// dado do estudante sai por ela.
+// e, se ele for válido, devolve somente documento, aluno, ano
+// letivo, situação e data/hora da emissão. Nenhum outro dado sai.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -98,14 +98,26 @@ Deno.serve(async (req) => {
     const formatado = `${codigo.slice(0, 4)}-${codigo.slice(4, 8)}-${codigo.slice(8, 12)}`;
     const { data, error } = await admin
       .from("documentos_emissoes")
-      .select("documento,situacao,emitido_em")
+      .select("documento,situacao,emitido_em,aluno_id,ano_letivo")
       .eq("codigo_verificacao", formatado)
       .maybeSingle();
     if (error) return json({ erro: "Erro ao conferir o código. Tente novamente." }, 500);
     if (!data) return json({ valido: false, erro: "Código não encontrado." }, 404);
+    let aluno = "";
+    if (data.aluno_id) {
+      const { data: alunoDados, error: erroAluno } = await admin
+        .from("alunos")
+        .select("nome_completo")
+        .eq("id", data.aluno_id)
+        .maybeSingle();
+      if (erroAluno) return json({ erro: "Erro ao conferir o código. Tente novamente." }, 500);
+      aluno = texto(alunoDados?.nome_completo);
+    }
     return json({
       valido: true,
       documento: data.documento,
+      aluno,
+      anoLetivo: Number(data.ano_letivo) || null,
       situacao: data.situacao ?? "",
       emitidoEm: data.emitido_em,
     });
@@ -311,6 +323,10 @@ Deno.serve(async (req) => {
   // documento. Um registro por aluno/documento; o histórico da
   // tela continua mostrando só documento, data e horário.
   if (acao === "registrar_emissao") {
+    const anoLetivo = Number(body.anoLetivo) || 0;
+    if (!Number.isInteger(anoLetivo) || anoLetivo < 2000 || anoLetivo > 2100) {
+      return json({ erro: "Ano letivo não informado na emissão." }, 400);
+    }
     const itens = Array.isArray(body.itens) ? body.itens.slice(0, 500) : [];
     if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
     for (const item of itens) {
@@ -347,6 +363,7 @@ Deno.serve(async (req) => {
           documento: texto(item.documento),
           situacao: texto(item.situacao),
           aluno_id: texto(item.alunoId),
+          ano_letivo: anoLetivo,
           codigo_verificacao: codigo,
         });
         if (!error) {
