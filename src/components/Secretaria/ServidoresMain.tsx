@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Pencil, Plus, Search } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
-  CARGOS_SERVIDOR, ESTADOS_CIVIS, FORMACOES_TIPO, SITUACOES_PESSOA, TURNOS_SERVIDOR,
+  CARGOS_SERVIDOR, ESTADOS_CIVIS, FORMACOES_TIPO, SITUACOES_PESSOA, TURNOS_SERVIDOR, UFS_NATURALIDADE,
   VINCULOS_SERVIDOR, cnpjValido, cpfValido, fetchServidores, formatarDocumento,
   salvarServidor, servidorVazio, somenteDigitos, type Servidor,
 } from '../../lib/servidoresUsuariosApi';
@@ -230,9 +230,15 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
               <label><span className={rotulo}>Data de nascimento{form.documento ? ' *' : ''}</span>
                 <input className={`${campo}${campoInvalido(!!form.documento && !form.dataNascimento)}`} aria-invalid={!!form.documento && !form.dataNascimento} type="date" value={form.dataNascimento}
                   onChange={(e) => mudar({ dataNascimento: e.target.value })} /></label>
-              <label><span className={rotulo}>Naturalidade</span>
-                <input className={campo} value={form.naturalidade}
-                  onChange={(e) => mudar({ naturalidade: e.target.value })} /></label>
+              <label><span className={rotulo}>Naturalidade (cidade)</span>
+                <input className={campo} value={form.naturalidadeCidade} placeholder="Cidade onde nasceu"
+                  onChange={(e) => mudar({ naturalidadeCidade: e.target.value })} /></label>
+              <label><span className={rotulo}>UF da naturalidade</span>
+                <select className={campo} value={form.naturalidadeUf}
+                  onChange={(e) => mudar({ naturalidadeUf: e.target.value })}>
+                  <option value="">Selecione a UF</option>
+                  {UFS_NATURALIDADE.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+                </select></label>
               <label><span className={rotulo}>Estado civil</span>
                 <select className={campo} value={form.estadoCivil}
                   onChange={(e) => mudar({ estadoCivil: e.target.value })}>
@@ -281,11 +287,19 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
                   <option value="">Selecione</option>
                   {ESTADOS_CIVIS.map((estado) => <option key={estado}>{estado}</option>)}
                 </select></label>
-              <label><span className={rotulo}>Naturalidade</span>
-                <input className={campo} value={form.socioAdministrador.naturalidade}
+              <label><span className={rotulo}>Naturalidade (cidade)</span>
+                <input className={campo} value={form.socioAdministrador.naturalidadeCidade} placeholder="Cidade onde nasceu"
                   onChange={(e) => mudar({
-                    socioAdministrador: { ...form.socioAdministrador, naturalidade: e.target.value },
+                    socioAdministrador: { ...form.socioAdministrador, naturalidadeCidade: e.target.value },
                   })} /></label>
+              <label><span className={rotulo}>UF da naturalidade</span>
+                <select className={campo} value={form.socioAdministrador.naturalidadeUf}
+                  onChange={(e) => mudar({
+                    socioAdministrador: { ...form.socioAdministrador, naturalidadeUf: e.target.value },
+                  })}>
+                  <option value="">Selecione a UF</option>
+                  {UFS_NATURALIDADE.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+                </select></label>
             </div>
             <span className={rotulo}>Endereço do sócio/administrador</span>
             {enderecoCampos(form.socioAdministrador.endereco, (endereco) =>

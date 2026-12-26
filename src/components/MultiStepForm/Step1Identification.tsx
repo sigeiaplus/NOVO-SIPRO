@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Student, FormMode } from '../../types/student';
 import { ESTADOS_BRASIL } from '../../data/mockData';
 import {
   generateSimadeCode,
   generateInepCode,
-  formatMaskedDate,
   formatDateToDisplay,
 } from '../../utils/codeAndDateUtils';
-import { Calendar, Sparkles, Info } from 'lucide-react';
+import { Sparkles, Info } from 'lucide-react';
 
 interface Step1Props {
   formData: Student;
@@ -21,19 +20,17 @@ export const Step1Identification: React.FC<Step1Props> = ({
   mode,
 }) => {
   const isReadOnly = mode === 'VISUALIZAR';
-  const [showDatePickerNative, setShowDatePickerNative] = useState<boolean>(false);
 
-  const handleDateTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const masked = formatMaskedDate(e.target.value);
-    onChange({ dataNascimento: masked });
-  };
-
-  const handleNativePickerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.value) {
-      const formatted = formatDateToDisplay(e.target.value);
-      onChange({ dataNascimento: formatted });
-      setShowDatePickerNative(false);
-    }
+  // Um campo só: o input de data vira DD/MM/AAAA + calendário próprio
+  // azul/verde pelo CalendarioProprioGlobal, sem seletor nativo por baixo.
+  const nascimentoIso = (() => {
+    const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(formData.dataNascimento || '');
+    if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+    return /^\d{4}-\d{2}-\d{2}/.test(formData.dataNascimento || '')
+      ? (formData.dataNascimento || '').slice(0, 10) : '';
+  })();
+  const handleNascimentoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    onChange({ dataNascimento: e.target.value ? formatDateToDisplay(e.target.value) : '' });
   };
 
   const handleGenerateSimade = () => {
@@ -89,45 +86,19 @@ export const Step1Identification: React.FC<Step1Props> = ({
             />
           </div>
 
-          {/* Data de Nascimento - DD/MM/AAAA with Auto Masking and Picker */}
+          {/* Data de Nascimento: um campo só DD/MM/AAAA, calendário próprio */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Data de Nascimento (DD/MM/AAAA) <span className="text-rose-500">*</span>
+              Data de Nascimento <span className="text-rose-500">*</span>
             </label>
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                required
-                maxLength={10}
-                disabled={isReadOnly}
-                value={formData.dataNascimento || ''}
-                onChange={handleDateTextChange}
-                placeholder="Ex: 15/03/2014"
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-semibold font-mono pr-10"
-              />
-              {!isReadOnly && (
-                <button
-                  type="button"
-                  onClick={() => setShowDatePickerNative(!showDatePickerNative)}
-                  className="absolute right-2 p-1 text-slate-400 hover:text-blue-600 rounded"
-                  title="Abrir Seletor de Data"
-                >
-                  <Calendar className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {/* Native Date Picker Popover helper */}
-            {showDatePickerNative && !isReadOnly && (
-              <div className="mt-1 p-2 bg-blue-50 border border-blue-200 rounded-lg shadow-sm text-xs">
-                <span className="block text-[10px] text-blue-800 font-bold mb-1">Selecione no Calendário:</span>
-                <input
-                  type="date"
-                  onChange={handleNativePickerChange}
-                  className="w-full text-xs p-1 border border-blue-300 rounded bg-white"
-                />
-              </div>
-            )}
+            <input
+              type="date"
+              required
+              disabled={isReadOnly}
+              value={nascimentoIso}
+              onChange={handleNascimentoChange}
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-semibold"
+            />
           </div>
 
           {/* Sexo */}

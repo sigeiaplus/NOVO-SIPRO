@@ -27,11 +27,13 @@ export interface SocioAdministrador {
   cpf: string;
   estadoCivil: string;
   naturalidade: string;
+  naturalidadeCidade: string;
+  naturalidadeUf: string;
   endereco: EnderecoPessoa;
 }
 
 export const socioVazio = (): SocioAdministrador => ({
-  nome: '', dataNascimento: '', cpf: '', estadoCivil: '', naturalidade: '',
+  nome: '', dataNascimento: '', cpf: '', estadoCivil: '', naturalidade: '', naturalidadeCidade: '', naturalidadeUf: '',
   endereco: enderecoPessoaVazio(),
 });
 
@@ -43,6 +45,8 @@ export interface Servidor {
   nome: string;
   dataNascimento: string;
   naturalidade: string;
+  naturalidadeCidade: string;
+  naturalidadeUf: string;
   estadoCivil: string;
   nomeFantasia: string;
   dataAbertura: string;
@@ -63,7 +67,7 @@ export interface Servidor {
 export function servidorVazio(escolaId: string): Servidor {
   return {
     id: '', escolaId, tipoDocumento: 'CPF', documento: '', nome: '',
-    dataNascimento: '', naturalidade: '', estadoCivil: '', nomeFantasia: '',
+    dataNascimento: '', naturalidade: '', naturalidadeCidade: '', naturalidadeUf: '', estadoCivil: '', nomeFantasia: '',
     dataAbertura: '', situacaoCnpj: '', socioAdministrador: socioVazio(),
     endereco: enderecoPessoaVazio(), cargos: [], turnos: [], email: '',
     telefone1: '', telefone2: '', formacao: '', formacaoTipo: '',
@@ -110,6 +114,40 @@ export const FORMACOES_TIPO = [
   'Ensino fundamental', 'Ensino médio', 'Técnico', 'Graduação',
   'Especialização', 'Mestrado', 'Doutorado', 'Pós-doutorado', 'Outro',
 ];
+
+export const UFS_NATURALIDADE = [
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS',
+  'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC',
+  'SP', 'SE', 'TO',
+];
+
+/** Naturalidade antiga "CIDADE/UF" (ou "CIDADE - UF") vira cidade + UF. */
+export function separarNaturalidade(valor: string): { cidade: string; uf: string } {
+  const texto = String(valor ?? '').trim();
+  const m = /^(.*?)[\s]*[/\-,][\s]*([A-Za-z]{2})$/.exec(texto)
+    || /^(.*\S)\s+([A-Za-z]{2})$/.exec(texto);
+  if (m && UFS_NATURALIDADE.includes(m[2].toUpperCase())) {
+    return { cidade: m[1].trim(), uf: m[2].toUpperCase() };
+  }
+  return { cidade: texto, uf: '' };
+}
+
+/** Cidade + UF salvam combinados uma vez só: "CIDADE/UF". */
+export function juntarNaturalidade(cidade: string, uf: string, antigo = ''): string {
+  const c = maiusculasBanco(cidade || separarNaturalidade(antigo).cidade);
+  const u = (uf || separarNaturalidade(antigo).uf).toUpperCase();
+  if (!c) return '';
+  return UFS_NATURALIDADE.includes(u) ? `${c}/${u}` : c;
+}
+
+const completarNaturalidade = <T extends { naturalidade: string; naturalidadeCidade: string; naturalidadeUf: string }>(p: T): T => {
+  const sep = separarNaturalidade(p.naturalidade || '');
+  return {
+    ...p,
+    naturalidadeCidade: p.naturalidadeCidade || sep.cidade,
+    naturalidadeUf: p.naturalidadeUf || sep.uf,
+  };
+};
 
 /** Sistema designado pelo cargo: professor -> SIDEGE; secretaria/gestão -> SIREDE. */
 export function sistemasPeloCargo(cargos: string[]): string[] {
@@ -198,7 +236,11 @@ const maiusculasEndereco = (e: EnderecoPessoa): EnderecoPessoa => ({
 
 export async function fetchServidores(escolaId: string) {
   const { data, error } = await chamarFuncao({ acao: 'listar_servidores', escolaId });
-  return { data: (data?.servidores ?? []) as Servidor[], error };
+  const servidores = ((data?.servidores ?? []) as Servidor[]).map((servidor) => ({
+    ...completarNaturalidade(servidor),
+    socioAdministrador: completarNaturalidade(servidor.socioAdministrador),
+  }));
+  return { data: servidores, error };
 }
 
 export async function salvarServidor(servidor: Servidor) {
@@ -206,7 +248,7 @@ export async function salvarServidor(servidor: Servidor) {
     ...servidor,
     documento: somenteDigitos(servidor.documento),
     nome: maiusculasBanco(servidor.nome.trim()),
-    naturalidade: maiusculasBanco(servidor.naturalidade),
+    naturalidade: juntarNaturalidade(servidor.naturalidadeCidade, servidor.naturalidadeUf, servidor.naturalidade),
     nomeFantasia: maiusculasBanco(servidor.nomeFantasia),
     situacaoCnpj: maiusculasBanco(servidor.situacaoCnpj),
     endereco: maiusculasEndereco(servidor.endereco),
@@ -214,7 +256,7 @@ export async function salvarServidor(servidor: Servidor) {
       ...servidor.socioAdministrador,
       nome: maiusculasBanco(servidor.socioAdministrador.nome),
       cpf: somenteDigitos(servidor.socioAdministrador.cpf),
-      naturalidade: maiusculasBanco(servidor.socioAdministrador.naturalidade),
+      naturalidade: juntarNaturalidade(servidor.socioAdministrador.naturalidadeCidade, servidor.socioAdministrador.naturalidadeUf, servidor.socioAdministrador.naturalidade),
       endereco: maiusculasEndereco(servidor.socioAdministrador.endereco),
     },
     email: servidor.email.trim().toLowerCase(),

@@ -7,6 +7,15 @@ import { useEffect } from 'react';
  * aparece campo digitável DD/MM/AAAA + botão que abre o calendário.
  * O mesmo vale para horas: campo digitável HH:MM + relógio próprio
  * azul/verde, sem o seletor padrão do navegador.
+ *
+ * DUPLICAÇÃO (corrigido): o campo nativo era escondido só pela classe
+ * `sirede-select-oculto`. Ao digitar no CPF, a data de nascimento virava
+ * obrigatória/inválida, o React reescrevia o className do input e apagava
+ * a classe que o escondia — o dd/mm/aaaa do navegador reaparecia em cima
+ * do DD/MM/AAAA próprio, dois campos empilhados. Agora o nativo é
+ * escondido com estilo inline `!important` (o React não apaga estilo que
+ * não controla) e a varredura reesconde se algo mexer, igual à lista
+ * seletiva própria.
  */
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -46,6 +55,24 @@ export function CalendarioProprioGlobal() {
       if (setter) setter.call(input, iso); else input.value = iso;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const ESCONDER: [string, string][] = [
+      ['position', 'absolute'], ['opacity', '0'], ['pointer-events', 'none'],
+      ['width', '1px'], ['height', '1px'], ['min-height', '0'],
+      ['padding', '0'], ['border', '0'], ['margin', '0'],
+    ];
+    const esconder = (input: HTMLInputElement) => {
+      for (const [prop, valor] of ESCONDER) {
+        if (input.style.getPropertyValue(prop) !== valor) {
+          input.style.setProperty(prop, valor, 'important');
+        }
+      }
+      if (!input.classList.contains('sirede-select-oculto')) {
+        input.classList.add('sirede-select-oculto');
+      }
+      if (input.getAttribute('aria-hidden') !== 'true') input.setAttribute('aria-hidden', 'true');
+      if (input.tabIndex !== -1) input.tabIndex = -1;
     };
 
     const abrir = (input: HTMLInputElement, texto: HTMLInputElement, botao: HTMLButtonElement) => {
@@ -130,9 +157,7 @@ export function CalendarioProprioGlobal() {
       wrap.className = 'sirede-data-wrap';
       input.parentNode?.insertBefore(wrap, input);
       wrap.appendChild(input);
-      input.classList.add('sirede-select-oculto');
-      input.setAttribute('aria-hidden', 'true');
-      input.tabIndex = -1;
+      esconder(input);
 
       const texto = document.createElement('input');
       texto.type = 'text';
@@ -158,20 +183,32 @@ export function CalendarioProprioGlobal() {
         const m = mascara(texto.value);
         if (texto.value !== m) texto.value = m;
         const iso = brParaIso(m);
-        if (iso) definirValor(input, iso);
-        else if (!m) definirValor(input, '');
+        if (iso) { delete texto.dataset.invalido; definirValor(input, iso); }
+        else if (!m) { delete texto.dataset.invalido; definirValor(input, ''); }
       });
       texto.addEventListener('blur', () => {
         const iso = brParaIso(texto.value);
-        texto.value = iso ? isoParaBr(iso) : isoParaBr(input.value);
+        if (iso) { delete texto.dataset.invalido; texto.value = isoParaBr(iso); }
+        else if (texto.value) texto.dataset.invalido = '1';
+        else delete texto.dataset.invalido;
       });
 
       wrap.append(texto, botao);
     };
 
     const sincronizar = (input: HTMLInputElement) => {
+      esconder(input);
       const texto = input.parentElement?.querySelector<HTMLInputElement>('.sirede-data-texto');
-      if (!texto || document.activeElement === texto) return;
+      if (!texto) return;
+      const invalido = !!texto.dataset.invalido
+        || input.getAttribute('aria-invalid') === 'true';
+      texto.classList.toggle('sirede-data-invalido', invalido);
+      if (texto.getAttribute('aria-invalid') !== String(invalido)) {
+        texto.setAttribute('aria-invalid', String(invalido));
+      }
+      const botao = input.parentElement?.querySelector<HTMLButtonElement>('.sirede-data-botao');
+      if (botao && botao.disabled !== input.disabled) botao.disabled = input.disabled;
+      if (document.activeElement === texto || texto.dataset.invalido) return;
       const br = isoParaBr(input.value);
       if (texto.value !== br) texto.value = br;
       if (texto.disabled !== input.disabled) texto.disabled = input.disabled;
@@ -273,9 +310,7 @@ export function CalendarioProprioGlobal() {
       wrap.className = 'sirede-data-wrap';
       input.parentNode?.insertBefore(wrap, input);
       wrap.appendChild(input);
-      input.classList.add('sirede-select-oculto');
-      input.setAttribute('aria-hidden', 'true');
-      input.tabIndex = -1;
+      esconder(input);
 
       const texto = document.createElement('input');
       texto.type = 'text';
@@ -298,20 +333,28 @@ export function CalendarioProprioGlobal() {
       texto.addEventListener('input', () => {
         const m = mascaraHora(texto.value);
         if (texto.value !== m) texto.value = m;
-        if (horaValida(m)) definirValor(input, m);
-        else if (!m) definirValor(input, '');
+        if (horaValida(m)) { delete texto.dataset.invalido; definirValor(input, m); }
+        else if (!m) { delete texto.dataset.invalido; definirValor(input, ''); }
       });
       texto.addEventListener('blur', () => {
-        texto.value = horaValida(texto.value) ? texto.value
-          : (horaValida(input.value) ? input.value : '');
+        if (horaValida(texto.value) || !texto.value) delete texto.dataset.invalido;
+        else texto.dataset.invalido = '1';
       });
 
       wrap.append(texto, botao);
     };
 
     const sincronizarHora = (input: HTMLInputElement) => {
+      esconder(input);
       const texto = input.parentElement?.querySelector<HTMLInputElement>('.sirede-hora-texto');
-      if (!texto || document.activeElement === texto) return;
+      if (!texto) return;
+      const invalido = !!texto.dataset.invalido
+        || input.getAttribute('aria-invalid') === 'true';
+      texto.classList.toggle('sirede-data-invalido', invalido);
+      if (texto.getAttribute('aria-invalid') !== String(invalido)) {
+        texto.setAttribute('aria-invalid', String(invalido));
+      }
+      if (document.activeElement === texto || texto.dataset.invalido) return;
       const valor = horaValida(input.value) ? input.value : '';
       if (texto.value !== valor) texto.value = valor;
       if (texto.disabled !== input.disabled) texto.disabled = input.disabled;
@@ -331,7 +374,7 @@ export function CalendarioProprioGlobal() {
     };
     varrer();
     const observador = new MutationObserver(varrer);
-    observador.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'disabled'] });
+    observador.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'disabled', 'class', 'aria-invalid'] });
     const aoClicarFora = (e: MouseEvent) => {
       if (aberto && !aberto.popup.contains(e.target as Node)
         && !(e.target as HTMLElement).closest('.sirede-data-botao, .sirede-hora-botao')) fechar();

@@ -29,6 +29,24 @@ const maiusculas = (v: unknown) => texto(v).toLocaleUpperCase("pt-BR");
 const lista = (v: unknown): string[] =>
   Array.isArray(v) ? v.map((x) => texto(x)).filter(Boolean) : [];
 
+const UFS = new Set(["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"]);
+// Naturalidade: cidade e UF separados na tela, combinados uma vez só no
+// banco como "CIDADE/UF". Registro antigo nesse formato é lido de volta
+// separado; UF fora das 27 não entra.
+function separarNaturalidade(valor: unknown) {
+  const t = texto(valor);
+  const m = /^(.*?)[\s]*[/\-,][\s]*([A-Za-z]{2})$/.exec(t) || /^(.*\S)\s+([A-Za-z]{2})$/.exec(t);
+  if (m && UFS.has(m[2].toUpperCase())) return { cidade: m[1].trim(), uf: m[2].toUpperCase() };
+  return { cidade: t, uf: "" };
+}
+function juntarNaturalidade(cidade: unknown, uf: unknown, antigo: unknown) {
+  const sep = separarNaturalidade(antigo);
+  const c = maiusculas(texto(cidade) || sep.cidade);
+  const u = maiusculas(uf) || sep.uf;
+  if (!c) return "";
+  return UFS.has(u) ? `${c}/${u}` : c;
+}
+
 function endereco(v: any) {
   const e = v && typeof v === "object" ? v : {};
   return {
@@ -54,6 +72,8 @@ function mapearServidor(row: any) {
     nome: row.nome ?? "",
     dataNascimento: row.data_nascimento ?? "",
     naturalidade: row.naturalidade ?? "",
+    naturalidadeCidade: separarNaturalidade(row.naturalidade).cidade,
+    naturalidadeUf: separarNaturalidade(row.naturalidade).uf,
     estadoCivil: row.estado_civil ?? "",
     nomeFantasia: row.nome_fantasia ?? "",
     dataAbertura: row.data_abertura ?? "",
@@ -64,6 +84,8 @@ function mapearServidor(row: any) {
       cpf: socio.cpf ?? "",
       estadoCivil: socio.estadoCivil ?? "",
       naturalidade: socio.naturalidade ?? "",
+      naturalidadeCidade: separarNaturalidade(socio.naturalidade).cidade,
+      naturalidadeUf: separarNaturalidade(socio.naturalidade).uf,
       endereco: { ...endereco({}), ...(socio.endereco ?? {}) },
     },
     endereco: { ...endereco({}), ...(row.endereco ?? {}) },
@@ -262,7 +284,7 @@ Deno.serve(async (req) => {
       documento: documento || null,
       nome: maiusculas(s.nome),
       data_nascimento: tipoDocumento === "CPF" ? texto(s.dataNascimento) || null : null,
-      naturalidade: tipoDocumento === "CPF" ? maiusculas(s.naturalidade) || null : null,
+      naturalidade: tipoDocumento === "CPF" ? juntarNaturalidade(s.naturalidadeCidade, s.naturalidadeUf, s.naturalidade) || null : null,
       estado_civil: tipoDocumento === "CPF" ? texto(s.estadoCivil) || null : null,
       nome_fantasia: tipoDocumento === "CNPJ" ? maiusculas(s.nomeFantasia) || null : null,
       data_abertura: tipoDocumento === "CNPJ" ? texto(s.dataAbertura) || null : null,
@@ -273,7 +295,7 @@ Deno.serve(async (req) => {
           dataNascimento: texto(socio.dataNascimento),
           cpf: digitos(socio.cpf),
           estadoCivil: texto(socio.estadoCivil),
-          naturalidade: maiusculas(socio.naturalidade),
+          naturalidade: juntarNaturalidade(socio.naturalidadeCidade, socio.naturalidadeUf, socio.naturalidade),
           endereco: endereco(socio.endereco),
         }
         : {},

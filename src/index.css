@@ -622,6 +622,10 @@ select, .sirede-select-botao { width: 100%; margin: 0; }
   background: #fff; border: 1px solid #cbd5e1; border-radius: 0.75rem;
 }
 .sirede-data-texto:focus { border-color: #12a437; box-shadow: 0 0 0 3px rgb(18 164 55 / 0.22); outline: none; }
+/* Um campo só: o nativo fica oculto (inline no componente) e o texto
+   próprio mostra o inválido que a tela marcou no nativo. */
+.sirede-data-wrap .sirede-data-texto { padding-right: 2.75rem !important; }
+.sirede-data-texto.sirede-data-invalido { border-color: #ef4444 !important; box-shadow: 0 0 0 2px rgb(239 68 68 / 0.18); }
 .sirede-data-botao {
   position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%);
   display: inline-flex; align-items: center; justify-content: center;
