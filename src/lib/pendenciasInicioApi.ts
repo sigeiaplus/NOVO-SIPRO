@@ -5,8 +5,8 @@ import { fetchRecuperacoes, recuperacoesPendentes } from './recuperacoesApi';
 /**
  * Pendências de encerramento para a tela inicial.
  * Turma não encerrada só conta a partir de 7 dias antes da finalização
- * do ano letivo (data_final do período letivo da turma; sem ela, maior
- * data_fim das divisões da escola). Antes da janela, não é pendência.
+ * do ano letivo (data_final do ano letivo da turma; sem ela, maior
+ * data_fim dos períodos da escola). Antes da janela, não é pendência.
  * Sem fonte ou sem data, nada é inventado: volta aviso honesto.
  */
 export interface PendenciasEncerramentoInicio {
@@ -62,7 +62,7 @@ export async function fetchPendenciasEncerramentoInicio(
   });
   if (!turmas.length) return vazio;
 
-  // Data final do ano letivo: período das turmas; reserva: divisões.
+  // Data final do ano letivo: período das turmas; reserva: períodos.
   let dataFinal: string | null = null;
   const periodoIds = [...new Set(turmas.map((t: any) => t.periodo_letivo_id).filter(Boolean).map(String))];
   if (periodoIds.length) {

@@ -1,0 +1,340 @@
+import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { limparMensagemTecnica } from './mensagemLimpa';
+import { maiusculasBanco } from './maiusculas';
+
+export interface EnderecoTurma {
+  cep: string;
+  logradouro: string;
+  numero: string;
+  complemento: string;
+  bairro: string;
+  municipio: string;
+  uf: string;
+}
+
+export interface HorarioDiaTurma {
+  dia: number; // 0 domingo ... 6 sábado
+  inicio: string;
+  fim: string;
+}
+
+export interface AtividadeComplementarTurma {
+  area: string;
+  subarea: string;
+  codigo: string;
+  nome: string;
+}
+
+export interface TurmaPedagogico {
+  id: string;
+  codigo: string;
+  nome: string;
+  descricao: string;
+  escolaId: string;
+  periodoLetivoId: string;
+  programaCurricularId: string;
+  calendarioLetivoId: string;
+  numeroMaximoAlunos: number | null;
+  turno: string;
+  mediacao: string;
+  educacaoEspecial: boolean;
+  bilingueSurdos: boolean;
+  formacaoAlternancia: boolean;
+  enderecoTipo: 'escola' | 'outro';
+  endereco: EnderecoTurma;
+  localDiferenciado: string;
+  mesmoHorario: boolean;
+  diasSemana: number[];
+  horarios: HorarioDiaTurma[];
+  cargaSemanalMinutos: number;
+  tipoTurma: string;
+  etapaAgregada: string;
+  etapaEnsino: string;
+  formaOrganizacao: string;
+  organizacaoCurricular: string[];
+  itinerarioAreas: string[];
+  itinerarioTipoCurso: string;
+  eixoCodigo: string;
+  eixoNome: string;
+  cursoTecnicoCodigo: string;
+  cursoTecnicoNome: string;
+  cargaHorariaTotalCurso: number | null;
+  componentesBncc: number[];
+  atividadesComplementares: AtividadeComplementarTurma[];
+  nivel: string;
+  anoSerie: string;
+  serieSigla: string;
+  etapaSigla: string;
+  tipoEnsinoSigla: string;
+  ordemTurma: string;
+  status: string;
+}
+
+export const enderecoVazio = (): EnderecoTurma => ({
+  cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', uf: '',
+});
+
+export function turmaVazia(escolaId: string, periodoLetivoId: string): TurmaPedagogico {
+  return {
+    id: '', codigo: '', nome: '', descricao: '', escolaId, periodoLetivoId,
+    programaCurricularId: '', calendarioLetivoId: '', numeroMaximoAlunos: null,
+    turno: '', mediacao: 'Presencial', educacaoEspecial: false, bilingueSurdos: false,
+    formacaoAlternancia: false, enderecoTipo: 'escola', endereco: enderecoVazio(),
+    localDiferenciado: 'A turma não está em local de funcionamento diferenciado',
+    mesmoHorario: true, diasSemana: [], horarios: [], cargaSemanalMinutos: 0,
+    tipoTurma: 'Curricular (etapa de ensino)', etapaAgregada: '', etapaEnsino: '',
+    formaOrganizacao: '', organizacaoCurricular: [], itinerarioAreas: [],
+    itinerarioTipoCurso: '', eixoCodigo: '', eixoNome: '', cursoTecnicoCodigo: '',
+    cursoTecnicoNome: '', cargaHorariaTotalCurso: null, componentesBncc: [],
+    atividadesComplementares: [], nivel: '', anoSerie: '', serieSigla: '', etapaSigla: '', tipoEnsinoSigla: '', ordemTurma: '', status: 'Ativo',
+  };
+}
+
+const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+function mapear(row: any): TurmaPedagogico {
+  const base = turmaVazia(String(row.escola_id ?? ''), String(row.periodo_letivo_id ?? ''));
+  const endereco = { ...enderecoVazio(), ...(obj(row.endereco) as Partial<EnderecoTurma>) };
+  return {
+    ...base,
+    id: String(row.id),
+    codigo: row.codigo ?? '',
+    nome: row.nome ?? '',
+    descricao: row.descricao ?? '',
+    programaCurricularId: row.programa_curricular_id ?? '',
+    calendarioLetivoId: row.calendario_letivo_id ?? '',
+    numeroMaximoAlunos: row.numero_maximo_alunos ?? null,
+    turno: row.turno ?? '',
+    mediacao: row.mediacao_didatico_pedagogica ?? base.mediacao,
+    educacaoEspecial: Boolean(row.educacao_especial),
+    bilingueSurdos: Boolean(row.educacao_bilingue_surdos),
+    formacaoAlternancia: Boolean(row.formacao_alternancia),
+    enderecoTipo: row.endereco_tipo === 'outro' ? 'outro' : 'escola',
+    endereco,
+    localDiferenciado: row.local_funcionamento_diferenciado ?? base.localDiferenciado,
+    mesmoHorario: row.mesmo_horario_todos_dias ?? true,
+    diasSemana: arr<number>(row.dias_semana),
+    horarios: arr<HorarioDiaTurma>(row.horarios_funcionamento),
+    cargaSemanalMinutos: Number(row.carga_horaria_semanal_minutos) || 0,
+    tipoTurma: row.tipo_turma_inep ?? base.tipoTurma,
+    etapaAgregada: row.etapa_agregada ?? '',
+    etapaEnsino: row.etapa_ensino_inep ?? row.etapa_ensino ?? '',
+    formaOrganizacao: row.forma_organizacao ?? '',
+    organizacaoCurricular: arr<string>(row.organizacao_curricular),
+    itinerarioAreas: arr<string>(row.itinerario_areas),
+    itinerarioTipoCurso: row.itinerario_tipo_curso ?? '',
+    eixoCodigo: row.eixo_tecnologico_codigo ?? '',
+    eixoNome: row.eixo_tecnologico_nome ?? '',
+    cursoTecnicoCodigo: row.curso_tecnico_codigo ?? '',
+    cursoTecnicoNome: row.curso_tecnico_nome ?? '',
+    cargaHorariaTotalCurso: row.carga_horaria_total_curso ?? null,
+    componentesBncc: arr<number>(row.componentes_bncc),
+    atividadesComplementares: arr<AtividadeComplementarTurma>(row.atividades_complementares),
+    nivel: row.nivel ?? '',
+    anoSerie: row.ano_serie ?? '',
+    serieSigla: row.serie_sigla ?? '',
+    etapaSigla: row.etapa_sigla ?? '',
+    tipoEnsinoSigla: row.tipo_ensino_sigla ?? '',
+    ordemTurma: row.ordem_turma == null ? '' : String(row.ordem_turma),
+    status: row.status ?? 'Ativo',
+  };
+}
+
+export async function fetchTurmasPedagogico(escolaId: string, periodoLetivoId: string) {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) return { data: [] as TurmaPedagogico[], error: 'Sistema indisponível no momento. Tente novamente.' };
+  let query = client.from('turmas').select('*').eq('escola_id', escolaId).order('nome');
+  if (periodoLetivoId) query = query.eq('periodo_letivo_id', periodoLetivoId);
+  const { data, error } = await query;
+  if (error) return { data: [] as TurmaPedagogico[], error: 'Erro ao carregar as turmas. Tente novamente.' };
+  return { data: (data ?? []).map(mapear), error: null };
+}
+
+export async function fetchEnderecoEscola(escolaId: string): Promise<EnderecoTurma> {
+  const client = getSupabaseClient();
+  if (!client) return enderecoVazio();
+  const { data } = await client
+    .from('escolas')
+    .select('endereco,numero,bairro,municipio,uf')
+    .eq('id', escolaId)
+    .maybeSingle();
+  if (!data) return enderecoVazio();
+  return {
+    ...enderecoVazio(),
+    logradouro: (data as any).endereco ?? '',
+    numero: (data as any).numero ?? '',
+    bairro: (data as any).bairro ?? '',
+    municipio: (data as any).municipio ?? '',
+    uf: (data as any).uf ?? '',
+  };
+}
+
+export async function salvarTurmaPedagogico(turma: TurmaPedagogico) {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
+  const row: Record<string, unknown> = {
+    codigo: turma.codigo || null,
+    nome: maiusculasBanco(turma.nome.trim()),
+    descricao: turma.descricao ? maiusculasBanco(turma.descricao) : null,
+    escola_id: turma.escolaId,
+    periodo_letivo_id: turma.periodoLetivoId || null,
+    programa_curricular_id: turma.programaCurricularId || null,
+    calendario_letivo_id: turma.calendarioLetivoId || null,
+    numero_maximo_alunos: turma.numeroMaximoAlunos,
+    turno: turma.turno || null,
+    mediacao_didatico_pedagogica: turma.mediacao,
+    educacao_especial: turma.educacaoEspecial,
+    educacao_bilingue_surdos: turma.bilingueSurdos,
+    formacao_alternancia: turma.formacaoAlternancia,
+    endereco_tipo: turma.enderecoTipo,
+    endereco: Object.fromEntries(Object.entries(turma.endereco).map(([k, v]) => [k, k === 'uf' ? maiusculasBanco(v) : maiusculasBanco(v)])),
+    local_funcionamento_diferenciado: turma.localDiferenciado,
+    mesmo_horario_todos_dias: turma.mesmoHorario,
+    dias_semana: turma.diasSemana,
+    horarios_funcionamento: turma.horarios,
+    carga_horaria_semanal_minutos: turma.cargaSemanalMinutos,
+    tipo_turma_inep: turma.tipoTurma,
+    etapa_agregada: turma.etapaAgregada ? maiusculasBanco(turma.etapaAgregada) : null,
+    etapa_ensino_inep: turma.etapaEnsino ? maiusculasBanco(turma.etapaEnsino) : null,
+    etapa_ensino: turma.etapaEnsino ? maiusculasBanco(turma.etapaEnsino) : null,
+    forma_organizacao: turma.formaOrganizacao || null,
+    organizacao_curricular: turma.organizacaoCurricular,
+    itinerario_areas: turma.itinerarioAreas,
+    itinerario_tipo_curso: turma.itinerarioTipoCurso || null,
+    eixo_tecnologico_codigo: turma.eixoCodigo || null,
+    eixo_tecnologico_nome: turma.eixoNome || null,
+    curso_tecnico_codigo: turma.cursoTecnicoCodigo || null,
+    curso_tecnico_nome: turma.cursoTecnicoNome || null,
+    carga_horaria_total_curso: turma.cargaHorariaTotalCurso,
+    componentes_bncc: turma.componentesBncc,
+    atividades_complementares: turma.atividadesComplementares,
+    nivel: turma.nivel ? maiusculasBanco(turma.nivel) : null,
+    ano_serie: turma.anoSerie ? maiusculasBanco(turma.anoSerie) : null,
+    serie_sigla: turma.serieSigla || null,
+    etapa_sigla: turma.etapaSigla || null,
+    tipo_ensino_sigla: turma.tipoEnsinoSigla || null,
+    ordem_turma: turma.ordemTurma.trim() ? maiusculasBanco(turma.ordemTurma.trim()) : null,
+    status: turma.status || 'Ativo',
+  };
+  const query = turma.id
+    ? client.from('turmas').update(row).eq('id', turma.id).eq('escola_id', turma.escolaId)
+    : client.from('turmas').insert(row);
+  const { error } = await query;
+  if (error) {
+    const msg = String(error.message || '');
+    if (/column|schema cache|does not exist/i.test(msg)) {
+      return {
+        success: false,
+        error: 'Os campos novos da turma ainda dependem da migration aprovada. Nada foi salvo pela metade.',
+      };
+    }
+    return { success: false, error: limparMensagemTecnica(msg) || 'Erro ao salvar a turma. Tente novamente.' };
+  }
+  return { success: true, error: null };
+}
+
+
+/** Inicial do turno que entra grudada na sigla do tipo de ensino. */
+export function inicialTurno(turno: string): string {
+  const t = turno.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  if (t.startsWith('MANHA')) return 'M';
+  if (t.startsWith('TARDE')) return 'T';
+  if (t.startsWith('NOITE') || t.startsWith('NOTURNO')) return 'N';
+  if (t.startsWith('INTEGRAL')) return 'I';
+  if (t.startsWith('VESPERTINO')) return 'V';
+  if (t.startsWith('MATUTINO')) return 'M';
+  return t.slice(0, 1);
+}
+
+/**
+ * Modelo aprovado por Henrique: série + etapa + tipo de ensino
+ * misturado com a inicial do turno + ordem. Ex.: "8º EF AF REGN 1".
+ */
+export function prefixoNomeTurma(t: Pick<TurmaPedagogico, 'serieSigla' | 'etapaSigla' | 'tipoEnsinoSigla' | 'turno'>): string {
+  return [t.serieSigla.trim(), t.etapaSigla.trim(), t.tipoEnsinoSigla.trim() ? `${t.tipoEnsinoSigla.trim()}${inicialTurno(t.turno)}` : '']
+    .filter(Boolean)
+    .join(' ')
+    .toLocaleUpperCase('pt-BR');
+}
+
+export function nomeGeradoTurma(t: TurmaPedagogico, ordem: string = t.ordemTurma): string {
+  const prefixo = prefixoNomeTurma(t);
+  const final = ordem.trim().toLocaleUpperCase('pt-BR');
+  return [prefixo, final].filter(Boolean).join(' ');
+}
+
+/** Sugestão da próxima ordem numérica livre; quem escolhe é a secretaria. */
+export function proximaOrdemTurma(turmas: TurmaPedagogico[], atual: TurmaPedagogico): string {
+  const prefixo = prefixoNomeTurma(atual);
+  let maior = 0;
+  for (const outra of turmas) {
+    if (outra.id && outra.id === atual.id) continue;
+    const nome = outra.nome.trim().toLocaleUpperCase('pt-BR');
+    if (!nome.startsWith(`${prefixo} `)) continue;
+    const numero = Number(nome.slice(prefixo.length + 1));
+    if (Number.isInteger(numero) && numero > maior) maior = numero;
+  }
+  return String(maior + 1);
+}
+
+export interface ProgramaCurricularDetalhes {
+  parametroDescricao: string;
+  periodos: { nome: string; dataInicio?: string; dataFim?: string; valor: number }[];
+  componentes: { nome: string; cargaSemanal: number; aulasAnuais: number }[];
+  cargaSemanalTotal: number;
+  aulasAnuaisTotal: number;
+}
+
+/**
+ * Ao selecionar o Programa Curricular, a turma recebe automaticamente
+ * parâmetros, períodos, componentes e carga horária dele (só leitura;
+ * nada é criado nem alterado ao selecionar).
+ */
+export async function fetchProgramaCurricularDetalhes(
+  programaId: string,
+  parametroId: string,
+): Promise<{ data: ProgramaCurricularDetalhes | null; error: string | null }> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
+  const [compRes, parRes] = await Promise.all([
+    client.from('componentes_curriculares')
+      .select('disciplina_nome,carga_horaria_semanal,aulas_anuais')
+      .eq('matriz_id', programaId)
+      .order('ordem_exibicao', { ascending: true }),
+    parametroId
+      ? client.from('parametros')
+          .select('descricao,parametro_divisoes(ordem_divisao,valor_divisao,data_inicio,data_fim,divisoes(nome))')
+          .eq('id', parametroId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null } as { data: any; error: any }),
+  ]);
+  if (compRes.error || parRes.error) {
+    return { data: null, error: 'Erro ao carregar os dados do Programa Curricular. Tente novamente.' };
+  }
+  const componentes = ((compRes.data ?? []) as any[]).map((c) => ({
+    nome: c.disciplina_nome ?? '',
+    cargaSemanal: Number(c.carga_horaria_semanal) || 0,
+    aulasAnuais: Number(c.aulas_anuais) || 0,
+  }));
+  const periodos = (((parRes.data as any)?.parametro_divisoes ?? []) as any[])
+    .slice()
+    .sort((a, b) => (a.ordem_divisao || 0) - (b.ordem_divisao || 0))
+    .map((pd) => ({
+      nome: pd.divisoes?.nome || 'Período',
+      dataInicio: pd.data_inicio || undefined,
+      dataFim: pd.data_fim || undefined,
+      valor: Number(pd.valor_divisao) || 0,
+    }));
+  return {
+    data: {
+      parametroDescricao: (parRes.data as any)?.descricao || '',
+      periodos,
+      componentes,
+      cargaSemanalTotal: componentes.reduce((soma, c) => soma + c.cargaSemanal, 0),
+      aulasAnuaisTotal: componentes.reduce((soma, c) => soma + c.aulasAnuais, 0),
+    },
+    error: null,
+  };
+}

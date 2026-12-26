@@ -28,7 +28,7 @@ export const TurmaCardQuadrado: React.FC<{
   apenasCard?: boolean;
   /** Olho entra na tela só visualizando (Avaliações), em vez do relatório. */
   onVisualizar?: () => void;
-  /** Card maior, sem espaço sobrando (Fechar Divisão). */
+  /** Card maior, sem espaço sobrando (Fechar Período). */
   grande?: boolean;
   /** Lixeira (Encerramento): entrar e remover encerramentos da turma. */
   onLixeira?: () => void;

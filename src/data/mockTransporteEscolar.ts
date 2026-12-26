@@ -38,7 +38,7 @@ export const INITIAL_BAIRROS: BairroTransporte[] = [
     uf: 'MG',
     possuiTransporte: true,
     rotasVinculadasIds: ['rot-001', 'rot-002'],
-    pontoReferencia: 'Próximo à Igreja Matriz de São José',
+    pontoReferencia: 'Próximo à Igreja Programa de São José',
     lat: -19.9167,
     lng: -43.9345,
   },

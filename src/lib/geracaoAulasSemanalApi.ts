@@ -436,8 +436,8 @@ export async function gerarAulasPelaDistribuicao(params: {
 
   if (divisoesFechadas.size > 0) {
     return falhaGeracao(
-      `Divisão fechada: ${[...divisoesFechadas].join(', ')}. ` +
-        'Não é permitido gerar aulas em divisão fechada.'
+      `Período fechada: ${[...divisoesFechadas].join(', ')}. ` +
+        'Não é permitido gerar aulas em período fechada.'
     );
   }
   if (rows.length > LIMITE_TOTAL_AULAS) {
@@ -466,8 +466,8 @@ export async function gerarAulasPelaDistribuicao(params: {
   }
   if (semDivisao.length > 0) {
     avisos.push(
-      `${semDivisao.length} data(s) sem divisão na vigência: ${semDivisao.slice(0, 5).join(', ')}` +
-        `${semDivisao.length > 5 ? '...' : ''}. As aulas foram criadas sem divisão e não entram nos totais por divisão.`
+      `${semDivisao.length} data(s) sem período na vigência: ${semDivisao.slice(0, 5).join(', ')}` +
+        `${semDivisao.length > 5 ? '...' : ''}. As aulas foram criadas sem período e não entram nos totais por período.`
     );
   }
 

@@ -193,7 +193,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                   <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold">
                     <tr>
                       <th className="p-2 border-r border-sky-800">Ano Letivo</th>
-                      <th className="p-2 border-r border-sky-800">Período Letivo</th>
+                      <th className="p-2 border-r border-sky-800">Ano Letivo</th>
                       <th className="p-2 border-r border-sky-800">Tipo de Ensino</th>
                       <th className="p-2 border-r border-sky-800">Nível</th>
                       <th className="p-2 border-r border-sky-800">Etapa</th>
@@ -227,10 +227,10 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
             </div>
           </div>
 
-          {/* Section: Componentes Curriculares da Matriz Curricular */}
+          {/* Section: Componentes Curriculares do Programa Curricular */}
           <div className="space-y-3">
             <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Componentes Curriculares da Matriz Curricular:
+              Componentes Curriculares do Programa Curricular:
             </h4>
             <p className="text-xs text-slate-600">
               Lista dos Componentes Curriculares da turma de origem e da turma de destino do aluno.

@@ -16,7 +16,7 @@
 //     SIDED+ em `fetchFaltasPorAula`).
 //   - Ausência de linha em `chamadas` = presença. Por isso a falta simplificada
 //     cria a linha de presença nas aulas existentes antes de marcar a falta.
-//   - Divisão fechada é recusada relendo `divisoes.situacao` antes de gravar.
+//   - Período fechada é recusada relendo `divisoes.situacao` antes de gravar.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import {
@@ -71,7 +71,7 @@ export interface ChamadaAula {
 }
 
 export interface SituacaoAulasDivisao {
-  /** Todas as aulas da disciplina na divisão, dadas e não dadas. */
+  /** Todas as aulas da disciplina no período, dadas e não dadas. */
   aulas: AulaRegistrada[];
   chamadas: ChamadaAula[];
   /** Faltas por aluno: chamadas com `presente = false` e sem abono. */
@@ -93,7 +93,7 @@ export async function fetchChamadasDasAulas(
 
   const out: ChamadaAula[] = [];
   for (const lote of chunks(aulaIds, TAMANHO_LOTE)) {
-    // Paginação obrigatória: uma divisão com 40 aulas e 35 alunos passa de
+    // Paginação obrigatória: um período com 40 aulas e 35 alunos passa de
     // 1000 chamadas, que é o limite padrão de linhas do PostgREST.
     for (let from = 0; ; from += 1000) {
       const { data, error } = await client
@@ -122,8 +122,8 @@ export async function fetchChamadasDasAulas(
 }
 
 /**
- * Aulas da disciplina na divisão (todas) e chamadas das aulas dadas.
- * A divisão vem de `divisao_id` quando existe; registros legados sem divisão
+ * Aulas da disciplina no período (todas) e chamadas das aulas dadas.
+ * A período vem de `divisao_id` quando existe; registros legados sem período
  * são atribuídos pela vigência configurada (mesma regra do consolidado).
  */
 export async function fetchSituacaoAulasDivisao(
@@ -351,7 +351,7 @@ export async function marcarAulasDadas(
     return { success: false, error: 'Aula não encontrada. Nenhuma aula é criada aqui.', atualizadas: 0, chamadasCriadas: 0 };
   }
 
-  // Fechamento de divisão é registro administrativo e não bloqueia o registro de aulas/faltas.
+  // Fechamento de período é registro administrativo e não bloqueia o registro de aulas/faltas.
 
   const status = await gravarStatusAulas(ids.map((id) => String(id)), dada);
   if (status.error) {
@@ -433,7 +433,7 @@ export async function salvarFaltasSimplificadas(
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return falhaFaltas('Sistema indisponível no momento. Tente novamente.');
   if (!entrada.turmaDisciplinaId) return falhaFaltas('Selecione a disciplina da turma.');
-  if (!entrada.divisao?.id) return falhaFaltas('Selecione a divisão.');
+  if (!entrada.divisao?.id) return falhaFaltas('Selecione a período.');
   if (entrada.alunos.length === 0) return falhaFaltas('A turma não possui alunos vinculados.');
 
   // Aluno encerrado: qualquer alteração de frequência é descartada aqui,
@@ -456,7 +456,7 @@ export async function salvarFaltasSimplificadas(
     }
   }
 
-  // Fechamento de divisão é registro administrativo e não bloqueia o lançamento de faltas.
+  // Fechamento de período é registro administrativo e não bloqueia o lançamento de faltas.
 
   const situacaoRes = await fetchSituacaoAulasDivisao(entrada.turmaDisciplinaId, entrada.divisao);
   if (situacaoRes.error || !situacaoRes.data) {

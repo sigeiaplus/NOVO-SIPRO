@@ -24,7 +24,7 @@ export interface PendenciaResultado {
   detalhe: string;
 }
 
-/** Divisão identificada por divisao_id; ordem só ordena/compatibiliza.
+/** Período identificada por divisao_id; ordem só ordena/compatibiliza.
  *  Recuperação final é exclusivamente recuperacao_final=true, nunca o nome. */
 export function ehRecuperacaoFinal(divisao: { recuperacaoFinal?: boolean | null }): boolean {
   return divisao.recuperacaoFinal === true;
@@ -44,7 +44,7 @@ export function pendenciasDeResultados(
     if (!o.divisaoId) {
       pendencias.push({
         tipo: 'sem_divisao_id', alunoId: o.alunoId, turmaDisciplinaId: o.turmaDisciplinaId,
-        divisaoId: null, detalhe: 'Nota oficial histórica sem divisão identificada; classificar manualmente.',
+        divisaoId: null, detalhe: 'Nota oficial histórica sem período identificada; classificar manualmente.',
       });
     }
   }
@@ -52,7 +52,7 @@ export function pendenciasDeResultados(
     if (!porChave.has(`${e.alunoId}|${e.turmaDisciplinaId}|${e.divisaoId}`)) {
       pendencias.push({
         tipo: 'nota_pendente', alunoId: e.alunoId, turmaDisciplinaId: e.turmaDisciplinaId,
-        divisaoId: e.divisaoId, detalhe: 'Sem nota oficial consolidada para a divisão.',
+        divisaoId: e.divisaoId, detalhe: 'Sem nota oficial consolidada para a período.',
       });
     }
   }

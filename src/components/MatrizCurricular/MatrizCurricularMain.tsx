@@ -46,7 +46,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
   const [periodos, setPeriodos] = useState<PeriodoLetivo[]>([]);
   const [divisoes, setDivisoes] = useState<Divisao[]>([]);
   const [parametros, setParametros] = useState<Parametro[]>([]);
-  const [matrizes, setMatrizes] = useState<MatrizCurricular[]>([]);
+  const [programas, setMatrizes] = useState<MatrizCurricular[]>([]);
 
   const loadAllData = useCallback(async () => {
     setLoading(true);
@@ -90,10 +90,10 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
             </span>
           </div>
           <h1 className="text-xl font-black tracking-tight text-white">
-            Estrutura da Matriz Curricular & Componentes
+            Estrutura do Programa Curricular & Componentes
           </h1>
           <p className="text-xs text-sky-200 max-w-2xl">
-            Configure Períodos Letivos, Divisões acadêmicas, Parâmetros, Matrizes e a Grade de Componentes Curriculares (Disciplinas/Carga Horária).
+            Configure Anos Letivos, Períodos acadêmicos, Parâmetros, Programas e a Grade de Componentes Curriculares (Disciplinas/Carga Horária).
           </p>
           {activeSchool && (
             <div className="pt-1.5 flex items-center space-x-2">
@@ -118,7 +118,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
 
       {/* Tab Content */}
       {loading ? (
-        <CarregandoPadrao tela="matriz curricular" className="my-6" />
+        <CarregandoPadrao tela="programa curricular" className="my-6" />
       ) : (
         <div className="pt-2">
           {activeTab === 'periodo' && (
@@ -153,7 +153,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
           {activeTab === 'matriz' && (
             <MatrizCurricularList
               activeSchool={activeSchool}
-              matrizes={matrizes}
+              programas={programas}
               periodos={periodos}
               parametros={parametros}
               onRefresh={loadAllData}
@@ -168,7 +168,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
           {activeTab === 'componente' && (
             <ComponentesCurricularesManager
               activeSchool={activeSchool}
-              matrizes={matrizes}
+              programas={programas}
               initialMatrizId={selectedMatrizIdForComponentes}
               onShowToast={onShowToast}
               onBackToMatrizes={() => setActiveTab('matriz')}

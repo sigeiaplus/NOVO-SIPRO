@@ -132,7 +132,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
   const [rascunhos, setRascunhos] = useState<Record<string, { nome: string; descricao: string }>>({});
   const [salvandoAulaId, setSalvandoAulaId] = useState<string | null>(null);
 
-  // Correção retroativa de divisões e exclusão de aulas
+  // Correção retroativa de períodos e exclusão de aulas
   const [diagnostico, setDiagnostico] = useState<DiagnosticoDivisoes | null>(null);
   const [carregandoDiagnostico, setCarregandoDiagnostico] = useState(false);
   const [corrigindoDivisoes, setCorrigindoDivisoes] = useState(false);
@@ -159,7 +159,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     [divisoes, gerDivisaoId]
   );
 
-  // ── Turmas e divisões da escola ──────────────────────────────
+  // ── Turmas e períodos da escola ──────────────────────────────
   useEffect(() => {
     let ativo = true;
     async function carregar() {
@@ -267,13 +267,13 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     carregarAulas(gerDisciplinaId);
   }, [gerDisciplinaId, carregarAulas]);
 
-  // ── Diagnóstico das aulas sem divisão ──────────────────────
+  // ── Diagnóstico das aulas sem período ──────────────────────
   const recarregarDiagnostico = useCallback(async () => {
     setCarregandoDiagnostico(true);
     const res = await diagnosticarDivisoesDaEscola(activeSchool.id);
     setCarregandoDiagnostico(false);
     if (res.error || !res.data) {
-      onShowToast(res.error || 'Erro ao analisar as aulas sem divisão.', 'warning');
+      onShowToast(res.error || 'Erro ao analisar as aulas sem período.', 'warning');
       return;
     }
     setDiagnostico(res.data);
@@ -337,7 +337,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
       return;
     }
     if (!divisaoSelecionada) {
-      onShowToast('Selecione a divisão.', 'warning');
+      onShowToast('Selecione a período.', 'warning');
       return;
     }
     const quantidade = Number(gerQuantidade);
@@ -428,7 +428,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
     if (res.error) {
       onShowToast(`Correção interrompida: ${res.error}`, 'warning');
     } else {
-      onShowToast(`${res.corrigidas} aula(s) receberam divisão.`, 'success');
+      onShowToast(`${res.corrigidas} aula(s) receberam período.`, 'success');
     }
 
     await recarregarDiagnostico();
@@ -601,7 +601,7 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
                     </span>
                   ) : (
                     <span className="px-2 py-1 rounded-lg bg-slate-200/70 text-slate-600">
-                      Carga horária semanal não configurada na matriz
+                      Carga horária semanal não configurada na programa
                     </span>
                   )}
 
@@ -674,16 +674,16 @@ export const HorariosAulasMain: React.FC<Props> = ({ activeSchool, onShowToast }
               </div>
 
               <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 space-y-1">
-                <p className="text-[11px] font-black text-sky-950">Divisão herdada da aula original</p>
+                <p className="text-[11px] font-black text-sky-950">Período herdada da aula original</p>
                 <p className="text-[11px] font-semibold text-sky-800">
                   {divisoes.find((d) => d.id === reposicaoForm.aula.divisaoId)?.nome ||
-                    'A aula original não tem divisão. A reposição usará a única divisão da data original, se existir.'}
+                    'A aula original não tem período. A reposição usará a única período da data original, se existir.'}
                 </p>
               </div>
 
               <p className="text-[11px] font-semibold text-slate-600">
                 Turma, disciplina, professor e conteúdo são copiados da aula original. A data da reposição não
-                altera a divisão.
+                altera a período.
               </p>
             </div>
 

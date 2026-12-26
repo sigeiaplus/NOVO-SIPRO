@@ -74,7 +74,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   onShowToast,
   onBack,
 }) => {
-  // --- DIVISÕES VINDAS DO BANCO ---
+  // --- PERÍODOS VINDAS DO BANCO ---
   const [parametro, setParametro] = useState<ParametroAcademico | null>(null);
   const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
   const [selectedDivisaoId, setSelectedDivisaoId] = useState<string>('');
@@ -85,9 +85,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [dbDisciplinas, setDbDisciplinas] = useState<GridDisciplina[]>([]);
   const [dbAulasInfo, setDbAulasInfo] = useState<GridAulasInfo>({ aulasDadasMap: {}, aulasPrevistasMap: {}, aulasPendentesMap: {} });
   const [dbTotais, setDbTotais] = useState<Record<string, TotalLinha>>({});
-  // Totais de todas as divisões (chave aluno_td|divisaoId) para a coluna
+  // Totais de todos os períodos (chave aluno_td|divisaoId) para a coluna
   // TOTAL: nota final do ano inteiro, editável ajustando a nota da
-  // divisão atual pela diferença.
+  // período atual pela diferença.
   const [dbTotaisAno, setDbTotaisAno] = useState<Record<string, number | null>>({});
   const [totalEditando, setTotalEditando] = useState<Record<string, string>>({});
   const [dbFaltas, setDbFaltas] = useState<GridFaltaMap>({});
@@ -104,13 +104,13 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [cellsIniciais, setCellsIniciais] = useState<Record<string, CelulaEdicao>>({});
   const [justificativasIniciais, setJustificativasIniciais] = useState<Record<string, string>>({});
 
-  // Recuperação final (divisão com recuperacao_final=true): a secretaria
+  // Recuperação final (período com recuperacao_final=true): a secretaria
   // também lança a nota, pelas mesmas regras do SIDEGE. Nas demais
-  // divisões a nota continua somente leitura.
+  // períodos a nota continua somente leitura.
   const [dbNotasIniciais, setDbNotasIniciais] = useState<Record<string, number | null>>({});
   const [dbRecuperacoes, setDbRecuperacoes] = useState<Record<string, Recuperacao>>({});
   const [dbSomaOriginal, setDbSomaOriginal] = useState<Record<string, number>>({});
-  // Frequência do ano todo (divisões normais) para o D da recuperação final.
+  // Frequência do ano todo (períodos normais) para o D da recuperação final.
   const [dbFaltasAno, setDbFaltasAno] = useState<Record<string, number>>({});
   const [dbDadasAno, setDbDadasAno] = useState<Record<string, number>>({});
   const [mediaMinimaAnual, setMediaMinimaAnual] = useState<number | null>(null);
@@ -134,7 +134,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const [faltasPendentesIniciais, setFaltasPendentesIniciais] = useState<Record<string, FaltaPendente>>({});
 
   // Permissão: somente Secretaria/Direção/Admin podem editar frequência e,
-  // na divisão de recuperação final, a nota da recuperação.
+  // no período de recuperação final, a nota da recuperação.
   const userRole = (currentUser?.role || '').toLowerCase();
   const podeEditarTotais =
     userRole.includes('secretaria') ||
@@ -148,8 +148,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     { cells, justificativas, faltasPendentesEdits, decisoesReclass },
     { cells: cellsIniciais, justificativas: justificativasIniciais, faltasPendentesEdits: faltasPendentesIniciais, decisoesReclass: decisoesReclassIniciais }
   );
-  // Teto da nota da recuperação: soma dos valores das divisões normais
-  // (escala anual); sem elas, o valor da própria divisão.
+  // Teto da nota da recuperação: soma dos valores dos períodos normais
+  // (escala anual); sem elas, o valor da própria período.
   const somaMaximaAnual = divisoes
     .filter((d) => !d.recuperacaoFinal)
     .reduce((acc, d) => acc + d.valorDivisao, 0);
@@ -201,7 +201,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const disciplinaFechada = (tdId: string) =>
     divisaoFechada || Object.prototype.hasOwnProperty.call(disciplinasFechadas, tdId);
 
-  // 1. Carrega o parâmetro pedagógico (divisões + valores) da turma.
+  // 1. Carrega o parâmetro pedagógico (períodos + valores) da turma.
   useEffect(() => {
     let active = true;
     async function loadParametro() {
@@ -230,7 +230,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     return () => { active = false; };
   }, [turma.id, turma.escolaId]);
 
-  // 2. Carrega alunos, disciplinas, totais, faltas e aulas da divisão selecionada.
+  // 2. Carrega alunos, disciplinas, totais, faltas e aulas do período selecionado.
   useEffect(() => {
     let active = true;
 
@@ -350,7 +350,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         });
       });
 
-      // Faltas/aulas dadas do ano todo (só divisões normais).
+      // Faltas/aulas dadas do ano todo (só períodos normais).
       const faltasAno: Record<string, number> = {};
       const dadasAno: Record<string, number> = {};
       for (const resAno of resFaltasAno) {
@@ -457,9 +457,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   const getCell = (alunoId: string, tdId: string): CelulaEdicao =>
     cells[cellKey(alunoId, tdId)] ?? { nota: null, falta: null };
 
-  // TOTAL: nota final do ano inteiro na disciplina. Divisão comum: soma
-  // das divisões normais (a atual entra com o valor digitado na tela) e,
-  // se já há recuperação final registrada e a nota da divisão não foi
+  // TOTAL: nota final do ano inteiro na disciplina. Período comum: soma
+  // dos períodos normais (a atual entra com o valor digitado na tela) e,
+  // se já há recuperação final registrada e a nota do período não foi
   // alterada, vale a maior nota. Recuperação final: maior entre a soma
   // original do ano e a nota da recuperação.
   const totalAnoCelula = (alunoId: string, tdId: string): { total: number; somaOutras: number } | null => {
@@ -483,7 +483,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     let total = somaOutras + (notaAtual ?? 0);
     const divRec = divisoes.find((d) => d.recuperacaoFinal);
     const recNota = divRec ? dbTotaisAno[`${key}|${divRec.id}`] : null;
-    // Nota da divisão alterada exclui a recuperação final ao salvar:
+    // Nota do período alterado exclui a recuperação final ao salvar:
     // a prévia do TOTAL já não conta a recuperação antiga.
     if (recNota !== null && recNota !== undefined && notaAtual === (dbNotasIniciais[key] ?? null)) {
       total = Math.max(total, recNota);
@@ -491,10 +491,10 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     return { total, somaOutras };
   };
 
-  // Editar o TOTAL ajusta a nota da divisão atual pela diferença (na
+  // Editar o TOTAL ajusta a nota do período atual pela diferença (na
   // recuperação final, ajusta a nota da recuperação). O salvar, a
   // contagem de alunos alterados e a exclusão automática da recuperação
-  // final seguem o fluxo que já existe para a nota da divisão.
+  // final seguem o fluxo que já existe para a nota do período.
   const handleTotalChange = (alunoId: string, tdId: string, rawVal: string) => {
     const key = cellKey(alunoId, tdId);
     setTotalEditando((prev) => ({ ...prev, [key]: rawVal }));
@@ -536,7 +536,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     const alunoCelula = displayStudents.find((a) => a.id === alunoId);
     if (alunoCelula && alunoMatriculaEncerrada(alunoCelula)) return;
     // Mini tela edita nota e falta. Na recuperação final valem as regras
-    // dela; na divisão comum, alterar nota existente exclui a recuperação
+    // dela; no período comum, alterar nota existente exclui a recuperação
     // final registrada ao salvar (aviso na confirmação e no resultado).
 
     let parsedVal: number | null = null;
@@ -668,8 +668,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         ];
     const resposta = await confirmarAcao({
       mensagem: ehRecuperacaoFinal
-        ? `Deseja salvar a recuperação final e a frequência nesta divisão (${divisaoAtual?.nome || ''})?`
-        : `Deseja salvar notas e faltas nesta divisão (${divisaoAtual?.nome || ''})?`,
+        ? `Deseja salvar a recuperação final e a frequência neste período (${divisaoAtual?.nome || ''})?`
+        : `Deseja salvar notas e faltas neste período (${divisaoAtual?.nome || ''})?`,
       detalhes,
       rotuloConfirmar: 'Confirmar e salvar',
     });
@@ -681,7 +681,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     iniciarProcessando();
     setIsSaving(true);
 
-    // Faltas: pendentes até o fechamento da divisão. Divisão já fechada
+    // Faltas: pendentes até o fechamento do período. Período já fechada
     // (aqui ou pelo professor no SIDEGE) aplica às chamadas cruzando com
     // o que já existe, sem duplicar.
     const faltasAlteradas = (Object.entries(faltasPendentesEdits) as [string, FaltaPendente][]).filter(
@@ -702,9 +702,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       if (algumaFechada) {
         const res = await aplicarFaltasPendentes({ escolaId: turma.escolaId, turmaId: turma.id, divisao: divisaoAtual, turmaDisciplinaIds: dbDisciplinas.map((d) => d.turmaDisciplinaId) });
         if (!res.success) { houveErro = true; mensagens.push(`Faltas: ${res.error}`); }
-        else mensagens.push('Faltas aplicadas às chamadas (divisão fechada), cruzadas com o SIDEGE.');
+        else mensagens.push('Faltas aplicadas às chamadas (período fechada), cruzadas com o SIDEGE.');
       } else {
-        mensagens.push(`Faltas de ${faltasAlteradas.length} aluno(s)/disciplina(s) guardadas no servidor como pendentes: só vão para as chamadas/SIDEGE no fechamento da divisão.`);
+        mensagens.push(`Faltas de ${faltasAlteradas.length} aluno(s)/disciplina(s) guardadas no servidor como pendentes: só vão para as chamadas/SIDEGE no fechamento do período.`);
       }
     }
 
@@ -800,7 +800,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       mensagens.push(`Reclassificação de frequência registrada para ${reclassificacoesGravadas} aluno(s)/disciplina(s), sem lançar nota e sem abonar falta.`);
     }
 
-    // Nota da divisão comum alterada na mini tela: grava a oficial e, se
+    // Nota do período comum alterada na mini tela: grava a oficial e, se
     // já havia nota, exclui automaticamente a recuperação final registrada.
     const notasDivisao = notasDivisaoAlteradas();
     let notasGravadas = 0;
@@ -843,9 +843,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         recuperacoesExcluidas += exclusao.quantidade || 1;
       }
     }
-    if (notasGravadas > 0) mensagens.push(`Nota gravada para ${notasGravadas} aluno(s)/disciplina(s) nesta divisão.`);
+    if (notasGravadas > 0) mensagens.push(`Nota gravada para ${notasGravadas} aluno(s)/disciplina(s) neste período.`);
     if (recuperacoesExcluidas > 0) {
-      mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} aluno(s)/disciplina(s), porque a nota da divisão foi alterada.`);
+      mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} aluno(s)/disciplina(s), porque a nota do período foi alterada.`);
     }
 
     if (faltasAlteradas.length === 0 && alteradas.length === 0 && notasDivisao.length === 0 && decisoesAlteradas.length === 0) {
@@ -927,11 +927,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 text-xs text-sky-950 flex items-start gap-3">
           <Lock className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <p className="font-black uppercase tracking-wider">Divisão fechada (registro administrativo)</p>
+            <p className="font-black uppercase tracking-wider">Período fechada (registro administrativo)</p>
             <p className="font-semibold">
               {divisaoFechada
-                ? `A divisão "${divisaoAtual.nome}" está com situação "${divisaoAtual.situacao || 'não ativa'}".`
-                : 'Há disciplinas com fechamento registrado nesta divisão.'}
+                ? `A período "${divisaoAtual.nome}" está com situação "${divisaoAtual.situacao || 'não ativa'}".`
+                : 'Há disciplinas com fechamento registrado neste período.'}
               {' '}O fechamento não bloqueia a edição: notas e faltas podem ser registradas normalmente.
             </p>
             {!divisaoFechada && (
@@ -952,7 +952,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-black uppercase tracking-wider">Divisões acadêmicas não configuradas</p>
+            <p className="font-black uppercase tracking-wider">Períodos acadêmicos não configuradas</p>
             <p className="font-semibold leading-relaxed">{parametroError}</p>
           </div>
         </div>
@@ -983,7 +983,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Período Letivo</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano Letivo</span>
             <span className="font-bold text-slate-800">{turma.periodoLetivo || '—'}</span>
           </div>
 
@@ -1009,19 +1009,19 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         </div>
       </div>
 
-      {/* BLOCO 2: Divisão da Turma */}
+      {/* BLOCO 2: Período da Turma */}
       <div className="space-y-4">
         <div className="flex items-center space-x-2 pb-1">
           <Layers className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Divisão da Turma — Frequência e Nota Final (SIREDE)
+            Período da Turma — Frequência e Nota Final (SIREDE)
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
           <div>
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">
-              Selecione a Divisão:
+              Selecione o Período:
             </label>
             <select
               value={selectedDivisaoId}
@@ -1029,7 +1029,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
               disabled={divisoes.length === 0}
               className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
             >
-              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
+              {divisoes.length === 0 && <option value="">Sem períodos configuradas</option>}
               {divisoes.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.nome}{d.recuperacaoFinal ? ' (recuperação)' : ''}
@@ -1038,11 +1038,11 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             </select>
           </div>
 
-          {/* Card Informações da Divisão */}
+          {/* Card Informações do Período */}
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 flex items-start space-x-3">
             <Info className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-extrabold text-sky-950 text-xs">Informações da Divisão</p>
+              <p className="font-extrabold text-sky-950 text-xs">Informações do Período</p>
               {divisaoAtual ? (
                 <div className="text-xs font-bold text-sky-800 mt-0.5 space-y-0.5">
                   <p>
@@ -1054,7 +1054,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                   </p>
                 </div>
               ) : (
-                <p className="text-xs font-bold text-sky-800 mt-0.5">Nenhuma divisão ativa configurada</p>
+                <p className="text-xs font-bold text-sky-800 mt-0.5">Nenhum período ativa configurada</p>
               )}
             </div>
           </div>
@@ -1069,12 +1069,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             SIREDE — Regra de Lançamento e Trava Granular do Professor
           </p>
           <p className="font-semibold text-amber-900">
-            • O SIREDE lança apenas o <strong>TOTAL da disciplina na divisão</strong> por aluno. Esse total é a
+            • O SIREDE lança apenas o <strong>TOTAL da disciplina no período</strong> por aluno. Esse total é a
             soma dos componentes lançados pelo professor e <strong>não é a média anual nem a nota final</strong>.
           </p>
           {ehRecuperacaoFinal ? (
             <p className="font-semibold text-amber-900">
-              • Nesta divisão a secretaria também lança a <strong>nota da recuperação final</strong>, pelas
+              • Neste período a secretaria também lança a <strong>nota da recuperação final</strong>, pelas
               mesmas regras do SIDEGE: aluno abaixo da média anual configurada
               {mediaMinimaAnual !== null ? ` (${mediaMinimaAnual})` : ''} entra automaticamente; fora disso é
               inclusão manual e exige justificativa no campo abaixo da nota. Vale a{' '}
@@ -1082,14 +1082,14 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             </p>
           ) : (
             <p className="font-semibold text-amber-900">
-              • O valor exibido é o total consolidado e é <strong>somente leitura</strong> nesta divisão.
-              Se a nota de uma divisão for alterada, o registro de <strong>recuperação final</strong> já
+              • O valor exibido é o total consolidado e é <strong>somente leitura</strong> neste período.
+              Se a nota de um período for alterada, o registro de <strong>recuperação final</strong> já
               lançado daquele aluno e disciplina é <strong>excluído automaticamente</strong>, com aviso,
               porque ele foi calculado sobre a nota antiga.
             </p>
           )}
           <p className="font-semibold text-amber-900">
-            • Aulas previstas são as aulas cadastradas da turma na divisão; aulas dadas são as
+            • Aulas previstas são as aulas cadastradas da turma no período; aulas dadas são as
             lecionadas, e as pendentes são a diferença entre as duas.
           </p>
         </div>
@@ -1101,12 +1101,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         <div className="p-4 bg-sky-900 text-white flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-wider">
-              Notas e faltas — {divisaoAtual?.nome ?? 'sem divisão'}
+              Notas e faltas — {divisaoAtual?.nome ?? 'sem período'}
             </h3>
             <p className="text-[11px] text-sky-200">
               {ehRecuperacaoFinal
-                ? 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável. Nota abaixo da média: recuperação. Frequência abaixo de 75% com a nota fechada: em nota, a lista de reclassificação de frequência, sem lançar nota e sem abonar falta. Recuperação e reclassificação juntas: primeiro a recuperação.'
-                : 'SF é só desta divisão e TOTAL é a nota final do ano inteiro, editável: mudar o TOTAL ajusta a nota desta divisão. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
+                ? 'SF é só deste período e TOTAL é a nota final do ano inteiro, editável. Nota abaixo da média: recuperação. Frequência abaixo de 75% com a nota fechada: em nota, a lista de reclassificação de frequência, sem lançar nota e sem abonar falta. Recuperação e reclassificação juntas: primeiro a recuperação.'
+                : 'SF é só deste período e TOTAL é a nota final do ano inteiro, editável: mudar o TOTAL ajusta a nota deste período. Alterar nota já existente exclui automaticamente o registro de recuperação final.'}
             </p>
             <div className="mt-1.5 text-sky-100"><LegendaPlanilha /></div>
           </div>
@@ -1282,7 +1282,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                                   onFocus={() => setTotalEditando((prev) => ({ ...prev, [key]: infoTotal ? String(Math.round(infoTotal.total * 100) / 100) : '' }))}
                                   onBlur={() => setTotalEditando((prev) => { const copia = { ...prev }; delete copia[key]; return copia; })}
                                   onChange={(e) => handleTotalChange(st.id, disc.turmaDisciplinaId, e.target.value)}
-                                  title={ehRecuperacaoFinal && !temRec ? 'Sem recuperação nesta disciplina: TOTAL é a nota do ano' : 'TOTAL do ano inteiro: editar ajusta a nota desta divisão'}
+                                  title={ehRecuperacaoFinal && !temRec ? 'Sem recuperação nesta disciplina: TOTAL é a nota do ano' : 'TOTAL do ano inteiro: editar ajusta a nota deste período'}
                                   placeholder="-" aria-label={`TOTAL do ano ${disc.nome} ${st.nome_completo}`}
                                   className={`${inputCls} bg-sky-50${infoTotal && mediaAnualTotal !== null && infoTotal.total < mediaAnualTotal ? ' sirede-numero-vermelho' : ''}`} />
                               );

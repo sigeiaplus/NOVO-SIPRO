@@ -24,7 +24,7 @@ export interface NotaFinalConfirmada {
   atualizadoEm: string | null;
 }
 
-/** Consulta a nota final oficial de uma turma/disciplina/divisão. */
+/** Consulta a nota final oficial de uma turma/disciplina/período. */
 export async function fetchNotasFinaisConfirmadas(params: {
   turmaDisciplinaIds: string[];
   divisaoId: string;

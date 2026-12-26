@@ -45,20 +45,20 @@ export function caminhoDaPagina(
     case 'dashboard':
       return ['Início'];
     case 'modulo-matriz':
-      return ['Início', 'Matriz Curricular'];
+      return ['Início', 'Programa Curricular'];
     case 'matriz-matriz':
     case 'matriz-curricular':
-      return ['Início', 'Matriz Curricular'];
+      return ['Início', 'Programa Curricular'];
     case 'matriz-componentes':
-      return ['Início', 'Matriz Curricular', 'Componentes (Grade)'];
+      return ['Início', 'Programa Curricular', 'Componentes (Grade)'];
     case 'matriz-parametro':
-      return ['Início', 'Matriz Curricular', 'Parâmetros'];
+      return ['Início', 'Programa Curricular', 'Parâmetros'];
     case 'matriz-divisao':
-      return ['Início', 'Matriz Curricular', 'Divisões'];
+      return ['Início', 'Programa Curricular', 'Períodos'];
     case 'matriz-periodo':
-      return ['Início', 'Matriz Curricular', 'Período Letivo'];
+      return ['Início', 'Programa Curricular', 'Ano Letivo'];
     case 'matriz-ano-letivo':
-      return ['Início', 'Matriz Curricular', 'Encerramento geral'];
+      return ['Início', 'Programa Curricular', 'Encerramento geral'];
     case 'modulo-alunos':
       return ['Início', 'Alunos'];
     case 'pesquisar-aluno':
@@ -78,9 +78,13 @@ export function caminhoDaPagina(
     case 'modulo-pedagogico':
     case 'modulo-aulas':
       return ['Início', 'Pedagógico'];
+    case 'pedagogico-turmas':
+      return ['Início', 'Pedagógico', 'Turmas'];
     case 'horarios-aulas':
     case 'aulas-distribuicao':
       return ['Início', 'Pedagógico', 'Distribuição Semanal'];
+    case 'fechamento-trimestres':
+      return ['Início', 'Pedagógico', 'Fechamento de Período'];
     case 'aulas-lancamento':
     case 'aulas-dadas':
       return ['Início', 'Alunos', 'Avaliação e Frequência'];
@@ -91,10 +95,12 @@ export function caminhoDaPagina(
       return ['Início', 'Escola', 'Transporte Escolar'];
     case 'modulo-secretaria':
       return ['Início', 'Secretaria'];
-    case 'fechamento-trimestres':
-      return ['Início', 'Secretaria', 'Fechamento de Divisão'];
-    case 'redes-configuracoes':
-      return ['Início', 'Secretaria', 'Redes e Configurações'];
+    case 'secretaria-servidores':
+      return ['Início', 'Secretaria', 'Servidores'];
+    case 'secretaria-usuarios':
+      return ['Início', 'Secretaria', 'Usuários'];
+    case 'ano-letivo-escolher':
+      return ['Início', 'Ano Letivo'];
     case 'relatorios':
       return ['Início', 'Secretaria', 'Relatórios'];
     case 'configuracoes':

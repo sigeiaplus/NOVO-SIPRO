@@ -24,7 +24,7 @@ import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import { consumirContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 
 interface Props {
-  matrizes: MatrizCurricular[];
+  programas: MatrizCurricular[];
   periodos: PeriodoLetivo[];
   parametros: Parametro[];
   onRefresh: () => void;
@@ -40,7 +40,7 @@ const itemAnoLetivo = (periodo?: PeriodoLetivo) =>
   periodo?.anoLetivo || new Date().getFullYear();
 
 export const MatrizCurricularList: React.FC<Props> = ({
-  matrizes,
+  programas,
   periodos,
   parametros,
   onRefresh,
@@ -74,7 +74,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const [formParametroId, setFormParametroId] = useState('');
   const [formSituacao, setFormSituacao] = useState<'Ativo' | 'Inativo'>('Ativo');
 
-  const filtered = matrizes.filter((m) => {
+  const filtered = programas.filter((m) => {
     const matchNome = m.nome.toLowerCase().includes(filterNome.toLowerCase());
     const matchPer = filterPeriodo === 'TODOS' ? true : m.periodoLetivoId === filterPeriodo;
     const matchNiv = filterNivel === 'TODOS' ? true : m.nivel === filterNivel;
@@ -101,7 +101,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
     const resposta = await confirmarAcao({
-      mensagem: `Deseja excluir ${selectedIds.length} Matriz(es) Curricular(es) selecionado(s)?`,
+      mensagem: `Deseja excluir ${selectedIds.length} Programa(s) Curricular(es) selecionado(s)?`,
       variante: 'vermelho',
       rotuloConfirmar: 'Excluir definitivamente',
     });
@@ -122,26 +122,26 @@ export const MatrizCurricularList: React.FC<Props> = ({
     if (failCount > 0) {
       onShowToast(`${successCount} excluído(s). ${failCount} não puderam ser excluídos pois possuem vínculo.`, 'warning');
     } else {
-      onShowToast(`${successCount} Matriz(es) Curricular(es) excluída(s) com sucesso.`, 'success');
+      onShowToast(`${successCount} Programa(s) Curricular(es) excluída(s) com sucesso.`, 'success');
     }
   };
 
   const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
     if (selectedIds.length === 0) return;
     const resposta = await confirmarAcao({
-      mensagem: `Deseja alterar ${selectedIds.length} Matriz(es) Curricular(es) selecionado(s) para ${newStatus}?`,
+      mensagem: `Deseja alterar ${selectedIds.length} Programa(s) Curricular(es) selecionado(s) para ${newStatus}?`,
     });
     if (!resposta.confirmado) return;
     iniciarProcessando();
     for (const id of selectedIds) {
-      const m = matrizes.find((item) => item.id === id);
+      const m = programas.find((item) => item.id === id);
       if (m) {
         await saveMatrizCurricular({ ...m, situacao: newStatus }, activeSchool?.id);
       }
     }
     setSelectedIds([]);
     onRefresh();
-    onShowToast(`${selectedIds.length} matriz(es) alterada(s) para ${newStatus}.`, 'success');
+    onShowToast(`${selectedIds.length} programa(es) alterada(s) para ${newStatus}.`, 'success');
   };
 
   const handleOpenModal = (mode: 'INCLUIR' | 'EDITAR' | 'VISUALIZAR', item?: MatrizCurricular) => {
@@ -176,7 +176,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNome.trim()) {
-      onShowToast('Preencha o Nome da Matriz Curricular.', 'warning');
+      onShowToast('Preencha o Nome do Programa Curricular.', 'warning');
       return;
     }
 
@@ -186,7 +186,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
     }
 
     if (!formParametroId) {
-      onShowToast('Selecione um Parâmetro de Matriz Curricular.', 'warning');
+      onShowToast('Selecione um Parâmetro de Programa Curricular.', 'warning');
       return;
     }
 
@@ -196,7 +196,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
     const payload: MatrizCurricular = {
       id: selectedItem ? selectedItem.id : `mat-${Date.now()}`,
       escolaId: selectedItem?.escolaId || activeSchool?.id,
-      codigo: selectedItem?.codigo || `${matrizes.length + 101}`,
+      codigo: selectedItem?.codigo || `${programas.length + 101}`,
       nome: formNome.trim().toUpperCase(),
       tipoEnsino: formTipoEnsino,
       nivel: formNivel,
@@ -206,7 +206,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
       especificidade: formEspecificidade,
       anoLetivo: matchedPeriodo?.anoLetivo || itemAnoLetivo(matchedPeriodo),
       periodoLetivoId: formPeriodoId,
-      periodoLetivoNome: matchedPeriodo?.nome || 'Período Letivo',
+      periodoLetivoNome: matchedPeriodo?.nome || 'Ano Letivo',
       parametroId: formParametroId,
       parametroDescricao: matchedParametro?.descricao || 'Parâmetro',
       situacao: formSituacao,
@@ -217,7 +217,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
       onShowToast(`Erro ao salvar: ${res.error}`, 'warning');
     } else {
       onShowToast(
-        selectedItem ? 'Matriz Curricular alterada com sucesso!' : 'Nova Matriz Curricular criada com sucesso!',
+        selectedItem ? 'Programa Curricular alterado com sucesso!' : 'Novo Programa Curricular criado com sucesso!',
         'success'
       );
       setModalMode(null);
@@ -225,31 +225,31 @@ export const MatrizCurricularList: React.FC<Props> = ({
     }
   };
 
-  const handleCopyMatriz = async (matriz: MatrizCurricular) => {
+  const handleCopyMatriz = async (programa: MatrizCurricular) => {
     const newId = `mat-${Date.now()}`;
-    const newNome = `CÓPIA DE ${matriz.nome}`;
+    const newNome = `CÓPIA DE ${programa.nome}`;
 
     const copied: MatrizCurricular = {
-      ...matriz,
+      ...programa,
       id: newId,
-      escolaId: matriz.escolaId || activeSchool?.id,
-      codigo: `${matrizes.length + 201}`,
+      escolaId: programa.escolaId || activeSchool?.id,
+      codigo: `${programas.length + 201}`,
       nome: newNome,
       criadoEm: new Date().toISOString(),
     };
 
     const res = await saveMatrizCurricular(copied, activeSchool?.id);
     if (!res.error) {
-      onShowToast(`Matriz Curricular copiada com sucesso como "${newNome}".`, 'success');
+      onShowToast(`Programa Curricular copiada com sucesso como "${newNome}".`, 'success');
       onRefresh();
     } else {
-      onShowToast(`Erro ao copiar matriz: ${res.error}`, 'warning');
+      onShowToast(`Erro ao copiar programa: ${res.error}`, 'warning');
     }
   };
 
   const pedirExclusao = async (item: MatrizCurricular) => {
     const resposta = await confirmarAcao({
-      mensagem: `Deseja excluir a Matriz Curricular "${item.nome}"?`,
+      mensagem: `Deseja excluir a Programa Curricular "${item.nome}"?`,
       variante: 'vermelho',
       rotuloConfirmar: 'Excluir definitivamente',
     });
@@ -260,16 +260,16 @@ export const MatrizCurricularList: React.FC<Props> = ({
     iniciarProcessando();
     const res = await deleteMatrizCurricular(deleteCandidate.id);
     if (!res.success) {
-      onShowToast(res.error || 'Erro ao excluir Matriz Curricular.', 'warning');
+      onShowToast(res.error || 'Erro ao excluir Programa Curricular.', 'warning');
     } else {
-      onShowToast(`Matriz Curricular "${deleteCandidate.nome}" excluída com sucesso.`, 'info');
+      onShowToast(`Programa Curricular "${deleteCandidate.nome}" excluída com sucesso.`, 'info');
       onRefresh();
     }
   };
 
   const pedirSituacao = async (item: MatrizCurricular) => {
     const resposta = await confirmarAcao({
-      mensagem: `Deseja alterar a situação da Matriz Curricular "${item.nome}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
+      mensagem: `Deseja alterar a situação do Programa Curricular "${item.nome}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
     });
     if (resposta.confirmado) await handleToggleStatus(item);
   };
@@ -282,30 +282,30 @@ export const MatrizCurricularList: React.FC<Props> = ({
       situacao: nextSit,
     };
     await saveMatrizCurricular(updated, activeSchool?.id);
-    onShowToast(`Matriz Curricular "${statusCandidate.nome}" alterada para ${nextSit}.`, 'info');
+    onShowToast(`Programa Curricular "${statusCandidate.nome}" alterada para ${nextSit}.`, 'info');
     onRefresh();
   };
 
-  const handleExportPDF = (matriz: MatrizCurricular) => {
-    onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato PDF...`, 'info');
+  const handleExportPDF = (programa: MatrizCurricular) => {
+    onShowToast(`Exportando Programa Curricular "${programa.nome}" em formato PDF...`, 'info');
     // Simulated PDF Download
-    const content = `SIREDE - MATRIZ CURRICULAR\n\nNome: ${matriz.nome}\nAno: ${matriz.anoLetivo}\nNível: ${matriz.nivel}\nCurso: ${matriz.curso}\nParâmetro: ${matriz.parametroDescricao}`;
+    const content = `SIREDE - PROGRAMA CURRICULAR\n\nNome: ${programa.nome}\nAno: ${programa.anoLetivo}\nNível: ${programa.nivel}\nCurso: ${programa.curso}\nParâmetro: ${programa.parametroDescricao}`;
     const blob = new Blob([content], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `matriz_${matriz.codigo || matriz.id}.txt`;
+    a.download = `matriz_${programa.codigo || programa.id}.txt`;
     a.click();
   };
 
-  const handleExportExcel = (matriz: MatrizCurricular) => {
-    onShowToast(`Exportando Matriz Curricular "${matriz.nome}" em formato Excel/CSV...`, 'info');
-    const content = `Código;Nome;Ano;Nível;Curso;Turno;Parâmetro\n"${matriz.codigo || matriz.id}";"${matriz.nome}";"${matriz.anoLetivo}";"${matriz.nivel}";"${matriz.curso}";"${matriz.turno}";"${matriz.parametroDescricao}";"${matriz.situacao}"`;
+  const handleExportExcel = (programa: MatrizCurricular) => {
+    onShowToast(`Exportando Programa Curricular "${programa.nome}" em formato Excel/CSV...`, 'info');
+    const content = `Código;Nome;Ano;Nível;Curso;Turno;Parâmetro\n"${programa.codigo || programa.id}";"${programa.nome}";"${programa.anoLetivo}";"${programa.nivel}";"${programa.curso}";"${programa.turno}";"${programa.parametroDescricao}";"${programa.situacao}"`;
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `matriz_${matriz.codigo || matriz.id}.csv`;
+    a.download = `matriz_${programa.codigo || programa.id}.csv`;
     a.click();
   };
 
@@ -326,15 +326,15 @@ export const MatrizCurricularList: React.FC<Props> = ({
             <div>
               <span className="text-[10px] font-black uppercase text-sky-300 tracking-wider">
                 {modalMode === 'INCLUIR' && 'Novo Cadastro'}
-                {modalMode === 'EDITAR' && 'Edição de Matriz'}
+                {modalMode === 'EDITAR' && 'Edição de Programa'}
                 {modalMode === 'VISUALIZAR' && 'Visualização Completa'}
               </span>
               <h2 className="text-base md:text-lg font-black text-white uppercase tracking-wide flex items-center space-x-2">
                 <BookOpen className="w-5 h-5 text-sky-300" />
                 <span>
-                  {modalMode === 'INCLUIR' && 'Incluir Nova Matriz Curricular'}
-                  {modalMode === 'EDITAR' && `Alterar Matriz: ${selectedItem?.nome || ''}`}
-                  {modalMode === 'VISUALIZAR' && `Detalhes da Matriz: ${selectedItem?.nome || ''}`}
+                  {modalMode === 'INCLUIR' && 'Incluir Novo Programa Curricular'}
+                  {modalMode === 'EDITAR' && `Alterar Programa: ${selectedItem?.nome || ''}`}
+                  {modalMode === 'VISUALIZAR' && `Detalhes do Programa: ${selectedItem?.nome || ''}`}
                 </span>
               </h2>
             </div>
@@ -356,7 +356,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition-all shadow-sm cursor-pointer flex items-center space-x-2"
               >
                 <Save className="w-4 h-4" />
-                <span>Salvar Matriz</span>
+                <span>Salvar Programa</span>
               </button>
             )}
           </div>
@@ -367,12 +367,12 @@ export const MatrizCurricularList: React.FC<Props> = ({
           <div className="bg-sky-50/50 p-5 rounded-2xl border border-sky-100 space-y-4">
             <h3 className="text-xs font-black uppercase tracking-wider text-sky-900 border-b border-sky-200/80 pb-2 flex items-center space-x-2">
               <BookOpen className="w-4 h-4 text-sky-700" />
-              <span>Identificação da Matriz Curricular</span>
+              <span>Identificação do Programa Curricular</span>
             </h3>
 
             <div>
               <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                Nome da Matriz Curricular <span className="text-rose-600">*</span>
+                Nome do Programa Curricular <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
@@ -408,7 +408,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
               <div>
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Parâmetro da Matriz Curricular <span className="text-rose-600">*</span>
+                  Parâmetro do Programa Curricular <span className="text-rose-600">*</span>
                 </label>
                 <select
                   disabled={modalMode === 'VISUALIZAR'}
@@ -527,7 +527,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
               <span>📌 Diretriz do Sistema SIMADE / SIREDE</span>
             </p>
             <p>
-              Esta Matriz vincula a divisão pedagógica do Parâmetro selecionado. Na próxima etapa, os componentes curriculares (Disciplinas) e suas cargas horárias serão vinculados diretamente a esta matriz para a abertura e alocação de Turmas.
+              Esta Programa vincula a período pedagógica do Parâmetro selecionado. Na próxima etapa, os componentes curriculares (Disciplinas) e suas cargas horárias serão vinculados diretamente a esta programa para a abertura e alocação de Turmas.
             </p>
           </div>
 
@@ -564,7 +564,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
           <div className="flex items-center space-x-2">
             <BookOpen className="w-5 h-5 text-sky-700" />
             <h2 className="text-sm font-black text-sky-950 uppercase tracking-wider">
-              4. Pesquisar Matrizes Curriculares
+              4. Pesquisar Programas Curriculares
             </h2>
           </div>
           <button
@@ -578,7 +578,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Nome / Descrição da Matriz</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Nome / Descrição do Programa</label>
             <div className="relative">
               <input
                 type="text"
@@ -681,10 +681,10 @@ export const MatrizCurricularList: React.FC<Props> = ({
                   />
                 </th>
                 <th className="py-2.5 px-3">Código</th>
-                <th className="py-2.5 px-3">Matriz Curricular</th>
+                <th className="py-2.5 px-3">Programa Curricular</th>
                 <th className="py-2.5 px-3">Nível / Etapa</th>
                 <th className="py-2.5 px-3">Turno</th>
-                <th className="py-2.5 px-3">Período Letivo</th>
+                <th className="py-2.5 px-3">Ano Letivo</th>
                 <th className="py-2.5 px-3">Parâmetro Utilizado</th>
                 <th className="py-2.5 px-3 text-center">Ações</th>
               </tr>
@@ -693,7 +693,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhuma matriz curricular encontrada.
+                    Nenhuma programa curricular encontrada.
                   </td>
                 </tr>
               ) : (
@@ -742,7 +742,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
                         <button
                           onClick={() => handleOpenModal('VISUALIZAR', item)}
-                          title="Visualizar Matriz"
+                          title="Visualizar Programa"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -750,7 +750,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
                         <button
                           onClick={() => handleOpenModal('EDITAR', item)}
-                          title="Alterar Matriz"
+                          title="Alterar Programa"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-900 transition-all"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
@@ -758,7 +758,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
                         <button
                           onClick={() => handleCopyMatriz(item)}
-                          title="Copiar Matriz Curricular"
+                          title="Copiar Programa Curricular"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
                         >
                           <Copy className="w-3.5 h-3.5" />
@@ -790,7 +790,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
 
                         <button
                           onClick={() => pedirExclusao(item)}
-                          title="Excluir Matriz"
+                          title="Excluir Programa"
                           className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

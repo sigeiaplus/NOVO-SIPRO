@@ -609,7 +609,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 </div>
                 <div>
                   <h3 className="text-lg font-bold">
-                    {historyModalType === 'ESCOLAS' ? 'Histórico de Vínculos de Escolas' : 'Histórico de Matrículas e Período Letivo'}
+                    {historyModalType === 'ESCOLAS' ? 'Histórico de Vínculos de Escolas' : 'Histórico de Matrículas e Ano Letivo'}
                   </h3>
                   <p className="text-xs text-blue-100">
                     Estudante: <strong>{historyModalStudent.nomeCompleto}</strong> (SIMADE: {historyModalStudent.codigoSimade})
@@ -639,7 +639,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 </div>
 
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-                  <span className="text-[10px] font-bold uppercase text-emerald-800">Período Letivo Atual</span>
+                  <span className="text-[10px] font-bold uppercase text-emerald-800">Ano Letivo Atual</span>
                   <p className="font-extrabold text-emerald-900 mt-0.5">
                     {historyModalStudent.matricula?.anoLetivo || '2026'} - 1º Semestre
                   </p>
@@ -671,7 +671,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                         <th className="p-2.5">Escola</th>
                         <th className="p-2.5">Etapa / Turma</th>
                         <th className="p-2.5">Turno</th>
-                        <th className="p-2.5">Período Letivo</th>
+                        <th className="p-2.5">Ano Letivo</th>
                         <th className="p-2.5">Situação</th>
                       </tr>
                     </thead>

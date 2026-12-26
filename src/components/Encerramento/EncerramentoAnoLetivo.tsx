@@ -465,7 +465,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
         }))
       : [{
           value: 'aprovado-recuperacao-final',
-          label: 'Aprovado através da recuperação final (nenhuma divisão de recuperação final cadastrada)',
+          label: 'Aprovado através da recuperação final (nenhum período de recuperação final cadastrada)',
           disabled: true,
         }]),
     { value: 'reprovado-faltas', label: rotuloResultadoFinalAlterado('reprovado-faltas') },

@@ -1,0 +1,252 @@
+import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { limparMensagemTecnica } from './mensagemLimpa';
+import { maiusculasBanco } from './maiusculas';
+
+// Servidores e Usuários passam pela Edge Function
+// `admin-servidores-usuarios`: as tabelas são fechadas (RLS sem
+// policy) e o servidor confere sessão, papel e escola. Sem senha
+// no cliente, nunca.
+
+export interface EnderecoPessoa {
+  cep: string;
+  logradouro: string;
+  numero: string;
+  complemento: string;
+  bairro: string;
+  municipio: string;
+  uf: string;
+}
+
+export const enderecoPessoaVazio = (): EnderecoPessoa => ({
+  cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', uf: '',
+});
+
+export interface SocioAdministrador {
+  nome: string;
+  dataNascimento: string;
+  cpf: string;
+  estadoCivil: string;
+  naturalidade: string;
+  endereco: EnderecoPessoa;
+}
+
+export const socioVazio = (): SocioAdministrador => ({
+  nome: '', dataNascimento: '', cpf: '', estadoCivil: '', naturalidade: '',
+  endereco: enderecoPessoaVazio(),
+});
+
+export interface Servidor {
+  id: string;
+  escolaId: string;
+  tipoDocumento: 'CPF' | 'CNPJ';
+  documento: string;
+  nome: string;
+  dataNascimento: string;
+  naturalidade: string;
+  estadoCivil: string;
+  nomeFantasia: string;
+  dataAbertura: string;
+  situacaoCnpj: string;
+  socioAdministrador: SocioAdministrador;
+  endereco: EnderecoPessoa;
+  cargos: string[];
+  turnos: string[];
+  email: string;
+  telefone1: string;
+  telefone2: string;
+  formacao: string;
+  formacaoTipo: string;
+  vinculoTipo: string;
+  situacao: string;
+}
+
+export function servidorVazio(escolaId: string): Servidor {
+  return {
+    id: '', escolaId, tipoDocumento: 'CPF', documento: '', nome: '',
+    dataNascimento: '', naturalidade: '', estadoCivil: '', nomeFantasia: '',
+    dataAbertura: '', situacaoCnpj: '', socioAdministrador: socioVazio(),
+    endereco: enderecoPessoaVazio(), cargos: [], turnos: [], email: '',
+    telefone1: '', telefone2: '', formacao: '', formacaoTipo: '',
+    vinculoTipo: '', situacao: 'Ativo',
+  };
+}
+
+export interface UsuarioAcesso {
+  id: string;
+  escolaId: string;
+  servidorId: string;
+  nome: string;
+  documento: string;
+  dataNascimento: string;
+  sistemas: string[];
+  situacao: string;
+  cargos: string[];
+  email: string;
+}
+
+export function usuarioVazio(escolaId: string): UsuarioAcesso {
+  return {
+    id: '', escolaId, servidorId: '', nome: '', documento: '',
+    dataNascimento: '', sistemas: [], situacao: 'Ativo', cargos: [], email: '',
+  };
+}
+
+export const CARGOS_SERVIDOR = [
+  'Gestor(a)/Secretário(a)',
+  'Supervisor(a)/Coordenador(a)',
+  'Professor(a)',
+  'Outros',
+];
+export const TURNOS_SERVIDOR = ['Manhã', 'Tarde', 'Noite', 'Integral', 'Outros'];
+export const SITUACOES_PESSOA = ['Ativo', 'Inativo temporariamente', 'Inativo'];
+export const VINCULOS_SERVIDOR = ['Contratado', 'Substituto', 'Efetivo'];
+export const ESTADOS_CIVIS = ['Solteiro(a)', 'Casado(a)', 'Divorciado(a)', 'Viúvo(a)', 'União estável', 'Outro'];
+export const FORMACOES_TIPO = [
+  'Ensino fundamental', 'Ensino médio', 'Técnico', 'Graduação',
+  'Especialização', 'Mestrado', 'Doutorado', 'Pós-doutorado', 'Outro',
+];
+
+/** Sistema designado pelo cargo: professor -> SIDEGE; secretaria/gestão -> SIREDE. */
+export function sistemasPeloCargo(cargos: string[]): string[] {
+  const sistemas: string[] = [];
+  if (cargos.some((c) => /gestor|secret|supervisor|coordenador/i.test(c))) sistemas.push('SIREDE');
+  if (cargos.some((c) => /professor/i.test(c))) sistemas.push('SIDEGE');
+  return sistemas;
+}
+
+export function somenteDigitos(valor: string): string {
+  return String(valor ?? '').replace(/\D/g, '');
+}
+
+export function formatarDocumento(valor: string): string {
+  const d = somenteDigitos(valor);
+  if (d.length <= 11) {
+    return d
+      .replace(/^(\d{3})(\d)/, '$1.$2')
+      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1-$2');
+  }
+  return d
+    .slice(0, 14)
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2');
+}
+
+export function cpfValido(valor: string): boolean {
+  const d = somenteDigitos(valor);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const digito = (base: string, peso: number) => {
+    let soma = 0;
+    for (let i = 0; i < base.length; i++) soma += Number(base[i]) * (peso - i);
+    const resto = (soma * 10) % 11;
+    return resto === 10 ? 0 : resto;
+  };
+  return digito(d.slice(0, 9), 10) === Number(d[9]) && digito(d.slice(0, 10), 11) === Number(d[10]);
+}
+
+export function cnpjValido(valor: string): boolean {
+  const d = somenteDigitos(valor);
+  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false;
+  const digito = (base: string) => {
+    let soma = 0;
+    let peso = base.length - 7;
+    for (let i = 0; i < base.length; i++) {
+      soma += Number(base[i]) * peso;
+      peso = peso === 2 ? 9 : peso - 1;
+    }
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+  return digito(d.slice(0, 12)) === Number(d[12]) && digito(d.slice(0, 13)) === Number(d[13]);
+}
+
+async function chamarFuncao(body: Record<string, unknown>) {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return { data: null as any, error: 'Sistema indisponível no momento. Tente novamente.' };
+  }
+  const { data, error } = await client.functions.invoke('admin-servidores-usuarios', { body });
+  if (error) {
+    const msg = String((error as any)?.message || '');
+    if (/not found|404|failed to send/i.test(msg)) {
+      return {
+        data: null,
+        error: 'Servidores e Usuários ainda dependem da migration e da função no servidor aprovadas. Nada foi salvo pela metade.',
+      };
+    }
+    return { data: null, error: limparMensagemTecnica(msg) || 'Erro ao comunicar com o servidor. Tente novamente.' };
+  }
+  if (data?.erro) return { data: null, error: String(data.erro) };
+  return { data, error: null };
+}
+
+const maiusculasEndereco = (e: EnderecoPessoa): EnderecoPessoa => ({
+  cep: somenteDigitos(e.cep),
+  logradouro: maiusculasBanco(e.logradouro),
+  numero: maiusculasBanco(e.numero),
+  complemento: maiusculasBanco(e.complemento),
+  bairro: maiusculasBanco(e.bairro),
+  municipio: maiusculasBanco(e.municipio),
+  uf: maiusculasBanco(e.uf).slice(0, 2),
+});
+
+export async function fetchServidores(escolaId: string) {
+  const { data, error } = await chamarFuncao({ acao: 'listar_servidores', escolaId });
+  return { data: (data?.servidores ?? []) as Servidor[], error };
+}
+
+export async function salvarServidor(servidor: Servidor) {
+  const payload: Servidor = {
+    ...servidor,
+    documento: somenteDigitos(servidor.documento),
+    nome: maiusculasBanco(servidor.nome.trim()),
+    naturalidade: maiusculasBanco(servidor.naturalidade),
+    nomeFantasia: maiusculasBanco(servidor.nomeFantasia),
+    situacaoCnpj: maiusculasBanco(servidor.situacaoCnpj),
+    endereco: maiusculasEndereco(servidor.endereco),
+    socioAdministrador: {
+      ...servidor.socioAdministrador,
+      nome: maiusculasBanco(servidor.socioAdministrador.nome),
+      cpf: somenteDigitos(servidor.socioAdministrador.cpf),
+      naturalidade: maiusculasBanco(servidor.socioAdministrador.naturalidade),
+      endereco: maiusculasEndereco(servidor.socioAdministrador.endereco),
+    },
+    email: servidor.email.trim().toLowerCase(),
+    formacao: maiusculasBanco(servidor.formacao),
+  };
+  const { data, error } = await chamarFuncao({ acao: 'salvar_servidor', escolaId: servidor.escolaId, servidor: payload });
+  return { success: !error, error, servidor: (data?.servidor ?? null) as Servidor | null };
+}
+
+export async function fetchUsuarios(escolaId: string) {
+  const { data, error } = await chamarFuncao({ acao: 'listar_usuarios', escolaId });
+  return { data: (data?.usuarios ?? []) as UsuarioAcesso[], error };
+}
+
+export async function salvarUsuario(usuario: UsuarioAcesso) {
+  const payload: UsuarioAcesso = {
+    ...usuario,
+    documento: somenteDigitos(usuario.documento),
+    nome: maiusculasBanco(usuario.nome.trim()),
+    email: usuario.email.trim().toLowerCase(),
+  };
+  const { data, error } = await chamarFuncao({ acao: 'salvar_usuario', escolaId: usuario.escolaId, usuario: payload });
+  return {
+    success: !error,
+    error,
+    usuario: (data?.usuario ?? null) as UsuarioAcesso | null,
+    aviso: (data?.aviso ?? null) as string | null,
+  };
+}
+
+export async function gerarLinkRedefinicao(escolaId: string, usuarioId: string) {
+  const { data, error } = await chamarFuncao({ acao: 'gerar_link_redefinicao', escolaId, usuarioId });
+  return {
+    success: !error,
+    error,
+    link: (data?.link ?? '') as string,
+    mensagem: (data?.mensagem ?? '') as string,
+  };
+}

@@ -51,7 +51,7 @@ type Presencas = Record<string, boolean>;
  * Chamada das aulas que já existem.
  *
  * Fica dentro do fluxo da turma (Pesquisar Turma → Lançar → Aba Frequência),
- * usa a disciplina da turma e a divisão já selecionadas e grava somente
+ * usa a disciplina da turma e a período já selecionadas e grava somente
  * `chamadas`. Não cria aula e não cria tabela.
  */
 export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
@@ -154,7 +154,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
   const handleSalvar = useCallback(async () => {
     if (!aulaAtual || !disciplinaAtual) return;
     if (!podeMarcar) {
-      setError('Sem permissão para alterar a chamada nesta divisão.');
+      setError('Sem permissão para alterar a chamada neste período.');
       return;
     }
     setError(null);
@@ -219,7 +219,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
             <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
             <div className="text-xs font-bold text-sky-900">
               <p>
-                Divisão: {divisao?.nome ?? 'não selecionada'}
+                Período: {divisao?.nome ?? 'não selecionada'}
               </p>
               <p>
                 Aulas cadastradas: {totalAulas} | Contabilizadas como dadas: {contabilizadas}
@@ -237,7 +237,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
           <div className="bg-sky-50 border border-sky-300 rounded-xl p-3 text-xs text-sky-950 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
             <span className="font-semibold">
-              A divisão "{divisao?.nome}" está fechada (situação {divisao?.situacao}), como registro
+              A período "{divisao?.nome}" está fechada (situação {divisao?.situacao}), como registro
               administrativo. A chamada pode ser registrada normalmente.
             </span>
           </div>
@@ -252,7 +252,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
         <div className="bg-white rounded-2xl border border-sky-200 p-8 text-center space-y-2">
           <CalendarDays className="w-8 h-8 text-sky-400 mx-auto" />
           <p className="text-xs font-black text-sky-950 uppercase tracking-wider">
-            Nenhuma aula cadastrada nesta disciplina e divisão
+            Nenhuma aula cadastrada nesta disciplina e período
           </p>
           <p className="text-xs font-semibold text-slate-600 max-w-lg mx-auto">
             Cadastre as aulas em <strong>Escola → Horários e Aulas</strong>. A tela de frequência não cria

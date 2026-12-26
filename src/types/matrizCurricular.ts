@@ -17,7 +17,7 @@ export type TipoDivisao = 'Trimestral' | 'Bimestral' | 'Semestral' | 'Anual' | '
 export interface Divisao {
   id: string;
   escolaId?: string;
-  /** Ano letivo (período) da divisão. Vazio só em registro antigo sem vínculo. */
+  /** Ano letivo (período) do período. Vazio só em registro antigo sem vínculo. */
   periodoLetivoId?: string;
   nome: string; // ex: "1º Trimestre", "2º Trimestre"
   tipo: TipoDivisao;
@@ -25,8 +25,8 @@ export interface Divisao {
   recuperacaoFinal: boolean;
   conceitoFinal: boolean;
   considerarMaiorNota: boolean;
-  dataInicio?: string; // YYYY-MM-DD (Data de Início do Trimestre/Divisão)
-  dataFim?: string; // YYYY-MM-DD (Data de Fim do Trimestre/Divisão)
+  dataInicio?: string; // YYYY-MM-DD (Data de Início do Trimestre/Período)
+  dataFim?: string; // YYYY-MM-DD (Data de Fim do Trimestre/Período)
   situacao: SituacaoStatus;
   criadoEm?: string;
   atualizadoEm?: string;
@@ -39,7 +39,7 @@ export interface ParametroDivisaoConfig {
   tipoLancamento: 'Avaliação/Frequência' | 'Avaliação' | 'Frequência';
   formulaCalculo: 'Soma' | 'Média' | 'Maior Nota';
   valorDivisao: number; // ex: 25, 30, 35, 100
-  /** Média mínima da divisão. null/undefined = não aplicável (ex.: modalidade por conceito). */
+  /** Média mínima do período. null/undefined = não aplicável (ex.: modalidade por conceito). */
   mediaMinima?: number | null;
   recuperacaoFinal?: boolean;
   conceitoFinal?: boolean;

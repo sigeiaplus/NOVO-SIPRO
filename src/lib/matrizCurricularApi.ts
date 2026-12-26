@@ -26,7 +26,7 @@ export async function ensureDivisaoInSupabase(div: ParametroDivisaoConfig): Prom
     if (!data) {
       await client.from('divisoes').upsert({
         id: div.divisaoId,
-        nome: div.divisaoNome || 'Divisão',
+        nome: div.divisaoNome || 'Período',
         tipo: 'Trimestral',
         ordem: div.ordemDivisao || 1,
         data_inicio: div.dataInicio || null,
@@ -123,14 +123,14 @@ export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean>
 
     const { error } = await client.from('matrizes_curriculares').upsert(row);
     if (error) {
-      console.warn('Tentando garantir matriz sem FKs estritas:', error.message);
+      console.warn('Tentando garantir programa sem FKs estritas:', error.message);
       const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
       const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
       if (err2) return false;
     }
     return true;
   } catch (e: any) {
-    console.warn('Erro ao garantir matriz no Supabase:', e);
+    console.warn('Erro ao garantir programa no Supabase:', e);
     return false;
   }
 }
@@ -142,7 +142,7 @@ function periodoDoEscopo(escolaId: string | undefined, periodoId: string | null 
   return periodoId || periodoAnoLetivoSelecionado(escolaId);
 }
 
-// --- 1. PERÍODOS LETIVOS ---
+// --- 1. ANOS LETIVOS ---
 
 export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: PeriodoLetivo[]; error: string | null }> {
   const client = getSupabaseClient();
@@ -202,7 +202,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar períodos letivos.') };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar anos letivos.') };
   }
 }
 
@@ -228,17 +228,17 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar período letivo.') };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar ano letivo.') };
   }
 }
 
 export async function deletePeriodoLetivo(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: matrizes } = await fetchMatrizesCurriculares(undefined, null);
-  const linkedMatriz = matrizes.find((m) => m.periodoLetivoId === id);
+  const { data: programas } = await fetchMatrizesCurriculares(undefined, null);
+  const linkedMatriz = programas.find((m) => m.periodoLetivoId === id);
   if (linkedMatriz) {
     return {
       success: false,
-      error: `Não é possível excluir este Período Letivo pois ele está em uso pela Matriz Curricular "${linkedMatriz.nome}".`,
+      error: `Não é possível excluir este Ano Letivo pois ele está em uso pela Programa Curricular "${linkedMatriz.nome}".`,
     };
   }
 
@@ -250,11 +250,11 @@ export async function deletePeriodoLetivo(id: string): Promise<{ success: boolea
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir período letivo.') };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir ano letivo.') };
   }
 }
 
-// --- 2. DIVISÕES ---
+// --- 2. PERÍODOS ---
 
 export async function fetchDivisoes(escolaId?: string, periodoId?: string | null): Promise<{ data: Divisao[]; error: string | null }> {
   const client = getSupabaseClient();
@@ -267,7 +267,7 @@ export async function fetchDivisoes(escolaId?: string, periodoId?: string | null
     }
     const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
     if (periodoEscopo) {
-      // Só as divisões do ano letivo escolhido; registro antigo sem
+      // Só os períodos do ano letivo escolhido; registro antigo sem
       // vínculo não mistura com o ano novo.
       query = query.eq('periodo_letivo_id', periodoEscopo);
     }
@@ -334,7 +334,7 @@ export async function fetchDivisoes(escolaId?: string, periodoId?: string | null
 
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar divisões.') };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar períodos.') };
   }
 }
 
@@ -366,7 +366,7 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar divisão.') };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar período.') };
   }
 }
 
@@ -376,7 +376,7 @@ export async function deleteDivisao(id: string): Promise<{ success: boolean; err
   if (linkedParametro) {
     return {
       success: false,
-      error: `Não é possível excluir esta Divisão pois ela está vinculada ao Parâmetro de Matriz Curricular "${linkedParametro.descricao}".`,
+      error: `Não é possível excluir este Período pois ela está vinculada ao Parâmetro de Programa Curricular "${linkedParametro.descricao}".`,
     };
   }
 
@@ -388,7 +388,7 @@ export async function deleteDivisao(id: string): Promise<{ success: boolean; err
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir divisão.') };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir período.') };
   }
 }
 
@@ -441,7 +441,7 @@ export async function fetchParametros(escolaId?: string, periodoId?: string | nu
 function mapParametroRow(p: any): Parametro {
   const divList: ParametroDivisaoConfig[] = (p.parametro_divisoes || []).map((pd: any) => ({
     divisaoId: pd.divisao_id,
-    divisaoNome: pd.divisoes?.nome || pd.divisao_nome || 'Divisão',
+    divisaoNome: pd.divisoes?.nome || pd.divisao_nome || 'Período',
     ordemDivisao: pd.ordem_divisao || 1,
     tipoLancamento: pd.tipo_lancamento || 'Avaliação/Frequência',
     formulaCalculo: pd.formula_calculo || 'Soma',
@@ -478,7 +478,7 @@ function mapParametroRow(p: any): Parametro {
 
 export async function saveParametro(parametro: Parametro, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
   if (!parametro.divisoes || parametro.divisoes.length === 0) {
-    return { success: false, error: 'Selecione pelo menos uma divisão ativa para compor o Parâmetro.' };
+    return { success: false, error: 'Selecione pelo menos um período ativa para compor o Parâmetro.' };
   }
 
   const targetEscolaId = parametro.escolaId || escolaId;
@@ -547,12 +547,12 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
 }
 
 export async function deleteParametro(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: matrizes } = await fetchMatrizesCurriculares(undefined, null);
-  const linkedMatriz = matrizes.find((m) => m.parametroId === id);
+  const { data: programas } = await fetchMatrizesCurriculares(undefined, null);
+  const linkedMatriz = programas.find((m) => m.parametroId === id);
   if (linkedMatriz) {
     return {
       success: false,
-      error: `Não é possível excluir este Parâmetro pois ele está em uso pela Matriz Curricular "${linkedMatriz.nome}".`,
+      error: `Não é possível excluir este Parâmetro pois ele está em uso pela Programa Curricular "${linkedMatriz.nome}".`,
     };
   }
 
@@ -569,7 +569,7 @@ export async function deleteParametro(id: string): Promise<{ success: boolean; e
   }
 }
 
-// --- 4. MATRIZ CURRICULAR ---
+// --- 4. PROGRAMA CURRICULAR ---
 
 export async function fetchMatrizesCurriculares(escolaId?: string, periodoId?: string | null): Promise<{ data: MatrizCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
@@ -611,7 +611,7 @@ export async function fetchMatrizesCurriculares(escolaId?: string, periodoId?: s
     const mapped: MatrizCurricular[] = (data || []).map((m: any) => mapMatrizRow(m));
     return { data: mapped, error: null };
   } catch (e: any) {
-    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar matrizes.') };
+    return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao carregar programas.') };
   }
 }
 
@@ -629,7 +629,7 @@ function mapMatrizRow(m: any): MatrizCurricular {
     especificidade: m.especificidade || 'NÃO SE APLICA',
     anoLetivo: m.ano_administrativo || 2026,
     periodoLetivoId: m.periodo_letivo_id,
-    periodoLetivoNome: m.periodos_letivos?.nome || 'Período Letivo',
+    periodoLetivoNome: m.periodos_letivos?.nome || 'Ano Letivo',
     parametroId: m.parametro_id,
     parametroDescricao: m.parametros?.descricao || 'Parâmetro',
     situacao: m.situacao || 'Ativo',
@@ -638,9 +638,9 @@ function mapMatrizRow(m: any): MatrizCurricular {
   };
 }
 
-export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
-  const targetEscolaId = matriz.escolaId || escolaId;
-  const matrizWithEscola = { ...matriz, escolaId: targetEscolaId };
+export async function saveMatrizCurricular(programa: MatrizCurricular, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
+  const targetEscolaId = programa.escolaId || escolaId;
+  const matrizWithEscola = { ...programa, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
   if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
@@ -678,7 +678,7 @@ export async function saveMatrizCurricular(matriz: MatrizCurricular, escolaId?: 
     }
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar matriz curricular.') };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar programa curricular.') };
   }
 }
 
@@ -692,7 +692,7 @@ export async function deleteMatrizCurricular(id: string): Promise<{ success: boo
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
-    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir matriz.') };
+    return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir programa.') };
   }
 }
 
@@ -970,7 +970,7 @@ function normalizarNome(valor?: string | null): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-/** Nível escolar esperado pela etapa da matriz (ex.: "6º AO 9º ANO" → Fundamental II). */
+/** Nível escolar esperado pela etapa da programa (ex.: "6º AO 9º ANO" → Fundamental II). */
 function nivelDaEtapa(etapa?: string | null): string | null {
   const texto = normalizarNome(etapa);
   if (!texto) return null;
@@ -997,7 +997,7 @@ export async function fetchDisciplinasCatalogo(): Promise<{ data: DisciplinaCata
 /**
  * Procura a disciplina real do componente. Só devolve id quando há uma única
  * correspondência segura: nome exato; se o nome repetir em mais de um nível,
- * exige que o nível seja o da etapa da matriz. Nunca cria disciplina.
+ * exige que o nível seja o da etapa da programa. Nunca cria disciplina.
  */
 export async function resolverDisciplinaDoComponente(
   disciplinaNome: string,
@@ -1201,8 +1201,8 @@ export async function generateDefaultBNCCForMatriz(matrizId: string, escolaId?: 
 }
 
 /**
- * Calcula automaticamente em qual divisão/trimestre uma determinada data se enquadra,
- * utilizando as datas de início e fim cadastradas nas divisões/parâmetros.
+ * Calcula automaticamente em qual período/trimestre uma determinada data se enquadra,
+ * utilizando as datas de início e fim cadastradas nos períodos/parâmetros.
  */
 export function calcularDivisaoPorData(
   dataReferencia: string | Date,
@@ -1225,7 +1225,7 @@ export function calcularDivisaoPorData(
   return null;
 }
 
-// --- METAS ADMINISTRATIVAS DE AULAS (Matriz Curricular) ---
+// --- METAS ADMINISTRATIVAS DE AULAS (Programa Curricular) ---
 // Configuração administrativa apenas: estes valores NÃO alimentam os
 // cálculos acadêmicos de aulas previstas/dadas/pendentes, que usam a
 // fonte única `contarAulasNaDivisao` (aulas cadastradas/lecionadas).

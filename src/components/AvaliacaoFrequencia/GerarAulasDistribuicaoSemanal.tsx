@@ -119,7 +119,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     if (!turmaId && turmas.length > 0) setTurmaId(turmas[0].id);
   }, [turmas, turmaId]);
 
-  // Calendário escolar e período letivo da turma.
+  // Calendário escolar e ano letivo da turma.
   useEffect(() => {
     let active = true;
     if (!turmaId || !isSupabaseReady()) { setIsLoadingBase(false); return; }
@@ -143,7 +143,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
     };
   }, [turmaId, activeSchool.id]);
 
-  // Turma: disciplinas e divisões.
+  // Turma: disciplinas e períodos.
   useEffect(() => {
     let active = true;
     if (!turmaId || !isSupabaseReady()) { setIsLoadingBase(false); return; }
@@ -671,7 +671,7 @@ export const GerarAulasDistribuicaoSemanal: React.FC<GerarAulasDistribuicaoSeman
             <p className="font-semibold text-slate-600">
               {calendario?.periodo
                 ? `Período letivo: ${calendario.periodo.nome} (${calendario.periodo.inicio ? formatarBR(calendario.periodo.inicio) : '—'} a ${calendario.periodo.fim ? formatarBR(calendario.periodo.fim) : '—'}).`
-                : 'A turma não tem período letivo vinculado. Só o calendário escolar é usado.'}
+                : 'A turma não tem ano letivo vinculado. Só o calendário escolar é usado.'}
             </p>
             {datasIgnoradas.length > 0 && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1">

@@ -43,7 +43,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
       setLoading(true); setErros([]);
       const cfg = await fetchConfiguracaoParaEscola(turma.escolaId, anoLetivo);
       const valida = configuracaoValida(cfg.data);
-      // Escola sem rede/configuração não trava: média padrão da divisão
+      // Escola sem rede/configuração não trava: média padrão do período
       // (60% do valor dela) e frequência mínima padrão de 75%.
       const mediaEfetiva = valida ? cfg.data!.mediaMinima : Math.round(divisao.valorDivisao * 0.6 * 100) / 100;
       const minimoEfetivo = valida ? cfg.data!.frequenciaMinima : 75;
@@ -97,7 +97,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
     <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
       <h2 className="text-sm font-black text-slate-800">Resultado SF / Sit. L e frequência — {divisao.nome}</h2>
       <p className="text-xs text-slate-600">
-        Média mínima da divisão: {media ?? '-'} · Frequência mínima: {minimo != null ? `${minimo}%` : '-'}
+        Média mínima do período: {media ?? '-'} · Frequência mínima: {minimo != null ? `${minimo}%` : '-'}
         {' '}· Recuperações pendentes: {pendRec} · Notas oficiais pendentes: {pendOficiais}
       </p>
       {erros.map((e, i) => (

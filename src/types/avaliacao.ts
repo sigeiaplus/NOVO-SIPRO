@@ -1,7 +1,7 @@
 export interface Disciplina {
   id: string;
   nome: string;
-  /** Aulas previstas: aulas criadas/cadastradas da disciplina na divisão. */
+  /** Aulas previstas: aulas criadas/cadastradas da disciplina no período. */
   aulasPrevistas?: number;
   /** Aulas dadas: aulas com status `lecionada`. */
   aulasDadas?: number;
@@ -29,9 +29,9 @@ export interface Turma {
 }
 
 /**
- * Registro de nota/falta por divisão.
+ * Registro de nota/falta por período.
  *
- * `divisaoId` é o identificador oficial da divisão em `divisoes` e é a chave
+ * `divisaoId` é o identificador oficial do período em `divisoes` e é a chave
  * usada para gravar/ler os totais. `divisao` mantém o nome exibido.
  */
 export interface AvaliacaoFrequenciaItem {

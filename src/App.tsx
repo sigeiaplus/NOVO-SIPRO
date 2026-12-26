@@ -14,7 +14,10 @@ import { MatriculasMain } from './components/Matriculas/MatriculasMain';
 import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
 import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
 import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
-import { RedesConfiguracoesMain } from './components/Redes/RedesConfiguracoesMain';
+import { AnoLetivoEscolher } from './components/AnoLetivoEscolher';
+import { TurmasPedagogico } from './components/Pedagogico/TurmasPedagogico';
+import { ServidoresMain } from './components/Secretaria/ServidoresMain';
+import { UsuariosMain } from './components/Secretaria/UsuariosMain';
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
@@ -39,7 +42,7 @@ import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from 
 import { fetchAnosLetivos } from './lib/anoLetivoApi';
 import {
   AnoLetivoOpcao, periodoAnoLetivoSelecionado, periodoPadraoAnoLetivo,
-  rotuloAnoLetivo, selecionarPeriodoAnoLetivo,
+  selecionarPeriodoAnoLetivo,
 } from './lib/anoLetivoFiltro';
 import { instalarGuardAnoBloqueado } from './lib/anoBloqueadoGuard';
 
@@ -79,8 +82,23 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'escola/horarios-aulas' || clean === 'horarios-aulas') {
     return { view: 'horarios-aulas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'secretaria/fechamento-trimestres' || clean === 'fechamento-trimestres') {
+  if (clean === 'pedagogico/fechamento-periodo' || clean === 'secretaria/fechamento-trimestres' || clean === 'fechamento-trimestres') {
     return { view: 'fechamento-trimestres', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'pedagogico/turmas' || clean === 'pedagogico-turmas') {
+    return { view: 'pedagogico-turmas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'secretaria/servidores' || clean === 'secretaria-servidores') {
+    return { view: 'secretaria-servidores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'secretaria/usuarios' || clean === 'secretaria-usuarios') {
+    return { view: 'secretaria-usuarios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'ano-letivo' || clean === 'ano-letivo-escolher') {
+    return { view: 'ano-letivo-escolher', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'redes-configuracoes') {
+    return { view: 'modulo-secretaria', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
     const sub = clean.split('/')[1] || clean;
@@ -96,7 +114,7 @@ const parseHashRoute = (hash: string) => {
     clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
     clean === 'modulo-escola' || clean === 'modulo-secretaria' ||
     clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas' ||
-    clean === 'relatorios' || clean === 'configuracoes' || clean === 'redes-configuracoes'
+    clean === 'relatorios' || clean === 'configuracoes'
   ) {
     return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
@@ -145,13 +163,19 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'relatorios':
     case 'configuracoes':
       return `#/${view}`;
-    case 'redes-configuracoes':
-      return '#/redes-configuracoes';
+    case 'pedagogico-turmas':
+      return '#/pedagogico/turmas';
+    case 'secretaria-servidores':
+      return '#/secretaria/servidores';
+    case 'secretaria-usuarios':
+      return '#/secretaria/usuarios';
+    case 'ano-letivo-escolher':
+      return '#/ano-letivo';
     case 'fechamento-trimestres':
-      return '#/secretaria/fechamento-trimestres';
+      return '#/pedagogico/fechamento-periodo';
     case 'matriz-matriz':
     case 'matriz-curricular':
-      return '#/matriz-curricular/matriz';
+      return '#/matriz-curricular/programa';
     case 'matriz-componentes':
       return '#/matriz-curricular/componentes';
     case 'matriz-parametro':
@@ -267,6 +291,7 @@ export default function App() {
   const anoLetivoAtual = anosLetivos.find((a) => a.periodoId === anoLetivoPeriodoId) ?? null;
   const anoBloqueado = anoLetivoAtual?.encerrado ? anoLetivoAtual.ano : null;
   const currentViewRef = useRef(currentView);
+  const viewAntesAnoRef = useRef<string>('inicio');
   currentViewRef.current = currentView;
   const [selectedStudent, setSelectedStudent] = useState<Student | undefined>(undefined);
 
@@ -338,8 +363,8 @@ export default function App() {
     syncRouteToWindow(viewId, false, 'INCLUIR');
   };
 
-  // Filtro único de Ano letivo: escopa turmas, divisões, parâmetros,
-  // matriz e telas relacionadas. Ano encerrado no filtro = somente
+  // Filtro único de Ano letivo: escopa turmas, períodos, parâmetros,
+  // programa e telas relacionadas. Ano encerrado no filtro = somente
   // consulta; ano novo opera sem misturar com o anterior.
   useEffect(() => {
     if (!currentUser || !activeSchool?.id) { setAnosLetivos([]); setAnoLetivoPeriodoId(''); return; }
@@ -688,7 +713,7 @@ export default function App() {
     return caminho.length > 1 ? caminho.slice(1).join(' › ') : 'Início';
   };
 
-  // Aba do navegador acompanha, curta: "Matriz Curricular › Divisões | SIREDE".
+  // Aba do navegador acompanha, curta: "Programa Curricular › Períodos | SIREDE".
   useEffect(() => {
     document.title = currentUser ? `${getPageTitle()} | SIREDE` : 'SIREDE | SIGEIA+';
   }, [currentView, isFormOpen, formMode, currentUser]);
@@ -758,6 +783,12 @@ export default function App() {
         currentUser={currentUser}
         onOpenLoginModal={() => { window.location.href = 'https://sigeiauth.vercel.app/acesso.html'; }}
         onLogout={handleLogout}
+        anoLetivo={anoLetivoAtual?.ano ?? null}
+        anoLetivoSituacao={anoLetivoAtual?.situacao ?? null}
+        onOpenAnoLetivo={() => {
+          if (currentView !== 'ano-letivo-escolher') viewAntesAnoRef.current = currentView;
+          handleNavigateView('ano-letivo-escolher');
+        }}
       />
 
       {/* Main Layout Body */}
@@ -784,51 +815,19 @@ export default function App() {
             onClearDraft={clearAllDrafts}
           />
 
-          {anosLetivos.length > 0 && (
-            <div data-ano-letivo-permitido className="mb-4 flex flex-col gap-2 rounded-2xl border border-[#0C326F]/15 bg-white p-3 shadow-xs sm:flex-row sm:items-center">
-              <label htmlFor="filtro-ano-letivo" className="shrink-0 text-xs font-extrabold uppercase tracking-wide text-[#0C326F]">
-                Ano letivo
-              </label>
-              <select
-                id="filtro-ano-letivo"
-                aria-label="Filtro de ano letivo"
-                value={anoLetivoPeriodoId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setAnoLetivoPeriodoId(id);
-                  if (activeSchool?.id) {
-                    selecionarPeriodoAnoLetivo(activeSchool.id, id, anosLetivos.find((o) => o.periodoId === id)?.ano);
-                  }
-                }}
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 sm:w-auto sm:min-w-72"
-              >
-                {anosLetivos.map((opcao) => (
-                  <option key={opcao.periodoId} value={opcao.periodoId}>
-                    {rotuloAnoLetivo(opcao)}
-                  </option>
-                ))}
-              </select>
-              {anoLetivoAtual && (
-                <span className={`inline-flex w-fit shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${anoLetivoAtual.encerrado ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-800'}`}>
-                  {anoLetivoAtual.situacao}
-                </span>
-              )}
-            </div>
-          )}
-
           {anoBloqueado && (
             <div data-ano-letivo-permitido className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-300 bg-white p-4 shadow-xs sm:flex-row sm:items-center">
               <p className="flex-1 text-sm font-bold text-slate-700">
                 Ano letivo {anoBloqueado} encerrado: somente consulta. Não é
-                possível criar ou editar turma, matriz e nada deste ano.
-                Troque o filtro de Ano letivo para trabalhar no ano novo.
+                possível criar ou editar turma, programa e nada deste ano.
+                Troque o Ano letivo no cabeçalho para trabalhar no ano novo.
               </p>
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => handleNavigateView('matriz-ano-letivo')} className="cursor-pointer rounded-xl border border-[#0C326F]/25 bg-[#eef4fb] px-3.5 py-2 text-xs font-extrabold text-[#0C326F]">
                   Abrir Encerramento geral
                 </button>
                 <button type="button" onClick={() => handleNavigateView('matriz-periodo')} className="cursor-pointer rounded-xl bg-[#12A437] px-3.5 py-2 text-xs font-extrabold text-white">
-                  Criar novo período
+                  Criar novo ano letivo
                 </button>
               </div>
             </div>
@@ -849,6 +848,30 @@ export default function App() {
             />
           ) : currentView.startsWith('modulo-') ? (
             <ServicosModulo modulo={currentView === 'modulo-aulas' ? 'modulo-pedagogico' : currentView} onNavigate={handleNavigateView} />
+          ) : currentView === 'ano-letivo-escolher' ? (
+            <AnoLetivoEscolher
+              opcoes={anosLetivos}
+              selecionadoId={anoLetivoPeriodoId}
+              onVoltar={() => handleNavigateView(viewAntesAnoRef.current || 'inicio')}
+              onCriarAno={() => handleNavigateView('matriz-periodo')}
+              onSelecionar={(opcao) => {
+                setAnoLetivoPeriodoId(opcao.periodoId);
+                if (activeSchool?.id) selecionarPeriodoAnoLetivo(activeSchool.id, opcao.periodoId, opcao.ano);
+                handleNavigateView(viewAntesAnoRef.current || 'inicio');
+              }}
+            />
+          ) : currentView === 'pedagogico-turmas' ? (
+            <TurmasPedagogico
+              activeSchool={activeSchool}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
+              anoLetivo={anoLetivoAtual?.ano}
+              anoLetivoSituacao={anoLetivoAtual?.situacao}
+              onShowToast={showToast}
+            />
+          ) : currentView === 'secretaria-servidores' ? (
+            <ServidoresMain activeSchool={activeSchool} onShowToast={showToast} />
+          ) : currentView === 'secretaria-usuarios' ? (
+            <UsuariosMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'aulas-distribuicao' ? (
             <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'aulas-lancamento' || currentView === 'aulas-dadas' ? (
@@ -900,8 +923,6 @@ export default function App() {
               onShowToast={showToast}
               onNavigate={handleNavigateView}
             />
-          ) : currentView === 'redes-configuracoes' ? (
-            <RedesConfiguracoesMain onShowToast={showToast} />
           ) : currentView === 'avaliacao-frequencia' ? (
             <AvaliacaoFrequenciaMain
               activeSchool={activeSchool}

@@ -1,9 +1,9 @@
 // Filtro único de Ano letivo do sistema.
 //
-// Um só campo: o ano letivo é o ano do período letivo da escola
+// Um só campo: o ano letivo é o ano do ano letivo da escola
 // (a coluna antiga `ano_administrativo` no banco é esse mesmo ano,
 // mapeada na leitura; na tela não existe campo duplo).
-// O período escolhido escopa turmas, divisões, parâmetros, matriz e
+// O período escolhido escopa turmas, períodos, parâmetros, programa e
 // as telas relacionadas. Ano encerrado aparece no filtro com a
 // situação "Encerrado" e fica somente consulta; ano novo começa sem
 // misturar com o anterior, sem apagar nada.

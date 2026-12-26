@@ -409,10 +409,10 @@ export async function atualizarAula(
 }
 
 // ─────────────────────────────────────────────
-// Divisões ausentes em aulas antigas (diagnóstico e correção retroativa)
+// Períodos ausentes em aulas antigas (diagnóstico e correção retroativa)
 // ─────────────────────────────────────────────
 
-/** Motivos que impedem atribuir a divisão com segurança. */
+/** Motivos que impedem atribuir a período com segurança. */
 export type MotivoDivisaoManual =
   | 'sem_data'
   | 'reposicao_sem_origem'
@@ -436,7 +436,7 @@ export interface AulaCorrigivel extends AulaSemDivisao {
   divisaoId: string;
   divisaoNome: string;
   /**
-   * `true` quando a divisão vem da aula original. Neste caso a data da
+   * `true` quando a período vem da aula original. Neste caso a data da
    * reposição pode estar fora da vigência e não serve como guarda da correção.
    */
   divisaoHerdada: boolean;
@@ -456,13 +456,13 @@ export interface DiagnosticoDivisoes {
   manuais: AulaDivisaoManual[];
   divisoes: Divisao[];
   avisos: string[];
-  /** Reposições com divisão herdada da aula original. */
+  /** Reposições com período herdada da aula original. */
   reposicoesHerdadas: number;
-  /** Reposições sem vínculo que usam a divisão da própria data. */
+  /** Reposições sem vínculo que usam a período da própria data. */
   reposicoesPorData: number;
 }
 
-/** Lê as divisões da escola sem criar divisões padrão (somente leitura). */
+/** Lê os períodos da escola sem criar períodos padrão (somente leitura). */
 export async function fetchDivisoesParaCorrecao(
   escolaId: string
 ): Promise<{ data: Divisao[]; error: string | null }> {
@@ -477,7 +477,7 @@ export async function fetchDivisoesParaCorrecao(
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
   const { data, error } = await consulta.order('ordem', { ascending: true });
 
-  if (error) return { data: [], error: 'Erro ao consultar divisões. Tente novamente.' };
+  if (error) return { data: [], error: 'Erro ao consultar períodos. Tente novamente.' };
 
   return {
     data: (data ?? []).map((d: any) => ({
@@ -499,8 +499,8 @@ export async function fetchDivisoesParaCorrecao(
 }
 
 /**
- * Localiza a divisão de uma data. Retorna motivo quando não há correspondência
- * segura (nenhuma divisão, datas inválidas ou mais de uma divisão no dia).
+ * Localiza a período de uma data. Retorna motivo quando não há correspondência
+ * segura (nenhum período, datas inválidas ou mais de um período no dia).
  */
 export function localizarDivisaoPorData(
   data: string,
@@ -515,7 +515,7 @@ export function localizarDivisaoPorData(
     return {
       divisao: null,
       motivo: 'divisoes_sem_datas',
-      detalhe: 'Nenhuma divisão da escola tem data de início e fim válidas.',
+      detalhe: 'Nenhum período da escola tem data de início e fim válidas.',
     };
   }
 
@@ -524,13 +524,13 @@ export function localizarDivisaoPorData(
   );
 
   if (coberturas.length === 0) {
-    return { divisao: null, motivo: 'fora_das_divisoes', detalhe: `A data ${iso} não está em nenhuma divisão.` };
+    return { divisao: null, motivo: 'fora_das_divisoes', detalhe: `A data ${iso} não está em nenhum período.` };
   }
   if (coberturas.length > 1) {
     return {
       divisao: null,
       motivo: 'datas_sobrepostas',
-      detalhe: `A data ${iso} está em mais de uma divisão: ${coberturas.map((d) => d.nome).join(', ')}.`,
+      detalhe: `A data ${iso} está em mais de um período: ${coberturas.map((d) => d.nome).join(', ')}.`,
     };
   }
 
@@ -575,12 +575,12 @@ export async function diagnosticarDivisoesDaEscola(
       .order('id', { ascending: true })
       .range(from, from + 999);
 
-    if (error) return { data: null, error: 'Erro ao consultar aulas sem divisão. Tente novamente.' };
+    if (error) return { data: null, error: 'Erro ao consultar aulas sem período. Tente novamente.' };
     aulas.push(...(data ?? []));
     if ((data ?? []).length < 1000) break;
   }
 
-  // Aulas originais das reposições: a reposição preserva a divisão da original.
+  // Aulas originais das reposições: a reposição preserva a período da original.
   const origemIds = Array.from(
     new Set(aulas.map((a) => a.aula_origem_id).filter((id: any): id is string => !!id))
   );
@@ -600,7 +600,7 @@ export async function diagnosticarDivisoesDaEscola(
     (d) => String(d.situacao || 'Ativo').toLowerCase() !== 'inativo'
   );
 
-  /** Divisão da aula original: `divisao_id` quando existe, senão a data original. */
+  /** Período da aula original: `divisao_id` quando existe, senão a data original. */
   const divisaoDaOrigem = (
     origem: { data: string | null; divisaoId: string | null } | undefined
   ): Divisao | null => {
@@ -629,8 +629,8 @@ export async function diagnosticarDivisoesDaEscola(
     };
 
     if (base.reposicao) {
-      // A reposição preserva a divisão da aula original. A data da reposição
-      // nunca substitui essa divisão.
+      // A reposição preserva a período da aula original. A data da reposição
+      // nunca substitui esse período.
       const herdada = divisaoDaOrigem(base.aulaOrigemId ? origens.get(base.aulaOrigemId) : undefined);
       if (herdada) {
         corrigiveis.push({
@@ -646,17 +646,17 @@ export async function diagnosticarDivisoesDaEscola(
         continue;
       }
       if (divisoes.length === 0) {
-        manuais.push({ ...base, motivo: 'escola_sem_divisoes', detalhe: 'A escola não tem divisões cadastradas.' });
+        manuais.push({ ...base, motivo: 'escola_sem_divisoes', detalhe: 'A escola não tem períodos cadastradas.' });
         continue;
       }
       // Sem vínculo com a original: a data da reposição só é usada quando há
-      // uma única divisão correspondente.
+      // uma única período correspondente.
       const pelaData = localizarDivisaoPorData(base.data, divisoes);
       if (!pelaData.divisao) {
         manuais.push({
           ...base,
           motivo: 'reposicao_sem_origem',
-          detalhe: `Reposição sem aula original vinculada e sem divisão única para a data ${base.data}.`,
+          detalhe: `Reposição sem aula original vinculada e sem período única para a data ${base.data}.`,
         });
         continue;
       }
@@ -673,7 +673,7 @@ export async function diagnosticarDivisoesDaEscola(
       continue;
     }
     if (divisoes.length === 0) {
-      manuais.push({ ...base, motivo: 'escola_sem_divisoes', detalhe: 'A escola não tem divisões cadastradas.' });
+      manuais.push({ ...base, motivo: 'escola_sem_divisoes', detalhe: 'A escola não tem períodos cadastradas.' });
       continue;
     }
 
@@ -696,16 +696,16 @@ export async function diagnosticarDivisoesDaEscola(
 
   const avisos: string[] = [];
   if (divisoes.length === 0) {
-    avisos.push('A escola não tem divisões. Cadastre as datas em Matriz Curricular antes de corrigir as aulas.');
+    avisos.push('A escola não tem períodos. Cadastre as datas em Programa Curricular antes de corrigir as aulas.');
   }
   if (reposicoesPorData > 0) {
     avisos.push(
-      `${reposicoesPorData} reposição(ões) não têm vínculo com a aula original e usam a única divisão da própria data.`
+      `${reposicoesPorData} reposição(ões) não têm vínculo com a aula original e usam a única período da própria data.`
     );
   }
   const sobrepostas = manuais.filter((m) => m.motivo === 'datas_sobrepostas').length;
   if (sobrepostas > 0) {
-    avisos.push(`${sobrepostas} aula(s) ficaram de fora: a data está em mais de uma divisão.`);
+    avisos.push(`${sobrepostas} aula(s) ficaram de fora: a data está em mais de um período.`);
   }
 
   return {
@@ -725,7 +725,7 @@ export async function diagnosticarDivisoesDaEscola(
   };
 }
 
-/** Item da correção: divisão herdada de reposição dispensa a checagem de data. */
+/** Item da correção: período herdada de reposição dispensa a checagem de data. */
 export interface ItemCorrecaoDivisao {
   id: string;
   divisaoId: string;
@@ -734,7 +734,7 @@ export interface ItemCorrecaoDivisao {
 
 /**
  * Preenche `divisao_id` somente nas aulas listadas pelo diagnóstico seguro.
- * A atualização repete a validação e ignora aulas que já receberam divisão.
+ * A atualização repete a validação e ignora aulas que já receberam período.
  */
 export async function corrigirDivisoesDeAulas(
   itens: ItemCorrecaoDivisao[],
@@ -744,7 +744,7 @@ export async function corrigirDivisoesDeAulas(
   if (!client) return { corrigidas: 0, error: 'Sistema indisponível no momento. Tente novamente.' };
   if (itens.length === 0) return { corrigidas: 0, error: null };
 
-  // Grupos separados por divisão e por origem da divisão (original x data).
+  // Grupos separados por período e por origem do período (original x data).
   const porGrupo = new Map<string, { divisaoId: string; herdada: boolean; ids: string[] }>();
   itens.forEach(({ id, divisaoId, divisaoHerdada }) => {
     if (!id || !divisaoId) return;
@@ -773,8 +773,8 @@ export async function corrigirDivisoesDeAulas(
         .in('id', lote)
         .is('divisao_id', null);
 
-      // Reposição com divisão herdada: a data pode estar fora da vigência da
-      // divisão, então a guarda é o próprio vínculo de reposição.
+      // Reposição com período herdada: a data pode estar fora da vigência da
+      // período, então a guarda é o próprio vínculo de reposição.
       const { data, error } = grupo.herdada
         ? await base.eq('reposicao', true).select('id')
         : await base
@@ -804,7 +804,7 @@ export interface NovaReposicao {
 /**
  * Cria uma reposição ligada à aula original. Herda turma, disciplina,
  * professor e `divisao_id` da original. A data da reposição não troca a
- * divisão: só é usada quando a própria aula original não tem divisão.
+ * período: só é usada quando a própria aula original não tem período.
  */
 export async function criarAulaReposicao(
   aulaOrigemId: string,
@@ -835,7 +835,7 @@ export async function criarAulaReposicao(
   let divisaoId: string | null = origem.divisao_id ?? null;
 
   if (!divisaoId) {
-    // A original não tem divisão: identifica pela data original, nunca pela
+    // A original não tem período: identifica pela data original, nunca pela
     // data da reposição.
     const { data: turmaRes } = await client
       .from('turmas')
@@ -852,7 +852,7 @@ export async function criarAulaReposicao(
         if (localizada.divisao) {
           divisaoId = localizada.divisao.id;
           avisos.push(
-            `A aula original não tinha divisão. A divisão ${localizada.divisao.nome} foi identificada pela data original.`
+            `A aula original não tinha período. A período ${localizada.divisao.nome} foi identificada pela data original.`
           );
         }
       }
@@ -860,7 +860,7 @@ export async function criarAulaReposicao(
   }
 
   if (!divisaoId) {
-    avisos.push('A aula original não tem divisão identificável. A reposição ficará sem divisão para conferência manual.');
+    avisos.push('A aula original não tem período identificável. A reposição ficará sem período para conferência manual.');
   }
 
   // Evita duas reposições iguais para a mesma aula e data.
@@ -1058,7 +1058,7 @@ export async function fetchPeriodoLetivoDaTurma(
 // ─────────────────────────────────────────────
 
 /**
- * Distribui as aulas nas datas da divisão que tenham horário cadastrado para a
+ * Distribui as aulas nas datas do período que tenham horário cadastrado para a
  * disciplina e que não estejam bloqueadas pelo calendário escolar.
  * Não grava nada: o resultado é usado na prévia e pela geração.
  */
@@ -1129,14 +1129,14 @@ export function planejarAulas(params: {
   let fim = params.fim;
 
   if (!dataValida(inicio) || !dataValida(fim)) {
-    return { datas: [], proximoNumero, avisos: ['A divisão selecionada não possui data de início e fim definidas.'] };
+    return { datas: [], proximoNumero, avisos: ['A período selecionado não possui data de início e fim definidas.'] };
   }
 
   if (fim < inicio) {
     return {
       datas: [],
       proximoNumero,
-      avisos: ['A divisão selecionada tem a data final anterior à data de início. Corrija as datas da divisão.'],
+      avisos: ['A período selecionado tem a data final anterior à data de início. Corrija as datas do período.'],
     };
   }
 
@@ -1147,7 +1147,7 @@ export function planejarAulas(params: {
     return {
       datas: [],
       proximoNumero,
-      avisos: ['A divisão está fora do período letivo da turma.'],
+      avisos: ['A período está fora do ano letivo da turma.'],
     };
   }
 
@@ -1174,7 +1174,7 @@ export function planejarAulas(params: {
   }
   if (datas.length < params.quantidade) {
     avisos.push(
-      `Apenas ${datas.length} data(s) disponível(is) na divisão para esta disciplina — as demais já possuem aula ou não têm horário.`
+      `Apenas ${datas.length} data(s) disponível(is) no período para esta disciplina — as demais já possuem aula ou não têm horário.`
     );
   }
 
@@ -1336,7 +1336,7 @@ export async function salvarDistribuicaoSemanal(
 
 /**
  * Carga horária semanal por disciplina, lida de `componentes_curriculares`.
- * Valores da escola têm prioridade; sem configuração da escola, usa a matriz
+ * Valores da escola têm prioridade; sem configuração da escola, usa a programa
  * existente que tiver o mesmo nome de disciplina. Nunca inventa valores.
  */
 export async function fetchCargaHorariaSemanal(

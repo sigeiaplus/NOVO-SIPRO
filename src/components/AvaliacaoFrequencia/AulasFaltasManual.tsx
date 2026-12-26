@@ -31,7 +31,7 @@ export const AulasDisciplinaModal:React.FC<{
   const salvar=async()=>{
     const t=Number(total),d=Number(dadas);
     if(!Number.isInteger(t)||t<0||!Number.isInteger(d)||d<0||d>t){onShowToast('Confira Total de aulas e Aulas dadas.','warning');return;}
-    const ok=await confirmarAcao({mensagem:`Registrar ${t} aula(s) de ${disc.nome} em ${divisao.nome}, ${d} como dada(s)?`,detalhes:['Datas conforme a distribuição semanal do Pedagógico.','Sem título/conteúdo: Aula 01, Aula 02... e conteúdo padrão da divisão.'],rotuloConfirmar:'Confirmar e salvar'});
+    const ok=await confirmarAcao({mensagem:`Registrar ${t} aula(s) de ${disc.nome} em ${divisao.nome}, ${d} como dada(s)?`,detalhes:['Datas conforme a distribuição semanal do Pedagógico.','Sem título/conteúdo: Aula 01, Aula 02... e conteúdo padrão do período.'],rotuloConfirmar:'Confirmar e salvar'});
     if(!ok.confirmado)return;setSaving(true);
     const r=await criarAjustarAulasManual({turmaId:turma.id,turmaDisciplinaId:disc.turmaDisciplinaId,escolaId:turma.escolaId,divisao,divisoes,total:t,dadas:d,tituloGeral:titulo,conteudoGeral:conteudo,personalizacoes,datasExtras:extras,alunosIds});
     setSaving(false);
@@ -144,7 +144,7 @@ export const FaltaCalendarioModal:React.FC<{
    <div className={`${card} max-w-lg`} onClick={e=>e.stopPropagation()}>
     <div className="p-5 pb-3 flex justify-between gap-3 shrink-0"><div>
       <h3 className="text-sm font-black text-[#0c326f] flex gap-1.5 items-center"><CalendarDays className="w-4 h-4"/> Faltas · {disc.nome}</h3>
-      <p className="text-[11px] font-semibold text-slate-500">{aluno.nome_completo} · {divisao.nome}. {fechada?'Divisão fechada: aplica ao salvar.':'Só aplica no fechamento da divisão; até lá fica pendente e cruza com o SIDEGE.'}</p></div>
+      <p className="text-[11px] font-semibold text-slate-500">{aluno.nome_completo} · {divisao.nome}. {fechada?'Período fechada: aplica ao salvar.':'Só aplica no fechamento do período; até lá fica pendente e cruza com o SIDEGE.'}</p></div>
       <button onClick={onClose} aria-label="Fechar" className="cursor-pointer text-slate-400"><X className="w-5 h-5"/></button></div>
     <div className="px-5 pb-5 space-y-4 overflow-y-auto">
      {loading?<CarregandoPadrao tela="calendário de faltas"/>:<>

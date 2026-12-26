@@ -8,7 +8,7 @@
 //     sem abono (mesma leitura do SIDED+ em `fetchFaltasPorAula`).
 //   - Aula dada é identificada pelo status em `aulas` (ver marcarAulaRealizada
 //     em horariosAulasApi). Status cancelada/futura/pendente não contam.
-//   - Divisão fechada é recusada na API, relendo o banco antes de gravar.
+//   - Período fechada é recusada na API, relendo o banco antes de gravar.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import {
@@ -97,7 +97,7 @@ async function fetchChamadasDasAulas(
 }
 
 /**
- * Lê as aulas existentes da disciplina na divisão e as chamadas já gravadas.
+ * Lê as aulas existentes da disciplina no período e as chamadas já gravadas.
  * Não cria, não altera e não remove nada.
  */
 export async function fetchFrequenciaDaDisciplina(
@@ -223,7 +223,7 @@ export async function salvarChamadaAula(params: {
     return falhaChamada('A aula selecionada não pertence à disciplina escolhida.');
   }
 
-  // Fechamento de divisão é registro administrativo e não bloqueia a chamada.
+  // Fechamento de período é registro administrativo e não bloqueia a chamada.
 
   const { data: existentes, error: existentesError } = await client
     .from('chamadas')

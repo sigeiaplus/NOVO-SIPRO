@@ -20,6 +20,6 @@ export const LegendaPlanilha: React.FC = () => (
         {item.texto}
       </span>
     ))}
-    <span>SF = Situação Final da divisão</span>
+    <span>SF = Situação Final do período</span>
   </span>
 );

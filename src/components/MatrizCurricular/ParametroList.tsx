@@ -23,6 +23,7 @@ export const ParametroList: React.FC<Props> = ({
   onShowToast,
   activeSchool,
   anoLetivoPeriodoId,
+  anoLetivo,
 }) => {
   const [filterCodigo, setFilterCodigo] = useState('');
   const [filterDescricao, setFilterDescricao] = useState('');
@@ -41,7 +42,7 @@ export const ParametroList: React.FC<Props> = ({
   const [formCasasDecimais, setFormCasasDecimais] = useState<number>(2);
   const [formSituacao, setFormSituacao] = useState<'Ativo' | 'Inativo'>('Ativo');
 
-  // Selected Divisões for this Parâmetro
+  // Selected Períodos for this Parâmetro
   const [selectedDivisoes, setSelectedDivisoes] = useState<ParametroDivisaoConfig[]>([]);
 
   const filtered = parametros.filter((p) => {
@@ -144,9 +145,9 @@ export const ParametroList: React.FC<Props> = ({
           let dtInicio = d.dataInicio || '';
           let dtFim = d.dataFim || '';
           if (!dtInicio) {
-            if (ord === 1) { dtInicio = '2026-02-01'; dtFim = '2026-05-31'; }
-            else if (ord === 2) { dtInicio = '2026-06-01'; dtFim = '2026-08-31'; }
-            else if (ord === 3) { dtInicio = '2026-09-01'; dtFim = '2026-12-20'; }
+            if (ord === 1) { dtInicio = `${anoLetivo || new Date().getFullYear()}-02-01`; dtFim = `${anoLetivo || new Date().getFullYear()}-05-31`; }
+            else if (ord === 2) { dtInicio = `${anoLetivo || new Date().getFullYear()}-06-01`; dtFim = `${anoLetivo || new Date().getFullYear()}-08-31`; }
+            else if (ord === 3) { dtInicio = `${anoLetivo || new Date().getFullYear()}-09-01`; dtFim = `${anoLetivo || new Date().getFullYear()}-12-20`; }
           }
           return {
             divisaoId: d.id,
@@ -176,9 +177,9 @@ export const ParametroList: React.FC<Props> = ({
         let dtInicio = divisao.dataInicio || '';
         let dtFim = divisao.dataFim || '';
         if (!dtInicio) {
-          if (ord === 1) { dtInicio = '2026-02-01'; dtFim = '2026-05-31'; }
-          else if (ord === 2) { dtInicio = '2026-06-01'; dtFim = '2026-08-31'; }
-          else if (ord === 3) { dtInicio = '2026-09-01'; dtFim = '2026-12-20'; }
+          if (ord === 1) { dtInicio = `${anoLetivo || new Date().getFullYear()}-02-01`; dtFim = `${anoLetivo || new Date().getFullYear()}-05-31`; }
+          else if (ord === 2) { dtInicio = `${anoLetivo || new Date().getFullYear()}-06-01`; dtFim = `${anoLetivo || new Date().getFullYear()}-08-31`; }
+          else if (ord === 3) { dtInicio = `${anoLetivo || new Date().getFullYear()}-09-01`; dtFim = `${anoLetivo || new Date().getFullYear()}-12-20`; }
         }
         return [
           ...prev,
@@ -218,7 +219,7 @@ export const ParametroList: React.FC<Props> = ({
     }
 
     if (selectedDivisoes.length === 0) {
-      onShowToast('Selecione pelo menos uma divisão ativa no quadro.', 'warning');
+      onShowToast('Selecione pelo menos um período ativa no quadro.', 'warning');
       return;
     }
 
@@ -396,7 +397,7 @@ export const ParametroList: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Tipo da Divisão</label>
+                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Tipo do Período</label>
                 <select
                   disabled={modalMode === 'VISUALIZAR'}
                   value={formTipoDivisao}
@@ -439,15 +440,15 @@ export const ParametroList: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Quadro de Divisões */}
+          {/* Quadro de Períodos */}
           <div className="space-y-3 p-5 bg-sky-50/70 border border-sky-200 rounded-2xl">
             <div className="flex items-center justify-between border-b border-sky-200 pb-2">
               <span className="font-extrabold text-sky-950 text-xs uppercase tracking-wider flex items-center space-x-2">
                 <CheckCircle2 className="w-4 h-4 text-sky-700" />
-                <span>Quadro de Divisões Ativas e Regras do Parâmetro</span>
+                <span>Quadro de Períodos Ativas e Regras do Parâmetro</span>
               </span>
               <span className="text-[11px] font-bold text-sky-800">
-                * Selecione ao menos uma divisão para habilitar a estrutura
+                * Selecione ao menos um período para habilitar a estrutura
               </span>
             </div>
 
@@ -482,7 +483,7 @@ export const ParametroList: React.FC<Props> = ({
 
                       {isSelected && (
                         <span className="text-[10px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-full">
-                          Divisão Vinculada
+                          Período Vinculada
                         </span>
                       )}
                     </div>
@@ -768,8 +769,8 @@ export const ParametroList: React.FC<Props> = ({
                 <th className="py-2.5 px-3">Descrição do Parâmetro</th>
                 <th className="py-2.5 px-3">Organização</th>
                 <th className="py-2.5 px-3">Medida</th>
-                <th className="py-2.5 px-3">Tipo Divisão</th>
-                <th className="py-2.5 px-3 text-center">Divisões Vinc.</th>
+                <th className="py-2.5 px-3">Tipo Período</th>
+                <th className="py-2.5 px-3 text-center">Períodos Vinc.</th>
                 <th className="py-2.5 px-3 text-center">Situação</th>
                 <th className="py-2.5 px-3 text-center">Ações</th>
               </tr>
@@ -807,7 +808,7 @@ export const ParametroList: React.FC<Props> = ({
                     <td className="py-2.5 px-3 text-center">
                       <div className="flex flex-col items-center space-y-1">
                         <span className="inline-block px-2 py-0.5 bg-sky-100 text-sky-900 font-bold rounded-full text-[11px]">
-                          {item.divisoes.length} Divisões
+                          {item.divisoes.length} Períodos
                         </span>
                         {item.divisoes.some((d) => d.dataInicio) && (
                           <span className="text-[10px] font-medium text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">

@@ -4,7 +4,7 @@
 //
 // Regras acadêmicas usadas (todas derivadas do que já existe no SIDEGE e no banco):
 //   - Aulas: mesmos indicadores de Avaliações/Frequência (aulas cadastradas na
-//     divisão x aulas lecionadas, via `contarAulasNaDivisao`). Metas
+//     período x aulas lecionadas, via `contarAulasNaDivisao`). Metas
 //     administrativas não são referência acadêmica e não são consultadas.
 //   - Notas: fonte oficial exclusiva `notas_confirmadas.nota_final` (calculada pelo
 //     SIDEGE). Os pontos obrigatórios das avaliações normais seguem a mesma lógica
@@ -12,10 +12,10 @@
 //     NUNCA vira zero: bloqueia o encerramento.
 //   - Professores: componente da turma sem `professor_id` bloqueia o encerramento.
 //   - Fechamento: usa `trimestres_fechados` ativo (`aberto_em IS NULL`) por
-//     turma_disciplina + divisão. Nunca usa `divisoes.situacao` como substituto.
-//   - Recuperação final (EII): não é somada às divisões normais. Quando há nota
+//     turma_disciplina + período. Nunca usa `divisoes.situacao` como substituto.
+//   - Recuperação final (EII): não é somada às períodos normais. Quando há nota
 //     oficial na recuperação, aplica-se a regra do SIDEGE (`divisaoConsideraMaiorNota`):
-//     maior valor entre a soma das divisões normais e a nota da recuperação.
+//     maior valor entre a soma dos períodos normais e a nota da recuperação.
 //     A EII pode permanecer aberta.
 //   - Classificação: `parametros.media_minima_anual` (média/nota mínima anual
 //     configurada). Sem esse parâmetro, a classificação é bloqueada (não se
@@ -153,7 +153,7 @@ export interface RecuperacaoResultado {
 }
 
 export interface ResultadoDisciplinaAluno {
-  /** Faltas/presenças apuradas nas aulas lecionadas das divisões normais. */
+  /** Faltas/presenças apuradas nas aulas lecionadas dos períodos normais. */
   faltas: number;
   presencas: number;
   frequenciaPercentual: number | null;
@@ -176,7 +176,7 @@ export interface AnaliseAluno {
   apto: boolean;
   pendencias: string[];
   resultado: 'Aprovado' | 'Reprovado' | 'Reclassificação' | null;
-  /** Frequência anual (presenças/(presenças+faltas) nas divisões normais). */
+  /** Frequência anual (presenças/(presenças+faltas) nos períodos normais). */
   frequenciaPercentual: number | null;
   frequenciaMinima: number;
   /** Abaixo da frequência mínima: reclassificação (LDB), não aprovação comum. */
@@ -481,7 +481,7 @@ export async function analisarTurmaEncerramento(
   }
   if (!turmaId || !escolaId) return { data: null, error: 'Turma ou escola não informada.' };
 
-  // Turma e período letivo
+  // Turma e ano letivo
   const { data: turmaRow, error: turmaError } = await client
     .from('turmas')
     .select('id,nome,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
@@ -500,7 +500,7 @@ export async function analisarTurmaEncerramento(
       .select('id,nome,ano_administrativo,situacao')
       .eq('id', turmaRow.periodo_letivo_id)
       .maybeSingle();
-    if (periodoError) return { data: null, error: `Erro ao consultar período letivo: ${periodoError.message}` };
+    if (periodoError) return { data: null, error: `Erro ao consultar ano letivo: ${periodoError.message}` };
     periodo = periodoRow;
   }
 
@@ -522,7 +522,7 @@ export async function analisarTurmaEncerramento(
     totalAlunos: 0,
   };
 
-  // Parâmetro pedagógico da turma (matriz curricular)
+  // Parâmetro pedagógico da turma (programa curricular)
   const paramRes = await fetchParametroAcademico(escolaId, turmaId);
   if (paramRes.error || !paramRes.parametro) {
     return { data: null, error: paramRes.error || 'Parâmetro pedagógico não encontrado para a turma.' };
@@ -578,17 +578,17 @@ export async function analisarTurmaEncerramento(
 
   if (!turma.periodoLetivoId || !turma.anoLetivo) {
     pendenciasTurmaSet.add(
-      'A turma não tem período letivo/ano letivo vinculado. Vincule o período letivo na turma antes de encerrar.'
+      'A turma não tem ano letivo/ano letivo vinculado. Vincule o ano letivo na turma antes de encerrar.'
     );
     registrarPendencia({ id: 'periodo-letivo', tipo: 'periodo-letivo', componenteCurricular: '— (turma)',
-      pendencia: 'Turma sem período letivo/ano letivo vinculado.',
-      acaoLabel: 'Vincular período letivo', view: 'matriz-periodo' });
+      pendencia: 'Turma sem ano letivo/ano letivo vinculado.',
+      acaoLabel: 'Vincular ano letivo', view: 'matriz-periodo' });
   }
   if (divisoesNormais.length === 0) {
-    pendenciasTurmaSet.add('Nenhuma divisão normal está configurada no parâmetro pedagógico da turma.');
+    pendenciasTurmaSet.add('Nenhum período normal está configurada no parâmetro pedagógico da turma.');
     registrarPendencia({ id: 'sem-divisao-normal', tipo: 'divisao', componenteCurricular: '— (parâmetro)',
-      pendencia: 'Nenhuma divisão normal configurada no parâmetro pedagógico da turma.',
-      acaoLabel: 'Configurar divisões', view: 'matriz-divisao' });
+      pendencia: 'Nenhum período normal configurada no parâmetro pedagógico da turma.',
+      acaoLabel: 'Configurar períodos', view: 'matriz-divisao' });
   }
   if (mediaMinimaAnual === null) {
     pendenciasTurmaSet.add(
@@ -600,7 +600,7 @@ export async function analisarTurmaEncerramento(
   }
   if (divisoesRecuperacao.length > 0) {
     avisos.push(
-      'A recuperação final (EII) pode permanecer aberta. Quando houver nota oficial registrada, aplica-se a regra de maior nota do SIDEGE (maior valor entre a soma das divisões normais e a nota da recuperação), sem somar a EII às divisões normais.'
+      'A recuperação final (EII) pode permanecer aberta. Quando houver nota oficial registrada, aplica-se a regra de maior nota do SIDEGE (maior valor entre a soma dos períodos normais e a nota da recuperação), sem somar a EII às períodos normais.'
     );
   }
 
@@ -719,7 +719,7 @@ export async function analisarTurmaEncerramento(
   const tdIds = disciplinas.map((d) => d.turmaDisciplinaId);
   const fechRes = await fetchFechamentosAtivosDetalhados(tdIds);
   if (fechRes.error) {
-    return { data: null, error: `Erro ao consultar fechamentos de divisão: ${fechRes.error}` };
+    return { data: null, error: `Erro ao consultar fechamentos de período: ${fechRes.error}` };
   }
   const fechamentos = fechRes.data;
 
@@ -747,7 +747,7 @@ export async function analisarTurmaEncerramento(
     confirmadasPorChave.set(key, row);
   }
 
-  // Indicadores do SIDEGE (aulas/notas) por divisão normal
+  // Indicadores do SIDEGE (aulas/notas) por período normal
   const tdsEscola: TurmaDisciplinaEscola[] = disciplinas.map((d) => ({
     id: d.turmaDisciplinaId,
     turmaId,
@@ -769,7 +769,7 @@ export async function analisarTurmaEncerramento(
     indRes.data.forEach((ind) => indicadoresPorDivTd.set(`${div.id}|${ind.turmaDisciplinaId}`, ind));
   }
 
-  // Pendências da turma (aulas, valor da divisão, fechamento e professores)
+  // Pendências da turma (aulas, valor do período, fechamento e professores)
   for (const disc of disciplinas) {
     for (const div of divisoesNormais) {
       const ind = indicadoresPorDivTd.get(`${div.id}|${disc.turmaDisciplinaId}`);
@@ -788,28 +788,28 @@ export async function analisarTurmaEncerramento(
 
       if (ind && ind.exigeNota && ind.notasEsperadas <= 0) {
         pendenciasTurmaSet.add(
-          `Valor da divisão não configurado em parametro_divisoes.valor_divisao (${div.nome}, ${disc.disciplinaNome}).`
+          `Valor do período não configurado em parametro_divisoes.valor_divisao (${div.nome}, ${disc.disciplinaNome}).`
         );
         registrarPendencia({ id: `valor-divisao|${disc.turmaDisciplinaId}|${div.id}`, tipo: 'valor-divisao',
           componenteCurricular: disc.disciplinaNome,
-          pendencia: `Valor da divisão ${div.nome} não configurado no parâmetro.`,
-          acaoLabel: 'Configurar divisão', view: 'matriz-divisao',
+          pendencia: `Valor do período ${div.nome} não configurado no parâmetro.`,
+          acaoLabel: 'Configurar período', view: 'matriz-divisao',
           disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
           divisaoId: div.id, divisaoNome: div.nome });
       }
 
-      // Os pontos lançados em avaliacoes/notas (visão do Fechamento de Divisão)
+      // Os pontos lançados em avaliacoes/notas (visão do Fechamento de Período)
       // são apenas informativos: a nota obrigatória é conferida por aluno na
       // fonte oficial notas_confirmadas.nota_final, no cálculo de cada aluno.
 
       if (!fechamentoDaDivisao(fechamentos, disc.turmaDisciplinaId, div)) {
         pendenciasTurmaSet.add(
-          `Divisão ${div.nome} não está fechada para ${disc.disciplinaNome} (trimestres_fechados).`
+          `Período ${div.nome} não está fechada para ${disc.disciplinaNome} (trimestres_fechados).`
         );
         registrarPendencia({ id: `fechamento|${disc.turmaDisciplinaId}|${div.id}`, tipo: 'fechamento',
           componenteCurricular: disc.disciplinaNome,
-          pendencia: `Divisão ${div.nome} ainda não foi fechada.`,
-          acaoLabel: 'Fechar divisão', view: 'fechamento-trimestres',
+          pendencia: `Período ${div.nome} ainda não foi fechada.`,
+          acaoLabel: 'Fechar período', view: 'fechamento-trimestres',
           disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
           divisaoId: div.id, divisaoNome: div.nome });
       }
@@ -941,19 +941,19 @@ export async function analisarTurmaEncerramento(
               aplicada: false,
               observacao: row
                 ? 'Nota de recuperação em branco/inválida; não substitui o resultado anterior.'
-                : 'Sem nota de recuperação registrada; a divisão pode permanecer aberta.',
+                : 'Sem nota de recuperação registrada; a período pode permanecer aberta.',
             });
             continue;
           }
 
           if (divRec.conceitoFinal) {
             pendenciasSet.add(
-              `Divisão de recuperação "${divRec.nome}" está marcada como conceito final e não possui regra numérica configurada (${disc.disciplinaNome}).`
+              `Período de recuperação "${divRec.nome}" está marcada como conceito final e não possui regra numérica configurada (${disc.disciplinaNome}).`
             );
             registrarPendencia({ id: `recuperacao-conceito|${disc.turmaDisciplinaId}|${divRec.id}`, tipo: 'recuperacao-conceito',
               componenteCurricular: disc.disciplinaNome,
-              pendencia: `Divisão de recuperação "${divRec.nome}" é conceito final sem regra numérica configurada.`,
-              acaoLabel: 'Configurar divisão', view: 'matriz-divisao',
+              pendencia: `Período de recuperação "${divRec.nome}" é conceito final sem regra numérica configurada.`,
+              acaoLabel: 'Configurar período', view: 'matriz-divisao',
               disciplinaId: disc.disciplinaId, turmaDisciplinaId: disc.turmaDisciplinaId,
               divisaoId: divRec.id, divisaoNome: divRec.nome });
             recuperacoesResultado.push({
@@ -961,7 +961,7 @@ export async function analisarTurmaEncerramento(
               divisaoNome: divRec.nome,
               notaFinal: notaRec,
               aplicada: false,
-              observacao: 'Divisão por conceito final: regra numérica não configurada.',
+              observacao: 'Período por conceito final: regra numérica não configurada.',
             });
             continue;
           }
@@ -975,8 +975,8 @@ export async function analisarTurmaEncerramento(
             notaFinal: notaRec,
             aplicada,
             observacao: aplicada
-              ? 'Nota da recuperação substituiu a soma das divisões normais por ser maior.'
-              : 'Soma das divisões normais permaneceu maior que a nota da recuperação.',
+              ? 'Nota da recuperação substituiu a soma dos períodos normais por ser maior.'
+              : 'Soma dos períodos normais permaneceu maior que a nota da recuperação.',
           });
         }
 
@@ -1046,7 +1046,7 @@ export async function analisarTurmaEncerramento(
     };
   });
 
-  // Agrupa nota oficial pendente do mesmo componente+divisão numa linha só
+  // Agrupa nota oficial pendente do mesmo componente+período numa linha só
   // da tabela (com a lista de alunos), para a tabela não virar centenas de linhas.
   const pendenciasAgrupadas: PendenciaEstruturadaEncerramento[] = [];
   const grupoNotaPorChave = new Map<string, PendenciaEstruturadaEncerramento>();
@@ -1203,12 +1203,12 @@ export async function encerrarAlunos(params: {
   if (!analise.turma.periodoLetivoId || !analise.turma.anoLetivo) {
     return {
       success: false,
-      error: 'A turma não tem período letivo/ano letivo vinculado. Vincule o período letivo antes de encerrar.',
+      error: 'A turma não tem ano letivo/ano letivo vinculado. Vincule o ano letivo antes de encerrar.',
       data: [],
     };
   }
 
-  // Já encerrados no mesmo aluno + turma + período letivo
+  // Já encerrados no mesmo aluno + turma + ano letivo
   const existentesRes = await client
     .from('encerramentos_ano_letivo')
     .select('id,aluno_id,aluno_nome')
@@ -1228,7 +1228,7 @@ export async function encerrarAlunos(params: {
       .join(', ');
     return {
       success: false,
-      error: `Já existe encerramento registrado neste período letivo para: ${nomes}.`,
+      error: `Já existe encerramento registrado neste ano letivo para: ${nomes}.`,
       data: [],
     };
   }
@@ -1274,7 +1274,7 @@ export async function encerrarAlunos(params: {
       if (!divisaoRec) {
         return {
           success: false,
-          error: 'Não há divisão de recuperação final cadastrada (ou ela não foi indicada) para aprovar através da recuperação final.',
+          error: 'Não há período de recuperação final cadastrada (ou ela não foi indicada) para aprovar através da recuperação final.',
           data: [],
         };
       }
@@ -1339,7 +1339,7 @@ export async function encerrarAlunos(params: {
         regraClassificacao: 'nota final por disciplina >= parametros.media_minima_anual',
         regraRecuperacao:
           recuperacoes.length > 0
-            ? 'maior nota entre a soma das divisões normais e a nota da EII (regra do SIDEGE); EII não é somada'
+            ? 'maior nota entre a soma dos períodos normais e a nota da EII (regra do SIDEGE); EII não é somada'
             : null,
         fonteNotas: 'notas_confirmadas.nota_final (SIDEGE)',
         parametroId: analise.parametro.id,
@@ -1382,7 +1382,7 @@ export async function encerrarAlunos(params: {
     if (/23505|duplicate key|unique constraint/i.test(error.message)) {
       return {
         success: false,
-        error: 'Já existe encerramento registrado para um dos alunos selecionados neste período letivo.',
+        error: 'Já existe encerramento registrado para um dos alunos selecionados neste ano letivo.',
         data: [],
       };
     }

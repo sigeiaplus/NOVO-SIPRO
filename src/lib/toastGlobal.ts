@@ -52,7 +52,7 @@ export const mostrarInformacao = (mensagem: string, titulo?: string) => mostrarT
 
 // ── Fluxo único Atenção → Processando → Sucesso/Erro ─────────────────────
 // Cards de confirmação que já existiam nas telas (Fechamento, Encerramento,
-// Avaliações, exclusões da Matriz etc.) foram substituídos por este fluxo:
+// Avaliações, exclusões do Programa etc.) foram substituídos por este fluxo:
 // a tela pede a confirmação aqui, mostra o Processando enquanto grava e o
 // resultado sai no card Sucesso/Erro de sempre. Nada de card sobre card.
 export interface OpcoesConfirmacao {

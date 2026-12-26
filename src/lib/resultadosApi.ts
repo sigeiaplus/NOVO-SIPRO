@@ -60,7 +60,7 @@ export function rotuloD(params: {
   if (nota >= media) return 'AP';
   return recuperacaoFinal ? 'RP' : 'RC';
 }
-/** D do ano todo na recuperação final, por matéria: soma das divisões
+/** D do ano todo na recuperação final, por matéria: soma dos períodos
  *  normais contra a média anual, maior nota com a recuperação e
  *  frequência do ano. Quadrado amarelo RC = pendência de recuperação;
  *  RF = pendência de reclassificação (frequência); RP vermelho =

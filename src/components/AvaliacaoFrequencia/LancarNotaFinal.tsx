@@ -35,7 +35,7 @@ interface LancarNotaFinalProps {
 }
 
 /**
- * Consulta da nota final oficial por aluno, disciplina e divisão.
+ * Consulta da nota final oficial por aluno, disciplina e período.
  *
  * A nota final é calculada e atualizada exclusivamente pelo SIDED+ em
  * `notas_confirmadas.nota_final`. Esta tela do SIREDE é somente leitura:
@@ -201,7 +201,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
           <BookOpen className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Turma, Disciplina e Divisão
+            Turma, Disciplina e Período
           </h2>
         </div>
 
@@ -229,14 +229,14 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Trimestre / Divisão</label>
+            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Trimestre / Período</label>
             <select
               value={divisaoId}
               onChange={(e) => setDivisaoId(e.target.value)}
               disabled={divisoes.length === 0}
               className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
             >
-              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
+              {divisoes.length === 0 && <option value="">Sem períodos configuradas</option>}
               {divisoes.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.nome}
@@ -255,7 +255,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
                 {casas} casa(s) decimal(is)
               </p>
               <p className="font-medium text-sky-700">
-                {preenchidas} de {alunos.length} aluno(s) com nota final consolidada nesta disciplina e divisão.
+                {preenchidas} de {alunos.length} aluno(s) com nota final consolidada nesta disciplina e período.
               </p>
             </div>
           </div>
@@ -267,7 +267,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-sky-200" />
             <h3 className="text-xs font-extrabold uppercase tracking-wider">
-              {disciplinaAtual ? disciplinaAtual.nome : 'Disciplina'} — {divisaoAtual?.nome ?? 'sem divisão'}
+              {disciplinaAtual ? disciplinaAtual.nome : 'Disciplina'} — {divisaoAtual?.nome ?? 'sem período'}
             </h3>
           </div>
           <button

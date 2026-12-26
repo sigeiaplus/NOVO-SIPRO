@@ -26,7 +26,7 @@ export function calcularFrequencia(params:{chamadas:{aulaId:string;alunoId:strin
       aulasSemChamada:[...lecionadas].filter(a=>![...vistos].some(k=>k.startsWith(a+'|'))).length}};
 }
 
-/** Frequência real da turma/divisão: aulas `lecionada` + chamadas.
+/** Frequência real da turma/período: aulas `lecionada` + chamadas.
  *  Chave do mapa: `${alunoId}_${turmaDisciplinaId}`. Sem mínimo configurado
  *  o percentual é exibido, mas a situação fica `sem_configuracao`. */
 export async function fetchFrequenciaTurma(params:{

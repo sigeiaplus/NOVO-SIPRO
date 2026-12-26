@@ -2,7 +2,7 @@
 // e lançamento da recuperação final também pela secretaria, pelas mesmas
 // regras do SIDEGE. Não recalcula nota oficial no cliente nem usa
 // recuperacao_paralela. Recuperação final só pela flag
-// recuperacao_final=true da divisão, nunca pelo nome.
+// recuperacao_final=true do período, nunca pelo nome.
 // A tabela recuperacoes é fechada (RLS sem policy): a consulta passa pela
 // Edge Function registrar-recuperacao-final (ação "consultar"), que valida
 // sessão, papel e escola no servidor. Erro de consulta continua erro —
@@ -70,11 +70,11 @@ export async function fetchRecuperacoesRecentes(limite = 200): Promise<{ data: R
 }
 
 /** Contexto da recuperação final: média anual configurada, soma oficial das
- * divisões normais (nota original) e registros já lançados. A tabela
+ * períodos normais (nota original) e registros já lançados. A tabela
  * recuperacoes só é lida pela Edge Function (ação "consultar"). */
 export interface ContextoRecuperacaoFinal {
   mediaMinimaAnual: number | null;
-  /** chave `${alunoId}_${turmaDisciplinaId}` -> soma das divisões normais */
+  /** chave `${alunoId}_${turmaDisciplinaId}` -> soma dos períodos normais */
   somaOriginal: Record<string, number>;
   /** chave `${alunoId}_${turmaDisciplinaId}` -> registro anual existente */
   registros: Record<string, Recuperacao>;
@@ -121,7 +121,7 @@ export async function fetchContextoRecuperacaoFinal(params: {
   }
 
   // Mesma leitura da Edge Function: nota original é a soma das
-  // notas_confirmadas das divisões normais (fora a divisão final).
+  // notas_confirmadas dos períodos normais (fora a período final).
   const somaOriginal: Record<string, number> = {};
   for (const row of oficiais) {
     if (String(row.divisao_id) === String(params.divisaoFinalId)) continue;
@@ -151,7 +151,7 @@ const NOME_AVALIACAO_SECRETARIA = 'Recuperação Final — Secretaria';
 
 /**
  * Lança a nota da recuperação final pela secretaria, no mesmo caminho do
- * SIDEGE: a nota é gravada numa avaliação tipo "recuperacao" da divisão
+ * SIDEGE: a nota é gravada numa avaliação tipo "recuperacao" do período
  * final (reaproveitando a existente da disciplina, sem duplicar) e o
  * registro oficial é feito pela Edge Function registrar-recuperacao-final,
  * que valida sessão, papel e escola no servidor, recalcula a nota anual
@@ -187,7 +187,7 @@ export async function registrarRecuperacaoFinalSecretaria(params: {
     return { error: 'Inclusão manual exige justificativa (mínimo 5 caracteres).', notaConsiderada: null };
   }
 
-  // 1. Avaliação de recuperação da disciplina na divisão final: reaproveita
+  // 1. Avaliação de recuperação da disciplina no período final: reaproveita
   // a da secretaria ou a única existente; se houver várias do professor,
   // cria a da secretaria para não sobrescrever avaliação ambígua.
   const { data: avaliacoes, error: erroAvaliacoes } = await client
@@ -284,16 +284,16 @@ export interface ResultadoExclusaoRecuperacaoFinal {
 }
 
 /**
- * Alterar a nota de uma divisão normal invalida a recuperação final já
- * registrada daquele aluno/disciplina: o registro (divisão com
+ * Alterar a nota de um período normal invalida a recuperação final já
+ * registrada daquele aluno/disciplina: o registro (período com
  * recuperacao_final=true, tipo 'anual') é excluído automaticamente e o
  * usuário é avisado por quem chamou.
  *
- * Fluxo real: quem grava nota de divisão é o SIDEGE (avaliacoes.js), e é
+ * Fluxo real: quem grava nota de período é o SIDEGE (avaliacoes.js), e é
  * lá que a exclusão é disparada ao salvar nota alterada, com aviso ao
- * usuário. No SIREDE a nota da divisão é somente leitura (a única nota
+ * usuário. No SIREDE a nota do período é somente leitura (a única nota
  * gravada aqui é a da própria recuperação final, pela secretaria); esta
- * função fica como caminho oficial caso uma nota de divisão passe a ser
+ * função fica como caminho oficial caso uma nota de período passe a ser
  * alterada e gravada aqui. Só alteração de nota EXISTENTE exclui:
  * primeiro lançamento (sem nota anterior) e valor igual não chamam o
  * servidor.
@@ -304,7 +304,7 @@ export interface ResultadoExclusaoRecuperacaoFinal {
  * "excluir-por-alteracao-nota" (fonte no repo do SIDEGE,
  * supabase/functions/registrar-recuperacao-final/index.ts), que valida
  * sessão/papel/escola, apaga só o registro anual do aluno/disciplina,
- * desfaz a consolidação em notas_confirmadas da divisão final e devolve
+ * desfaz a consolidação em notas_confirmadas do período final e devolve
  * { ok: true, excluidas: n }. Até a função ser publicada com a ação
  * nova, esta chamada devolve erro explícito — nunca finge que excluiu —
  * e a tela deve avisar que a recuperação final pode estar desatualizada.
@@ -312,7 +312,7 @@ export interface ResultadoExclusaoRecuperacaoFinal {
 export async function excluirRecuperacaoFinalPorAlteracaoDeNota(params: {
   alunoId: string;
   turmaDisciplinaId: string;
-  /** Divisão normal cuja nota mudou (nunca a divisão de recuperação final). */
+  /** Período normal cuja nota mudou (nunca a período de recuperação final). */
   divisaoId?: string | null;
   notaAnterior: number | null;
   notaNova: number | null;

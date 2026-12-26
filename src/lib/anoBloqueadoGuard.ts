@@ -4,9 +4,9 @@ const norm = (v: unknown) =>
   String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 const ACAO_BLOQUEADA =
-  /\b(criar|novo|nova|adicionar|incluir|editar|alterar|salvar|excluir|remover|apagar|reabrir|lançar|lancar|registrar|enturmar|matricular|confirmar|associar|remanejar|inativar|ativar|gerar|distribuir|encerrar|fechar todas|fechar divisao|fechar trimestre|fechar ano|cancelar matricula|sobrescrever|importar)\b/;
+  /\b(criar|novo|nova|adicionar|incluir|editar|alterar|salvar|excluir|remover|apagar|reabrir|lançar|lancar|registrar|enturmar|matricular|confirmar|associar|remanejar|inativar|ativar|gerar|distribuir|encerrar|fechar todas|fechar divisao|fechar periodo|fechar trimestre|fechar ano|cancelar matricula|sobrescrever|importar)\b/;
 const ACAO_PERMITIDA =
-  /^(voltar|cancelar|fechar|entendi|ok|ver todos|visualizar|consultar|pesquisar|buscar|filtrar|atualizar|trocar de turma|trocar turma|trocar de disciplina|abrir ano letivo|criar novo periodo|novo periodo|adicionar periodo)/;
+  /^(voltar|cancelar|fechar|entendi|ok|ver todos|visualizar|consultar|pesquisar|buscar|filtrar|atualizar|trocar de turma|trocar turma|trocar de disciplina|abrir ano letivo|criar novo periodo|novo periodo|adicionar periodo|criar novo ano letivo|novo ano letivo)/;
 
 /**
  * Ano encerrado = somente consulta na tela. Navegar, pesquisar, filtrar e
@@ -40,6 +40,8 @@ export function instalarGuardAnoBloqueado(
     const alvo = e.target as HTMLElement | null;
     if (!alvo?.closest) return;
     if (alvo.closest('aside, header, [data-ano-letivo-permitido]')) return;
+    // Pessoas e acesso não são dados do ano encerrado.
+    if (['secretaria-servidores', 'secretaria-usuarios', 'ano-letivo-escolher'].includes(getView())) return;
     // Confirmação do cadastro do período do ano seguinte.
     if (getView() === 'matriz-periodo' && alvo.closest('.sirede-modal-fundo')
         && document.querySelector('[data-ano-letivo-permitido] form')) return;
@@ -52,7 +54,7 @@ export function instalarGuardAnoBloqueado(
     if (!texto) return;
     if (getView() === 'matriz-periodo' && /(novo|adicionar|criar).*periodo/.test(texto)) return;
     // Bloqueada antes da permitida: "Fechar todas as disciplinas" e
-    // "Fechar divisão" não são o "Fechar" de fechar um card.
+    // "Fechar período" não são o "Fechar" de fechar um card.
     if (ACAO_BLOQUEADA.test(texto)) { barrar(e); return; }
     if (ACAO_PERMITIDA.test(texto)) return;
   };
@@ -78,6 +80,7 @@ export function instalarGuardAnoBloqueado(
     const campo = e.target as HTMLElement | null;
     if (!campo?.closest) return;
     if (campo.closest('aside, header, [data-ano-letivo-permitido]')) return;
+    if (['secretaria-servidores', 'secretaria-usuarios', 'ano-letivo-escolher'].includes(getView())) return;
     if (!/^(INPUT|TEXTAREA|SELECT)$/.test(campo.tagName)) return;
     if ((campo as HTMLInputElement).readOnly || (campo as HTMLInputElement).disabled) return;
     if (campoPermitido(campo)) return;
@@ -88,6 +91,7 @@ export function instalarGuardAnoBloqueado(
   const aoEnviar = (e: SubmitEvent) => {
     const alvo = e.target as HTMLElement | null;
     if (alvo?.closest?.('[data-ano-letivo-permitido]')) return;
+    if (['secretaria-servidores', 'secretaria-usuarios'].includes(getView())) return;
     barrar(e);
   };
 

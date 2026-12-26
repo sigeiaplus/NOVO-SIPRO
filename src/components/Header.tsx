@@ -12,6 +12,9 @@ interface HeaderProps {
   currentUser: SiproUser | null;
   onOpenLoginModal: () => void;
   onLogout: () => void;
+  anoLetivo?: number | null;
+  anoLetivoSituacao?: string | null;
+  onOpenAnoLetivo?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -23,6 +26,9 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onOpenLoginModal,
   onLogout,
+  anoLetivo,
+  anoLetivoSituacao,
+  onOpenAnoLetivo,
 }) => {
   const [showSchoolDropdown, setShowSchoolDropdown] = React.useState(false);
   const [showUserDropdown, setShowUserDropdown] = React.useState(false);
@@ -143,6 +149,22 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
             )}
+
+            {anoLetivo ? (
+              <button
+                type="button"
+                data-ano-letivo-permitido
+                onClick={onOpenAnoLetivo}
+                className="flex min-h-11 items-center gap-1.5 rounded-xl border border-[#0C326F]/20 bg-[#eef4fb] px-2.5 py-1.5 text-left text-[11px] font-extrabold text-[#0C326F] hover:bg-[#dbe7f5] sm:px-3 sm:text-xs"
+                title="Escolher o ano letivo"
+              >
+                <span className="whitespace-nowrap">Ano Letivo: {anoLetivo}</span>
+                {anoLetivoSituacao === 'Encerrado' && (
+                  <span className="hidden rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-700 md:inline">Encerrado</span>
+                )}
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            ) : null}
 
             {/* Quick Actions */}
             <div className="hidden sm:flex items-center space-x-1 border-l border-sky-200 pl-3">

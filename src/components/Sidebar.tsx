@@ -15,7 +15,7 @@ interface SidebarProps {
  */
 export const MODULOS_MENU = [
   { titulo: 'Início', icon: Home, id: 'inicio' },
-  { titulo: 'Matriz Curricular', icon: Layers3, id: 'modulo-matriz' },
+  { titulo: 'Programa Curricular', icon: Layers3, id: 'modulo-matriz' },
   { titulo: 'Alunos', icon: Users, id: 'modulo-alunos' },
   { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
@@ -33,7 +33,7 @@ export const moduloDaView = (view: string): string => {
   ) {
     return 'modulo-alunos';
   }
-  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'aulas-distribuicao' || view === 'horarios-aulas') {
+  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
     return 'modulo-pedagogico';
   }
   if (view === 'modulo-escola' || view === 'transporte-escolar' || view === 'transporte') {
@@ -41,7 +41,7 @@ export const moduloDaView = (view: string): string => {
   }
   if (
     view === 'modulo-secretaria' ||
-    ['fechamento-trimestres', 'redes-configuracoes', 'relatorios', 'configuracoes'].includes(view)
+    ['secretaria-servidores', 'secretaria-usuarios', 'relatorios', 'configuracoes'].includes(view)
   ) {
     return 'modulo-secretaria';
   }
@@ -107,7 +107,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <div className="p-3.5 border-t border-orange-200 bg-orange-100/70 text-[11px] text-orange-800">
           <p className="font-extrabold text-orange-950">SIREDE v2.5</p>
-          <p className="text-[10px] text-orange-700 mt-0.5">Rede Municipal de Ensino</p>
+          <p className="text-[10px] text-orange-700 mt-0.5">Secretaria Escolar</p>
         </div>
       </aside>
     </>

@@ -61,9 +61,9 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       rotuloConfirmar: 'Encerrar ano letivo',
       detalhes: [
         `${status.resumo.turmas_fechadas} de ${status.resumo.turmas} turma(s) fechada(s) e ${status.resumo.alunos_encerrados} de ${status.resumo.alunos} aluno(s) encerrado(s).`,
-        `${status.resumo.fechamentos_fechados} de ${status.resumo.fechamentos_total} divisão(ões) fechada(s) e zero pendências na escola.`,
-        'Depois de encerrado, este ano fica somente consulta: não cria nem edita turma, matriz, aluno, nota, falta, aula e o restante do ano.',
-        'Para trabalhar no ano seguinte, crie o novo período letivo.',
+        `${status.resumo.fechamentos_fechados} de ${status.resumo.fechamentos_total} período(ões) fechada(s) e zero pendências na escola.`,
+        'Depois de encerrado, este ano fica somente consulta: não cria nem edita turma, programa, aluno, nota, falta, aula e o restante do ano.',
+        'Para trabalhar no ano seguinte, crie o novo ano letivo.',
       ],
     });
     if (!resposta.confirmado) return;
@@ -143,7 +143,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
 
   // Igual ao Encerramento de alunos: havendo pendência, só a lista de
   // pendências uma por uma. A tela de Encerramento geral (cards e botão)
-  // só desbloqueia depois de zero pendências. Divisão aberta é pendência:
+  // só desbloqueia depois de zero pendências. Período aberta é pendência:
   // 135 de 180 nunca é OK.
   const cards = resumo ? [
     {
@@ -171,11 +171,11 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       pendentes: alunosPendentes,
     },
     {
-      titulo: 'Divisões fechadas',
+      titulo: 'Períodos fechadas',
       valor: `${resumo.fechamentos_fechados} de ${resumo.fechamentos_total}`,
       detalhe: divisoesPendentes > 0
-        ? `${resumo.fechamentos_abertos} divisão(ões) ainda aberta(s). Divisão aberta é pendência.`
-        : 'Todas as divisões já estão fechadas.',
+        ? `${resumo.fechamentos_abertos} período(ões) ainda aberta(s). Período aberta é pendência.`
+        : 'Todas os períodos já estão fechadas.',
       icon: Layers3,
       ok: resumo.fechamentos_total > 0 && resumo.fechamentos_abertos === 0 && divisoesPendentes === 0,
       pendentes: divisoesPendentes,
@@ -188,15 +188,15 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="space-y-1.5">
             <p className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-[#12A437]">
-              <CalendarCheck2 className="h-4 w-4" /> Matriz › Encerramento geral
+              <CalendarCheck2 className="h-4 w-4" /> Programa › Encerramento geral
             </p>
             <h2 className="text-xl font-black tracking-tight text-[#0C326F]">
               Encerramento geral
             </h2>
             <p className="max-w-2xl text-sm font-medium leading-relaxed text-slate-600">
               Só encerra quando todas as turmas e alunos estiverem fechados, todas
-              as divisões estiverem fechadas e não houver pendências na escola.
-              Divisão aberta é pendência. Depois de encerrado, o ano fica
+              os períodos estiverem fechadas e não houver pendências na escola.
+              Período aberta é pendência. Depois de encerrado, o ano fica
               somente consulta.
             </p>
             {activeSchool && (
@@ -231,7 +231,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
               {!periodos.length && (
                 <option value="">
                   {loading
-                    ? 'Carregando período letivo…'
+                    ? 'Carregando ano letivo…'
                     : erro
                       ? 'Não foi possível carregar o período'
                       : 'Nenhum período cadastrado'}
@@ -390,8 +390,8 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
             <div className="mt-5 flex flex-col gap-3 rounded-2xl bg-[#eef4fb] p-4 sm:flex-row sm:items-center">
               <Lock className="h-5 w-5 shrink-0 text-[#0C326F]" />
               <p className="flex-1 text-xs font-semibold leading-relaxed text-slate-700">
-                Depois de encerrar, não cria nem edita turma, matriz e nada deste
-                ano. Para o ano seguinte, crie o novo período letivo.
+                Depois de encerrar, não cria nem edita turma, programa e nada deste
+                ano. Para o ano seguinte, crie o novo ano letivo.
               </p>
               <button
                 type="button"

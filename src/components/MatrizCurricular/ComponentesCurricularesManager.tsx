@@ -39,7 +39,7 @@ import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 
 interface Props {
-  matrizes: MatrizCurricular[];
+  programas: MatrizCurricular[];
   initialMatrizId?: string;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   onBackToMatrizes?: () => void;
@@ -47,27 +47,27 @@ interface Props {
 }
 
 export const ComponentesCurricularesManager: React.FC<Props> = ({
-  matrizes,
+  programas,
   initialMatrizId,
   onShowToast,
   onBackToMatrizes,
   activeSchool,
 }) => {
   const [selectedMatrizId, setSelectedMatrizId] = useState<string>(
-    initialMatrizId || (matrizes.length > 0 ? matrizes[0].id : '')
+    initialMatrizId || (programas.length > 0 ? programas[0].id : '')
   );
 
   useEffect(() => {
     if (initialMatrizId) {
       setSelectedMatrizId(initialMatrizId);
-    } else if (matrizes.length > 0 && !selectedMatrizId) {
-      setSelectedMatrizId(matrizes[0].id);
+    } else if (programas.length > 0 && !selectedMatrizId) {
+      setSelectedMatrizId(programas[0].id);
     }
-  }, [initialMatrizId, matrizes]);
+  }, [initialMatrizId, programas]);
 
   const selectedMatriz = useMemo(
-    () => matrizes.find((m) => m.id === selectedMatrizId),
-    [matrizes, selectedMatrizId]
+    () => programas.find((m) => m.id === selectedMatrizId),
+    [programas, selectedMatrizId]
   );
 
   const [loading, setLoading] = useState(false);
@@ -167,7 +167,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMatrizId) {
-      onShowToast('Selecione uma Matriz Curricular válida.', 'warning');
+      onShowToast('Selecione uma Programa Curricular válida.', 'warning');
       return;
     }
 
@@ -197,7 +197,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
       onShowToast(
         selectedComponente
           ? 'Componente Curricular alterado com sucesso!'
-          : 'Componente Curricular cadastrado na Matriz!',
+          : 'Componente Curricular cadastrado no Programa!',
         'success'
       );
       setModalMode(null);
@@ -224,7 +224,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
     iniciarProcessando();
     const res = await deleteComponenteCurricular(deleteCandidate.id);
     if (res.success) {
-      onShowToast(`Disciplina "${deleteCandidate.disciplinaNome}" removida da Matriz.`, 'info');
+      onShowToast(`Disciplina "${deleteCandidate.disciplinaNome}" removida do Programa.`, 'info');
         loadComponentes();
     } else {
       onShowToast(`Erro ao remover: ${res.error}`, 'warning');
@@ -387,7 +387,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
               <h2 className="text-base md:text-lg font-black text-white uppercase tracking-wide flex items-center space-x-2">
                 <BookOpen className="w-5 h-5 text-sky-300" />
                 <span>
-                  {modalMode === 'INCLUIR' && 'Vincular Nova Disciplina à Matriz'}
+                  {modalMode === 'INCLUIR' && 'Vincular Nova Disciplina à Programa'}
                   {modalMode === 'EDITAR' && `Alterar: ${selectedComponente?.disciplinaNome}`}
                   {modalMode === 'VISUALIZAR' && `Detalhes: ${selectedComponente?.disciplinaNome}`}
                 </span>
@@ -636,12 +636,12 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
-      {/* Matriz Selector Top Header */}
+      {/* Programa Selector Top Header */}
       <div className="bg-white p-5 rounded-2xl border border-sky-200 shadow-2xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <span className="text-[10px] font-black uppercase text-sky-800 tracking-wider">
-              📌 Seleção da Matriz Curricular Ativa
+              📌 Seleção do Programa Curricular Ativo
             </span>
             <h2 className="text-base font-black text-sky-950 uppercase flex items-center space-x-2">
               <BookOpen className="w-5 h-5 text-sky-700" />
@@ -656,7 +656,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
               className="px-3.5 py-2 rounded-xl bg-sky-50 text-sky-900 border border-sky-300 font-extrabold text-xs hover:bg-sky-100 transition-all cursor-pointer flex items-center space-x-1.5 self-start md:self-auto"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Ver Lista de Matrizes</span>
+              <span>Ver Lista de Programas</span>
             </button>
           )}
         </div>
@@ -664,14 +664,14 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-sky-50/70 p-4 rounded-xl border border-sky-100">
           <div className="md:col-span-2">
             <label className="block text-[11px] font-extrabold text-sky-900 mb-1">
-              Matriz Curricular Ativa no Sistema:
+              Programa Curricular Ativo no Sistema:
             </label>
             <select
               value={selectedMatrizId}
               onChange={(e) => setSelectedMatrizId(e.target.value)}
               className="w-full px-3.5 py-2.5 text-xs font-black uppercase border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-600"
             >
-              {matrizes.map((m) => (
+              {programas.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.nome} — {m.tipoEnsino} ({m.etapa})
                 </option>
@@ -833,7 +833,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
                 className="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs transition-all shadow-sm cursor-pointer flex items-center space-x-2"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Carregar Matriz Padrão BNCC</span>
+                <span>Carregar Programa Padrão BNCC</span>
               </button>
             )}
 
@@ -899,10 +899,10 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
           <div className="p-10 text-center space-y-3">
             <FileSpreadsheet className="w-10 h-10 text-slate-300 mx-auto" />
             <p className="text-xs font-black text-slate-700 uppercase">
-              Nenhuma disciplina cadastrada nesta Matriz
+              Nenhuma disciplina cadastrada nesta Programa
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Clique em <strong className="text-purple-800">"Carregar Matriz Padrão BNCC"</strong> para preencher com as 10 disciplinas oficiais (Língua Portuguesa, Matemática, Ciências, etc.) ou inclua disciplinas manualmente.
+              Clique em <strong className="text-purple-800">"Carregar Programa Padrão BNCC"</strong> para preencher com as 10 disciplinas oficiais (Língua Portuguesa, Matemática, Ciências, etc.) ou inclua disciplinas manualmente.
             </p>
           </div>
         ) : (

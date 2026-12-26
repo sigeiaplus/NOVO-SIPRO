@@ -329,11 +329,11 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     setError(null);
 
     if (!turma || !disciplinaAtual || !divisaoAtual) {
-      setError('Selecione turma, disciplina e divisão.');
+      setError('Selecione turma, disciplina e período.');
       return;
     }
     if (aulasDadas === 0) {
-      setError('Não há aula marcada como dada nesta divisão. Marque as aulas antes de lançar faltas.');
+      setError('Não há aula marcada como dada neste período. Marque as aulas antes de lançar faltas.');
       return;
     }
 
@@ -401,9 +401,9 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         <div className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 text-xs text-sky-950 flex items-start gap-3">
           <Lock className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
           <div>
-            <p className="font-black uppercase tracking-wider">Divisão fechada (registro administrativo)</p>
+            <p className="font-black uppercase tracking-wider">Período fechada (registro administrativo)</p>
             <p className="font-semibold mt-0.5">
-              A divisão "{divisaoAtual?.nome}" está fechada
+              A período "{divisaoAtual?.nome}" está fechada
               {fechamentoOficial.fechada && fechamentoOficial.fechadoEm
                 ? ` desde ${new Date(fechamentoOficial.fechadoEm).toLocaleString('pt-BR')}`
                 : ` (situação ${divisaoAtual?.situacao || 'não ativa'})`}.
@@ -419,7 +419,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
           <BookOpen className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Turma, Disciplina e Divisão
+            Turma, Disciplina e Período
           </h2>
         </div>
 
@@ -454,14 +454,14 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Trimestre / Divisão</label>
+            <label className="block text-xs font-extrabold text-sky-900 mb-1.5">Trimestre / Período</label>
             <select
               value={divisaoId}
               onChange={(e) => setDivisaoId(e.target.value)}
               disabled={divisoes.length === 0}
               className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
             >
-              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
+              {divisoes.length === 0 && <option value="">Sem períodos configuradas</option>}
               {divisoes.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.nome}
@@ -492,7 +492,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
             <Layers className="w-4 h-4 text-sky-200" />
             <h3 className="text-xs font-extrabold uppercase tracking-wider">
               Aulas existentes — {disciplinaAtual ? disciplinaAtual.nome : 'Disciplina'} —{' '}
-              {divisaoAtual?.nome ?? 'sem divisão'}
+              {divisaoAtual?.nome ?? 'sem período'}
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -530,7 +530,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           <CarregandoPadrao tela="aulas" className="my-6" />
         ) : aulas.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600 space-y-1">
-            <p>Nenhuma aula cadastrada para esta disciplina e divisão.</p>
+            <p>Nenhuma aula cadastrada para esta disciplina e período.</p>
             <p className="text-slate-500">
               As aulas são criadas em GERAR AULAS (distribuição semanal). Este painel não cria aulas.
             </p>

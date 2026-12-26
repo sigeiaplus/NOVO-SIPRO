@@ -42,7 +42,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
   onEditar,
 }) => {
 
-  // --- DIVISÕES VINDAS DO BANCO ---
+  // --- PERÍODOS VINDAS DO BANCO ---
   const [parametro, setParametro] = useState<ParametroAcademico | null>(null);
   const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
   const [selectedDivisaoId, setSelectedDivisaoId] = useState<string>('');
@@ -156,7 +156,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
     return () => { active = false; };
   }, [turma.id, turma.escolaId, divisaoAtual?.id]);
 
-  // Consolidação só é montada na visão por divisões, onde a média/nota final aparecem.
+  // Consolidação só é montada na visão por períodos, onde a média/nota final aparecem.
   useEffect(() => {
     let active = true;
     async function loadConsolidacao() {
@@ -231,25 +231,25 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         <div className="bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs text-rose-950 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <p className="font-black uppercase tracking-wider">Divisões acadêmicas não configuradas</p>
+            <p className="font-black uppercase tracking-wider">Períodos acadêmicos não configuradas</p>
             <p className="font-semibold leading-relaxed">{parametroError}</p>
           </div>
         </div>
       )}
 
-      {/* BLOCO 2: Divisão da Turma (por disciplina nao ha selecao: planilha direta) */}
+      {/* BLOCO 2: Período da Turma (por disciplina nao ha selecao: planilha direta) */}
       {!disciplinaSelecionada && (<div className="space-y-4">
         <div className="flex items-center space-x-2 border-b border-sky-100 pb-3">
           <Layers className="w-4 h-4 text-sky-700" />
           <h2 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">
-            Divisão da Turma & Período de Avaliação
+            Período da Turma & Período de Avaliação
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs items-center">
           <div>
             <label className="block text-xs font-extrabold text-sky-900 mb-1.5">
-              Selecione a Divisão da Turma:
+              Selecione o Período da Turma:
             </label>
             <select
               value={selectedDivisaoId}
@@ -257,7 +257,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               disabled={divisoes.length === 0}
               className="w-full px-4 py-2.5 text-xs font-bold border border-sky-300 rounded-xl bg-white text-sky-950 focus:ring-2 focus:ring-sky-500 shadow-2xs disabled:bg-slate-100"
             >
-              {divisoes.length === 0 && <option value="">Sem divisões configuradas</option>}
+              {divisoes.length === 0 && <option value="">Sem períodos configuradas</option>}
               {divisoes.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.nome}{d.recuperacaoFinal ? ' (recuperação)' : ''}
@@ -269,7 +269,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-3.5 flex items-start space-x-3">
             <Info className="w-5 h-5 text-sky-700 shrink-0 mt-0.5" />
             <div>
-              <p className="font-extrabold text-sky-950 text-xs">Informações da Divisão</p>
+              <p className="font-extrabold text-sky-950 text-xs">Informações do Período</p>
               {divisaoAtual ? (
                 <div className="text-xs font-bold text-sky-800 mt-0.5 space-y-0.5">
                   <p>
@@ -281,7 +281,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
                   </p>
                 </div>
               ) : (
-                <p className="text-xs font-bold text-sky-800 mt-0.5">Nenhuma divisão ativa configurada</p>
+                <p className="text-xs font-bold text-sky-800 mt-0.5">Nenhum período ativa configurada</p>
               )}
             </div>
           </div>
@@ -383,12 +383,12 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
         <CarregandoPadrao tela="notas e frequência" className="my-6" />
       ) : (
         /* Planilha: aluno, Sit. L e por disciplina SF | Nota | Falta | TOTAL.
-           SF vale só para a divisão selecionada; TOTAL é o ano inteiro. */
+           SF vale só para a período selecionado; TOTAL é o ano inteiro. */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
           <div className="p-4 bg-[#0c326f] text-white flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-extrabold uppercase tracking-wider">
-                Alunos enturmados — {divisaoAtual?.nome ?? 'sem divisão'}{disciplinaSelecionada ? ` · ${disciplinaSelecionada.nome}` : ''}
+                Alunos enturmados — {divisaoAtual?.nome ?? 'sem período'}{disciplinaSelecionada ? ` · ${disciplinaSelecionada.nome}` : ''}
               </h3>
               <p className="text-[11px] text-sky-200">Total de alunos na turma: <span className="font-extrabold text-white">{displayStudents.length}</span></p>
             </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, AlertCircle, Lock, Clock, ArrowLeft, Save, X, Calendar } from 'lucide-react';
+import { Search, Plus, Eye, Edit3, Trash2, Layers, CheckCircle2, AlertCircle, Lock, Clock, ArrowLeft, Save, X } from 'lucide-react';
 import { Divisao, TipoDivisao } from '../../types/matrizCurricular';
 import { School, SiproUser } from '../../types/student';
 import { saveDivisao, deleteDivisao } from '../../lib/matrizCurricularApi';
@@ -28,8 +28,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const [formNome, setFormNome] = useState('');
   const [formTipo, setFormTipo] = useState<TipoDivisao>('Trimestral');
   const [formOrdem, setFormOrdem] = useState<number>(1);
-  const [formDataInicio, setFormDataInicio] = useState<string>('');
-  const [formDataFim, setFormDataFim] = useState<string>('');
   const [formRecuperacaoFinal, setFormRecuperacaoFinal] = useState<boolean>(false);
   const [formConceitoFinal, setFormConceitoFinal] = useState<boolean>(false);
   const [formConsiderarMaiorNota, setFormConsiderarMaiorNota] = useState<boolean>(false);
@@ -61,7 +59,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
     const resposta = await confirmarAcao({
-      mensagem: `Deseja excluir ${selectedIds.length} Divisão(ões) selecionado(s)?`,
+      mensagem: `Deseja excluir ${selectedIds.length} Período(s) selecionado(s)?`,
       variante: 'vermelho',
       rotuloConfirmar: 'Excluir definitivamente',
     });
@@ -82,7 +80,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
     if (failCount > 0) {
       onShowToast(`${successCount} excluído(s). ${failCount} não puderam ser excluídos pois possuem vínculo.`, 'warning');
     } else {
-      onShowToast(`${successCount} Divisão(ões) excluída(s) com sucesso.`, 'success');
+      onShowToast(`${successCount} Período(s) excluída(s) com sucesso.`, 'success');
     }
   };
 
@@ -94,8 +92,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       setFormNome(item.nome);
       setFormTipo(item.tipo);
       setFormOrdem(item.ordem);
-      setFormDataInicio(item.dataInicio || '');
-      setFormDataFim(item.dataFim || '');
       setFormRecuperacaoFinal(item.recuperacaoFinal);
       setFormConceitoFinal(item.conceitoFinal);
       setFormConsiderarMaiorNota(item.considerarMaiorNota);
@@ -106,22 +102,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       setFormTipo('Trimestral');
       setFormOrdem(nextOrdem);
       
-      // Datas padrão sugeridas conforme a ordem do trimestre
-      const anoBase = anoLetivo || new Date().getFullYear();
-      if (nextOrdem === 1) {
-        setFormDataInicio(`${anoBase}-02-01`);
-        setFormDataFim(`${anoBase}-05-31`);
-      } else if (nextOrdem === 2) {
-        setFormDataInicio(`${anoBase}-06-01`);
-        setFormDataFim(`${anoBase}-08-31`);
-      } else if (nextOrdem === 3) {
-        setFormDataInicio(`${anoBase}-09-01`);
-        setFormDataFim(`${anoBase}-12-20`);
-      } else {
-        setFormDataInicio('');
-        setFormDataFim('');
-      }
-
       setFormRecuperacaoFinal(false);
       setFormConceitoFinal(false);
       setFormConsiderarMaiorNota(false);
@@ -132,7 +112,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNome.trim()) {
-      onShowToast('Preencha o Nome da Divisão.', 'warning');
+      onShowToast('Preencha o Nome do Período.', 'warning');
       return;
     }
 
@@ -143,8 +123,9 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       nome: formNome.trim().toUpperCase(),
       tipo: formTipo,
       ordem: Number(formOrdem),
-      dataInicio: formDataInicio || undefined,
-      dataFim: formDataFim || undefined,
+      // Datas do período só são editadas nos Parâmetros; aqui preserva.
+      dataInicio: selectedItem?.dataInicio,
+      dataFim: selectedItem?.dataFim,
       recuperacaoFinal: formRecuperacaoFinal,
       conceitoFinal: formConceitoFinal,
       considerarMaiorNota: formConsiderarMaiorNota,
@@ -156,7 +137,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
       onShowToast(`Erro ao salvar: ${res.error}`, 'warning');
     } else {
       onShowToast(
-        selectedItem ? 'Divisão alterada com sucesso!' : 'Nova Divisão incluída com sucesso!',
+        selectedItem ? 'Período alterado com sucesso!' : 'Novo Período incluído com sucesso!',
         'success'
       );
       setModalMode(null);
@@ -166,7 +147,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
   const pedirExclusao = async (item: Divisao) => {
     const resposta = await confirmarAcao({
-      mensagem: `Deseja excluir a Divisão "${item.nome}"?`,
+      mensagem: `Deseja excluir o Período "${item.nome}"?`,
       variante: 'vermelho',
       rotuloConfirmar: 'Excluir definitivamente',
     });
@@ -177,9 +158,9 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
     iniciarProcessando();
     const res = await deleteDivisao(deleteCandidate.id);
     if (!res.success) {
-      onShowToast(res.error || 'Não foi possível excluir esta Divisão.', 'warning');
+      onShowToast(res.error || 'Não foi possível excluir este Período.', 'warning');
     } else {
-      onShowToast(`Divisão "${deleteCandidate.nome}" excluída com sucesso.`, 'info');
+      onShowToast(`Período "${deleteCandidate.nome}" excluída com sucesso.`, 'info');
       onRefresh();
     }
   };
@@ -207,9 +188,9 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
               <h2 className="text-base md:text-lg font-black text-white uppercase tracking-wide flex items-center space-x-2">
                 <Layers className="w-5 h-5 text-sky-300" />
                 <span>
-                  {modalMode === 'INCLUIR' && 'Incluir Nova Divisão'}
-                  {modalMode === 'EDITAR' && `Alterar Divisão: ${selectedItem?.nome || ''}`}
-                  {modalMode === 'VISUALIZAR' && `Detalhes da Divisão: ${selectedItem?.nome || ''}`}
+                  {modalMode === 'INCLUIR' && 'Incluir Novo Período'}
+                  {modalMode === 'EDITAR' && `Alterar Período: ${selectedItem?.nome || ''}`}
+                  {modalMode === 'VISUALIZAR' && `Detalhes do Período: ${selectedItem?.nome || ''}`}
                 </span>
               </h2>
             </div>
@@ -231,7 +212,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition-all shadow-sm cursor-pointer flex items-center space-x-2"
               >
                 <Save className="w-4 h-4" />
-                <span>Salvar Divisão</span>
+                <span>Salvar Período</span>
               </button>
             )}
           </div>
@@ -242,13 +223,13 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
           <div className="bg-sky-50/50 p-5 rounded-2xl border border-sky-100 space-y-4">
             <h3 className="text-xs font-black uppercase tracking-wider text-sky-900 border-b border-sky-200/80 pb-2 flex items-center space-x-2">
               <Layers className="w-4 h-4 text-sky-700" />
-              <span>Identificação da Divisão Acadêmica</span>
+              <span>Identificação do Período Acadêmica</span>
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2">
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Nome da Divisão <span className="text-rose-600">*</span>
+                  Nome do Período <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -263,7 +244,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
               <div>
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Tipo da Divisão <span className="text-rose-600">*</span>
+                  Tipo do Período <span className="text-rose-600">*</span>
                 </label>
                 <select
                   disabled={modalMode === 'VISUALIZAR'}
@@ -282,7 +263,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Ordem da Divisão</label>
+                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Ordem do Período</label>
                 <input
                   type="number"
                   disabled={modalMode === 'VISUALIZAR'}
@@ -295,42 +276,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
 
             </div>
 
-            {/* CAMPOS DE DATAS DE INÍCIO E FIM DA DIVISÃO / TRIMESTRE */}
-            <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="font-extrabold text-amber-950 text-xs uppercase tracking-wider flex items-center space-x-2">
-                  <Calendar className="w-4 h-4 text-amber-700" />
-                  <span>Vigência / Calendário do Trimestre (Início e Fim)</span>
-                </p>
-                <span className="text-[10px] text-amber-800 font-medium">Auto-cálculo de aulas/notas</span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                    Data de Início <span className="text-amber-700">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    disabled={modalMode === 'VISUALIZAR'}
-                    value={formDataInicio}
-                    onChange={(e) => setFormDataInicio(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                    Data de Fim <span className="text-amber-700">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    disabled={modalMode === 'VISUALIZAR'}
-                    value={formDataFim}
-                    onChange={(e) => setFormDataFim(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-bold bg-white"
-                  />
-                </div>
-              </div>
-            </div>
           </div>
 
           <div className="space-y-3 p-5 bg-sky-50/70 border border-sky-200 rounded-2xl">
@@ -350,7 +295,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                 />
                 <div>
                   <span className="font-bold text-slate-800 block">Recuperação Final</span>
-                  <span className="text-[10px] text-slate-500">Divisão de recuperação extraordinária</span>
+                  <span className="text-[10px] text-slate-500">Período de recuperação extraordinária</span>
                 </div>
               </label>
 
@@ -427,7 +372,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
           <div className="flex items-center space-x-2">
             <Layers className="w-5 h-5 text-sky-700" />
             <h2 className="text-sm font-black text-sky-950 uppercase tracking-wider">
-              2. Pesquisar Divisões
+              2. Pesquisar Períodos
             </h2>
           </div>
           <button
@@ -435,13 +380,13 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             className="inline-flex items-center justify-center space-x-2 px-3.5 py-2 rounded-xl bg-sky-700 text-white font-extrabold text-xs hover:bg-sky-800 transition-all shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>INCLUIR NOVA DIVISÃO</span>
+            <span>INCLUIR NOVO PERÍODO</span>
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Descrição / Nome da Divisão</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Descrição / Nome do Período</label>
             <div className="relative">
               <input
                 type="text"
@@ -455,7 +400,7 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Tipo da Divisão</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Tipo do Período</label>
             <select
               value={filterTipo}
               onChange={(e) => setFilterTipo(e.target.value)}
@@ -515,10 +460,9 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                     className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                   />
                 </th>
-                <th className="py-2.5 px-3">Nome da Divisão</th>
+                <th className="py-2.5 px-3">Nome do Período</th>
                 <th className="py-2.5 px-3">Tipo</th>
                 <th className="py-2.5 px-3 text-center">Ordem</th>
-                <th className="py-2.5 px-3 text-center">Início / Fim (Vigência)</th>
                 <th className="py-2.5 px-3 text-center">Rec. Final</th>
                 <th className="py-2.5 px-3 text-center">Conceito Final</th>
                 <th className="py-2.5 px-3 text-center">Maior Nota</th>
@@ -528,8 +472,8 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
             <tbody className="divide-y divide-slate-200 font-medium">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhuma divisão encontrada.
+                  <td colSpan={8} className="py-8 text-center text-slate-400 font-bold">
+                    Nenhum período encontrada.
                   </td>
                 </tr>
               ) : (
@@ -553,20 +497,6 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
                       <td className="py-2.5 px-3 font-bold text-sky-950">{item.nome}</td>
                       <td className="py-2.5 px-3 text-slate-700">{item.tipo}</td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-sky-900">{item.ordem}</td>
-                      <td className="py-2.5 px-3 text-center text-xs">
-                        {item.dataInicio || item.dataFim ? (
-                          <span className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-medium text-[11px]">
-                            <Calendar className="w-3 h-3 text-amber-700 shrink-0" />
-                            <span>
-                              {item.dataInicio ? item.dataInicio.split('-').reverse().join('/') : '?'}
-                              {' à '}
-                              {item.dataFim ? item.dataFim.split('-').reverse().join('/') : '?'}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 font-normal italic text-[11px]">Não informada</span>
-                        )}
-                      </td>
                     <td className="py-2.5 px-3 text-center">
                       <span className={`font-bold ${item.recuperacaoFinal ? 'text-amber-700' : 'text-slate-400'}`}>
                         {item.recuperacaoFinal ? 'Sim' : 'Não'}

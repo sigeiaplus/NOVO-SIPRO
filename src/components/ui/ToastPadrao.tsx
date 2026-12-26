@@ -74,7 +74,7 @@ interface ConfirmacaoPendente {
 }
 
 // Botões que salvam/editam de verdade nas telas aprovadas.
-const BOTAO_SALVAR = /(salvar|gravar|registrar|confirmar e|confirmar matrícula|confirmar enturma|confirmar encerramento|confirmar fechamento|confirmar reabertura|confirmar cancelamento|confirmar import|confirmar para|atualizar matrículas|importar matrículas|fechar divisão|reabrir divisão|gerar aulas|criar reposição|aplicar título|confirmar averbação|confirmar vinculação)/i;
+const BOTAO_SALVAR = /(salvar|gravar|registrar|confirmar e|confirmar matrícula|confirmar enturma|confirmar encerramento|confirmar fechamento|confirmar reabertura|confirmar cancelamento|confirmar import|confirmar para|atualizar matrículas|importar matrículas|fechar divisão|reabrir divisão|fechar período|reabrir período|fechar todas|gerar aulas|criar reposição|aplicar título|confirmar averbação|confirmar vinculação)/i;
 // Nunca interceptar: exclusão já tem confirmação própria, e estes só abrem tela/card.
 const BOTAO_IGNORAR = /(exclu|apagar|remover|confirmar inclusão|confirmar alteração|filtrar|pesquisar|ver todos|limpar)/i;
 

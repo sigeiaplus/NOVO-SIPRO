@@ -27,7 +27,7 @@ const modulos = [
   },
   {
     Icon: LayoutGrid,
-    titulo: 'Matriz Curricular',
+    titulo: 'Programa Curricular',
     texto:
       'Estrutura das disciplinas, cargas horárias e configurações acadêmicas que orientam o ano letivo de cada escola.',
   },
@@ -35,7 +35,7 @@ const modulos = [
     Icon: ClipboardCheck,
     titulo: 'Avaliações e Frequência',
     texto:
-      'Registro de aulas, chamadas, notas e faltas por turma, disciplina e divisão, com fechamento organizado por período.',
+      'Registro de aulas, chamadas, notas e faltas por turma, disciplina e período, com fechamento organizado por período.',
   },
   {
     Icon: CalendarClock,
@@ -165,7 +165,7 @@ export const LandingPage: React.FC = () => (
             </h1>
 
             <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-700">
-              O <strong className="text-[#08234d]">SIREDE</strong> organiza matrículas, turmas, matriz
+              O <strong className="text-[#08234d]">SIREDE</strong> organiza matrículas, turmas, programa
               curricular, avaliações, frequência, horários, transporte e relatórios da secretaria em um
               só lugar, com os dados da rede centralizados e o acesso controlado por perfil.
             </p>
@@ -221,7 +221,7 @@ export const LandingPage: React.FC = () => (
               <div className="mt-8 grid grid-cols-2 gap-3">
                 {[
                   { Icon: Users, rotulo: 'Matrículas' },
-                  { Icon: BookOpenCheck, rotulo: 'Matriz Curricular' },
+                  { Icon: BookOpenCheck, rotulo: 'Programa Curricular' },
                   { Icon: ClipboardCheck, rotulo: 'Avaliações' },
                   { Icon: Bus, rotulo: 'Transporte' },
                 ].map(({ Icon, rotulo }) => (

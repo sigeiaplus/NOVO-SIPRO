@@ -85,7 +85,7 @@ function descreverTipo(tipo?: string | null): string {
 
 /**
  * Lê o calendário escolar da escola (inclui registos globais, escola_id nulo)
- * e o período letivo da turma.
+ * e o ano letivo da turma.
  */
 export async function fetchCalendarioLetivo(params: {
   escolaId: string | null;
@@ -140,7 +140,7 @@ export async function fetchCalendarioLetivo(params: {
   if (periodoRes.error) {
     return {
       data: vazio,
-      error: 'Erro ao consultar o período letivo. Tente novamente.',
+      error: 'Erro ao consultar o ano letivo. Tente novamente.',
     };
   }
 
@@ -164,7 +164,7 @@ export async function fetchCalendarioLetivo(params: {
     };
   } else {
     avisos.push(
-      'A turma não tem período letivo vinculado em "turmas.periodo_letivo_id". ' +
+      'A turma não tem ano letivo vinculado em "turmas.periodo_letivo_id". ' +
         'Só o calendário escolar foi usado na validação.'
     );
   }
@@ -226,10 +226,10 @@ export function motivoNaoLetivo(
 
   const periodo = calendario?.periodo ?? null;
   if (periodo?.inicio && iso < periodo.inicio) {
-    return `Fora do período letivo "${periodo.nome}" (início ${periodo.inicio}).`;
+    return `Fora do ano letivo "${periodo.nome}" (início ${periodo.inicio}).`;
   }
   if (periodo?.fim && iso > periodo.fim) {
-    return `Fora do período letivo "${periodo.nome}" (fim ${periodo.fim}).`;
+    return `Fora do ano letivo "${periodo.nome}" (fim ${periodo.fim}).`;
   }
   return null;
 }

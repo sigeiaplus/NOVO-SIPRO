@@ -65,7 +65,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
   const handleBatchDelete = async () => {
     if (selectedIds.length === 0) return;
     const resposta = await confirmarAcao({
-      mensagem: `Deseja excluir ${selectedIds.length} Período(s) Letivo(s) selecionado(s)?`,
+      mensagem: `Deseja excluir ${selectedIds.length} Ano(s) Letivo(s) selecionado(s)?`,
       variante: 'vermelho',
       rotuloConfirmar: 'Excluir definitivamente',
     });
@@ -86,14 +86,14 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
     if (failCount > 0) {
       onShowToast(`${successCount} excluído(s). ${failCount} não puderam ser excluídos pois possuem vínculo.`, 'warning');
     } else {
-      onShowToast(`${successCount} Período(s) Letivo(s) excluído(s) com sucesso.`, 'success');
+      onShowToast(`${successCount} Ano(s) Letivo(s) excluído(s) com sucesso.`, 'success');
     }
   };
 
   const handleBatchStatus = async (newStatus: 'Ativo' | 'Inativo') => {
     if (selectedIds.length === 0) return;
     const resposta = await confirmarAcao({
-      mensagem: `Deseja alterar ${selectedIds.length} Período(s) Letivo(s) selecionado(s) para ${newStatus}?`,
+      mensagem: `Deseja alterar ${selectedIds.length} Ano(s) Letivo(s) selecionado(s) para ${newStatus}?`,
     });
     if (!resposta.confirmado) return;
     iniciarProcessando();
@@ -130,7 +130,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNome.trim()) {
-      onShowToast('Preencha o Nome do Período Letivo.', 'warning');
+      onShowToast('Preencha o Nome do Ano Letivo.', 'warning');
       return;
     }
 
@@ -149,7 +149,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
       onShowToast(`Erro ao salvar: ${res.error}`, 'warning');
     } else {
       onShowToast(
-        selectedItem ? 'Período Letivo alterado com sucesso!' : 'Novo Período Letivo cadastrado!',
+        selectedItem ? 'Ano Letivo alterado com sucesso!' : 'Novo Ano Letivo cadastrado!',
         'success'
       );
       setModalMode(null);
@@ -160,7 +160,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
 
   const pedirExclusao = async (item: PeriodoLetivo) => {
     const resposta = await confirmarAcao({
-      mensagem: `Deseja excluir o Período Letivo "${item.nome}"?`,
+      mensagem: `Deseja excluir o Ano Letivo "${item.nome}"?`,
       variante: 'vermelho',
       rotuloConfirmar: 'Excluir definitivamente',
     });
@@ -171,16 +171,16 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
     iniciarProcessando();
     const res = await deletePeriodoLetivo(deleteCandidate.id);
     if (!res.success) {
-      onShowToast(res.error || 'Erro ao excluir período letivo.', 'warning');
+      onShowToast(res.error || 'Erro ao excluir ano letivo.', 'warning');
     } else {
-      onShowToast(`Período Letivo "${deleteCandidate.nome}" excluído com sucesso.`, 'info');
+      onShowToast(`Ano Letivo "${deleteCandidate.nome}" excluído com sucesso.`, 'info');
       onRefresh();
     }
   };
 
   const pedirSituacao = async (item: PeriodoLetivo) => {
     const resposta = await confirmarAcao({
-      mensagem: `Deseja alterar a situação do Período Letivo "${item.nome}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
+      mensagem: `Deseja alterar a situação do Ano Letivo "${item.nome}" para ${item.situacao === 'Ativo' ? 'INATIVO' : 'ATIVO'}?`,
     });
     if (resposta.confirmado) await handleToggleStatus(item);
   };
@@ -193,7 +193,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
       situacao: nextSit,
     };
     await savePeriodoLetivo(updated, activeSchool?.id);
-    onShowToast(`Período Letivo "${statusCandidate.nome}" agora está ${nextSit}.`, 'info');
+    onShowToast(`Ano Letivo "${statusCandidate.nome}" agora está ${nextSit}.`, 'info');
     onRefresh();
   };
 
@@ -220,9 +220,9 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
               <h2 className="text-base md:text-lg font-black text-white uppercase tracking-wide flex items-center space-x-2">
                 <Calendar className="w-5 h-5 text-sky-300" />
                 <span>
-                  {modalMode === 'INCLUIR' && 'Incluir Período Letivo'}
-                  {modalMode === 'EDITAR' && `Alterar Período Letivo: ${selectedItem?.nome || ''}`}
-                  {modalMode === 'VISUALIZAR' && `Detalhes do Período Letivo: ${selectedItem?.nome || ''}`}
+                  {modalMode === 'INCLUIR' && 'Incluir Ano Letivo'}
+                  {modalMode === 'EDITAR' && `Alterar Ano Letivo: ${selectedItem?.nome || ''}`}
+                  {modalMode === 'VISUALIZAR' && `Detalhes do Ano Letivo: ${selectedItem?.nome || ''}`}
                 </span>
               </h2>
             </div>
@@ -255,13 +255,13 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
           <div className="bg-sky-50/50 p-5 rounded-2xl border border-sky-100 space-y-4">
             <h3 className="text-xs font-black uppercase tracking-wider text-sky-900 border-b border-sky-200/80 pb-2 flex items-center space-x-2">
               <Calendar className="w-4 h-4 text-sky-700" />
-              <span>Dados Principais do Período Letivo</span>
+              <span>Dados Principais do Ano Letivo</span>
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2">
                 <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-                  Nome do Período Letivo <span className="text-rose-600">*</span>
+                  Nome do Ano Letivo <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="text"
@@ -373,7 +373,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
           <div className="flex items-center space-x-2">
             <Calendar className="w-5 h-5 text-sky-700" />
             <h2 className="text-sm font-black text-sky-950 uppercase tracking-wider">
-              1. Pesquisar Períodos Letivos
+              1. Pesquisar Anos Letivos
             </h2>
           </div>
           <button
@@ -495,7 +495,7 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhum período letivo encontrado com os filtros aplicados.
+                    Nenhum ano letivo encontrado com os filtros aplicados.
                   </td>
                 </tr>
               ) : (

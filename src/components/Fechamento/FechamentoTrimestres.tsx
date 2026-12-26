@@ -42,7 +42,7 @@ interface Props {
 }
 
 const MENSAGEM_PENDENCIA =
-  'Existem pendências nesta divisão, mas elas não impedem o fechamento. Confira os indicadores de Aulas e Notas.';
+  'Existem pendências neste período, mas elas não impedem o fechamento. Confira os indicadores de Aulas e Notas.';
 
 const formatarDataHora = (valor?: string | null) => {
   if (!valor) return '—';
@@ -112,7 +112,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
 
   // Duas telas, igual Aulas: 1) turmas em cards 2) função da turma.
   // Vindo do Resolver do Encerramento geral, já abre na turma/disciplina
-  // da pendência (ex.: divisão ainda não fechada).
+  // da pendência (ex.: período ainda não fechada).
   const [contextoPendencia] = useState(() =>
     consumirContextoPendenciaEncerramentoGeral('fechamento-trimestres'));
   const [expandidaTurmaId, setExpandidaTurmaId] = useState<string | null>(
@@ -224,13 +224,13 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   // Processando → Sucesso/Erro. Sem o card antigo de confirmação.
   const abrirFechar = async (td: TurmaDisciplinaEscola, divisao: Divisao) => {
     if (!podeFechar) {
-      onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
+      onShowToast('Seu perfil não tem permissão para fechar períodos.', 'warning');
       return;
     }
     let dataOficial = divisao.dataFim || hojeISO();
     for (;;) {
       const resposta = await confirmarAcao({
-        mensagem: `Deseja fechar a divisão "${divisao.nome}" de ${td.disciplinaNome || 'disciplina'} (${td.turmaNome})?`,
+        mensagem: `Deseja fechar a período "${divisao.nome}" de ${td.disciplinaNome || 'disciplina'} (${td.turmaNome})?`,
         variante: 'vermelho',
         rotuloConfirmar: 'Confirmar fechamento',
         campoData: { rotulo: 'Data de fechamento', valorInicial: dataOficial },
@@ -243,7 +243,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       }
       if (dataOficial > hojeISO()) {
         const futura = await confirmarAcao({
-          mensagem: 'Você selecionou uma data futura para o fechamento desta divisão. Deseja continuar?',
+          mensagem: 'Você selecionou uma data futura para o fechamento deste período. Deseja continuar?',
           variante: 'vermelho',
           rotuloConfirmar: 'Confirmar data futura',
         });
@@ -256,12 +256,12 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     if (!res.success) {
       const motivos = res.pendencias?.[0]?.motivos?.join('; ');
       onShowToast(
-        `${res.error || 'Não foi possível fechar a divisão.'}${motivos ? ` ${motivos}` : ''}`,
+        `${res.error || 'Não foi possível fechar a período.'}${motivos ? ` ${motivos}` : ''}`,
         'warning'
       );
       return;
     }
-    // Fechou: faltas pendentes da divisão vão para as chamadas/SIDEGE,
+    // Fechou: faltas pendentes do período vão para as chamadas/SIDEGE,
     // cruzando com o que o professor já gravou, sem duplicar.
     const aplicadas = await aplicarFaltasPendentes({
       escolaId: activeSchool.id,
@@ -271,7 +271,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     });
     onShowToast(
       (res.turmas > 0
-        ? `Divisão "${divisao.nome}" fechada para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
+        ? `Período "${divisao.nome}" fechada para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
         : 'Esta combinação já estava fechada.') +
         (aplicadas.aplicadas > 0 ? ` Faltas pendentes aplicadas: ${aplicadas.aplicadas}.` : '') +
         (!aplicadas.success ? ` Faltas pendentes não aplicadas: ${aplicadas.error}` : ''),
@@ -280,7 +280,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     await carregar();
   };
 
-  // Fechar todas de uma vez: turma + divisão escolhidas, só as disciplinas
+  // Fechar todas de uma vez: turma + período escolhidas, só as disciplinas
   // abertas, no mesmo Atenção vermelho com data do fechamento individual.
   const abrirFecharTodas = async (
     turma: { id: string; nome: string },
@@ -289,7 +289,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
     const divisao = divisoes.find((d) => d.id === divisaoLoteId) || divisoes[0];
     if (!divisao) return;
     if (!podeFechar) {
-      onShowToast('Seu perfil não tem permissão para fechar divisões.', 'warning');
+      onShowToast('Seu perfil não tem permissão para fechar períodos.', 'warning');
       return;
     }
     const abertas = disciplinas.filter((td) => !combinacaoFechada(fechamentos, td.id, divisao));
@@ -353,7 +353,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
       };
     }
 
-    // Fechou alguma: faltas pendentes da divisão vão para as chamadas/SIDEGE
+    // Fechou alguma: faltas pendentes do período vão para as chamadas/SIDEGE
     // uma vez só, cruzando com o que o professor já gravou, sem duplicar.
     let textoFaltas = '';
     let faltasOk = true;
@@ -411,23 +411,23 @@ export const FechamentoTrimestres: React.FC<Props> = ({
 
   const abrirReabrir = async (td: TurmaDisciplinaEscola, divisao: Divisao) => {
     if (!podeReabrir) {
-      onShowToast('Faça login com um usuário autorizado do SIREDE para reabrir uma divisão.', 'warning');
+      onShowToast('Faça login com um usuário autorizado do SIREDE para reabrir um período.', 'warning');
       return;
     }
     const resposta = await confirmarAcao({
-      mensagem: `Deseja reabrir a divisão "${divisao.nome}" de ${td.disciplinaNome || 'disciplina'} (${td.turmaNome})?`,
+      mensagem: `Deseja reabrir a período "${divisao.nome}" de ${td.disciplinaNome || 'disciplina'} (${td.turmaNome})?`,
       rotuloConfirmar: 'Confirmar reabertura',
     });
     if (!resposta.confirmado) return;
     iniciarProcessando();
     const res = await reabrirDivisaoTurmaDisciplina(divisao, td.id, currentUser?.id, activeSchool.id);
     if (!res.success) {
-      onShowToast(res.error || 'Não foi possível reabrir a divisão.', 'warning');
+      onShowToast(res.error || 'Não foi possível reabrir a período.', 'warning');
       return;
     }
     onShowToast(
       res.turmas > 0
-        ? `Divisão "${divisao.nome}" reaberta para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
+        ? `Período "${divisao.nome}" reaberta para ${td.disciplinaNome || 'a disciplina'} (${td.turmaNome}).`
         : 'Nenhum fechamento ativo foi encontrado para reabrir.',
       'success'
     );
@@ -452,9 +452,9 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               Gestão Acadêmica SIREDE
             </span>
           </div>
-          <h1 className="text-xl font-black tracking-tight">Fechamento de Divisão</h1>
+          <h1 className="text-xl font-black tracking-tight">Fechamento de Período</h1>
           <p className="text-xs text-sky-200 max-w-3xl">
-            O fechamento vale somente para a combinação turma + disciplina + divisão e é um
+            O fechamento vale somente para a combinação turma + disciplina + período e é um
             registro administrativo: não bloqueia a edição de notas e faltas. As notas finais
             continuam sendo calculadas e atualizadas automaticamente.
           </p>
@@ -476,7 +476,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
         <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <p className="font-semibold leading-relaxed">
           Selecione uma turma ativa e clique no ícone de fechamento para ver suas disciplinas e
-          divisões. Pendências de aulas ou notas são apenas informativas e não impedem o
+          períodos. Pendências de aulas ou notas são apenas informativas e não impedem o
           fechamento. Reabrir preserva o histórico e o registro do fechamento.
         </p>
       </div>
@@ -539,7 +539,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
               <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Trocar de turma
             </button>
             <h2 className="text-base font-black text-sky-950">{turma?.nome || 'Turma'}</h2>
-            <p className="text-[11px] font-semibold text-slate-500">Clique numa disciplina para ver as divisões. O número é fechadas/total.</p>
+            <p className="text-[11px] font-semibold text-slate-500">Clique numa disciplina para ver os períodos. O número é fechadas/total.</p>
           </div>
           <span className="text-[11px] font-extrabold bg-sky-100 text-sky-900 px-3 py-1.5 rounded-full">{disciplinas.length} disciplina(s)</span>
         </div>
@@ -548,13 +548,13 @@ export const FechamentoTrimestres: React.FC<Props> = ({
             <div>
               <h3 className="text-sm font-black text-sky-950">Fechar todas de uma vez</h3>
               <p className="text-[11px] font-semibold text-slate-500">
-                Escolha a divisão e feche todas as disciplinas desta turma nela.
+                Escolha a período e feche todas as disciplinas desta turma nela.
                 As já fechadas não são duplicadas.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-3 sm:items-end">
               <CustomSelect
-                label="Divisão"
+                label="Período"
                 value={divisaoLote.id}
                 onChange={setDivisaoLoteId}
                 options={divisoes.map((d) => {
@@ -576,10 +576,10 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                 disabled={!podeFechar || abertasLote.length === 0}
                 title={
                   !podeFechar
-                    ? 'Seu perfil não tem permissão para fechar divisões'
+                    ? 'Seu perfil não tem permissão para fechar períodos'
                     : abertasLote.length === 0
-                      ? 'Todas as disciplinas já estão fechadas nesta divisão'
-                      : 'Fechar todas as disciplinas abertas nesta divisão'
+                      ? 'Todas as disciplinas já estão fechadas neste período'
+                      : 'Fechar todas as disciplinas abertas neste período'
                 }
                 className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-800 text-white text-xs font-extrabold hover:bg-sky-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -757,7 +757,7 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                         }
                                         className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold hover:bg-emerald-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                       >
-                                        <Unlock className="w-4 h-4" /> Reabrir divisão
+                                        <Unlock className="w-4 h-4" /> Reabrir período
                                       </button>
                                     ) : (
                                       <button
@@ -766,12 +766,12 @@ export const FechamentoTrimestres: React.FC<Props> = ({
                                         disabled={!podeFechar}
                                         title={
                                           pendente
-                                            ? 'Fechar divisão mesmo com pendências de aulas ou notas'
-                                            : 'Fechar divisão'
+                                            ? 'Fechar período mesmo com pendências de aulas ou notas'
+                                            : 'Fechar período'
                                         }
                                         className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-sky-800 text-white text-xs font-extrabold hover:bg-sky-900 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                       >
-                                        <Lock className="w-4 h-4" /> Fechar divisão
+                                        <Lock className="w-4 h-4" /> Fechar período
                                       </button>
                                     )}
                                   </div>

@@ -14,7 +14,7 @@ import {
   GraduationCap,
   Layers3,
   ListChecks,
-  Network,
+  ShieldCheck,
   Search,
   Settings,
   Users,
@@ -23,7 +23,7 @@ import {
 /**
  * Tela de serviços de um módulo principal.
  *
- * O menu lateral só tem os módulos (Início, Matriz Curricular, Alunos,
+ * O menu lateral só tem os módulos (Início, Programa Curricular, Alunos,
  * Pedagógico, Escola e Secretaria). Ao clicar num módulo, abre esta tela com
  * cards clicáveis: ícone, nome e uma linha do que cada um faz. Sem botão dentro do
  * card — o card inteiro clica e navega.
@@ -44,10 +44,10 @@ interface ModuloInfo {
 
 export const MODULOS: Record<string, ModuloInfo> = {
   'modulo-matriz': {
-    titulo: 'Matriz Curricular',
+    titulo: 'Programa Curricular',
     servicos: [
       {
-        titulo: 'Período Letivo',
+        titulo: 'Ano Letivo',
         descricao: 'Anos letivos, datas de início e término.',
         view: 'matriz-periodo',
         icon: CalendarDays,
@@ -59,26 +59,26 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: CalendarCheck2,
       },
       {
-        titulo: 'Divisões',
-        descricao: 'Trimestres e demais divisões do ano letivo.',
+        titulo: 'Períodos',
+        descricao: 'Trimestres e demais períodos do ano letivo.',
         view: 'matriz-divisao',
         icon: ListChecks,
       },
       {
         titulo: 'Parâmetros',
-        descricao: 'Regras da matriz: média, frequência mínima e afins.',
+        descricao: 'Regras do programa, datas dos períodos, média e frequência mínima.',
         view: 'matriz-parametro',
         icon: ClipboardList,
       },
       {
-        titulo: 'Matriz Curricular',
-        descricao: 'As matrizes da escola, organizadas por etapa e ano.',
+        titulo: 'Programa Curricular',
+        descricao: 'Os programas da escola, organizados por etapa e ano.',
         view: 'matriz-matriz',
         icon: Layers3,
       },
       {
         titulo: 'Componentes (Grade)',
-        descricao: 'Disciplinas de cada matriz, com carga horária.',
+        descricao: 'Disciplinas de cada programa, com carga horária.',
         view: 'matriz-componentes',
         icon: BookOpen,
       },
@@ -123,10 +123,22 @@ export const MODULOS: Record<string, ModuloInfo> = {
     titulo: 'Pedagógico',
     servicos: [
       {
+        titulo: 'Turmas',
+        descricao: 'Criar e editar turmas do ano letivo escolhido.',
+        view: 'pedagogico-turmas',
+        icon: Users,
+      },
+      {
         titulo: 'Distribuição Semanal',
         descricao: 'Quantas aulas de cada disciplina em cada dia.',
         view: 'aulas-distribuicao',
         icon: CalendarDays,
+      },
+      {
+        titulo: 'Fechamento de Período',
+        descricao: 'Fecha o período por turma e disciplina.',
+        view: 'fechamento-trimestres',
+        icon: ClipboardCheck,
       },
     ],
   },
@@ -145,16 +157,16 @@ export const MODULOS: Record<string, ModuloInfo> = {
     titulo: 'Secretaria',
     servicos: [
       {
-        titulo: 'Fechamento de Divisão',
-        descricao: 'Fecha trimestre por turma e disciplina.',
-        view: 'fechamento-trimestres',
-        icon: ClipboardCheck,
+        titulo: 'Servidores',
+        descricao: 'Secretários, professores e demais servidores da escola.',
+        view: 'secretaria-servidores',
+        icon: Users,
       },
       {
-        titulo: 'Redes e Configurações',
-        descricao: 'Rede de ensino da escola e regras do ano.',
-        view: 'redes-configuracoes',
-        icon: Network,
+        titulo: 'Usuários',
+        descricao: 'Acesso ao SIGEIA, situação e link de redefinição de senha.',
+        view: 'secretaria-usuarios',
+        icon: ShieldCheck,
       },
       {
         titulo: 'Relatórios',

@@ -2,13 +2,13 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 // fechamentoDivisaoApi.ts
 //
-// Fechamento e reabertura de divisão com as MESMAS regras do SIDED+
+// Fechamento e reabertura de período com as MESMAS regras do SIDED+
 // (`fechamento.js`):
 //
 //   - O fechamento oficial fica em `trimestres_fechados`, por
-//     turma_disciplina + divisão (trimestre = divisoes.ordem).
+//     turma_disciplina + período (trimestre = divisoes.ordem).
 //   - Fechar: INSERT com `fechado_em` na data oficial do fechamento (por
-//     padrão, o último dia da divisão) e `aberto_em = NULL`.
+//     padrão, o último dia do período) e `aberto_em = NULL`.
 //   - Reabrir: UPDATE `aberto_em` (o histórico de fechamento é preservado;
 //     nada é apagado). Um novo fechamento cria uma nova linha.
 //   - `divisao_id` só é gravado quando a coluna existe (mesmo comportamento de
@@ -104,7 +104,7 @@ function statusCancelado(status?: string | null): boolean {
 
 /**
  * `fechado_em` guarda a data oficial do fechamento (por padrão, o último dia
- * da divisão), não o momento da operação. Meio-dia em Brasília evita que a
+ * do período), não o momento da operação. Meio-dia em Brasília evita que a
  * conversão de fuso jogue a exibição para o dia anterior ou seguinte.
  */
 function fechadoEmDaDataOficial(dataOficial: string): string {
@@ -276,7 +276,7 @@ export async function fetchFechamentosAtivosDetalhados(
   };
 }
 
-/** Fechamento ativo de UMA turma/disciplina na divisão (ordem informada). */
+/** Fechamento ativo de UMA turma/disciplina no período (ordem informada). */
 export async function fetchFechamentoAtivo(
   turmaDisciplinaId: string,
   divisaoOrdem: number
@@ -294,7 +294,7 @@ export async function fetchFechamentoAtivo(
   return { fechada: !!linha, fechadoEm: linha?.fechado_em ?? null, error: null };
 }
 
-/** Situação de fechamento dos pares turma_disciplina + divisão informados. */
+/** Situação de fechamento dos pares turma_disciplina + período informados. */
 export async function fetchFechamentosAtivos(
   turmaDisciplinaIds: string[],
   trimestres: number[]
@@ -314,7 +314,7 @@ export async function fetchFechamentosAtivos(
   };
 }
 
-/** Resumo por divisão (situação, data do fechamento e turmas fechadas). */
+/** Resumo por período (situação, data do fechamento e turmas fechadas). */
 export async function fetchResumosFechamento(
   divisoes: { id: string; ordem: number }[],
   escolaId?: string
@@ -330,7 +330,7 @@ export async function fetchResumosFechamento(
     if (tabelaFechamentoAusente(res.error)) {
       return {
         data: vazio,
-        error: 'O fechamento de divisão ainda não está disponível. Procure a administração do sistema.',
+        error: 'O fechamento de período ainda não está disponível. Procure a administração do sistema.',
       };
     }
     return { data: vazio, error: res.error };
@@ -397,10 +397,10 @@ async function validarFormulaDivisao(divisao: Divisao): Promise<string | null> {
   const config = await fetchConfigFechamento(divisao.id);
   const formula = String(config.formula ?? '').trim().toLowerCase();
   if (!formula) {
-    return `Divisão "${divisao.nome}": a fórmula de cálculo não está configurada; o fechamento é bloqueado até a configuração.`;
+    return `Período "${divisao.nome}": a fórmula de cálculo não está configurada; o fechamento é bloqueado até a configuração.`;
   }
   if (!['soma', 'somatorio', 'somatório'].includes(formula)) {
-    return `Divisão "${divisao.nome}": a fórmula de cálculo configurada não é suportada; o fechamento é bloqueado.`;
+    return `Período "${divisao.nome}": a fórmula de cálculo configurada não é suportada; o fechamento é bloqueado.`;
   }
   return null;
 }
@@ -409,11 +409,11 @@ async function validarFormulaDivisao(divisao: Divisao): Promise<string | null> {
  * Calcula os indicadores de AULAS e NOTAS do Encerramento/Fechamento:
  *   - Aulas: mesmos dados e critérios de Avaliações/Frequência
  *     (`siproGridApi`): previstas são as aulas criadas/cadastradas da
- *     turma, disciplina e divisão (sem canceladas, sem duplicar), dadas
+ *     turma, disciplina e período (sem canceladas, sem duplicar), dadas
  *     são as aulas com status `lecionada` e pendentes são a diferença.
- *     A atribuição à divisão segue a mesma regra do grid: `divisao_id`
+ *     A atribuição à período segue a mesma regra do grid: `divisao_id`
  *     explícito tem precedência e registros legados sem `divisao_id`
- *     entram pela data dentro da vigência da divisão. `metas_aulas` não
+ *     entram pela data dentro da vigência do período. `metas_aulas` não
  *     é consultada aqui.
  *   - Notas: soma dos pontos das avaliações normais com notas de todos os alunos,
  *     comparada a `parametro_divisoes.valor_divisao`.
@@ -440,10 +440,10 @@ async function calcularIndicadores(
   const dataInicio = config.dataInicio || divisao.dataInicio || null;
   const dataFim = config.dataFim || divisao.dataFim || null;
 
-  // ── aulas da divisão (mesmos critérios de Avaliações/Frequência) ─────────
-  // Busca as aulas das disciplinas e atribui cada uma à divisão pela mesma
+  // ── aulas do período (mesmos critérios de Avaliações/Frequência) ─────────
+  // Busca as aulas das disciplinas e atribui cada uma à período pela mesma
   // regra do grid, em vez de filtrar só pela janela de datas: aula vinculada
-  // à divisão fora da janela conta, aula de outra divisão dentro da janela
+  // à período fora da janela conta, aula de outra período dentro da janela
   // não conta, cancelada não entra e nenhuma aula conta duas vezes.
   const divisaoGrid = {
     id: divisao.id,
@@ -541,7 +541,7 @@ async function calcularIndicadores(
     if (config.exigeNota) {
       notasEsperadas = config.valorDivisao ?? 0;
       if (config.valorDivisao == null || config.valorDivisao <= 0) {
-        motivos.push('Valor da divisão não configurado');
+        motivos.push('Valor do período não configurado');
       } else {
         const totalAlunos = alunosPorTurma.get(td.turmaId) ?? 0;
         const avaisTd = avaliacoes.filter((a: any) => String(a.turma_disciplina_id) === td.id);
@@ -605,7 +605,7 @@ async function calcularPendencias(
   return { data: pendencias, error: null };
 }
 
-/** Pendências informativas da divisão (todas as turmas); não impedem o fechamento. */
+/** Pendências informativas do período (todas as turmas); não impedem o fechamento. */
 export async function verificarPendenciasFechamento(
   divisao: Divisao,
   escolaId?: string
@@ -613,7 +613,7 @@ export async function verificarPendenciasFechamento(
   const tds = await fetchTurmasDisciplinas(escolaId);
   if (tds.error) return { data: [], error: tds.error };
   if (tds.data.length === 0) {
-    return { data: [], error: 'Nenhuma turma/disciplina encontrada nesta escola para fechar a divisão.' };
+    return { data: [], error: 'Nenhuma turma/disciplina encontrada nesta escola para fechar a período.' };
   }
   return calcularPendencias(divisao, tds.data);
 }
@@ -640,10 +640,10 @@ const falhaFechamento = (
 });
 
 /**
- * Fecha a divisão (todas as turmas/disciplinas da escola). Pendências de
+ * Fecha a período (todas as turmas/disciplinas da escola). Pendências de
  * aulas ou notas não impedem o fechamento. Grava uma linha em
  * `trimestres_fechados` por turma_disciplina, com `fechado_em` na data
- * oficial (último dia da divisão).
+ * oficial (último dia do período).
  */
 export async function fecharDivisaoAcademica(
   divisao: Divisao,
@@ -658,7 +658,7 @@ export async function fecharDivisaoAcademica(
   const tds = await fetchTurmasDisciplinas(escolaId);
   if (tds.error) return falhaFechamento(tds.error);
   if (tds.data.length === 0) {
-    return falhaFechamento('Nenhuma turma/disciplina encontrada nesta escola para fechar a divisão.');
+    return falhaFechamento('Nenhuma turma/disciplina encontrada nesta escola para fechar a período.');
   }
 
   const ativos = await fetchFechamentosAtivosPorTurmas(
@@ -703,18 +703,18 @@ export async function fecharDivisaoAcademica(
   // Banco sem a coluna `divisao_id`: grava o fechamento pela ordem (legado).
   if (colunaDivisaoIdAusente(error.message)) {
     const { error: erroLegado } = await client.from('trimestres_fechados').insert(base);
-    if (erroLegado) return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
+    if (erroLegado) return falhaFechamento('Erro ao fechar a período. Tente novamente.');
     return { success: true, error: null, turmas: paraFechar.length, pendencias: [], divisaoIdRegistrada: false };
   }
 
   const dica = tabelaFechamentoAusente(error.message)
     ? ''
     : '';
-  return falhaFechamento('Erro ao fechar a divisão. Tente novamente.');
+  return falhaFechamento('Erro ao fechar a período. Tente novamente.');
 }
 
 /**
- * Reabre a divisão: marca `aberto_em` nas linhas abertas. As linhas antigas
+ * Reabre a período: marca `aberto_em` nas linhas abertas. As linhas antigas
  * ficam no banco (histórico de fechamento preservado).
  */
 export async function reabrirDivisaoAcademica(
@@ -748,7 +748,7 @@ export async function reabrirDivisaoAcademica(
       const dica = tabelaFechamentoAusente(error.message)
         ? ''
         : '';
-      return { success: false, error: 'Erro ao reabrir a divisão. Tente novamente.', turmas: 0 };
+      return { success: false, error: 'Erro ao reabrir a período. Tente novamente.', turmas: 0 };
     }
     reabertas += (data ?? []).length;
   }
@@ -759,7 +759,7 @@ export async function reabrirDivisaoAcademica(
 function mensagemErroFechamento(error: any): string {
   const msg = String(error?.message || '');
   if (/ano letivo encerrado/i.test(msg)) {
-    return 'Ano letivo encerrado: somente consulta. Não é possível fechar divisões deste ano.';
+    return 'Ano letivo encerrado: somente consulta. Não é possível fechar períodos deste ano.';
   }
   const limpa = limparMensagemTecnica(msg);
   return limpa === 'Algo deu errado. Tente novamente.'
@@ -825,7 +825,7 @@ export interface ResultadoFechamentoTodasDisciplinas {
 }
 
 /**
- * Fecha TODAS as disciplinas de UMA turma em UMA divisão, de uma vez
+ * Fecha TODAS as disciplinas de UMA turma em UMA período, de uma vez
  * (ex.: 1º trimestre de todas as disciplinas da turma X). Só fecha as
  * abertas, sem duplicar já fechadas; cada disciplina grava separada, então
  * falha numa não esconde nem desfaz as outras. Pendências de aulas ou
@@ -842,7 +842,7 @@ export async function fecharTodasDisciplinasTurmaDivisao(
   });
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return vazio('Sistema indisponível no momento. Tente novamente.');
-  if (!divisao?.id || !turmaId) return vazio('Selecione a turma e a divisão.');
+  if (!divisao?.id || !turmaId) return vazio('Selecione a turma e a período.');
 
   const dataOficialFinal = String(dataOficial || divisao.dataFim || '').trim() ||
     new Date().toISOString().slice(0, 10);
@@ -927,10 +927,10 @@ export async function fecharTodasDisciplinasTurmaDivisao(
 }
 
 /**
- * Fecha UMA turma/disciplina em UMA divisão. Pendências de aulas ou notas
+ * Fecha UMA turma/disciplina em UMA período. Pendências de aulas ou notas
  * não impedem o fechamento. `fechado_em` recebe a data oficial informada
- * (por padrão, o último dia da divisão). Não fecha outras turmas,
- * disciplinas ou divisões.
+ * (por padrão, o último dia do período). Não fecha outras turmas,
+ * disciplinas ou períodos.
  */
 export async function fecharDivisaoTurmaDisciplina(
   divisao: Divisao,
@@ -941,7 +941,7 @@ export async function fecharDivisaoTurmaDisciplina(
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return falhaFechamento('Sistema indisponível no momento. Tente novamente.');
   if (!divisao?.id || !turmaDisciplinaId) {
-    return falhaFechamento('Selecione a turma, a disciplina e a divisão.');
+    return falhaFechamento('Selecione a turma, a disciplina e a período.');
   }
 
   const dataOficialFinal = String(dataOficial || divisao.dataFim || '').trim() ||
@@ -970,7 +970,7 @@ export async function fecharDivisaoTurmaDisciplina(
   }
 
   const res = await inserirFechamento(td, divisao, dataOficialFinal);
-  if (!res.success) return falhaFechamento(res.error || 'Erro ao fechar a divisão. Tente novamente.');
+  if (!res.success) return falhaFechamento(res.error || 'Erro ao fechar a período. Tente novamente.');
   return {
     success: true,
     error: null,
@@ -981,7 +981,7 @@ export async function fecharDivisaoTurmaDisciplina(
 }
 
 /**
- * Reabre UMA turma/disciplina em UMA divisão, marcando `aberto_em` apenas nas
+ * Reabre UMA turma/disciplina em UMA período, marcando `aberto_em` apenas nas
  * linhas ativas daquela combinação. O histórico de fechamento é preservado.
  */
 export async function reabrirDivisaoTurmaDisciplina(
@@ -995,12 +995,12 @@ export async function reabrirDivisaoTurmaDisciplina(
     return { success: false, error: 'Sistema indisponível no momento. Tente novamente.', turmas: 0 };
   }
   if (!divisao?.id || !turmaDisciplinaId) {
-    return { success: false, error: 'Selecione a turma, a disciplina e a divisão.', turmas: 0 };
+    return { success: false, error: 'Selecione a turma, a disciplina e a período.', turmas: 0 };
   }
   if (!usuarioId) {
     return {
       success: false,
-      error: 'Usuário não autenticado. Faça login para reabrir a divisão.',
+      error: 'Usuário não autenticado. Faça login para reabrir a período.',
       turmas: 0,
     };
   }
@@ -1050,7 +1050,7 @@ export async function reabrirDivisaoTurmaDisciplina(
     const dica = tabelaFechamentoAusente(error.message)
       ? ''
       : '';
-    return { success: false, error: 'Erro ao reabrir a divisão. Tente novamente.', turmas: 0 };
+    return { success: false, error: 'Erro ao reabrir a período. Tente novamente.', turmas: 0 };
   }
 
   return { success: true, error: null, turmas: (data ?? []).length };

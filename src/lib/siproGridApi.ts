@@ -1,7 +1,7 @@
 import { limparMensagemTecnica } from './mensagemLimpa';
 // siproGridApi.ts
 //
-// Fonte única dos dados acadêmicos do SIPRO+ (notas consolidadas por divisão,
+// Fonte única dos dados acadêmicos do SIPRO+ (notas consolidadas por período,
 // faltas, aulas dadas e frequência) e da consolidação oficial servida ao SIDED+
 // e ao SIALUNO.
 //
@@ -18,13 +18,13 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 //     quantidade_casas_decimais, situacao, escola_id)
 //   turma_disciplinas(id, turma_id, disciplina_id, professor_id, componente_id)
 //
-// Regras pedagógicas (valor de cada divisão, fórmula, casas decimais, flags de
+// Regras pedagógicas (valor de cado período, fórmula, casas decimais, flags de
 // recuperação/conceito/maior nota) vêm exclusivamente dessas tabelas. Este módulo
 // não define pesos, médias, arredondamentos nem limites: quando a configuração
 // necessária não existe, devolve erro explícito em vez de inventar valores.
 //
 // `totais_disciplina_trimestre.trimestre` (numérico) é o identificador legado da
-// divisão e continua sendo gravado como `divisoes.ordem` para compatibilidade com
+// período e continua sendo gravado como `divisoes.ordem` para compatibilidade com
 // o SIDED+. `divisao_id` é a chave oficial usada por este módulo.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
@@ -61,13 +61,13 @@ export interface GridFaltaMap {
 
 export interface GridAulasInfo {
   aulasDadasMap: { [turmaDisciplinaId: string]: number };
-  /** Aulas criadas/cadastradas para a turma, disciplina e divisão (sem canceladas). */
+  /** Aulas criadas/cadastradas para a turma, disciplina e período (sem canceladas). */
   aulasPrevistasMap: { [turmaDisciplinaId: string]: number };
   /** Aulas previstas menos aulas dadas. */
   aulasPendentesMap: { [turmaDisciplinaId: string]: number };
 }
 
-/** Divisão acadêmica vinda de `divisoes` + `parametro_divisoes` (nunca hardcoded). */
+/** Período acadêmica vinda de `divisoes` + `parametro_divisoes` (nunca hardcoded). */
 export interface DivisaoAcademica {
   id: string;
   nome: string;
@@ -79,7 +79,7 @@ export interface DivisaoAcademica {
   recuperacaoFinal: boolean;
   conceitoFinal: boolean;
   considerarMaiorNota: boolean;
-  /** `divisoes.situacao` (Ativo/Inativo/...). Divisão fora de 'Ativo' está fechada. */
+  /** `divisoes.situacao` (Ativo/Inativo/...). Período fora de 'Ativo' está fechada. */
   situacao?: string;
   dataInicio?: string;
   dataFim?: string;
@@ -87,7 +87,7 @@ export interface DivisaoAcademica {
   parametroId: string;
 }
 
-/** Parâmetro pedagógico da turma (matriz curricular) com suas divisões. */
+/** Parâmetro pedagógico da turma (programa curricular) com suos períodos. */
 export interface ParametroAcademico {
   id: string;
   codigo?: string;
@@ -137,8 +137,8 @@ function normalize(value?: string | null): string {
 }
 
 /**
- * Converte nomes legados de divisão para o registro real do banco.
- * NUNCA devolve uma divisão "padrão": quando não encontra, retorna null.
+ * Converte nomes legados de período para o registro real do banco.
+ * NUNCA devolve um período "padrão": quando não encontra, retorna null.
  */
 export function resolverDivisao(
   divisoes: DivisaoAcademica[],
@@ -184,15 +184,15 @@ export function resolverDivisao(
   return null;
 }
 
-/** Identificador legado (numérico) da divisão em `totais_disciplina_trimestre.trimestre`. */
+/** Identificador legado (numérico) do período em `totais_disciplina_trimestre.trimestre`. */
 export function legacyTrimestre(divisao: DivisaoAcademica): number {
   return divisao.ordem;
 }
 
 /**
- * Divisão fechada: usa o mecanismo existente no banco, `divisoes.situacao`.
+ * Período fechada: usa o mecanismo existente no banco, `divisoes.situacao`.
  * Qualquer valor diferente de 'Ativo' (Inativo, Encerrado, Fechado...) fecha a
- * divisão para lançamentos. Não existe tabela de fechamento neste contrato.
+ * período para lançamentos. Não existe tabela de fechamento neste contrato.
  */
 export function divisaoEstaFechada(divisao: { situacao?: string | null }): boolean {
   const situacao = normalize(divisao.situacao);
@@ -211,7 +211,7 @@ function mapParametroRow(row: any): { parametro: ParametroAcademico; error: stri
     if (!div) {
       return {
         parametro: null,
-        error: `A divisão '${pd?.divisao_id}' referenciada pelo parâmetro '${row.id}' não existe em 'divisoes'.`,
+        error: `A período '${pd?.divisao_id}' referenciada pelo parâmetro '${row.id}' não existe em 'divisoes'.`,
       };
     }
     if (normalize(div.situacao) === 'INATIVO') continue;
@@ -220,7 +220,7 @@ function mapParametroRow(row: any): { parametro: ParametroAcademico; error: stri
     if (!Number.isFinite(valor) || valor <= 0) {
       return {
         parametro: null,
-        error: `A divisão '${div.nome}' está sem 'valor_divisao' configurado em 'parametro_divisoes'. Configure a nota máxima da divisão antes de lançar totais.`,
+        error: `A período '${div.nome}' está sem 'valor_divisao' configurado em 'parametro_divisoes'. Configure a nota máxima do período antes de lançar totais.`,
       };
     }
 
@@ -251,7 +251,7 @@ function mapParametroRow(row: any): { parametro: ParametroAcademico; error: stri
   if (divisoes.length === 0) {
     return {
       parametro: null,
-      error: `O parâmetro pedagógico '${row.descricao || row.id}' não possui divisões ativas configuradas.`,
+      error: `O parâmetro pedagógico '${row.descricao || row.id}' não possui períodos ativas configuradas.`,
     };
   }
 
@@ -277,7 +277,7 @@ const PARAMETRO_SELECT =
   'divisoes(id,nome,tipo,ordem,recuperacao_final,conceito_final,considerar_maior_nota,situacao,escola_id,data_inicio,data_fim))';
 
 /**
- * Carrega o parâmetro pedagógico aplicável à turma (e suas divisões) a partir do
+ * Carrega o parâmetro pedagógico aplicável à turma (e suos períodos) a partir do
  * banco. Não existe fallback de 3 trimestres: sem configuração, retorna erro.
  */
 export async function fetchParametroAcademico(
@@ -286,7 +286,7 @@ export async function fetchParametroAcademico(
 ): Promise<{ parametro: ParametroAcademico | null; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
-    return { parametro: null, error: 'Não foi possível carregar as divisões. Tente novamente.' };
+    return { parametro: null, error: 'Não foi possível carregar os períodos. Tente novamente.' };
   }
 
   let query = client.from('parametros').select(PARAMETRO_SELECT).eq('situacao', 'Ativo').order('id');
@@ -302,7 +302,7 @@ export async function fetchParametroAcademico(
     return {
       parametro: null,
       error:
-        'Nenhum parâmetro pedagógico ativo encontrado em "parametros". Cadastre o parâmetro (com suas divisões e valores) no módulo Matriz Curricular antes de lançar ou consultar totais.',
+        'Nenhum parâmetro pedagógico ativo encontrado em "parametros". Cadastre o parâmetro (com suos períodos e valores) no módulo Programa Curricular antes de lançar ou consultar totais.',
     };
   }
 
@@ -318,13 +318,13 @@ export async function fetchParametroAcademico(
         .maybeSingle();
 
       if (turma?.periodo_letivo_id) {
-        const { data: matriz } = await client
+        const { data: programa } = await client
           .from('matrizes_curriculares')
           .select('id,parametro_id,periodo_letivo_id')
           .eq('periodo_letivo_id', turma.periodo_letivo_id)
           .eq('situacao', 'Ativo')
           .limit(1);
-        parametroDaMatriz = matriz?.[0]?.parametro_id ?? null;
+        parametroDaMatriz = programa?.[0]?.parametro_id ?? null;
       }
     }
 
@@ -334,7 +334,7 @@ export async function fetchParametroAcademico(
         parametro: null,
         error: `Existem ${rows.length} parâmetros pedagógicos ativos aplicáveis (${rows
           .map((r) => r.codigo || r.id)
-          .join(', ')}) e não foi possível determinar qual pertence à turma. Vincule o parâmetro à matriz curricular e o período letivo à turma.`,
+          .join(', ')}) e não foi possível determinar qual pertence à turma. Vincule o parâmetro à programa curricular e o ano letivo à turma.`,
       };
     }
     selected = matched;
@@ -435,7 +435,7 @@ export async function fetchDisciplinasDaTurmaGrid(
 }
 
 // ─────────────────────────────────────────────
-// 3. TOTAIS CONSOLIDADOS POR DIVISÃO
+// 3. TOTAIS CONSOLIDADOS POR PERÍODO
 // ─────────────────────────────────────────────
 
 export interface TotalLinha {
@@ -455,7 +455,7 @@ function divisaoFilter(divisaoId: string, ordemLegado: number): string {
   return `divisao_id.eq.${divisaoId},and(divisao_id.is.null,trimestre.eq.${ordemLegado})`;
 }
 
-/** Lê as linhas de totais da turma na divisão informada (divisao_id oficial + legado). */
+/** Lê as linhas de totais da turma no período informada (divisao_id oficial + legado). */
 export async function fetchTotaisDaDivisao(
   turmaDisciplinaIds: string[],
   divisao: DivisaoAcademica
@@ -494,7 +494,7 @@ export async function fetchTotaisDaDivisao(
 }
 
 /**
- * Notas consolidadas da divisão por aluno/disciplina.
+ * Notas consolidadas do período por aluno/disciplina.
  * Chave única: `${alunoId}_${turmaDisciplinaId}`.
  */
 export async function fetchNotasAgregadasGrid(
@@ -540,7 +540,7 @@ export interface ContagemAulas {
 }
 
 /**
- * Contagem de aulas da turma/disciplina/divisão sem depender de metas:
+ * Contagem de aulas da turma/disciplina/período sem depender de metas:
  * previstas = aulas criadas/cadastradas; dadas = status `lecionada`;
  * pendentes = previstas - dadas. Canceladas ficam fora e cada aula
  * conta uma única vez, mesmo se vier repetida na consulta.
@@ -560,15 +560,15 @@ export function contarAulas(aulas: AulaLinha[]): ContagemAulas {
 }
 
 /**
- * Atribui a aula à divisão pelo `divisao_id` quando existe e, para registros
+ * Atribui a aula à período pelo `divisao_id` quando existe e, para registros
  * legados sem `divisao_id`, pela data dentro da vigência configurada.
  */
 export function atribuirDivisaoPorData(
   aula: { divisao_id?: string | null; data?: string | null },
   divisoes: DivisaoAcademica[]
 ): DivisaoAcademica | null {
-  // Divisão explícita tem precedência absoluta: se a aula está vinculada a uma
-  // divisão que não pertence à configuração da turma, ela não é reatribuída por data.
+  // Período explícita tem precedência absoluta: se a aula está vinculada a uma
+  // período que não pertence à configuração da turma, ela não é reatribuída por data.
   if (aula.divisao_id) {
     return divisoes.find((d) => d.id === aula.divisao_id) ?? null;
   }
@@ -582,10 +582,10 @@ export function atribuirDivisaoPorData(
 }
 
 /**
- * Fonte única da contagem de aulas por divisão, usada por
+ * Fonte única da contagem de aulas por período, usada por
  * Avaliações/Frequência (grid e consolidação) e pelo Encerramento/
- * Fechamento de Divisão: previstas são as aulas criadas/cadastradas da
- * disciplina na divisão, dadas são as `lecionada` e pendentes são a
+ * Fechamento de Período: previstas são as aulas criadas/cadastradas da
+ * disciplina no período, dadas são as `lecionada` e pendentes são a
  * diferença. Nenhuma tela deve recalcular isso por outra fonte.
  */
 export function contarAulasNaDivisao(
@@ -661,8 +661,8 @@ export async function fetchFaltasPorAula(
 }
 
 /**
- * Faltas e contagem de aulas da turma na divisão informada.
- * - Aulas previstas: aulas criadas/cadastradas para a turma, disciplina e divisão.
+ * Faltas e contagem de aulas da turma no período informada.
+ * - Aulas previstas: aulas criadas/cadastradas para a turma, disciplina e período.
  * - Aulas dadas: aulas com status `lecionada`.
  * - Aulas pendentes: previstas menos dadas.
  * Canceladas ficam fora, cada aula conta uma vez e as faltas são lidas
@@ -751,7 +751,7 @@ export interface SiproTotaisMap {
 }
 
 /**
- * Lê os totais da divisão limitando-se às disciplinas da turma.
+ * Lê os totais do período limitando-se às disciplinas da turma.
  * (A versão anterior filtrava apenas por trimestre, misturando outras turmas.)
  */
 export async function fetchSiproTotaisSecretaria(
@@ -790,8 +790,8 @@ export async function fetchSiproTotaisSecretaria(
 }
 
 /**
- * O fechamento de divisão é um registro administrativo e não bloqueia a
- * edição de notas e faltas no SIPRO, com a divisão aberta ou fechada.
+ * O fechamento de período é um registro administrativo e não bloqueia a
+ * edição de notas e faltas no SIPRO, com a período aberta ou fechada.
  * Mantido para compatibilidade com quem já chama esta função.
  */
 export async function checkIsSiproLockedForStudentAndDiscipline(
@@ -837,7 +837,7 @@ export interface ConsolidacaoDisciplina {
   disciplinaNome: string;
   turmaDisciplinaId: string;
   divisoes: ConsolidacaoDivisao[];
-  /** Soma dos totais das divisões regulares (não-recuperação). */
+  /** Soma dos totais dos períodos regulares (não-recuperação). */
   mediaAnual: number | null;
   /** Média anual após a regra de recuperação configurada. */
   notaFinal: number | null;
@@ -921,7 +921,7 @@ export async function fetchConsolidacaoAcademica(
     confirmadasPorChave.set(key, row);
   }
 
-  // Aulas por disciplina + divisão (divisao_id ou vigência configurada).
+  // Aulas por disciplina + período (divisao_id ou vigência configurada).
   // Previstas = aulas criadas/cadastradas (sem canceladas, sem duplicar);
   // dadas = status `lecionada`; pendentes = previstas - dadas. As faltas
   // são lidas somente das aulas dadas.
@@ -1008,7 +1008,7 @@ export async function fetchConsolidacaoAcademica(
       if (todasRegularesLancadas && somaMaxima > 0) {
         mediaAnual = roundTo(somaRegulares, casas);
       } else if (regulares.length === 0) {
-        pendencias.add('Nenhuma divisão regular configurada para compor a média anual');
+        pendencias.add('Nenhum período regular configurada para compor a média anual');
       }
 
       let notaFinal: number | null = mediaAnual;
@@ -1025,12 +1025,12 @@ export async function fetchConsolidacaoAcademica(
         } else if (divRec.conceitoFinal) {
           notaFinal = null;
           pendencias.add(
-            `A divisão '${divRec.nome}' está marcada como conceito final e não possui regra numérica configurada`,
+            `A período '${divRec.nome}' está marcada como conceito final e não possui regra numérica configurada`,
           );
         } else {
           notaFinal = null;
           pendencias.add(
-            `A divisão '${divRec.nome}' possui nota de recuperação, mas a regra de composição da nota final não está configurada`,
+            `A período '${divRec.nome}' possui nota de recuperação, mas a regra de composição da nota final não está configurada`,
           );
         }
       }

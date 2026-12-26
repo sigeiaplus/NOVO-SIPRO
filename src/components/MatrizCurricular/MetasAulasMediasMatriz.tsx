@@ -22,7 +22,7 @@ import {
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
-  matrizes: MatrizCurricular[];
+  programas: MatrizCurricular[];
   parametros: Parametro[];
   onShowToast: (msg: string, type?: 'success' | 'info' | 'warning') => void;
   onRefresh: () => void;
@@ -31,14 +31,14 @@ interface Props {
 }
 
 export const MetasAulasMediasMatriz: React.FC<Props> = ({
-  matrizes,
+  programas,
   parametros,
   onShowToast,
   onRefresh,
   onGoToComponentes,
   activeSchool,
 }) => {
-  const [selectedMatrizId, setSelectedMatrizId] = useState<string>(matrizes[0]?.id || '');
+  const [selectedMatrizId, setSelectedMatrizId] = useState<string>(programas[0]?.id || '');
   const [componentes, setComponentes] = useState<ComponenteCurricular[]>([]);
   const [metas, setMetas] = useState<Record<string, Record<string, string>>>({});
   const [mediaAnual, setMediaAnual] = useState('');
@@ -48,16 +48,16 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
   const [schemaError, setSchemaError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!selectedMatrizId && matrizes.length > 0) {
-      setSelectedMatrizId(matrizes[0].id);
-    } else if (selectedMatrizId && matrizes.length > 0 && !matrizes.some((m) => m.id === selectedMatrizId)) {
-      setSelectedMatrizId(matrizes[0].id);
+    if (!selectedMatrizId && programas.length > 0) {
+      setSelectedMatrizId(programas[0].id);
+    } else if (selectedMatrizId && programas.length > 0 && !programas.some((m) => m.id === selectedMatrizId)) {
+      setSelectedMatrizId(programas[0].id);
     }
-  }, [matrizes, selectedMatrizId]);
+  }, [programas, selectedMatrizId]);
 
   const selectedMatriz = useMemo(
-    () => matrizes.find((m) => m.id === selectedMatrizId),
-    [matrizes, selectedMatrizId]
+    () => programas.find((m) => m.id === selectedMatrizId),
+    [programas, selectedMatrizId]
   );
 
   const parametro = useMemo(
@@ -65,7 +65,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
     [parametros, selectedMatriz]
   );
 
-  // Quantidade de divisões vem exclusivamente do parâmetro da matriz (sem valores fixos).
+  // Quantidade de períodos vem exclusivamente do parâmetro da programa (sem valores fixos).
   const divisoes = useMemo(
     () => [...(parametro?.divisoes || [])].sort((a, b) => a.ordemDivisao - b.ordemDivisao),
     [parametro]
@@ -162,30 +162,30 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
 
   const handleSave = async () => {
     if (!selectedMatriz) {
-      onShowToast('Selecione uma Matriz Curricular.', 'warning');
+      onShowToast('Selecione uma Programa Curricular.', 'warning');
       return;
     }
     if (!parametro) {
       onShowToast(
-        'A matriz selecionada não possui Parâmetro Pedagógico vinculado. Configure o parâmetro antes das metas.',
+        'O programa selecionado não possui Parâmetro Pedagógico vinculado. Configure o parâmetro antes das metas.',
         'warning'
       );
       return;
     }
     if (divisoes.length === 0) {
       onShowToast(
-        'O parâmetro da matriz não possui divisões configuradas. Cadastre as divisões no parâmetro.',
+        'O parâmetro da programa não possui períodos configuradas. Cadastre os períodos no parâmetro.',
         'warning'
       );
       return;
     }
     if (componentes.length === 0) {
-      onShowToast('A matriz não possui componentes curriculares cadastrados.', 'warning');
+      onShowToast('A programa não possui componentes curriculares cadastrados.', 'warning');
       return;
     }
     if (schemaError) {
       onShowToast(
-        'As metas por disciplina/divisão ainda não estão disponíveis. Procure a administração do sistema.',
+        'As metas por disciplina/período ainda não estão disponíveis. Procure a administração do sistema.',
         'warning'
       );
       return;
@@ -275,13 +275,13 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
     onRefresh();
   };
 
-  if (matrizes.length === 0) {
+  if (programas.length === 0) {
     return (
       <div className="bg-white rounded-2xl border border-sky-200 p-10 text-center flex flex-col items-center justify-center space-y-3">
         <BookOpen className="w-8 h-8 text-sky-600" />
-        <p className="text-sm font-bold text-sky-900">Nenhuma Matriz Curricular cadastrada.</p>
+        <p className="text-sm font-bold text-sky-900">Nenhuma Programa Curricular cadastrada.</p>
         <p className="text-xs text-slate-600 max-w-md">
-          Cadastre a matriz curricular e seus componentes para configurar as metas de aulas e as
+          Cadastre a programa curricular e seus componentes para configurar as metas de aulas e as
           médias mínimas.
         </p>
       </div>
@@ -300,7 +300,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
                 6. Metas de Aulas e Médias Mínimas
               </h2>
               <p className="text-[11px] font-semibold text-slate-500">
-                Configuração por componente e divisão do parâmetro pedagógico da matriz.
+                Configuração por componente e período do parâmetro pedagógico da programa.
               </p>
             </div>
           </div>
@@ -334,14 +334,14 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
           <div className="md:col-span-2">
             <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Matriz Curricular
+              Programa Curricular
             </label>
             <select
               value={selectedMatrizId}
               onChange={(e) => setSelectedMatrizId(e.target.value)}
               className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-bold bg-white"
             >
-              {matrizes.map((m) => (
+              {programas.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.nome} ({m.anoLetivo})
                 </option>
@@ -363,11 +363,11 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-sky-900">
             <span className="px-2.5 py-1 bg-sky-50 rounded-lg border border-sky-200 flex items-center space-x-1.5">
               <Layers className="w-3.5 h-3.5 text-sky-700" />
-              <span>{divisoes.length} divisão(ões) no parâmetro</span>
+              <span>{divisoes.length} período(ões) no parâmetro</span>
             </span>
             <span className="px-2.5 py-1 bg-sky-50 rounded-lg border border-sky-200 flex items-center space-x-1.5">
               <Award className="w-3.5 h-3.5 text-sky-700" />
-              <span>{componentes.length} componente(s) na matriz</span>
+              <span>{componentes.length} componente(s) na programa</span>
             </span>
             <span className="px-2.5 py-1 bg-sky-50 rounded-lg border border-sky-200 flex items-center space-x-1.5">
               <Calculator className="w-3.5 h-3.5 text-sky-700" />
@@ -393,19 +393,19 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
         <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex items-start space-x-2 text-xs text-amber-900">
           <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
           <p className="font-semibold">
-            A matriz selecionada não possui parâmetro pedagógico vinculado. As metas dependem das
-            divisões configuradas no parâmetro da matriz.
+            O programa selecionado não possui parâmetro pedagógico vinculado. As metas dependem das
+            períodos configuradas no parâmetro da programa.
           </p>
         </div>
       )}
 
-      {/* Metas de aulas por componente x divisão */}
+      {/* Metas de aulas por componente x período */}
       <div className="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
         <div className="px-4 py-3 border-b border-sky-200 bg-sky-50/70 flex flex-col md:flex-row md:items-center justify-between gap-2">
           <div className="flex items-center space-x-2">
             <BookOpen className="w-4 h-4 text-sky-700" />
             <span className="text-xs font-extrabold uppercase tracking-wider text-sky-950">
-              Metas de Aulas por Disciplina e Divisão
+              Metas de Aulas por Disciplina e Período
             </span>
           </div>
           <span className="text-[11px] font-semibold text-slate-600">
@@ -414,11 +414,11 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
         </div>
 
         {loading ? (
-          <CarregandoPadrao tela="metas da matriz" className="my-6" />
+          <CarregandoPadrao tela="metas da programa" className="my-6" />
         ) : componentes.length === 0 ? (
           <div className="p-8 text-center space-y-2">
             <p className="text-xs font-bold text-slate-700">
-              Nenhum componente curricular cadastrado nesta matriz.
+              Nenhum componente curricular cadastrado nesta programa.
             </p>
             {onGoToComponentes && (
               <button
@@ -433,7 +433,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
           </div>
         ) : divisoes.length === 0 ? (
           <div className="p-8 text-center text-xs font-bold text-slate-700">
-            O parâmetro da matriz não possui divisões configuradas.
+            O parâmetro da programa não possui períodos configuradas.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -495,8 +495,8 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
                           }`}
                           title={
                             conferido
-                              ? 'Total das divisões igual às aulas anuais do componente'
-                              : 'Total das divisões diferente das aulas anuais do componente'
+                              ? 'Total dos períodos igual às aulas anuais do componente'
+                              : 'Total dos períodos diferente das aulas anuais do componente'
                           }
                         >
                           {conferido ? (
@@ -512,7 +512,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
                 })}
                 <tr className="bg-sky-50 border-t-2 border-sky-200">
                   <td className="py-2.5 px-3 sticky left-0 z-10 bg-sky-50 font-black uppercase text-sky-950">
-                    Total por Divisão
+                    Total por Período
                   </td>
                   <td className="py-2.5 px-2 text-center font-mono font-black text-sky-900">
                     {componentes.reduce((acc, c) => acc + Number(c.aulasAnuais || 0), 0)}
@@ -546,7 +546,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
 
         {!parametro ? (
           <div className="p-6 text-center text-xs font-bold text-slate-700">
-            Vincule um parâmetro pedagógico à matriz para configurar as médias mínimas.
+            Vincule um parâmetro pedagógico à programa para configurar as médias mínimas.
           </div>
         ) : !usaAvaliacaoNumerica ? (
           <div className="p-4 flex items-start space-x-2 text-xs text-sky-900 bg-sky-50/50">
@@ -582,7 +582,7 @@ export const MetasAulasMediasMatriz: React.FC<Props> = ({
               <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex items-start space-x-2">
                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-700" />
                 <p className="text-[11px] font-semibold text-slate-600">
-                  As médias são gravadas no parâmetro pedagógico da matriz e ficam disponíveis no
+                  As médias são gravadas no parâmetro pedagógico da programa e ficam disponíveis no
                   banco central SIGEIA para consulta do SIDEGE.
                 </p>
               </div>

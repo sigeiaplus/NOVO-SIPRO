@@ -1,9 +1,9 @@
 // Aulas manuais (Avaliação/Frequência) e faltas pendentes até o fechamento.
 // Pendência fica no servidor (tabela faltas_pendentes fechada, via Edge
 // Function faltas-pendentes) e aparece em qualquer aparelho; só vira chamada
-// quando a divisão fecha (aqui ou, se o professor fechou no SIDEGE, na
+// quando a período fecha (aqui ou, se o professor fechou no SIDEGE, na
 // próxima abertura do SIREDE vendo o fechamento). Pendência antiga deste
-// aparelho é migrada para o servidor ao abrir a turma/divisão. Cruzamento:
+// aparelho é migrada para o servidor ao abrir a turma/período. Cruzamento:
 // falta já gravada pelo SIDEGE é preservada e soma; nada é duplicado.
 import { garantirSessaoAuth, getSupabaseClient, isSupabaseReady } from './supabase';
 import { atribuirDivisaoPorData, DivisaoAcademica } from './siproGridApi';
@@ -30,7 +30,7 @@ export async function criarAjustarAulasManual(p:{
   const total=Math.max(0,Math.floor(p.total)); const dadasAlvo=Math.min(total,Math.max(0,Math.floor(p.dadas)));
   const atual=await fetchAulasDetalheDivisao(p.turmaDisciplinaId,p.divisao);
   if(atual.error) return {success:false,error:atual.error,criadas:0,avisos:[] as string[]};
-  if(total<atual.data.length) return {success:false,error:`Já existem ${atual.data.length} aulas nesta divisão. Reduzir o total não apaga aula; exclua manualmente se for o caso.`,criadas:0,avisos:[]};
+  if(total<atual.data.length) return {success:false,error:`Já existem ${atual.data.length} aulas neste período. Reduzir o total não apaga aula; exclua manualmente se for o caso.`,criadas:0,avisos:[]};
   const avisos:string[]=[]; let criadas=0;
   const faltam=total-atual.data.length;
   if(faltam>0){
@@ -53,7 +53,7 @@ export async function criarAjustarAulasManual(p:{
       if(restantes<=0)break;
       push(s.data,Math.max(0,s.aulasPrevistas-(existentesPorData[s.data]||0)));
     }
-    if(restantes>0) return {success:false,error:`Faltam datas na divisão/distribuição para ${restantes} aula(s). Inclua outras datas ou ajuste a distribuição no Pedagógico.`,criadas:0,avisos};
+    if(restantes>0) return {success:false,error:`Faltam datas no período/distribuição para ${restantes} aula(s). Inclua outras datas ou ajuste a distribuição no Pedagógico.`,criadas:0,avisos};
     const res=await gerarAulasPelaDistribuicao({turmaId:p.turmaId,turmaDisciplinaId:p.turmaDisciplinaId,itens,divisoes:p.divisoes,escolaId:p.escolaId});
     avisos.push(...res.avisos);
     if(!res.success) return {success:false,error:res.error,criadas:res.criadas,avisos};
@@ -122,7 +122,7 @@ export async function salvarFaltaPendenteServidor(escolaId:string,p:FaltaPendent
   gravar(lerFaltasPendentes().filter(x=>chavePendente(x)!==chavePendente(p)));
   return{success:true,error:null};
 }
-/** Pendências do servidor da turma/divisão, migrando as antigas deste
+/** Pendências do servidor da turma/período, migrando as antigas deste
  *  aparelho (a mais recente vence) e limpando o local já migrado. */
 export async function fetchFaltasPendentesServidor(escolaId:string,turmaId:string,divisaoId:string){
   const locais=pendentesTurmaDivisao(turmaId,divisaoId);
@@ -149,7 +149,7 @@ async function marcarFaltasAplicadasServidor(escolaId:string,turmaId:string,divi
 
 function novoId(){const c=(globalThis as any).crypto;return c?.randomUUID?c.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,(ch:string)=>{const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16);});}
 
-/** Aplica pendências às chamadas. Só chamar com divisão fechada. */
+/** Aplica pendências às chamadas. Só chamar com período fechada. */
 export async function aplicarFaltasPendentes(p:{escolaId:string;turmaId:string;divisao:DivisaoAcademica;turmaDisciplinaIds:string[]}){
   const client=getSupabaseClient(); if(!client||!isSupabaseReady())return{success:false,error:'Sistema indisponível.',aplicadas:0};
   const busca=await fetchFaltasPendentesServidor(p.escolaId,p.turmaId,p.divisao.id);
