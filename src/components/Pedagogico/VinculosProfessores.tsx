@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CalendarDays, History, Link2, Plus, Save, Search, Trash2, Undo2, X,
+  AlertCircle, CalendarDays, Check, History, Link2, Plus, Save, Search, Trash2, Undo2, X,
 } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
@@ -10,7 +10,7 @@ import {
   type OpcaoTurmaVinculo, type VinculoProfessorTurma,
 } from '../../lib/servidoresUsuariosApi';
 import {
-  confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando,
+  iniciarProcessando, mostrarToast, pararProcessando,
 } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
@@ -197,6 +197,62 @@ const erroValidacaoDe = (bloco: BlocoTurma): string => {
   return '';
 };
 
+/** Pendências da Conferência, uma por uma, com a aba que corrige. */
+const pendenciasDoBloco = (bloco: BlocoTurma): { texto: string; aba: number }[] => {
+  const lista: { texto: string; aba: number }[] = [];
+  const { linhas } = bloco;
+  const chavesIniciais = new Set(
+    (JSON.parse(bloco.inicial) as LinhaVinculo[]).map((l) => l.chave),
+  );
+  for (const linha of linhas) {
+    const nome = linha.componenteNome || 'Novo vínculo';
+    if (!chavesIniciais.has(linha.chave) && !linha.remover
+      && !(linha.disciplinaId && linha.servidorId && linha.dataInicio)) {
+      lista.push({
+        texto: `${nome}: complete componente, professor(a) e data de início, ou exclua a linha.`,
+        aba: 2,
+      });
+      continue;
+    }
+    if (linha.remover
+      && textoPuroJustificativa(linha.justificativaRemocao).length < 3) {
+      lista.push({ texto: `${nome}: remover vínculo exige justificativa.`, aba: 2 });
+    }
+  }
+  for (const linha of linhasPreenchidasDe(linhas)) {
+    if (!linha.disciplinaId || !linha.servidorId || !linha.dataInicio) {
+      if (chavesIniciais.has(linha.chave)) {
+        lista.push({
+          texto: `${linha.componenteNome || 'Vínculo'}: complete componente, professor(a) e data de início.`,
+          aba: 2,
+        });
+      }
+    } else if (linha.dataFim && linha.dataFim < linha.dataInicio) {
+      lista.push({
+        texto: `${linha.componenteNome}: a data de término não pode ser antes da data de início.`,
+        aba: 2,
+      });
+    }
+  }
+  const preenchidas = linhasPreenchidasDe(linhas);
+  for (let i = 0; i < preenchidas.length; i++) {
+    for (let j = i + 1; j < preenchidas.length; j++) {
+      const a = preenchidas[i];
+      const b = preenchidas[j];
+      if (a.disciplinaId !== b.disciplinaId) continue;
+      const sobrepoe = a.dataInicio <= (b.dataFim || '9999-12-31')
+        && b.dataInicio <= (a.dataFim || '9999-12-31');
+      if (sobrepoe) {
+        lista.push({
+          texto: `Já existe vínculo de ${a.componenteNome} nesta turma no mesmo período. Ajuste as datas ou remova um deles com justificativa.`,
+          aba: 2,
+        });
+      }
+    }
+  }
+  return lista;
+};
+
 /** O que de fato vai para o servidor ao salvar esta turma. */
 const mudancasDoBloco = (bloco: BlocoTurma) => {
   const iniciais = JSON.parse(bloco.inicial) as LinhaVinculo[];
@@ -281,6 +337,7 @@ export const VinculosProfessores: React.FC<Props> = ({
     linha: LinhaVinculo;
   } | null>(null);
   const [justificativa, setJustificativa] = useState('');
+  const [abasPorTurma, setAbasPorTurma] = useState<Record<string, number>>({});
 
   /**
    * Carrega todas as turmas do ano e monta um bloco por turma.
@@ -422,18 +479,7 @@ export const VinculosProfessores: React.FC<Props> = ({
     const { removidas, paraSalvar } = mudancasDoBloco(bloco);
     if (!removidas.length && !paraSalvar.length) return;
 
-    const resposta = await confirmarAcao({
-      mensagem: `Salvar os vínculos de ${nomeTurma(turma)}?`,
-      detalhes: [
-        `${paraSalvar.length} vínculo(s) para criar ou atualizar.`,
-        ...removidas.map((l) =>
-          `Remover ${l.professorNome} · ${l.componenteNome}: ${textoPuroJustificativa(l.justificativaRemocao)}`),
-        'Fora do período de início e término, a turma não aparece para o professor.',
-      ],
-      rotuloConfirmar: 'Confirmar e salvar',
-    });
-    if (!resposta.confirmado) return;
-
+    // A aba Conferência é a confirmação: só chega aqui sem pendências.
     // Edições não salvas das outras turmas sobrevivem ao recarregar.
     const preservar = { ...blocos };
     delete preservar[turma.id];
@@ -665,11 +711,53 @@ export const VinculosProfessores: React.FC<Props> = ({
   const renderTurma = (turma: OpcaoTurmaVinculo) => {
     const bloco = blocos[turma.id] ?? blocoDe([]);
     const alterado = alteracaoEfetiva(bloco);
-    const erroValidacao = erroValidacaoDe(bloco);
+    const pendencias = pendenciasDoBloco(bloco);
     const preenchidas = linhasPreenchidasDe(bloco.linhas).length;
     const opcoesComponentes = componentesDaTurma(turma.id);
     const historico = historicoDaTurma(turma.id, vinculos);
     const salvandoEsta = salvandoTurmaId === turma.id;
+    const abas = ['Identificação', 'Funcionamento', 'Estrutura', 'Conferência'];
+    const aba = abasPorTurma[turma.id] ?? 2;
+    const setAba = (nova: number) =>
+      setAbasPorTurma((atuais) => ({ ...atuais, [turma.id]: nova }));
+    const { removidas, paraSalvar } = mudancasDoBloco(bloco);
+    const resumoConferencia: { titulo: string; aba: number; itens: [string, string][] }[] = [
+      {
+        titulo: 'Identificação', aba: 0,
+        itens: [
+          ['Turma', nomeTurma(turma)],
+          ['Código', turma.codigo || 'Não informado'],
+          ['Tipo de turma', turma.tipoTurma || 'Não informado'],
+          ['Ano letivo', turma.anoLetivo || (anoLetivo ? String(anoLetivo) : 'Não informado')],
+          ['Endereço', turma.endereco || 'Não informado'],
+        ],
+      },
+      {
+        titulo: 'Funcionamento', aba: 1,
+        itens: [
+          ['Turno', turma.turno || 'Não informado'],
+          ['Tipo de ensino', turma.tipoEnsino || 'Não informado'],
+          ['Nível de ensino', turma.nivel || 'Não informado'],
+          ['Ano / Série / Etapa', turma.anoSerieEtapa || 'Não informado'],
+        ],
+      },
+      {
+        titulo: 'Estrutura', aba: 2,
+        itens: [
+          ...(paraSalvar.map((l) => [
+            l.componenteNome || 'Componente',
+            `${l.professorNome || 'Sem professor(a)'} · ${dataBr(l.dataInicio)} até ${dataBr(l.dataFim)}`,
+          ] as [string, string])),
+          ...(removidas.map((l) => [
+            `Remover · ${l.componenteNome}`,
+            `${l.professorNome} · ${textoPuroJustificativa(l.justificativaRemocao)}`,
+          ] as [string, string])),
+          ...(paraSalvar.length === 0 && removidas.length === 0
+            ? [['Vínculos', 'Nenhuma alteração para salvar.'] as [string, string]]
+            : []),
+        ],
+      },
+    ];
     return (
       <section
         key={turma.id}
@@ -690,115 +778,245 @@ export const VinculosProfessores: React.FC<Props> = ({
               {preenchidas} vínculo(s) preenchido(s)
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
-            {dadoTurma('Código', turma.codigo)}
-            {dadoTurma('Endereço', turma.endereco)}
-            {dadoTurma('Tipo de turma', turma.tipoTurma)}
-            {dadoTurma(
-              'Ano letivo',
-              turma.anoLetivo || (anoLetivo ? String(anoLetivo) : ''),
-            )}
-            {dadoTurma('Tipo de ensino', turma.tipoEnsino)}
-            {dadoTurma('Nível de ensino', turma.nivel)}
-            {dadoTurma('Ano / Série / Etapa', turma.anoSerieEtapa)}
-            {dadoTurma('Turno', turma.turno)}
-          </div>
         </header>
 
-        <div className="space-y-3 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 flex-1 text-sm font-black text-[#0C326F]">
-              Associação de professores
-            </h3>
-            <button
-              type="button"
-              disabled={anoEncerrado || Boolean(salvandoTurmaId)}
-              onClick={() => novoVinculo(turma)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#12A437] px-4 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
-            >
-              <Plus className="h-4 w-4" /> Novo vínculo
-            </button>
+        <div className="space-y-4 p-4 sm:p-5">
+          <div
+            className="flex gap-2 overflow-x-auto pb-1"
+            role="tablist"
+            aria-label={`Abas dos vínculos de ${nomeTurma(turma)}`}
+          >
+            {abas.map((nome, indice) => (
+              <button
+                key={nome}
+                type="button"
+                role="tab"
+                aria-selected={aba === indice}
+                onClick={() => setAba(indice)}
+                className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-extrabold ${
+                  aba === indice
+                    ? 'bg-[#0C326F] text-white'
+                    : 'border border-slate-300 bg-white text-[#0C326F]'}`}
+              >
+                {nome}
+              </button>
+            ))}
           </div>
 
-          {opcoesComponentes.length === 0 && (
-            <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
-              Esta turma ainda não tem componentes do Programa Curricular para vincular.
-            </p>
-          )}
-
-          {bloco.linhas.length > 0 && (
-            <div className="hidden grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_44px] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
-              <span>Componente curricular</span>
-              <span>Professor(a)</span>
-              <span>Data de início</span>
-              <span>Data de término</span>
-              <span className="sr-only">Excluir</span>
+          {aba === 0 && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
+              {dadoTurma('Código', turma.codigo)}
+              {dadoTurma('Endereço', turma.endereco)}
+              {dadoTurma('Tipo de turma', turma.tipoTurma)}
+              {dadoTurma(
+                'Ano letivo',
+                turma.anoLetivo || (anoLetivo ? String(anoLetivo) : ''),
+              )}
             </div>
           )}
 
-          <div className="space-y-3">
-            {bloco.linhas.map((linha) =>
-              renderLinha(turma, linha, opcoesComponentes))}
-          </div>
-
-          {bloco.linhas.length === 0 && (
-            <p className="text-center text-sm font-bold text-slate-700">
-              Nenhuma associação nesta turma. Use Novo vínculo.
-            </p>
-          )}
-
-          {alterado && erroValidacao && (
-            <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
-              {erroValidacao}
-            </p>
-          )}
-
-          <div className="flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs font-semibold text-slate-600">
-              Depois da data de término, a turma simplesmente some para o
-              professor. Antes do início, também não aparece. Remover
-              vínculo salvo exige justificativa.
-            </p>
-            <button
-              type="button"
-              disabled={!alterado || Boolean(erroValidacao)
-                || Boolean(salvandoTurmaId) || anoEncerrado}
-              onClick={() => void salvarTurma(turma)}
-              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-6 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
-            >
-              <Save className="h-4 w-4" />
-              {salvandoEsta ? 'Salvando…' : `Salvar ${nomeTurma(turma)}`}
-            </button>
-          </div>
-
-          {historico.length > 0 && (
-            <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <summary className="flex min-h-8 cursor-pointer items-center gap-2 text-sm font-black text-[#0C326F]">
-                <History className="h-4 w-4 shrink-0 text-[#12A437]" />
-                Histórico de atualização · {nomeTurma(turma)}
-                <span className="text-xs font-bold text-slate-600">
-                  ({historico.length})
-                </span>
-              </summary>
-              <div className="mt-3 space-y-3">
-                {historico.map((evento) => (
-                  <article key={evento.chave} className="border-l-4 border-[#12A437]/50 pl-3">
-                    <p className="text-sm font-extrabold text-slate-900">{evento.titulo}</p>
-                    <p className="text-xs font-semibold text-slate-600">
-                      {dataHoraBr(evento.quando)}
-                      {evento.autor ? ` · ${evento.autor}` : ''}
-                    </p>
-                    {evento.justificativa && (
-                      <div className="mt-1 text-xs font-semibold text-slate-700">
-                        <strong>Justificativa:</strong>{' '}
-                        <JustificativaFormatada valor={evento.justificativa} />
-                      </div>
-                    )}
-                  </article>
-                ))}
+          {aba === 1 && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
+                {dadoTurma('Tipo de ensino', turma.tipoEnsino)}
+                {dadoTurma('Nível de ensino', turma.nivel)}
+                {dadoTurma('Ano / Série / Etapa', turma.anoSerieEtapa)}
+                {dadoTurma('Turno', turma.turno)}
               </div>
-            </details>
+              <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-semibold text-[#0C326F]">
+                Depois da data de término, a turma simplesmente some para o
+                professor. Antes do início, também não aparece. Remover
+                vínculo salvo exige justificativa.
+              </p>
+            </div>
           )}
+
+          {aba === 2 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="min-w-0 flex-1 text-sm font-black text-[#0C326F]">
+                  Associação de professores
+                </h3>
+                <button
+                  type="button"
+                  disabled={anoEncerrado || Boolean(salvandoTurmaId)}
+                  onClick={() => novoVinculo(turma)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#12A437] px-4 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  <Plus className="h-4 w-4" /> Novo vínculo
+                </button>
+              </div>
+
+              {opcoesComponentes.length === 0 && (
+                <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
+                  Esta turma ainda não tem componentes do Programa Curricular para vincular.
+                </p>
+              )}
+
+              {bloco.linhas.length > 0 && (
+                <div className="hidden grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_44px] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
+                  <span>Componente curricular</span>
+                  <span>Professor(a)</span>
+                  <span>Data de início</span>
+                  <span>Data de término</span>
+                  <span className="sr-only">Excluir</span>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {bloco.linhas.map((linha) =>
+                  renderLinha(turma, linha, opcoesComponentes))}
+              </div>
+
+              {bloco.linhas.length === 0 && (
+                <p className="text-center text-sm font-bold text-slate-700">
+                  Nenhuma associação nesta turma. Use Novo vínculo.
+                </p>
+              )}
+
+              {historico.length > 0 && (
+                <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <summary className="flex min-h-8 cursor-pointer items-center gap-2 text-sm font-black text-[#0C326F]">
+                    <History className="h-4 w-4 shrink-0 text-[#12A437]" />
+                    Histórico de atualização · {nomeTurma(turma)}
+                    <span className="text-xs font-bold text-slate-600">
+                      ({historico.length})
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    {historico.map((evento) => (
+                      <article key={evento.chave} className="border-l-4 border-[#12A437]/50 pl-3">
+                        <p className="text-sm font-extrabold text-slate-900">{evento.titulo}</p>
+                        <p className="text-xs font-semibold text-slate-600">
+                          {dataHoraBr(evento.quando)}
+                          {evento.autor ? ` · ${evento.autor}` : ''}
+                        </p>
+                        {evento.justificativa && (
+                          <div className="mt-1 text-xs font-semibold text-slate-700">
+                            <strong>Justificativa:</strong>{' '}
+                            <JustificativaFormatada valor={evento.justificativa} />
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
+
+          {aba === 3 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Conferência</h3>
+                <p className="text-xs font-semibold text-slate-600">
+                  Confira tudo antes de salvar. Pendência obrigatória aparece marcada, com botão para corrigir.
+                </p>
+              </div>
+              {pendencias.length > 0 ? (
+                <div className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-4">
+                  <p className="flex items-center gap-2 text-sm font-black text-red-800">
+                    <AlertCircle className="h-4 w-4" />
+                    {pendencias.length} pendência(s) obrigatória(s)
+                  </p>
+                  {pendencias.map((item) => (
+                    <div key={item.texto} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-3 py-2">
+                      <span className="min-w-0 flex-1 text-xs font-bold text-red-800">{item.texto}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAba(item.aba)}
+                        className="min-h-11 rounded-xl bg-[#0C326F] px-4 text-xs font-extrabold text-white"
+                      >
+                        Corrigir
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-black text-green-800">
+                  <Check className="h-4 w-4" />
+                  {alterado
+                    ? 'Tudo conferido, sem pendências. Pode confirmar e salvar.'
+                    : 'Sem alterações para salvar nesta turma.'}
+                </p>
+              )}
+              {resumoConferencia.map((grupo) => (
+                <div key={grupo.titulo} className="overflow-hidden rounded-2xl border border-slate-200">
+                  <div className="flex items-center justify-between gap-3 bg-[#eef4fb] px-4 py-2">
+                    <h4 className="text-xs font-black uppercase tracking-wide text-[#0C326F]">{grupo.titulo}</h4>
+                    <button
+                      type="button"
+                      onClick={() => setAba(grupo.aba)}
+                      className="min-h-11 px-2 text-xs font-extrabold text-[#0C326F] underline"
+                    >
+                      Corrigir
+                    </button>
+                  </div>
+                  <dl>
+                    {grupo.itens.map(([rotuloItem, valor], indice) => (
+                      <div
+                        key={`${rotuloItem}-${indice}`}
+                        className="grid grid-cols-1 gap-0.5 border-t border-slate-100 px-4 py-2 sm:grid-cols-[220px_1fr] sm:gap-3"
+                      >
+                        <dt className="text-[11px] font-black uppercase tracking-wide text-slate-500">{rotuloItem}</dt>
+                        <dd className="break-words text-sm font-bold text-slate-800">{valor}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            <span className="min-w-0 flex-1 text-xs font-semibold text-slate-600">
+              {alterado && pendencias.length > 0
+                ? `${pendencias.length} pendência(s) para corrigir antes de confirmar.`
+                : alterado
+                  ? 'Salvar abre a Conferência antes de gravar.'
+                  : 'Sem alterações nesta turma.'}
+            </span>
+            {aba > 0 && (
+              <button
+                type="button"
+                onClick={() => setAba(aba - 1)}
+                className="min-h-11 rounded-xl border border-slate-300 px-4 text-xs font-extrabold text-[#0C326F]"
+              >
+                Anterior
+              </button>
+            )}
+            {aba < abas.length - 1 && (
+              <button
+                type="button"
+                onClick={() => setAba(aba + 1)}
+                className="min-h-11 rounded-xl border border-[#0C326F] px-4 text-xs font-extrabold text-[#0C326F]"
+              >
+                Continuar
+              </button>
+            )}
+            {aba < 3 ? (
+              <button
+                type="button"
+                disabled={!alterado || Boolean(salvandoTurmaId) || anoEncerrado}
+                onClick={() => setAba(3)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                <Save className="h-4 w-4" />
+                {`Salvar ${nomeTurma(turma)}`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!alterado || pendencias.length > 0
+                  || Boolean(salvandoTurmaId) || anoEncerrado}
+                onClick={() => void salvarTurma(turma)}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                <Save className="h-4 w-4" />
+                {salvandoEsta ? 'Salvando…' : 'Confirmar e salvar'}
+              </button>
+            )}
+          </div>
         </div>
       </section>
     );
@@ -813,7 +1031,7 @@ export const VinculosProfessores: React.FC<Props> = ({
         </h1>
         <p className="text-xs font-semibold text-slate-600">
           Todas as turmas do ano, uma embaixo da outra: em cada turma,
-          associe componente, professor(a) e período e salve dentro dela
+          associe componente, professor(a) e período na Estrutura; Salvar abre a Conferência
           {anoLetivo ? ` · Ano Letivo ${anoLetivo}` : ''}
           {turmas.length > 0
             ? ` · ${turmasFiltradas.length} de ${turmas.length} turma(s)`
