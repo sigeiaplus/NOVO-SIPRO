@@ -29,6 +29,7 @@ import { RedefinirSenhaIdentidade } from './components/RedefinirSenhaIdentidade'
 import { ValidarDocumento } from './components/ValidarDocumento';
 import { CadastroEscolarMain } from './components/CadastroEscolar/CadastroEscolarMain';
 import { CadastroPublico } from './components/CadastroEscolar/CadastroPublico';
+import { ComprovantePublico } from './components/CadastroEscolar/ComprovanteCadastro';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
   getSupabaseClient,
@@ -306,6 +307,19 @@ export default function App() {
       if (token) window.history.replaceState(null, '', window.location.pathname);
       return token;
     } catch { return ''; }
+  });
+  // Comprovante público do Cadastro Escolar (QR Code): só abre com
+  // protocolo + código secreto na URL; sem o código nada é exposto.
+  const [comprovanteCadastro] = useState<{ aberto: boolean; protocolo: string; codigo: string }>(() => {
+    try {
+      const aberto = window.location.pathname.replace(/\/+$/, '') === '/cadastro-escolar/comprovante';
+      const params = new URLSearchParams(window.location.search);
+      return {
+        aberto,
+        protocolo: params.get('protocolo') ?? '',
+        codigo: params.get('codigo') ?? '',
+      };
+    } catch { return { aberto: false, protocolo: '', codigo: '' }; }
   });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
   // Endereço do SIREDE sempre abre a landing; sistema só depois do login
@@ -834,6 +848,15 @@ export default function App() {
 
   if (validarDocumento.aberto) {
     return <ValidarDocumento codigoInicial={validarDocumento.codigo} />;
+  }
+
+  if (comprovanteCadastro.aberto) {
+    return (
+      <ComprovantePublico
+        protocolo={comprovanteCadastro.protocolo}
+        codigo={comprovanteCadastro.codigo}
+      />
+    );
   }
 
   if (tokenCadastro) {

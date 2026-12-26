@@ -2,8 +2,14 @@
 //
 // Tabelas fechadas (RLS sem policy). Ações públicas (link do
 // responsável) conferem só o token do link da escola/ano e gravam
-// solicitação Pendente — nunca matrícula. Ações da secretaria conferem
-// sessão, papel (secretaria/diretor/admin) e escola no servidor.
+// solicitação Pendente — nunca matrícula. O envio exige conta do
+// responsável (e-mail + senha forte), reaproveitando
+// responsaveis_sialuno por CPF/e-mail sem duplicar: quem já tem senha
+// confirma a mesma; conta nova grava PBKDF2 igual ao SIALUNO. Cada
+// solicitação ganha protocolo único e código secreto de comprovante
+// (no banco só o hash); publico-comprovante só expõe com os dois.
+// Ações da secretaria conferem sessão, papel (secretaria/diretor/
+// admin) e escola no servidor.
 // Aprovação cria/reaproveita aluno sem duplicar e matrícula Pendente
 // pré-enturmada, que vira Ativa no início do ano letivo (rotina diária
 // ativar_matriculas_pendentes). Renovação cria matrícula Pendente no
@@ -31,6 +37,123 @@ const uuid = (v: unknown) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(texto(v));
 const dataValida = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(texto(v)) &&
   !Number.isNaN(new Date(`${texto(v)}T12:00:00`).getTime());
+
+// Data do formulário vem DD/MM/AAAA (máscara do Incluir aluno); ISO
+// antigo também é aceito. Devolve AAAA-MM-DD ou '' se inválida.
+function dataIso(v: unknown): string {
+  const s = texto(v);
+  let ano = 0, mes = 0, dia = 0;
+  const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (br) { dia = Number(br[1]); mes = Number(br[2]); ano = Number(br[3]); }
+  else if (iso) { ano = Number(iso[1]); mes = Number(iso[2]); dia = Number(iso[3]); }
+  else return "";
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return "";
+  if (ano < 1900 || ano > new Date().getFullYear()) return "";
+  return `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+
+function cpfValido(v: unknown): boolean {
+  const d = digitos(v);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  for (const pos of [9, 10]) {
+    let soma = 0;
+    for (let i = 0; i < pos; i++) soma += Number(d[i]) * (pos + 1 - i);
+    const digito = (soma * 10) % 11 % 10;
+    if (digito !== Number(d[pos])) return false;
+  }
+  return true;
+}
+
+function telefoneValido(v: unknown): boolean {
+  const d = digitos(v);
+  if (d.length !== 10 && d.length !== 11) return false;
+  const ddd = Number(d.slice(0, 2));
+  if (ddd < 11 || ddd > 99) return false;
+  if (d.length === 11) return d[2] === "9";
+  return ["2", "3", "4", "5"].includes(d[2]);
+}
+
+const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG",
+  "PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+
+// Endereço estruturado igual ao Incluir aluno. Lança erro específico.
+function enderecoEstruturado(e: any, rotulo: string) {
+  const cep = digitos(e?.cep);
+  if (cep.length !== 8 || cep === "00000000") {
+    throw new Error(`Informe o CEP ${rotulo} no formato 00000-000.`);
+  }
+  const logradouro = maiusculas(e?.logradouro);
+  if (logradouro.length < 2) throw new Error(`Informe o logradouro ${rotulo}.`);
+  const numero = maiusculas(e?.numero);
+  if (!numero) throw new Error(`Informe o número ${rotulo} (ou S/N).`);
+  const bairro = maiusculas(e?.bairro);
+  if (bairro.length < 2) throw new Error(`Informe o bairro ${rotulo}.`);
+  const municipio = maiusculas(e?.municipio);
+  if (municipio.length < 2) throw new Error(`Informe o município ${rotulo}.`);
+  const uf = maiusculas(e?.uf);
+  if (!UFS.includes(uf)) throw new Error(`Selecione a UF ${rotulo}.`);
+  const estruturado = {
+    cep, logradouro, numero, complemento: maiusculas(e?.complemento),
+    bairro, municipio, uf,
+  };
+  const formatado = [
+    `${logradouro}, ${numero}`, estruturado.complemento, bairro,
+    `${municipio} - ${uf}`,
+    `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`,
+  ].filter(Boolean).join(" · ");
+  return { estruturado, formatado };
+}
+
+function erroSenhaForte(senha: string, confirmacao: string): string {
+  if (senha.length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
+  if (!/[A-ZÀ-ÖØ-Þ]/.test(senha)) return "A senha precisa ter pelo menos uma letra maiúscula.";
+  if (!/[a-zà-öø-ÿ]/.test(senha)) return "A senha precisa ter pelo menos uma letra minúscula.";
+  if (!/\d/.test(senha)) return "A senha precisa ter pelo menos um número.";
+  if (!/[^A-Za-zÀ-ÖØ-öø-ÿ0-9]/.test(senha)) {
+    return "A senha precisa ter pelo menos um símbolo (ex.: ! @ # $ %).";
+  }
+  if (senha !== confirmacao) {
+    return "A confirmação está diferente da senha. Digite a mesma senha nos dois campos.";
+  }
+  return "";
+}
+
+// PBKDF2-SHA256 no mesmo formato do SIALUNO: pbkdf2$iter$salt$hash.
+async function hashSenha(senha: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, key, 256);
+  const b64 = (a: Uint8Array) => btoa(String.fromCharCode(...a));
+  return `pbkdf2$210000$${b64(salt)}$${b64(new Uint8Array(bits))}`;
+}
+async function confereSenha(senha: string, gravado: string | null): Promise<boolean> {
+  if (!gravado) return false;
+  const [, iter, saltB64, hashB64] = gravado.split("$");
+  if (!iter || !saltB64 || !hashB64) return false;
+  try {
+    const salt = Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations: Number(iter), hash: "SHA-256" }, key, 256));
+    const esperado = Uint8Array.from(atob(hashB64), (c) => c.charCodeAt(0));
+    if (bits.length !== esperado.length) return false;
+    let diff = 0;
+    for (let i = 0; i < bits.length; i++) diff |= bits[i] ^ esperado[i];
+    return diff === 0;
+  } catch { return false; }
+}
+
+function novoProtocolo(ano: number): string {
+  const alfabeto = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const sufixo = [...bytes].map((b) => alfabeto[b % alfabeto.length]).join("");
+  return `CE-${ano}-${sufixo}`;
+}
 
 const ETAPAS: Record<string, string[]> = {
   "Educação Infantil": ["Creche", "Pré-escola", "Unificada"],
@@ -91,6 +214,38 @@ Deno.serve(async (req) => {
     return data === true;
   }
 
+  // ---------- Público: comprovante (protocolo + código secreto) ----------
+  if (acao === "publico-comprovante") {
+    const protocolo = texto(body.protocolo).toLocaleUpperCase("pt-BR");
+    const codigo = texto(body.codigo);
+    // Sem código (ou com código errado) nada é exposto: mesma resposta.
+    const naoAchado = () => json({
+      erro: "Comprovante não encontrado. Confira o QR Code ou o link recebido.",
+    }, 404);
+    if (!/^CE-\d{4}-[A-Z0-9]{8}$/.test(protocolo) || codigo.length < 20) return naoAchado();
+    const { data: solic } = await admin.from("cadastro_escolar_solicitacoes")
+      .select("*").eq("protocolo", protocolo).maybeSingle();
+    if (!solic?.comprovante_token_hash) return naoAchado();
+    const hash = await sha256(codigo);
+    let diff = hash.length ^ String(solic.comprovante_token_hash).length;
+    for (let i = 0; i < hash.length; i++) {
+      diff |= hash.charCodeAt(i) ^ String(solic.comprovante_token_hash).charCodeAt(i);
+    }
+    if (diff !== 0) return naoAchado();
+    const { data: escola } = await admin.from("escolas")
+      .select("nome").eq("id", solic.escola_id).maybeSingle();
+    return json({
+      protocolo: solic.protocolo,
+      escolaNome: escola?.nome ?? "",
+      anoLetivo: Number(solic.ano_letivo),
+      situacao: solic.situacao,
+      motivoAnalise: solic.motivo_analise ?? "",
+      responsavelEmail: solic.responsavel_email ?? "",
+      criadoEm: solic.criado_em,
+      dados: solic.dados ?? {},
+    });
+  }
+
   // ---------- Público: link do responsável ----------
   if (acao === "publico-info" || acao === "publico-enviar") {
     const link = await linkPorToken(texto(body.token));
@@ -113,33 +268,40 @@ Deno.serve(async (req) => {
       const nome = maiusculas(f?.nome);
       if (!nome && !obrigatoria) return null;
       if (nome.length < 3) throw new Error(`Informe o nome completo da ${rotulo}.`);
-      if (digitos(f?.cpf).length !== 11) throw new Error(`Informe o CPF da ${rotulo} com 11 dígitos.`);
-      if (!dataValida(f?.dataNascimento)) throw new Error(`Informe a data de nascimento da ${rotulo}.`);
+      if (!cpfValido(f?.cpf)) throw new Error(`CPF da ${rotulo} inválido. Confira os números digitados.`);
+      const nascimento = dataIso(f?.dataNascimento);
+      if (!nascimento) throw new Error(`Informe a data de nascimento da ${rotulo} no formato DD/MM/AAAA.`);
       if (!texto(f?.parentesco)) throw new Error(`Informe o grau de parentesco da ${rotulo}.`);
-      if (digitos(f?.telefone).length < 10) throw new Error(`Informe o telefone para contato da ${rotulo}.`);
-      const mesmoEndereco = f?.mesmoEndereco !== false;
-      if (!mesmoEndereco && texto(f?.endereco).length < 5) {
-        throw new Error(`Informe o endereço da ${rotulo}.`);
+      if (!telefoneValido(f?.telefone)) {
+        throw new Error(`Telefone da ${rotulo} inválido. Use DDD + número, no formato (00) 00000-0000.`);
       }
+      const mesmoEndereco = f?.mesmoEndereco !== false;
+      const endereco = mesmoEndereco
+        ? null
+        : enderecoEstruturado(f?.enderecoEstruturado, `da ${rotulo}`);
       return {
-        nome, cpf: digitos(f.cpf), dataNascimento: texto(f.dataNascimento),
-        mesmoEndereco, endereco: mesmoEndereco ? "" : maiusculas(f.endereco),
+        nome, cpf: digitos(f.cpf), dataNascimento: nascimento,
+        mesmoEndereco,
+        endereco: endereco?.formatado ?? "",
+        enderecoEstruturado: endereco?.estruturado ?? null,
         parentesco: maiusculas(f.parentesco), telefone: digitos(f.telefone),
       };
     };
     let dados: any;
+    let conta: { email: string; senha: string };
     try {
       const nome = maiusculas(d.nomeCompleto);
       if (nome.length < 3) throw new Error("Informe o nome completo do estudante.");
-      if (!dataValida(d.dataNascimento)) throw new Error("Informe a data de nascimento do estudante.");
-      if (digitos(d.cpf).length !== 11) throw new Error("Informe o CPF do estudante com 11 dígitos.");
+      const nascimento = dataIso(d.dataNascimento);
+      if (!nascimento) throw new Error("Informe a data de nascimento do estudante no formato DD/MM/AAAA.");
+      if (!cpfValido(d.cpf)) throw new Error("CPF do estudante inválido. Confira os números digitados.");
       const etapaAgregada = texto(d.etapaAgregada);
       const etapaEnsino = texto(d.etapaEnsino);
       if (!ETAPAS[etapaAgregada]?.some((e) => normalizar(e) === normalizar(etapaEnsino))) {
         throw new Error("Selecione a etapa agregada e a etapa de ensino.");
       }
       if (!TURNOS.includes(texto(d.turno))) throw new Error("Selecione o turno.");
-      if (texto(d.endereco).length < 5) throw new Error("Informe o endereço do estudante.");
+      const enderecoAluno = enderecoEstruturado(d.enderecoEstruturado, "do estudante");
       const deficiencia = d.possuiDeficiencia === true;
       if (deficiencia && texto(d.deficienciaDetalhe).length < 3) {
         throw new Error("Cite detalhadamente a deficiência ou necessidade especial.");
@@ -148,23 +310,25 @@ Deno.serve(async (req) => {
       if (d.possuiIrmaoEstuda === true) {
         const i = d.irmao ?? {};
         if (texto(i.escola).length < 2) throw new Error("Informe a escola do irmão.");
-        if (!dataValida(i.dataNascimento)) throw new Error("Informe a data de nascimento do irmão.");
+        const nascimentoIrmao = dataIso(i.dataNascimento);
+        if (!nascimentoIrmao) throw new Error("Informe a data de nascimento do irmão no formato DD/MM/AAAA.");
         if (!texto(i.serieAtual)) throw new Error("Informe a série atual do irmão.");
-        if (digitos(i.cpf).length !== 11) throw new Error("Informe o CPF do irmão com 11 dígitos.");
+        if (!cpfValido(i.cpf)) throw new Error("CPF do irmão inválido. Confira os números digitados.");
         irmao = {
-          escola: maiusculas(i.escola), dataNascimento: texto(i.dataNascimento),
+          escola: maiusculas(i.escola), dataNascimento: nascimentoIrmao,
           serieAtual: maiusculas(i.serieAtual), cpf: digitos(i.cpf),
           necessidade: maiusculas(i.necessidade),
         };
       }
       dados = {
         nomeCompleto: nome,
-        dataNascimento: texto(d.dataNascimento),
+        dataNascimento: nascimento,
         cpf: digitos(d.cpf),
         etapaAgregada, etapaEnsino, turno: texto(d.turno),
         filiacao1: filiacao(d.filiacao1, true, "Filiação 1"),
         filiacao2: filiacao(d.filiacao2, false, "Filiação 2"),
-        endereco: maiusculas(d.endereco),
+        endereco: enderecoAluno.formatado,
+        enderecoEstruturado: enderecoAluno.estruturado,
         escolaAnterior: maiusculas(d.escolaAnterior),
         possuiDeficiencia: deficiencia,
         deficienciaDetalhe: deficiencia ? maiusculas(d.deficienciaDetalhe) : "",
@@ -172,13 +336,23 @@ Deno.serve(async (req) => {
         irmao,
         observacao: maiusculas(d.observacao),
       };
+      // Conta do responsável (Filiação 1): e-mail + senha forte.
+      const email = texto(body.conta?.email).toLocaleLowerCase("pt-BR");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+        throw new Error("Informe um e-mail válido do responsável (ex.: nome@exemplo.com).");
+      }
+      const senha = String(body.conta?.senha ?? "");
+      const erroSenha = erroSenhaForte(senha, String(body.conta?.confirmacaoSenha ?? ""));
+      if (erroSenha) throw new Error(erroSenha);
+      conta = { email, senha };
     } catch (e) {
       return json({ erro: e instanceof Error ? e.message : "Confira os campos do formulário." }, 400);
     }
-    // Sem duplicar solicitação pendente do mesmo estudante/ano/escola.
+    // Sem duplicar solicitação em aberto do mesmo estudante/ano/escola.
     const { data: pendentes } = await admin.from("cadastro_escolar_solicitacoes")
       .select("id,dados").eq("escola_id", link.escola_id)
-      .eq("ano_letivo", link.ano_letivo).in("situacao", ["Pendente", "Correção solicitada"]);
+      .eq("ano_letivo", link.ano_letivo)
+      .in("situacao", ["Pendente", "Em análise", "Correção solicitada", "Comparecer presencialmente"]);
     const duplicada = (pendentes ?? []).some((s: any) =>
       digitos(s.dados?.cpf) === dados.cpf ||
       (normalizar(s.dados?.nomeCompleto) === normalizar(dados.nomeCompleto) &&
@@ -186,18 +360,108 @@ Deno.serve(async (req) => {
     if (duplicada) {
       return json({ erro: "Já existe uma solicitação em análise para este estudante neste ano letivo. Aguarde a secretaria." }, 409);
     }
-    const { data: salva, error } = await admin.from("cadastro_escolar_solicitacoes")
-      .insert({
-        escola_id: link.escola_id, ano_letivo: link.ano_letivo, link_id: link.id,
-        dados, situacao: "Pendente",
-        historico: [{ acao: "solicitacao_publica", em: new Date().toISOString() }],
-      })
-      .select("id,criado_em").single();
-    if (error) return json({ erro: "Não foi possível enviar agora. Tente novamente." }, 400);
+
+    // Conta do responsável sem duplicar: reaproveita por CPF/e-mail.
+    const cpfResponsavel = dados.filiacao1.cpf;
+    const [{ data: porCpf }, { data: porEmail }] = await Promise.all([
+      admin.from("responsaveis_sialuno")
+        .select("id,cpf,nome,email,senha_hash,recadastro_pendente")
+        .eq("cpf", cpfResponsavel).maybeSingle(),
+      admin.from("responsaveis_sialuno")
+        .select("id,cpf,nome,email,senha_hash,recadastro_pendente")
+        .ilike("email", conta.email).maybeSingle(),
+    ]);
+    if (porCpf && porEmail && porCpf.id !== porEmail.id) {
+      return json({
+        erro: "Este e-mail já está na conta de outro responsável. Use o e-mail da sua conta ou procure a secretaria.",
+      }, 409);
+    }
+    if (!porCpf && porEmail) {
+      return json({
+        erro: "Este e-mail já está cadastrado para outro CPF. Confira o CPF da Filiação 1 ou use outro e-mail.",
+      }, 409);
+    }
+    let responsavelId: string;
+    if (porCpf) {
+      const jaTemSenha = Boolean(porCpf.senha_hash) && !porCpf.recadastro_pendente;
+      if (jaTemSenha) {
+        // Já tem conta: exige a mesma senha, não troca nem duplica.
+        if (!(await confereSenha(conta.senha, porCpf.senha_hash))) {
+          return json({
+            erro: "Este CPF já tem conta e a senha não confere. Digite a mesma senha da sua conta ou procure a secretaria.",
+          }, 401);
+        }
+        if (porCpf.email && texto(porCpf.email).toLocaleLowerCase("pt-BR") !== conta.email) {
+          return json({
+            erro: "Este CPF já tem conta com outro e-mail. Use o e-mail da sua conta ou procure a secretaria.",
+          }, 409);
+        }
+        if (!porCpf.email || !porCpf.nome) {
+          await admin.from("responsaveis_sialuno").update({
+            email: porCpf.email ?? conta.email,
+            nome: porCpf.nome ?? dados.filiacao1.nome,
+            atualizado_em: new Date().toISOString(),
+          }).eq("id", porCpf.id);
+        }
+      } else {
+        // Conta sem senha (ou recadastro pendente): grava a senha nova.
+        const { error } = await admin.from("responsaveis_sialuno").update({
+          nome: dados.filiacao1.nome,
+          email: conta.email,
+          senha_hash: await hashSenha(conta.senha),
+          recadastro_pendente: false,
+          atualizado_em: new Date().toISOString(),
+        }).eq("id", porCpf.id);
+        if (error) return json({ erro: "Não foi possível salvar a conta do responsável. Tente novamente." }, 400);
+      }
+      responsavelId = porCpf.id;
+    } else {
+      const { data: criado, error } = await admin.from("responsaveis_sialuno").insert({
+        cpf: cpfResponsavel,
+        nome: dados.filiacao1.nome,
+        email: conta.email,
+        senha_hash: await hashSenha(conta.senha),
+        recadastro_pendente: false,
+      }).select("id").single();
+      if (error || !criado) {
+        return json({ erro: "Não foi possível criar a conta do responsável. Confira CPF e e-mail e tente novamente." }, 409);
+      }
+      responsavelId = criado.id;
+    }
+
+    // Protocolo único + código secreto (só o hash vai ao banco).
+    const codigoComprovante = novoToken() + novoToken();
+    const comprovanteTokenHash = await sha256(codigoComprovante);
+    let salva: any = null;
+    for (let tentativa = 0; tentativa < 5 && !salva; tentativa++) {
+      const protocolo = novoProtocolo(Number(link.ano_letivo));
+      const { data, error } = await admin.from("cadastro_escolar_solicitacoes")
+        .insert({
+          escola_id: link.escola_id, ano_letivo: link.ano_letivo, link_id: link.id,
+          dados, situacao: "Pendente",
+          responsavel_id: responsavelId,
+          responsavel_email: conta.email,
+          protocolo,
+          comprovante_token_hash: comprovanteTokenHash,
+          historico: [{ acao: "solicitacao_publica", situacao: "Pendente", em: new Date().toISOString() }],
+        })
+        .select("id,protocolo,criado_em").single();
+      if (!error) salva = data;
+      else if (error.code !== "23505") {
+        return json({ erro: "Não foi possível enviar agora. Tente novamente." }, 400);
+      }
+    }
+    if (!salva) return json({ erro: "Não foi possível enviar agora. Tente novamente." }, 400);
     return json({
-      protocolo: String(salva.id).slice(0, 8).toLocaleUpperCase("pt-BR"),
+      protocolo: salva.protocolo,
+      codigo: codigoComprovante,
       escolaNome: escola?.nome ?? "",
       anoLetivo: Number(link.ano_letivo),
+      situacao: "Pendente",
+      motivoAnalise: "",
+      responsavelEmail: conta.email,
+      criadoEm: salva.criado_em,
+      dados,
     });
   }
 
@@ -271,7 +535,10 @@ Deno.serve(async (req) => {
     if (error) return json({ erro: "Não foi possível listar as solicitações." }, 400);
     return json({
       solicitacoes: (data ?? []).map((s: any) => ({
-        id: s.id, anoLetivo: Number(s.ano_letivo), dados: s.dados ?? {},
+        id: s.id, protocolo: s.protocolo ?? "",
+        responsavelId: s.responsavel_id ?? "",
+        responsavelEmail: s.responsavel_email ?? "",
+        anoLetivo: Number(s.ano_letivo), dados: s.dados ?? {},
         situacao: s.situacao, motivoAnalise: s.motivo_analise ?? "",
         alunoId: s.aluno_id ?? "", matriculaId: s.matricula_id ?? "",
         historico: Array.isArray(s.historico) ? s.historico : [],
@@ -283,13 +550,19 @@ Deno.serve(async (req) => {
 
   if (acao === "analisar") {
     const id = texto(body.id);
-    const decisao = texto(body.decisao); // aprovar | rejeitar | correcao
+    // iniciar-analise | aprovar | rejeitar | correcao | comparecer
+    const decisao = texto(body.decisao);
     const motivo = texto(body.motivo);
-    if (!uuid(id) || !["aprovar", "rejeitar", "correcao"].includes(decisao)) {
+    const decisoes = ["iniciar-analise", "aprovar", "rejeitar", "correcao", "comparecer"];
+    if (!uuid(id) || !decisoes.includes(decisao)) {
       return json({ erro: "Análise inválida." }, 400);
     }
-    if (decisao !== "aprovar" && motivo.length < 3) {
-      return json({ erro: "Informe o motivo da rejeição/correção." }, 400);
+    if (["rejeitar", "correcao", "comparecer"].includes(decisao) && motivo.length < 3) {
+      return json({
+        erro: decisao === "comparecer"
+          ? "Informe o motivo para o responsável comparecer presencialmente."
+          : "Informe o motivo da rejeição/correção.",
+      }, 400);
     }
     const { data: solic } = await admin.from("cadastro_escolar_solicitacoes")
       .select("*").eq("id", id).eq("escola_id", escolaId).maybeSingle();
@@ -301,15 +574,24 @@ Deno.serve(async (req) => {
     if (await anoEncerrado(escolaId, ano)) {
       return json({ erro: `Ano letivo ${ano} encerrado: somente consulta.` }, 409);
     }
+    const situacaoPorDecisao: Record<string, string> = {
+      "iniciar-analise": "Em análise",
+      aprovar: "Aprovada",
+      rejeitar: "Rejeitada",
+      correcao: "Correção solicitada",
+      comparecer: "Comparecer presencialmente",
+    };
     const historico = Array.isArray(solic.historico) ? [...solic.historico] : [];
     historico.push({
-      acao: decisao, motivo: motivo || null,
+      acao: decisao, situacao: situacaoPorDecisao[decisao],
+      situacaoAnterior: solic.situacao,
+      motivo: motivo || null,
       autor: autorNome || null, papel, em: new Date().toISOString(),
     });
     if (decisao !== "aprovar") {
-      const situacao = decisao === "rejeitar" ? "Rejeitada" : "Correção solicitada";
+      const situacao = situacaoPorDecisao[decisao];
       const { error } = await admin.from("cadastro_escolar_solicitacoes").update({
-        situacao, motivo_analise: motivo, historico,
+        situacao, motivo_analise: motivo || solic.motivo_analise || null, historico,
         analisado_por_auth_uid: user.id, analisado_por_nome: autorNome || null,
         analisado_em: new Date().toISOString(), atualizado_em: new Date().toISOString(),
       }).eq("id", id);
@@ -351,6 +633,8 @@ Deno.serve(async (req) => {
         parentesco: f.parentesco, telefone: f.telefone,
         resideComAluno: f.mesmoEndereco !== false,
         endereco: f.mesmoEndereco === false ? f.endereco : "",
+        enderecoEstruturado: f.mesmoEndereco === false
+          ? (f.enderecoEstruturado ?? null) : null,
         principalResponsavel: i === 0,
       }));
       const { data: criado, error } = await admin.from("alunos").insert({
@@ -365,6 +649,7 @@ Deno.serve(async (req) => {
         nivel_ensino: texto(d.etapaAgregada) || null,
         turno: texto(d.turno) || null,
         endereco: maiusculas(d.endereco) || null,
+        email_responsavel: solic.responsavel_email ?? null,
         nome_mae: d.filiacao1?.nome ?? null,
         nome_pai: d.filiacao2?.nome ?? null,
         telefone: digitos(d.filiacao1?.telefone) || null,

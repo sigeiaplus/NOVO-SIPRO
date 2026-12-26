@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, ClipboardList, Copy, Eye, Link2, RefreshCw,
-  RotateCcw, X, XCircle,
+  CheckCircle2, ClipboardList, Copy, Eye, Link2, Play, RefreshCw,
+  RotateCcw, UserCheck, X, XCircle,
 } from 'lucide-react';
 import { School } from '../../types/student';
 import {
-  analisarSolicitacao, desativarLinkCadastro, efetivarRenovacao,
-  gerarLinkCadastro, listarSolicitacoes, previaRenovacao, statusLinkCadastro,
-  type ItemPreviaRenovacao, type SolicitacaoCadastro,
+  SITUACOES_CADASTRO,
+  analisarSolicitacao, dataParaExibir, desativarLinkCadastro, efetivarRenovacao,
+  formatarEndereco, gerarLinkCadastro, listarSolicitacoes, mascaraCpf,
+  mascaraTelefone, previaRenovacao, statusLinkCadastro,
+  type DecisaoAnalise, type ItemPreviaRenovacao, type SolicitacaoCadastro,
 } from '../../lib/cadastroEscolarApi';
 import { fetchAnosLetivos } from '../../lib/anoLetivoApi';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
@@ -37,9 +39,11 @@ const dataBr = (iso?: string) => {
 const seloSituacao = (situacao: string) => {
   const cores: Record<string, string> = {
     Pendente: 'bg-amber-100 text-amber-800',
+    'Em análise': 'bg-violet-100 text-violet-800',
     Aprovada: 'bg-green-100 text-green-800',
     Rejeitada: 'bg-red-100 text-red-800',
     'Correção solicitada': 'bg-sky-100 text-sky-800',
+    'Comparecer presencialmente': 'bg-orange-100 text-orange-800',
   };
   return (
     <span className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${cores[situacao] ?? 'bg-slate-100 text-slate-600'}`}>
@@ -115,17 +119,32 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
     }
   };
 
-  const analisar = async (decisao: 'aprovar' | 'rejeitar' | 'correcao') => {
+  const analisar = async (decisao: DecisaoAnalise) => {
     if (!detalhe) return;
-    if (decisao !== 'aprovar' && motivo.trim().length < 3) {
-      onShowToast('Informe o motivo da rejeição/correção.', 'warning');
+    if (['rejeitar', 'correcao', 'comparecer'].includes(decisao) && motivo.trim().length < 3) {
+      onShowToast(
+        decisao === 'comparecer'
+          ? 'Informe o motivo para o responsável comparecer presencialmente.'
+          : 'Informe o motivo da rejeição/correção.',
+        'warning',
+      );
       return;
     }
-    const rotulos = { aprovar: 'Aprovar', rejeitar: 'Rejeitar', correcao: 'Solicitar correção' };
+    const rotulos: Record<DecisaoAnalise, string> = {
+      'iniciar-analise': 'Iniciar análise',
+      aprovar: 'Aprovar',
+      rejeitar: 'Rejeitar',
+      correcao: 'Solicitar correção',
+      comparecer: 'Comparecer presencialmente',
+    };
     const resposta = await confirmarAcao({
       mensagem: decisao === 'aprovar'
         ? `Aprovar ${detalhe.dados.nomeCompleto}? Cria/reaproveita o aluno e a matrícula nasce Pendente, pré-enturmada em ${detalhe.dados.etapaEnsino}, ativa no início do ano letivo.`
-        : `${rotulos[decisao]} a solicitação de ${detalhe.dados.nomeCompleto}?`,
+        : decisao === 'iniciar-analise'
+          ? `Iniciar a análise da solicitação de ${detalhe.dados.nomeCompleto}? A situação muda para Em análise.`
+          : decisao === 'comparecer'
+            ? `Pedir para o responsável de ${detalhe.dados.nomeCompleto} comparecer presencialmente? O motivo fica no comprovante dele.`
+            : `${rotulos[decisao]} a solicitação de ${detalhe.dados.nomeCompleto}?`,
       variante: decisao === 'rejeitar' ? 'vermelho' : undefined,
       rotuloConfirmar: rotulos[decisao],
     });
@@ -136,7 +155,11 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
     onShowToast(
       decisao === 'aprovar'
         ? 'Aprovado: matrícula Pendente criada, ativa no início do ano letivo.'
-        : 'Análise registrada.',
+        : decisao === 'iniciar-analise'
+          ? 'Análise iniciada: situação Em análise.'
+          : decisao === 'comparecer'
+            ? 'Registrado: responsável deve comparecer presencialmente.'
+            : 'Análise registrada.',
       'success',
     );
     setDetalhe(null);
@@ -280,10 +303,9 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                 aria-label="Filtrar por situação"
               >
                 <option value="">Todas as situações</option>
-                <option value="Pendente">Pendente</option>
-                <option value="Aprovada">Aprovada</option>
-                <option value="Rejeitada">Rejeitada</option>
-                <option value="Correção solicitada">Correção solicitada</option>
+                {SITUACOES_CADASTRO.map((situacao) => (
+                  <option key={situacao} value={situacao}>{situacao}</option>
+                ))}
               </select>
               <button
                 type="button"
@@ -308,6 +330,8 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                       <p className="text-xs font-semibold text-slate-500">
                         {s.dados.etapaAgregada} · {s.dados.etapaEnsino} · {s.dados.turno} ·
                         enviado em {dataBr(s.criadoEm)}
+                        {s.protocolo ? ` · Protocolo ${s.protocolo}` : ''}
+                        {s.responsavelEmail ? ` · ${s.responsavelEmail}` : ''}
                       </p>
                     </div>
                     {seloSituacao(s.situacao)}
@@ -476,12 +500,15 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
               <div className="space-y-1.5">
-                {linhaDado('Nascimento', dataBr(detalhe.dados.dataNascimento))}
-                {linhaDado('CPF', detalhe.dados.cpf)}
+                {linhaDado('Protocolo', detalhe.protocolo)}
+                {linhaDado('E-mail do responsável', detalhe.responsavelEmail)}
+                {linhaDado('Nascimento', dataParaExibir(detalhe.dados.dataNascimento))}
+                {linhaDado('CPF', detalhe.dados.cpf ? mascaraCpf(detalhe.dados.cpf) : '')}
                 {linhaDado('Etapa agregada', detalhe.dados.etapaAgregada)}
                 {linhaDado('Etapa de ensino', detalhe.dados.etapaEnsino)}
                 {linhaDado('Turno', detalhe.dados.turno)}
-                {linhaDado('Endereço', detalhe.dados.endereco)}
+                {linhaDado('Endereço', formatarEndereco(
+                  detalhe.dados.enderecoEstruturado, detalhe.dados.endereco))}
                 {linhaDado('Escola anterior', detalhe.dados.escolaAnterior)}
                 {linhaDado('Deficiência/necessidade', detalhe.dados.possuiDeficiencia
                   ? detalhe.dados.deficienciaDetalhe : 'Não')}
@@ -494,19 +521,33 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                 <div key={i} className="space-y-1.5 rounded-2xl border border-slate-200 p-4">
                   <p className="text-sm font-black text-slate-900">Filiação {i + 1}</p>
                   {linhaDado('Nome', f.nome)}
-                  {linhaDado('CPF', f.cpf)}
-                  {linhaDado('Nascimento', dataBr(f.dataNascimento))}
+                  {linhaDado('CPF', f.cpf ? mascaraCpf(f.cpf) : '')}
+                  {linhaDado('Nascimento', dataParaExibir(f.dataNascimento))}
                   {linhaDado('Parentesco', f.parentesco)}
-                  {linhaDado('Telefone', f.telefone)}
+                  {linhaDado('Telefone', f.telefone ? mascaraTelefone(f.telefone) : '')}
                   {linhaDado('Mesmo endereço do aluno', f.mesmoEndereco)}
-                  {!f.mesmoEndereco && linhaDado('Endereço', f.endereco)}
+                  {!f.mesmoEndereco && linhaDado('Endereço', formatarEndereco(
+                    f.enderecoEstruturado, f.endereco))}
                 </div>
               ))}
               {detalhe.motivoAnalise && linhaDado('Motivo da análise', detalhe.motivoAnalise)}
+              {detalhe.historico.length > 0 && (
+                <div className="space-y-1.5 rounded-2xl border border-slate-200 p-4">
+                  <p className="text-sm font-black text-slate-900">Histórico</p>
+                  {detalhe.historico.map((h: any, i: number) => (
+                    <p key={i} className="text-xs font-semibold text-slate-600">
+                      {h.em ? new Date(h.em).toLocaleString('pt-BR') : ''}
+                      {' · '}{h.situacao || h.acao}
+                      {h.autor ? ` · ${h.autor}` : ''}
+                      {h.motivo ? ` · Motivo: ${h.motivo}` : ''}
+                    </p>
+                  ))}
+                </div>
+              )}
               {detalhe.situacao !== 'Aprovada' && (
                 <label className="block">
                   <span className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-500">
-                    Motivo (obrigatório para rejeitar/correção)
+                    Motivo (obrigatório para rejeitar, correção e comparecer)
                   </span>
                   <textarea
                     rows={2}
@@ -519,6 +560,15 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
             </div>
             {detalhe.situacao !== 'Aprovada' && (
               <div className="flex flex-wrap gap-2 border-t border-slate-100 p-5">
+                {detalhe.situacao !== 'Em análise' && (
+                  <button
+                    type="button"
+                    onClick={() => void analisar('iniciar-analise')}
+                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0C326F] px-4 py-2.5 text-sm font-extrabold text-white cursor-pointer"
+                  >
+                    <Play className="h-4 w-4" /> Iniciar análise
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void analisar('aprovar')}
@@ -532,6 +582,13 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                   className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-sky-300 bg-white px-4 py-2.5 text-sm font-extrabold text-sky-800 cursor-pointer"
                 >
                   Solicitar correção
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void analisar('comparecer')}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-orange-300 bg-white px-4 py-2.5 text-sm font-extrabold text-orange-800 cursor-pointer"
+                >
+                  <UserCheck className="h-4 w-4" /> Comparecer presencialmente
                 </button>
                 <button
                   type="button"
