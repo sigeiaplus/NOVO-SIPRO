@@ -57,7 +57,7 @@ export function CalendarioProprioGlobal() {
     let aberto: { popup: HTMLElement; fundo?: HTMLElement } | null = null;
     const ehMobile = () => window.innerWidth <= 640;
     const fechar = () => { aberto?.popup.remove(); aberto?.fundo?.remove(); aberto = null; };
-    // Mobile: calendário/horário viram card inferior com fundo.
+    // Mobile: calendário/horário viram card centralizado com fundo.
     const montarPopup = (popup: HTMLElement) => {
       let fundo: HTMLElement | undefined;
       if (ehMobile()) {

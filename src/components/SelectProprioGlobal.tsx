@@ -154,7 +154,7 @@ export function SelectProprioGlobal() {
         lista.appendChild(busca);
       }
       lista.appendChild(itensWrap);
-      // Mobile: card inferior (bottom sheet) com fundo — não some ao
+      // Mobile: card centralizado (modal) com fundo — não some ao
       // rolar, abrir teclado ou redimensionar; só fecha tocando fora,
       // no fundo, Esc ou escolhendo.
       let fundo: HTMLElement | undefined;
@@ -297,7 +297,7 @@ export function SelectProprioGlobal() {
       else if (e.key === 'Enter' && atual < 0 && itens.length === 1) { e.preventDefault(); itens[0].click(); }
     };
     const aoRolar = (e: Event) => {
-      // Mobile: card inferior fixo, rolar/redimensionar nunca fecha.
+      // Mobile: card centralizado fixo, rolar/redimensionar nunca fecha.
       if (ehMobile()) return;
       if (aberto && e.target instanceof Node && aberto.lista.contains(e.target)) return;
       fechar();
