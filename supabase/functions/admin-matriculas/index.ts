@@ -2,10 +2,10 @@
 //
 // A tabela `matriculas` é fechada (RLS sem policy). Aqui o servidor
 // confere sessão, papel (secretaria/diretor/admin), escola e ano
-// encerrado antes de qualquer leitura/escrita. Pesquisa de aluno
-// segue a regra LGPD no servidor: só INEP ou código de matrícula
-// busca sozinho; os demais campos precisam de mais de um preenchido
-// (ou a turma selecionada). Nada é apagado: movimentação muda a
+// encerrado antes de qualquer leitura/escrita. A lista de
+// Matrículas é completa por escola/ano, com filtros no topo;
+// Pesquisar Alunos é outra tela e segue a regra LGPD. Nada é
+// apagado: movimentação muda a
 // situação com justificativa e histórico.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -174,32 +174,34 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Pesquisa LGPD no servidor: sem filtro válido, nenhuma lista sai.
+  // Lista completa de Matrículas da escola/ano; campos do topo filtram.
   if (acao === "listar") {
     const f = body.filtros ?? {};
     const turmaId = uuid(f.turmaId) ? texto(f.turmaId) : "";
     const inep = digitos(f.inep);
     const codigoMatricula = texto(f.simade);
-    const campos = [
-      texto(f.nomeAluno).length >= 2,
-      texto(f.nascimento) !== "",
-      texto(f.filiacao).length >= 2,
-      digitos(f.cpf).length >= 3,
-    ].filter(Boolean).length;
-    if (!turmaId && !inep && !codigoMatricula && campos < 2) {
-      return json({ matriculas: [], precisaFiltro: true });
-    }
-    let consulta = admin.from("matriculas").select("*").eq("escola_id", escolaId);
     const ano = Number(f.anoLetivo) || 0;
-    if (ano) consulta = consulta.eq("ano_letivo", ano);
-    if (turmaId) consulta = consulta.eq("turma_id", turmaId);
     const situacao = situacaoCanonica(f.situacao);
-    if (situacao) consulta = consulta.eq("situacao", situacao);
-    if (texto(f.serie)) consulta = consulta.eq("serie", texto(f.serie));
-    const { data, error } = await consulta.order("ano_letivo", { ascending: false }).limit(500);
-    if (error) return erroBanco(error);
-    let lista = await juntar(data ?? []);
-    // Filtros do aluno conferidos aqui, sem baixar a escola inteira.
+    const rows: any[] = [];
+    for (let inicio = 0; ; inicio += 1000) {
+      let consulta = admin.from("matriculas").select("*").eq("escola_id", escolaId);
+      if (ano) consulta = consulta.eq("ano_letivo", ano);
+      if (turmaId) consulta = consulta.eq("turma_id", turmaId);
+      if (situacao) consulta = consulta.eq("situacao", situacao);
+      const { data, error } = await consulta
+        .order("ano_letivo", { ascending: false })
+        .range(inicio, inicio + 999);
+      if (error) return erroBanco(error);
+      rows.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    let lista = await juntar(rows);
+    const igual = (a: unknown, b: unknown) => normalizar(a) === normalizar(b);
+    if (texto(f.tipoEnsino)) lista = lista.filter((m) => igual(m.tipoEnsino, f.tipoEnsino));
+    if (texto(f.etapaAgregada)) lista = lista.filter((m) => igual(m.etapaAgregada, f.etapaAgregada));
+    const etapaEnsino = texto(f.etapaEnsino || f.serie);
+    if (etapaEnsino) lista = lista.filter((m) => igual(m.etapaEnsino || m.serie, etapaEnsino));
+    if (texto(f.turno)) lista = lista.filter((m) => igual(m.turno, f.turno));
     const nome = normalizar(f.nomeAluno);
     if (nome) lista = lista.filter((m) => normalizar(m.alunoNome).includes(nome));
     if (inep) lista = lista.filter((m) => digitos(m.alunoInep).includes(inep));
@@ -224,7 +226,8 @@ Deno.serve(async (req) => {
       lista = lista.filter((m) =>
         normalizar(m.alunoFiliacao1).includes(filiacao) || normalizar(m.alunoFiliacao2).includes(filiacao));
     }
-    return json({ matriculas: lista });
+    lista.sort((a, b) => texto(a.alunoNome).localeCompare(texto(b.alunoNome), "pt-BR"));
+    return json({ matriculas: lista, total: lista.length });
   }
 
   if (acao === "enturmacao-dados") {

@@ -73,6 +73,10 @@ export interface FiltrosBuscaMatriculas {
   turmaId?: string;
   situacao?: string;
   serie?: string;
+  tipoEnsino?: string;
+  etapaAgregada?: string;
+  etapaEnsino?: string;
+  turno?: string;
   nomeAluno?: string;
   nascimento?: string;
   filiacao?: string;
@@ -82,8 +86,8 @@ export interface FiltrosBuscaMatriculas {
 }
 
 /**
- * Pesquisa no servidor com a regra LGPD: sem filtro válido nenhuma
- * lista é baixada. Sem filtros, devolve vazio de propósito.
+ * Lista de Matrículas: completa por escola/ano letivo, com os campos
+ * do topo como filtros. Diferente de Pesquisar Alunos (LGPD).
  */
 export async function fetchMatriculas(
   escolaId: string,

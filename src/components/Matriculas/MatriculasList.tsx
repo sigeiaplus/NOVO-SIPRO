@@ -67,6 +67,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     anoLetivo: anoFiltroGlobal ? String(anoFiltroGlobal) : 'TODOS',
     turma: 'TODAS',
     serie: 'TODAS',
+    tipoEnsino: 'TODOS',
+    etapaAgregada: 'TODAS',
+    turno: 'TODOS',
     situacao: 'TODAS',
     nomeAluno: '',
     simade: '',
@@ -166,31 +169,48 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     });
     dbTurmas.forEach((t) => { if (t.serie) setSeries.add(t.serie); });
     return Array.from(setSeries);
-  }, [matriculas]);
+  }, [matriculas, dbTurmas]);
 
-  // Filtered matrículas
-  const camposAluno = [filters.nomeAluno.trim().length >= 2, filtroNascimento.trim() !== '', filtroFiliacao.trim().length >= 2].filter(Boolean).length;
-  const podeBuscarAluno = filters.simade.trim() !== '' || filters.inep.trim() !== '' || camposAluno >= 2 || turmaSelecionadaId !== '';
-  // Pesquisa de verdade no servidor (LGPD): sem filtro válido, nada é
-  // baixado; com filtro, a lista vem da tabela de matrículas.
+  const opcoesUnicas = (valores: (string | null | undefined)[]) =>
+    [...new Set(valores.map((v) => (v || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const tiposEnsinoDisponiveis = useMemo(
+    () => opcoesUnicas([...matriculas.map((m) => m.tipoEnsino), 'Regular', 'EJA', 'Técnico']),
+    [matriculas],
+  );
+  const etapasAgregadasDisponiveis = useMemo(
+    () => opcoesUnicas([...matriculas.map((m) => m.etapaAgregada), ...dbTurmas.map((t) => t.etapaAgregada || t.nivel)]),
+    [matriculas, dbTurmas],
+  );
+  const turnosDisponiveis = useMemo(
+    () => opcoesUnicas([...matriculas.map((m) => m.turno), ...dbTurmas.map((t) => t.turno), 'Manhã', 'Tarde', 'Noite', 'Integral', 'Outros']),
+    [matriculas, dbTurmas],
+  );
+
+  // Filtered matrículas: lista completa da escola/ano; campos do topo
+  // são filtros comuns (diferente de Pesquisar Alunos, que segue LGPD).
+  // Lista completa no servidor, escopada por escola e ano letivo.
+  // Os campos do topo apenas filtram o que já pode ser mostrado.
   useEffect(() => {
     if (!onBuscar) return;
     const timer = setTimeout(() => {
-      void onBuscar(podeBuscarAluno ? {
+      void onBuscar({
         anoLetivo: filters.anoLetivo !== 'TODOS' ? Number(filters.anoLetivo) : undefined,
-        turmaId: turmaSelecionadaId || undefined,
+        turmaId: turmaSelecionadaId || (filters.turma !== 'TODAS' ? filters.turma : undefined),
         situacao: filters.situacao !== 'TODAS' ? filters.situacao : undefined,
         serie: filters.serie !== 'TODAS' ? filters.serie : undefined,
+        tipoEnsino: filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' ? filters.tipoEnsino : undefined,
+        etapaAgregada: filters.etapaAgregada && filters.etapaAgregada !== 'TODAS' ? filters.etapaAgregada : undefined,
+        etapaEnsino: filters.serie !== 'TODAS' ? filters.serie : undefined,
+        turno: filters.turno && filters.turno !== 'TODOS' ? filters.turno : undefined,
         nomeAluno: filters.nomeAluno, nascimento: filtroNascimento,
         filiacao: filtroFiliacao, cpf: filters.cpf,
         inep: filters.inep, simade: filters.simade,
-      } : {});
+      });
     }, 400);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, filtroNascimento, filtroFiliacao, turmaSelecionadaId, podeBuscarAluno]);
+  }, [filters, filtroNascimento, filtroFiliacao, turmaSelecionadaId ]);
   const filteredMatriculas = useMemo(() => {
-    if (!podeBuscarAluno) return [];
     return matriculas.filter((m) => {
       if (turmaSelecionadaId && m.turmaId !== turmaSelecionadaId &&
           resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas) !== dbTurmas.find((t) => t.id === turmaSelecionadaId)?.nome) return false;
@@ -205,9 +225,13 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       if (filters.anoLetivo !== 'TODOS' && String(m.anoLetivo) !== filters.anoLetivo) {
         return false;
       }
-      if (filters.serie !== 'TODAS' && m.serie !== filters.serie) {
+      if (filters.serie !== 'TODAS' && (m.etapaEnsino || m.serie) !== filters.serie) {
         return false;
       }
+      if (filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' && (m.tipoEnsino || '') !== filters.tipoEnsino) return false;
+      if (filters.etapaAgregada && filters.etapaAgregada !== 'TODAS' && (m.etapaAgregada || '') !== filters.etapaAgregada) return false;
+      if (filters.turno && filters.turno !== 'TODOS' && (m.turno || '') !== filters.turno) return false;
+      if (filters.turma !== 'TODAS' && m.turmaId !== filters.turma) return false;
       if (filters.situacao !== 'TODAS' &&
           situacaoMatriculaEfetiva(m.situacao, alunosEncerrados.has(m.alunoId)) !== filters.situacao) {
         return false;
@@ -234,7 +258,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
       return true;
     });
-  }, [matriculas, filters, podeBuscarAluno, filtroNascimento, filtroFiliacao, allStudents, turmaSelecionadaId, dbTurmas, alunosEncerrados]);
+  }, [matriculas, filters , filtroNascimento, filtroFiliacao, allStudents, turmaSelecionadaId, dbTurmas, alunosEncerrados]);
 
   // Paginated matrículas
   const totalPages = Math.ceil(filteredMatriculas.length / itemsPerPage) || 1;
@@ -248,13 +272,16 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       anoLetivo: anoFiltroGlobal ? String(anoFiltroGlobal) : 'TODOS',
       turma: 'TODAS',
       serie: 'TODAS',
+      tipoEnsino: 'TODOS',
+      etapaAgregada: 'TODAS',
+      turno: 'TODOS',
       situacao: 'TODAS',
       nomeAluno: '',
       simade: '',
       cpf: '',
       inep: '',
     });
-    setFiltroNascimento(''); setFiltroFiliacao('');
+    setFiltroNascimento(''); setFiltroFiliacao(''); setTurmaSelecionadaId('');
     setCurrentPage(1);
   };
 
@@ -366,7 +393,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center space-x-2 text-xs font-black text-slate-800 uppercase tracking-wider">
             <Filter className="w-4 h-4 text-sky-600" />
-            <span>Pesquisar aluno</span><span className="normal-case font-semibold text-slate-500">Preencha mais de um campo. Só INEP ou matrícula busca sozinho.</span>
+            <span>Filtrar matrículas</span><span className="normal-case font-semibold text-slate-500">Lista completa da escola no ano letivo. Use os campos para filtrar.</span>
           </div>
 
           <button
@@ -448,6 +475,31 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
             ]}
           />
 
+          <CustomSelect
+            label="Tipo de ensino"
+            value={filters.tipoEnsino || 'TODOS'}
+            onChange={(val) => { setFilters({ ...filters, tipoEnsino: val }); setCurrentPage(1); }}
+            options={[{ value: 'TODOS', label: 'Todos os tipos' }, ...tiposEnsinoDisponiveis.map((v) => ({ value: v, label: v }))]}
+          />
+          <CustomSelect
+            label="Etapa agregada"
+            value={filters.etapaAgregada || 'TODAS'}
+            onChange={(val) => { setFilters({ ...filters, etapaAgregada: val }); setCurrentPage(1); }}
+            options={[{ value: 'TODAS', label: 'Todas as etapas agregadas' }, ...etapasAgregadasDisponiveis.map((v) => ({ value: v, label: v }))]}
+          />
+          <CustomSelect
+            label="Turno"
+            value={filters.turno || 'TODOS'}
+            onChange={(val) => { setFilters({ ...filters, turno: val }); setCurrentPage(1); }}
+            options={[{ value: 'TODOS', label: 'Todos os turnos' }, ...turnosDisponiveis.map((v) => ({ value: v, label: v }))]}
+          />
+          <CustomSelect
+            label="Turma"
+            value={turmaSelecionadaId || filters.turma}
+            onChange={(val) => { setTurmaSelecionadaId(val === 'TODAS' ? '' : val); setFilters({ ...filters, turma: val }); setCurrentPage(1); }}
+            options={[{ value: 'TODAS', label: 'Todas as turmas' }, ...dbTurmas.map((t) => ({ value: t.id, label: t.nome }))]}
+          />
+
           {/* SIMADE */}
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
@@ -490,7 +542,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
           </div>
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Filiação</label>
-            <input type="text" placeholder="Nome da mãe/pai/responsável" value={filtroFiliacao}
+            <input type="text" placeholder="Filiação 1 ou 2" value={filtroFiliacao}
               onChange={(e) => { setFiltroFiliacao(e.target.value); setCurrentPage(1); }}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
           </div>
@@ -555,7 +607,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
         
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-bold text-slate-700">
-            Exibindo <strong className="text-sky-700">{filteredMatriculas.length}</strong> matrículas encontradas
+            Exibindo <strong className="text-sky-700">{filteredMatriculas.length}</strong> matrícula(s) da lista completa
           </div>
         </div>
 
@@ -565,7 +617,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               <GraduationCap className="w-6 h-6" />
             </div>
             <p className="text-sm font-bold text-slate-800">
-              {podeBuscarAluno ? 'Nenhuma matrícula encontrada com os filtros selecionados.' : 'Preencha mais de um campo para pesquisar. Nenhum aluno é listado sem filtro.'}
+              'Nenhuma matrícula encontrada com os filtros selecionados.'
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               Tente redefinir os filtros ou clique em "Nova Matrícula" para registrar um aluno nesta escola.
