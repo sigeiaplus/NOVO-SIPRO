@@ -843,7 +843,16 @@ export async function fetchComponentesCurriculares(
     }
 
     const mapped: ComponenteCurricular[] = (data || []).map((c: any) => mapComponenteRow(c));
-    return { data: mapped, error: null };
+    // Componente uma vez por programa: cadastro repetido da mesma
+    // disciplina não aparece nem é enviado duas vezes.
+    const vistos = new Set<string>();
+    const semRepetir = mapped.filter((c) => {
+      const chave = `${c.matrizId}|${c.disciplinaId || c.disciplinaNome.trim().toLocaleUpperCase('pt-BR')}`;
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    });
+    return { data: semRepetir, error: null };
   } catch (e: any) {
     return { data: [], error: limparMensagemTecnica(e?.message || 'Erro ao buscar componentes curriculares.') };
   }
@@ -889,8 +898,22 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
       (await resolverDisciplinaDoComponente(compWithEscola.disciplinaNome, compWithEscola.matrizId)) ||
       null;
 
+    // Já existe esse componente no programa? Atualiza o existente em
+    // vez de cadastrar repetido (trava única no banco também).
+    let idExistente: string | null = null;
+    if (disciplinaId) {
+      const { data: existente } = await client
+        .from('componentes_curriculares')
+        .select('id')
+        .eq('matriz_id', compWithEscola.matrizId)
+        .eq('disciplina_id', disciplinaId)
+        .limit(1)
+        .maybeSingle();
+      idExistente = existente?.id || null;
+    }
+
     const row = {
-      id: compWithEscola.id,
+      id: idExistente || compWithEscola.id,
       escola_id: targetEscolaId || null,
       matriz_id: compWithEscola.matrizId,
       disciplina_id: disciplinaId,

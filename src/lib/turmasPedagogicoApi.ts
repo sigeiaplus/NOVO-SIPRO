@@ -429,9 +429,9 @@ export async function fetchProgramaCurricularDetalhes(
   if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
   const [compRes, parRes] = await Promise.all([
     client.from('componentes_curriculares')
-      .select('disciplina_nome,carga_horaria_semanal,aulas_anuais')
+      .select('disciplina_id,disciplina_nome,carga_horaria_semanal,aulas_anuais,criado_em')
       .eq('matriz_id', programaId)
-      .order('ordem_exibicao', { ascending: true }),
+      .order('criado_em', { ascending: true }),
     parametroId
       ? client.from('parametros')
           .select('descricao,parametro_divisoes(ordem_divisao,valor_divisao,data_inicio,data_fim,divisoes(nome))')
@@ -442,11 +442,26 @@ export async function fetchProgramaCurricularDetalhes(
   if (compRes.error || parRes.error) {
     return { data: null, error: 'Erro ao carregar os dados do Programa Curricular. Tente novamente.' };
   }
-  const componentes = ((compRes.data ?? []) as any[]).map((c) => ({
-    nome: c.disciplina_nome ?? '',
-    cargaSemanal: Number(c.carga_horaria_semanal) || 0,
-    aulasAnuais: Number(c.aulas_anuais) || 0,
-  }));
+  // Componente uma vez por programa: cadastro repetido idêntico não
+  // duplica o resumo nem soma de novo; bloco separado com carga
+  // diferente soma no mesmo componente, mostrado uma vez só.
+  const porComponente = new Map<string, { nome: string; cargaSemanal: number; aulasAnuais: number }>();
+  for (const c of ((compRes.data ?? []) as any[])) {
+    const nome = c.disciplina_nome ?? '';
+    const chave = c.disciplina_id
+      ? `id:${c.disciplina_id}`
+      : `nome:${nome.trim().toLocaleUpperCase('pt-BR')}`;
+    const cargaSemanal = Number(c.carga_horaria_semanal) || 0;
+    const aulasAnuais = Number(c.aulas_anuais) || 0;
+    const atual = porComponente.get(chave);
+    if (!atual) {
+      porComponente.set(chave, { nome, cargaSemanal, aulasAnuais });
+    } else if (atual.cargaSemanal !== cargaSemanal || atual.aulasAnuais !== aulasAnuais) {
+      atual.cargaSemanal += cargaSemanal;
+      atual.aulasAnuais += aulasAnuais;
+    }
+  }
+  const componentes = [...porComponente.values()];
   const periodos = (((parRes.data as any)?.parametro_divisoes ?? []) as any[])
     .slice()
     .sort((a, b) => (a.ordem_divisao || 0) - (b.ordem_divisao || 0))
