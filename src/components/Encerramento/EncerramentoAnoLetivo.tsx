@@ -1,3 +1,4 @@
+import { ordenarAlunos } from '../../lib/ordenacao';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -304,10 +305,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   }, [encerramentos, turmaSelecionada]);
 
   const alunos = analise?.alunos ?? [];
-  // Encerrados em cima, ativos embaixo, ordem alfabética sempre.
-  const alunosSeparados = [...alunos]
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-    .sort((a, b) => Number(encerradosPorAluno.has(b.alunoId)) - Number(encerradosPorAluno.has(a.alunoId)));
+  // Alunos sempre em ordem alfabética.
+  const alunosSeparados = ordenarAlunos(alunos);
   const totalAlunos = alunos.length;
   const totalAptos = alunos.filter((a) => a.apto && !encerradosPorAluno.has(a.alunoId)).length;
   const totalPendentes = alunos.filter((a) => !a.apto && !encerradosPorAluno.has(a.alunoId)).length;
@@ -792,8 +791,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 <p className="p-6 text-center text-sm text-slate-500">Nenhum aluno encerrado nesta turma.</p>
               ) : (
                 <ul className="divide-y divide-slate-100">
-                  {[...encerramentosDaTurma(turmaLixeira)]
-                    .sort((a, b) => String(a.alunoNome || '').localeCompare(String(b.alunoNome || ''), 'pt-BR'))
+                  {ordenarAlunos(encerramentosDaTurma(turmaLixeira))
                     .map((registro) => (
                     <li key={registro.id} className="px-4 py-3 space-y-1">
                       <div className="flex items-start justify-between gap-3">

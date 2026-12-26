@@ -1,3 +1,4 @@
+import { compararTextoAlfabetico } from './ordenacao';
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
 
@@ -251,8 +252,15 @@ export const gerarLinkCadastro = (escolaId: string, anoLetivo: number) =>
 export const desativarLinkCadastro = (escolaId: string, anoLetivo: number) =>
   chamar({ acao: 'link-desativar', escolaId, anoLetivo });
 
-export const listarSolicitacoes = (escolaId: string, anoLetivo: number, situacao = '') =>
-  chamar({ acao: 'listar', escolaId, anoLetivo, situacao });
+export const listarSolicitacoes = async (escolaId: string, anoLetivo: number, situacao = '') => {
+  const res = await chamar({ acao: 'listar', escolaId, anoLetivo, situacao });
+  if (Array.isArray(res.data?.solicitacoes)) {
+    res.data.solicitacoes = res.data.solicitacoes.slice().sort((a: any, b: any) =>
+      compararTextoAlfabetico(a.dados?.nomeCompleto, b.dados?.nomeCompleto) ||
+      compararTextoAlfabetico(a.protocolo, b.protocolo));
+  }
+  return res;
+};
 
 export type DecisaoAnalise =
   | 'iniciar-analise' | 'aprovar' | 'rejeitar' | 'correcao' | 'comparecer';
@@ -261,8 +269,15 @@ export const analisarSolicitacao = (
   escolaId: string, id: string, decisao: DecisaoAnalise, motivo = '',
 ) => chamar({ acao: 'analisar', escolaId, id, decisao, motivo });
 
-export const previaRenovacao = (escolaId: string, anoOrigem: number, anoDestino: number) =>
-  chamar({ acao: 'renovacao-previa', escolaId, anoOrigem, anoDestino });
+export const previaRenovacao = async (escolaId: string, anoOrigem: number, anoDestino: number) => {
+  const res = await chamar({ acao: 'renovacao-previa', escolaId, anoOrigem, anoDestino });
+  const lista = res.data?.itens ?? res.data?.previa ?? res.data?.alunos;
+  if (Array.isArray(lista)) {
+    lista.sort((a: any, b: any) => compararTextoAlfabetico(a.alunoNome, b.alunoNome) ||
+      compararTextoAlfabetico(a.alunoId, b.alunoId));
+  }
+  return res;
+};
 
 export const efetivarRenovacao = (
   escolaId: string, anoOrigem: number, anoDestino: number, alunoIds: string[],

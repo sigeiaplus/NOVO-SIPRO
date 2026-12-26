@@ -1,3 +1,4 @@
+import { ordenarAlunos, ordenarTurmas } from './ordenacao';
 // encerramentoAnoLetivoApi.ts
 //
 // Módulo Encerramento do Ano Letivo (resultado acadêmico final: Aprovado/Reprovado).
@@ -104,6 +105,7 @@ async function buscarTodasAsPaginas<T>(montar: () => any): Promise<{ data: T[]; 
 export interface TurmaAtivaEncerramento {
   id: string;
   nome: string;
+  nomeSimples?: string | null;
   codigo: string | null;
   ano: string | null;
   turno: string | null;
@@ -323,7 +325,7 @@ export async function fetchTurmasAtivasEncerramento(
 
   let consulta = client
     .from('turmas')
-    .select('id,nome,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
+    .select('id,nome,nome_simples,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
@@ -362,6 +364,7 @@ export async function fetchTurmasAtivasEncerramento(
     return {
       id: String(t.id),
       nome: String(t.nome ?? t.id),
+      nomeSimples: t.nome_simples ?? null,
       codigo: t.codigo ?? null,
       ano: t.ano ?? null,
       turno: t.turno ?? null,
@@ -378,7 +381,7 @@ export async function fetchTurmasAtivasEncerramento(
     };
   });
 
-  return { data: turmas, error: null };
+  return { data: ordenarTurmas(turmas), error: null };
 }
 
 // ─────────────────────────────────────────────
@@ -484,7 +487,7 @@ export async function analisarTurmaEncerramento(
   // Turma e ano letivo
   const { data: turmaRow, error: turmaError } = await client
     .from('turmas')
-    .select('id,nome,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
+    .select('id,nome,nome_simples,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
     .eq('id', turmaId)
     .maybeSingle();
   if (turmaError) return { data: null, error: `Erro ao consultar turma: ${turmaError.message}` };
@@ -1055,7 +1058,7 @@ export async function analisarTurmaEncerramento(
     const chave = `${pend.turmaDisciplinaId}|${pend.divisaoId}|${pend.pendencia}`;
     const grupo = grupoNotaPorChave.get(chave);
     if (grupo) {
-      grupo.alunos = [...(grupo.alunos ?? []), ...(pend.alunos ?? [])];
+      grupo.alunos = ordenarAlunos([...(grupo.alunos ?? []), ...(pend.alunos ?? [])]);
     } else {
       const novo = { ...pend, id: `nota|${pend.turmaDisciplinaId}|${pend.divisaoId}` };
       grupoNotaPorChave.set(chave, novo);
@@ -1073,7 +1076,7 @@ export async function analisarTurmaEncerramento(
       turma,
       parametro,
       disciplinas,
-      alunos,
+      alunos: ordenarAlunos(alunos),
       pendenciasTurma,
       pendenciasEstruturadas: pendenciasAgrupadas,
       avisos,

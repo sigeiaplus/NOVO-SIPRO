@@ -1,3 +1,4 @@
+import { ordenarAlunos } from '../../lib/ordenacao';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Search,
@@ -160,11 +161,11 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   // Students for currently selected Turma (Phase 2)
   const alunosEnturmados = useMemo(() => {
     if (!selectedTurma) return [];
-    return enturmacoes.filter((e) => e.turmaId === selectedTurma.id)
+    return ordenarAlunos(enturmacoes.filter((e) => e.turmaId === selectedTurma.id)
       .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId) || ({
         id: e.alunoId, nomeCompleto: e.alunoNome || '', codigoSimade: e.alunoSimade || '',
         matricula: { turmaId: e.turmaId, turma: e.turmaNome },
-      } as unknown as Student));
+      } as unknown as Student)));
   }, [selectedTurma, schoolStudentsWithTurma, enturmacoes]);
 
   // Students without class (Phase 2)
@@ -172,10 +173,10 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     if (!selectedTurma) return [];
     const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const etapaTurma = (selectedTurma as any).etapaEnsino || selectedTurma.etapa || '';
-    return enturmacoes.filter((e: any) => !e.turmaId && ['Ativa', 'Pendente'].includes(e.situacaoMatricula || 'Ativa') && !alunosEncerrados.has(e.alunoId)
+    return ordenarAlunos(enturmacoes.filter((e: any) => !e.turmaId && ['Ativa', 'Pendente'].includes(e.situacaoMatricula || 'Ativa') && !alunosEncerrados.has(e.alunoId)
       && (!e.etapaEnsino || !etapaTurma || norm(e.etapaEnsino) === norm(etapaTurma) || norm(etapaTurma).startsWith(norm(e.etapaEnsino)))
       && (!e.turno || !selectedTurma.turno || norm(e.turno) === norm(selectedTurma.turno)))
-      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[];
+      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[]);
   }, [schoolStudentsWithTurma, enturmacoes, selectedTurma, alunosEncerrados]);
 
   // Handlers for selection in Section 1 (Sem Enturmação)

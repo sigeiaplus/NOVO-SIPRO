@@ -1,3 +1,4 @@
+import { ordenarTurmas } from '../../lib/ordenacao';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -175,13 +176,13 @@ export const FechamentoTrimestres: React.FC<Props> = ({
   }, [divisoes, divisaoLoteId]);
 
   const turmas = useMemo(() => {
-    const map = new Map<string, { id: string; nome: string; codigo?: string | null; etapa?: string | null; nivel?: string | null; turno?: string | null }>();
+    const map = new Map<string, { id: string; nome: string; nomeSimples?: string | null; codigo?: string | null; etapa?: string | null; nivel?: string | null; turno?: string | null }>();
     tds.forEach((td) => {
       if (!map.has(td.turmaId)) {
-        map.set(td.turmaId, { id: td.turmaId, nome: td.turmaNome, codigo: td.turmaCodigo, etapa: td.turmaEtapa, nivel: td.turmaNivel, turno: td.turmaTurno });
+        map.set(td.turmaId, { id: td.turmaId, nome: td.turmaNome, nomeSimples: td.turmaNomeSimples, codigo: td.turmaCodigo, etapa: td.turmaEtapa, nivel: td.turmaNivel, turno: td.turmaTurno });
       }
     });
-    return [...map.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    return ordenarTurmas([...map.values()]);
   }, [tds]);
   const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
 

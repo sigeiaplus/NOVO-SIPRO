@@ -1,3 +1,4 @@
+import { ordenarTurmas } from './ordenacao';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 // horariosAulasApi.ts
@@ -29,6 +30,7 @@ import type { Divisao } from '../types/matrizCurricular';
 export interface TurmaHorario {
   id: string;
   nome: string;
+  nomeSimples?: string | null;
   codigo: string | null;
   turno: string | null;
   escolaId: string | null;
@@ -163,7 +165,7 @@ export async function fetchTurmasDaEscolaHorarios(
 
   let consulta = client
     .from('turmas')
-    .select('id,nome,codigo,turno,escola_id,periodo_letivo_id')
+    .select('id,nome,nome_simples,codigo,turno,escola_id,periodo_letivo_id')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
@@ -172,14 +174,15 @@ export async function fetchTurmasDaEscolaHorarios(
   if (error) return { data: [], error: 'Erro ao consultar turmas. Tente novamente.' };
 
   return {
-    data: (data ?? []).map((t: any) => ({
+    data: ordenarTurmas((data ?? []).map((t: any) => ({
       id: String(t.id),
       nome: t.nome ?? '',
+      nomeSimples: t.nome_simples ?? null,
       codigo: t.codigo ?? null,
       turno: t.turno ?? null,
       escolaId: t.escola_id ?? null,
       periodoLetivoId: t.periodo_letivo_id ?? null,
-    })),
+    }))),
     error: null,
   };
 }

@@ -1,3 +1,4 @@
+import { ordenarAlunos } from './ordenacao';
 import { limparMensagemTecnica } from './mensagemLimpa';
 // siproGridApi.ts
 //
@@ -379,7 +380,7 @@ export async function fetchAlunosDaTurmaGrid(
     ...a,
     encerrado: encerrados.has(String(a.id)),
   }));
-  return { data: alunos, error: null };
+  return { data: ordenarAlunos(alunos), error: null };
 }
 
 // ─────────────────────────────────────────────

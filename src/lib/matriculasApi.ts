@@ -1,3 +1,4 @@
+import { compararTextoAlfabetico, ordenarTurmas } from './ordenacao';
 import { Matricula, SituacaoMatricula, ImportPreviewItem, ImportPreviewSummary, ImportMatriculaRow } from '../types/matricula';
 import { Student } from '../types/student';
 import { getSupabaseClient, isSupabaseReady } from './supabase';
@@ -18,6 +19,7 @@ export function cleanString(str?: string): string {
 export interface SchoolTurmaOption {
   id: string;
   nome: string;
+  nomeSimples?: string | null;
   serie?: string;
   codigo?: string | null;
   etapa?: string | null;
@@ -56,7 +58,7 @@ export async function fetchTurmasDaEscola(
   if (!client || !escolaId) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   let consulta = client
     .from('turmas')
-    .select('id, nome, codigo, etapa_agregada, etapa_ensino, etapa_ensino_inep, ano_serie, nivel, turno, escola_id, periodo_letivo_id, numero_maximo_alunos, limite_vagas, tipo_ensino_sigla')
+    .select('id, nome, nome_simples, codigo, etapa_agregada, etapa_ensino, etapa_ensino_inep, ano_serie, nivel, turno, escola_id, periodo_letivo_id, numero_maximo_alunos, limite_vagas, tipo_ensino_sigla')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
@@ -83,9 +85,9 @@ export async function fetchTurmasDaEscola(
     .map((t: any) => {
       const etapaEnsino = etapaEnsinoCanonica(t.ano_serie || t.etapa_ensino_inep || t.etapa_ensino);
       const etapaAgregada = etapaAgregadaCanonica(t.etapa_agregada || t.nivel, etapaEnsino);
-      return { id: t.id, nome: t.nome, serie: etapaEnsino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: etapaEnsino || null, etapaAgregada: etapaAgregada || null, etapaEnsino: etapaEnsino || null, capacidade: t.numero_maximo_alunos ?? t.limite_vagas ?? null, nivel: etapaAgregada || null, turno: t.turno || null };
+      return { id: t.id, nome: t.nome, nomeSimples: t.nome_simples || null, serie: etapaEnsino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: etapaEnsino || null, etapaAgregada: etapaAgregada || null, etapaEnsino: etapaEnsino || null, capacidade: t.numero_maximo_alunos ?? t.limite_vagas ?? null, nivel: etapaAgregada || null, turno: t.turno || null };
     });
-  return { data: turmas, error: null };
+  return { data: ordenarTurmas(turmas), error: null };
 }
 
 export interface FiltrosBuscaMatriculas {
@@ -117,7 +119,11 @@ export async function fetchMatriculas(
 ): Promise<{ data: Matricula[]; error: string | null }> {
   if (!filtros) return { data: [], error: null };
   const { data, error } = await chamarFuncao({ acao: 'listar', escolaId, filtros });
-  return { data: (data?.matriculas ?? []) as Matricula[], error };
+  const nomes = new Map(_allStudents.map((a) => [String(a.id), a.nomeCompleto]));
+  const matriculas = ((data?.matriculas ?? []) as Matricula[]).slice().sort((a: any, b: any) =>
+    compararTextoAlfabetico(a.alunoNome || nomes.get(String(a.alunoId)) || '', b.alunoNome || nomes.get(String(b.alunoId)) || '') ||
+    compararTextoAlfabetico(a.id, b.id));
+  return { data: matriculas, error };
 }
 
 export interface ResumoMatriculas {

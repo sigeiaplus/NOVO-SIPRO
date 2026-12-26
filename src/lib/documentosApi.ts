@@ -1,3 +1,4 @@
+import { ordenarAlunos } from './ordenacao';
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { fetchConsolidacaoAcademica } from './siproGridApi';
@@ -206,7 +207,7 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
     anoSerie: normalizarAnoSerie(texto(turmaBruta.anoSerie), texto(turmaBruta.nome)),
     turno: texto(turmaBruta.turno),
   };
-  const alunos: AlunoDocumento[] = (data.alunos ?? []).map((a: any) => ({
+  const alunos: AlunoDocumento[] = ordenarAlunos((data.alunos ?? []).map((a: any) => ({
     id: String(a.id),
     nome: texto(a.nome),
     dataNascimento: dataBr(a.dataNascimento),
@@ -215,7 +216,7 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
     situacaoMatricula: texto(a.situacaoMatricula),
     situacaoEncerramento: texto(a.situacaoEncerramento),
     idMatricula: idMatriculaDocumento(a.idMatricula),
-  }));
+  })));
   const diretor: DiretorDocumento = {
     nome: texto(data.diretor?.nome),
     registro: texto(data.diretor?.registro),
@@ -857,7 +858,7 @@ export async function fetchBoletins(params: {
     decisaoPorChave.set(`${d.alunoId}|${d.turmaDisciplinaId}`, d.decisao);
   }
 
-  const boletins: BoletimDados[] = params.alunos.map((aluno) => {
+  const boletins: BoletimDados[] = ordenarAlunos(params.alunos).map((aluno) => {
     const doAluno = consolidacao.disciplinas.filter((d) => d.alunoId === aluno.id);
     // Sem duplicar disciplina: fica o vínculo com mais notas lançadas.
     const porDisciplina = new Map<string, (typeof doAluno)[number]>();
@@ -958,7 +959,7 @@ export async function fetchBoletins(params: {
       urlValidacao: params.urlValidacao,
     };
   });
-  return { data: boletins, error: null };
+  return { data: ordenarAlunos(boletins), error: null };
 }
 
 export const formatarNotaBoletim = (nota: number | null): string =>

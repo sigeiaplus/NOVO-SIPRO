@@ -1,3 +1,4 @@
+import { compararTextoAlfabetico } from '../../lib/ordenacao';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
@@ -259,7 +260,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, filtroNascimento, filtroFiliacao]);
   const filteredMatriculas = useMemo(() => {
-    return matriculas.filter((m) => {
+    return [...matriculas].sort((a: any, b: any) =>
+      compararTextoAlfabetico(a.alunoNome || allStudents.find((x) => x.id === a.alunoId)?.nomeCompleto || '', b.alunoNome || allStudents.find((x) => x.id === b.alunoId)?.nomeCompleto || '') ||
+      compararTextoAlfabetico(a.id, b.id)).filter((m) => {
       const aluno = allStudents.find((a) => a.id === m.alunoId);
       if (filtroNascimento.trim()) {
         const nasc = (aluno?.dataNascimento || '').replace(/\D/g, '');

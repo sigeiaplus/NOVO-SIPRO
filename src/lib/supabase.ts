@@ -1,3 +1,4 @@
+import { ordenarAlunos, ordenarTurmas } from './ordenacao';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -901,7 +902,7 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
       };
     });
 
-    return { data: mapped, error: null };
+    return { data: ordenarAlunos(mapped), error: null };
   } catch (e: any) {
     return { data: [], error: 'Falha ao buscar os alunos. Tente novamente.' };
   }
@@ -923,7 +924,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
   try {
     let query = client
       .from('turmas')
-      .select('id,codigo,nome,ano,nivel,etapa_ensino,ano_serie,turno,escola_id,periodo_letivo_id');
+      .select('id,codigo,nome,nome_simples,ano,nivel,etapa_ensino,ano_serie,turno,escola_id,periodo_letivo_id');
     if (escolaId) {
       query = query.eq('escola_id', escolaId);
     }
@@ -1017,6 +1018,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
         id: item.id,
         codigo: item.codigo || item.id,
         nome: item.nome || 'Turma sem Nome',
+        nomeSimples: item.nome_simples || undefined,
         anoLetivo: periodo?.ano_administrativo ? String(periodo.ano_administrativo) : '',
         periodoLetivo: periodo?.nome || '',
         periodoLetivoId: item.periodo_letivo_id || undefined,
@@ -1034,7 +1036,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
       };
     });
 
-    return { data: mapped, error: null };
+    return { data: ordenarTurmas(mapped), error: null };
   } catch (e: any) {
     return { data: [], error: 'Falha ao buscar as turmas. Tente novamente.' };
   }

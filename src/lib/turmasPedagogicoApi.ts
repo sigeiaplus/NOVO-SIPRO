@@ -1,3 +1,4 @@
+import { ordenarTurmas } from './ordenacao';
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { maiusculasBanco } from './maiusculas';
@@ -212,7 +213,7 @@ export async function fetchTurmasPedagogico(escolaId: string, periodoLetivoId: s
   if (periodoLetivoId) query = query.eq('periodo_letivo_id', periodoLetivoId);
   const { data, error } = await query;
   if (error) return { data: [] as TurmaPedagogico[], error: 'Erro ao carregar as turmas. Tente novamente.' };
-  return { data: (data ?? []).map(mapear), error: null };
+  return { data: ordenarTurmas((data ?? []).map(mapear)), error: null };
 }
 
 export async function fetchEnderecoEscola(escolaId: string): Promise<EnderecoTurma> {

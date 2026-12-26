@@ -1,3 +1,4 @@
+import { compararTextoAlfabetico } from './ordenacao';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 // fechamentoDivisaoApi.ts
@@ -38,6 +39,7 @@ export interface TurmaDisciplinaEscola {
   id: string;
   turmaId: string;
   turmaNome: string;
+  turmaNomeSimples?: string | null;
   turmaCodigo?: string | null;
   disciplinaId: string | null;
   disciplinaNome: string | null;
@@ -153,7 +155,7 @@ export async function fetchTurmasDisciplinas(
     return { data: [], error: 'Não foi possível carregar as turmas. Tente novamente.' };
   }
 
-  let consulta = client.from('turmas').select('id,nome,codigo,ano,nivel,etapa_ensino,ano_serie,turno,status,escola_id,periodo_letivo_id').order('nome');
+  let consulta = client.from('turmas').select('id,nome,nome_simples,codigo,ano,nivel,etapa_ensino,ano_serie,turno,status,escola_id,periodo_letivo_id').order('nome');
   if (escolaId) consulta = consulta.eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
@@ -209,6 +211,7 @@ export async function fetchTurmasDisciplinas(
       id: String(td.id),
       turmaId: String(td.turma_id),
       turmaNome: turma?.nome ?? String(td.turma_id),
+      turmaNomeSimples: turma?.nome_simples ?? null,
       turmaCodigo: turma?.codigo ?? null,
       disciplinaId: discId,
       disciplinaNome: discId ? discPorId.get(discId) ?? `Disciplina ${discId}` : null,
@@ -219,7 +222,10 @@ export async function fetchTurmasDisciplinas(
     };
   });
 
-  return { data, error: null };
+  return { data: data.slice().sort((a, b) =>
+    compararTextoAlfabetico(a.turmaNomeSimples || a.turmaNome, b.turmaNomeSimples || b.turmaNome) ||
+    compararTextoAlfabetico(a.turmaNome, b.turmaNome) ||
+    compararTextoAlfabetico(a.disciplinaNome, b.disciplinaNome)), error: null };
 }
 
 /** Linhas de fechamento ainda abertas (aberto_em NULL) para as turmas/disc. */

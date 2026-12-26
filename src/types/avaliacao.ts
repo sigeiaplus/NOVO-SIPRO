@@ -12,6 +12,7 @@ export interface Turma {
   id: string;
   codigo: string;
   nome: string;
+  nomeSimples?: string;
   anoLetivo: string;
   periodoLetivo: string;
   periodoLetivoId?: string;
