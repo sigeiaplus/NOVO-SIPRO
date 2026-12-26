@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, ClipboardCheck, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import type { School } from '../../types/student';
 import type { MatrizCurricular } from '../../types/matrizCurricular';
 import { fetchMatrizesCurriculares } from '../../lib/matrizCurricularApi';
@@ -11,7 +11,7 @@ import {
   type ProgramaCurricularDetalhes, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import { fetchServidores, type Servidor } from '../../lib/servidoresUsuariosApi';
-import { confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
+import { iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
@@ -323,90 +323,83 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
   const coordenadores = servidores.filter((sv) =>
     sv.cargos.some((cargo) => /supervisor|coordenador/i.test(cargo)));
-  const faltando: string[] = (() => {
+  const pendencias: { texto: string; aba: number }[] = (() => {
     if (!form || !regras) return [];
-    const lista: string[] = [];
-    if (encerrado) lista.push(`Ano letivo ${anoLetivo ?? ''} encerrado: somente consulta.`);
-    if (!anoLetivoPeriodoId) lista.push('Escolha o Ano letivo no cabeçalho.');
-    if (regras.curricular && !form.etapaEnsino) lista.push('Selecione a etapa da turma.');
-    if (!form.tipoEnsinoSigla.trim()) lista.push('Selecione o tipo de ensino.');
-    if (!form.turno) lista.push('Selecione o turno.');
+    const lista: { texto: string; aba: number }[] = [];
+    const falta = (texto: string, abaDestino: number) => lista.push({ texto, aba: abaDestino });
+    if (encerrado) falta(`Ano letivo ${anoLetivo ?? ''} encerrado: somente consulta.`, 0);
+    if (!anoLetivoPeriodoId) falta('Escolha o Ano letivo no cabeçalho.', 0);
+    if (regras.curricular && !form.etapaEnsino) falta('Selecione a etapa da turma.', 0);
+    if (!form.tipoEnsinoSigla.trim()) falta('Selecione o tipo de ensino.', 0);
+    if (!form.turno) falta('Selecione o turno.', 0);
     if (nomeGerado && turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
-      lista.push(`Já existe a turma ${nomeGerado} neste ano letivo.`);
+      falta(`Já existe a turma ${nomeGerado} neste ano letivo.`, 0);
     }
     const nomeSimples = form.nomeSimples.trim().toLocaleUpperCase('pt-BR');
-    if (nomeSimples.length > 20) lista.push('O nome simples precisa ser um texto curto, tipo 801.');
+    if (nomeSimples.length > 20) falta('O nome simples precisa ser um texto curto, tipo 801.', 0);
     if (nomeSimples && turmas.some((t) => t.id !== form.id
       && t.nomeSimples.trim().toLocaleUpperCase('pt-BR') === nomeSimples)) {
-      lista.push(`Já existe turma com nome simples ${nomeSimples} neste ano letivo.`);
+      falta(`Já existe turma com nome simples ${nomeSimples} neste ano letivo.`, 0);
     }
     if (form.coordenadorServidorId && !coordenadores.some((sv) => sv.id === form.coordenadorServidorId)) {
-      lista.push('Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.');
+      falta('Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.', 0);
     }
-    if (form.diasSemana.length === 0) lista.push('Selecione ao menos um dia da semana.');
+    if (form.diasSemana.length === 0) falta('Selecione ao menos um dia da semana.', 1);
     if (form.diasSemana.length > 0 && form.horarios.some((h) => !h.inicio || !h.fim || minutos(h.inicio, h.fim) <= 0)) {
-      lista.push('Confira o horário: o fim precisa ser depois do início.');
+      falta('Confira o horário: o fim precisa ser depois do início.', 1);
     }
     if (form.horarios.some((h) => Boolean(h.intervaloInicio) !== Boolean(h.intervaloFim))) {
-      lista.push('Informe início e fim do intervalo, ou deixe os dois vazios.');
+      falta('Informe início e fim do intervalo, ou deixe os dois vazios.', 1);
     }
     if (form.horarios.some((h) => h.intervaloInicio && h.intervaloFim && (
       minutos(h.intervaloInicio, h.intervaloFim) <= 0
       || h.intervaloInicio < h.inicio || h.intervaloFim > h.fim || minutosDia(h) <= 0))) {
-      lista.push('O intervalo precisa ficar dentro do horário da aula.');
+      falta('O intervalo precisa ficar dentro do horário da aula.', 1);
     }
     if (regras.formaOrganizacao && form.etapaEnsino && !form.formaOrganizacao) {
-      lista.push('Informe a forma de organização da turma.');
+      falta('Informe a forma de organização da turma.', 2);
     }
     if (regras.comComplementar && form.atividadesComplementares.length === 0) {
-      lista.push('Adicione ao menos um tipo de atividade complementar.');
+      falta('Adicione ao menos um tipo de atividade complementar.', 2);
     }
-    if (form.atividadesComplementares.length > 6) lista.push('São no máximo 6 tipos de atividade complementar.');
+    if (form.atividadesComplementares.length > 6) falta('São no máximo 6 tipos de atividade complementar.', 2);
     if (regras.eixo && (!form.eixoCodigo.trim() || !form.eixoNome.trim())) {
-      lista.push('Informe código e nome do eixo tecnológico.');
+      falta('Informe código e nome do eixo tecnológico.', 2);
     }
     if (regras.curso && (!form.cursoTecnicoCodigo.trim() || !form.cursoTecnicoNome.trim())) {
-      lista.push('Informe código e nome do curso técnico.');
+      falta('Informe código e nome do curso técnico.', 2);
     }
     if (regras.cargaTotal && !(form.cargaHorariaTotalCurso && form.cargaHorariaTotalCurso > 0)) {
-      lista.push('Informe a carga horária total do curso.');
+      falta('Informe a carga horária total do curso.', 2);
     }
     if (regras.organizacaoCurricular && form.organizacaoCurricular.length === 0) {
-      lista.push('Informe a organização curricular do Ensino Médio.');
+      falta('Informe a organização curricular do Ensino Médio.', 2);
     }
     if (regras.ifa && form.itinerarioAreas.length === 0) {
-      lista.push('Informe a área do itinerário formativo de aprofundamento.');
+      falta('Informe a área do itinerário formativo de aprofundamento.', 2);
     }
     if (regras.iftp && !form.itinerarioTipoCurso) {
-      lista.push('Informe o tipo do curso do itinerário técnico e profissional.');
+      falta('Informe o tipo do curso do itinerário técnico e profissional.', 2);
     }
     if (regras.curricular && !form.programaCurricularId) {
-      lista.push('Selecione o Programa Curricular: os componentes já vêm dele.');
+      falta('Selecione o Programa Curricular: os componentes já vêm dele.', 0);
     }
     if (form.enderecoTipo === 'outro' && (!form.endereco.logradouro.trim() || !form.endereco.municipio.trim())) {
-      lista.push('Informe logradouro e município do endereço da turma, ou use o endereço da escola.');
+      falta('Informe logradouro e município do endereço da turma, ou use o endereço da escola.', 0);
     }
     return lista;
   })();
+  const faltando = pendencias.map((item) => item.texto);
   const validar = (): string | null => faltando[0] ?? null;
 
   const salvar = async () => {
     if (!form || salvando) return;
     const erro = validar();
     if (erro) { mostrarToast(erro, 'warning'); return; }
-    const resposta = await confirmarAcao({
-      mensagem: form.id ? `Salvar as alterações da turma ${nomeGerado}?` : `Criar a turma ${nomeGerado}?`,
-      detalhes: [
-        `Ano letivo: ${anoLetivo ?? ''}`,
-        `Tipo: ${form.tipoTurma}`,
-        `Carga horária semanal: ${horas(cargaSemanal)}`,
-      ],
-      rotuloConfirmar: 'Confirmar e salvar',
-    });
-    if (!resposta.confirmado) return;
+    // A aba Conferência é a confirmação: só chega aqui sem pendências.
     setSalvando(true);
     iniciarProcessando();
-    const enderecoManualVazio = Object.values(form.endereco).every((v) => !v.trim());
+    const enderecoManualVazio = Object.values(form.endereco).every((v) => !String(v ?? '').trim());
     const res = await salvarTurmaPedagogico({
       ...limparOcultos(form),
       enderecoTipo: enderecoManualVazio ? 'escola' : form.enderecoTipo,
@@ -500,9 +493,74 @@ export const TurmasPedagogico: React.FC<Props> = ({
     );
   }
 
-  const abas = ['Identificação', 'Funcionamento', 'Estrutura'];
+  const abas = ['Identificação', 'Funcionamento', 'Estrutura', 'Conferência'];
   const curricular = regras?.curricular ?? false;
   const comComplementar = regras?.comComplementar ?? false;
+  const pendenteNaAba = (indice: number) =>
+    indice === 3 ? pendencias.length > 0 : pendencias.some((item) => item.aba === indice);
+  const programaNome = programas.find((programa) => programa.id === form.programaCurricularId)?.nome || '';
+  const enderecoResumo = form.enderecoTipo === 'escola'
+    ? [enderecoEscola.logradouro, enderecoEscola.numero, enderecoEscola.bairro,
+      enderecoEscola.municipio, enderecoEscola.uf].filter(Boolean).join(', ') || 'Endereço da escola'
+    : [form.endereco.logradouro, form.endereco.numero, form.endereco.bairro,
+      form.endereco.municipio, form.endereco.uf].filter(Boolean).join(', ');
+  const resumoConferencia: { titulo: string; aba: number; itens: [string, string][] }[] = [
+    {
+      titulo: 'Identificação', aba: 0,
+      itens: [
+        ['Nome da turma', nomeGerado || '—'],
+        ['Nome simples', form.nomeSimples || '—'],
+        ['Tipo de turma', form.tipoTurma],
+        ...(curricular ? [['Etapa', form.etapaEnsino || 'Não selecionada'] as [string, string]] : []),
+        ['Tipo de ensino', form.tipoEnsinoSigla || 'Não selecionado'],
+        ['Turno', form.turno || 'Não selecionado'],
+        ['Mediação', form.mediacao],
+        ['Número máximo de alunos', form.numeroMaximoAlunos ? String(form.numeroMaximoAlunos) : '—'],
+        ['Coordenador(a)/Supervisor(a)', form.coordenadorNome || '—'],
+        ...(curricular ? [['Programa Curricular', programaNome || 'Não selecionado'] as [string, string]] : []),
+        ['Endereço', enderecoResumo || '—'],
+      ],
+    },
+    {
+      titulo: 'Funcionamento', aba: 1,
+      itens: [
+        ['Local de funcionamento', form.localDiferenciado],
+        ['Dias', form.diasSemana.map((dia) => DIAS[dia]).join(' · ') || 'Nenhum dia selecionado'],
+        ['Horário', form.horarios.length === 0 ? '—' : form.mesmoHorario
+          ? `${form.horarios[0].inicio} às ${form.horarios[0].fim} todos os dias`
+          : form.horarios.map((h) => `${DIAS[h.dia]} ${h.inicio} às ${h.fim}`).join(' · ')],
+        ['Intervalo', form.horarios.some((h) => h.intervaloInicio && h.intervaloFim)
+          ? form.horarios.filter((h) => h.intervaloInicio && h.intervaloFim)
+            .map((h) => form.mesmoHorario ? `${h.intervaloInicio} às ${h.intervaloFim}`
+              : `${DIAS[h.dia]} ${h.intervaloInicio} às ${h.intervaloFim}`).join(' · ')
+          : 'Sem intervalo'],
+        ['Carga horária semanal', `${horas(cargaSemanal)} · já descontando o intervalo`],
+      ],
+    },
+    {
+      titulo: 'Estrutura', aba: 2,
+      itens: [
+        ...(regras?.formaOrganizacao
+          ? [['Forma de organização', form.formaOrganizacao || 'Não informada'] as [string, string]] : []),
+        ...(regras?.organizacaoCurricular
+          ? [['Organização curricular', form.organizacaoCurricular.join(' · ') || 'Não informada'] as [string, string]] : []),
+        ...(regras?.ifa
+          ? [['Áreas do itinerário', form.itinerarioAreas.join(' · ') || 'Não informadas'] as [string, string]] : []),
+        ...(regras?.iftp
+          ? [['Tipo do curso do itinerário', form.itinerarioTipoCurso || 'Não informado'] as [string, string]] : []),
+        ...(regras?.eixo
+          ? [['Eixo tecnológico', [form.eixoCodigo, form.eixoNome].filter(Boolean).join(' · ') || 'Não informado'] as [string, string]] : []),
+        ...(regras?.curso
+          ? [['Curso técnico', [form.cursoTecnicoCodigo, form.cursoTecnicoNome].filter(Boolean).join(' · ') || 'Não informado'] as [string, string]] : []),
+        ...(regras?.cargaTotal
+          ? [['Carga horária total do curso', form.cargaHorariaTotalCurso ? `${form.cargaHorariaTotalCurso} horas` : 'Não informada'] as [string, string]] : []),
+        ...(comComplementar
+          ? [['Atividades complementares', form.atividadesComplementares.map((item) => item.nome).join(' · ') || 'Nenhuma adicionada'] as [string, string]] : []),
+        ...(detalhes && detalhes.componentes.length > 0
+          ? [['Componentes do Programa', detalhes.componentes.map((c) => `${c.nome} (${c.cargaSemanal}/semana)`).join(' · ')] as [string, string]] : []),
+      ],
+    },
+  ];
 
   return (
     <div className="space-y-4 pb-28">
@@ -521,15 +579,32 @@ export const TurmasPedagogico: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Abas da turma">
-        {abas.map((nome, indice) => (
-          <button key={nome} type="button" role="tab" aria-selected={aba === indice}
-            onClick={() => setAba(indice)}
-            className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-extrabold ${
-              aba === indice ? 'bg-[#0C326F] text-white' : 'border border-slate-300 bg-white text-[#0C326F]'}`}>
-            {nome}
-          </button>
-        ))}
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white" role="tablist" aria-label="Abas da turma">
+        <div className="flex min-w-max">
+          {abas.map((nome, indice) => {
+            const pendente = pendenteNaAba(indice);
+            const atual = aba === indice;
+            return (
+              <button key={nome} type="button" role="tab" aria-selected={atual}
+                onClick={() => setAba(indice)}
+                className={`flex min-h-14 flex-1 items-center justify-center gap-2 border-b-4 px-4 text-xs font-extrabold whitespace-nowrap ${
+                  atual
+                    ? 'border-[#12A437] bg-[#eef4fb] text-[#0C326F]'
+                    : 'border-transparent text-slate-600 hover:bg-slate-50'}`}>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-black ${
+                  pendente
+                    ? 'bg-red-100 text-red-700'
+                    : atual ? 'bg-[#0C326F] text-white' : 'bg-[#12A437] text-white'}`}>
+                  {pendente ? <AlertCircle className="h-4 w-4" />
+                    : indice === 3 ? <ClipboardCheck className="h-4 w-4" />
+                    : atual ? indice + 1 : <Check className="h-4 w-4" />}
+                </span>
+                {nome}
+                {pendente && <span className="text-[10px] font-black uppercase text-red-700">pendente</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <fieldset disabled={encerrado} className="space-y-4">
@@ -1008,6 +1083,63 @@ export const TurmasPedagogico: React.FC<Props> = ({
           </section>
         )}
 
+        {aba === 3 && (
+          <section className={`${cartao} space-y-4`}>
+            <div>
+              <h2 className="text-base font-black text-slate-900">Conferência</h2>
+              <p className="text-xs font-semibold text-slate-600">
+                Confira tudo antes de salvar. Pendência obrigatória aparece marcada, com botão para corrigir.
+              </p>
+            </div>
+            {pendencias.length > 0 ? (
+              <div className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-4">
+                <p className="flex items-center gap-2 text-sm font-black text-red-800">
+                  <AlertCircle className="h-4 w-4" />
+                  {pendencias.length} pendência(s) obrigatória(s)
+                </p>
+                {pendencias.map((item) => (
+                  <div key={item.texto} className="flex flex-wrap items-center gap-3 rounded-xl bg-white px-3 py-2">
+                    <span className="min-w-0 flex-1 text-xs font-bold text-red-800">{item.texto}</span>
+                    <button type="button" onClick={() => setAba(item.aba)}
+                      className="min-h-11 rounded-xl bg-[#0C326F] px-4 text-xs font-extrabold text-white">
+                      Corrigir
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm font-black text-green-800">
+                <Check className="h-4 w-4" /> Tudo conferido, sem pendências. Pode confirmar e salvar.
+              </p>
+            )}
+            {resumoConferencia.map((grupo) => (
+              <div key={grupo.titulo} className="overflow-hidden rounded-2xl border border-slate-200">
+                <div className="flex items-center justify-between gap-3 bg-[#eef4fb] px-4 py-2">
+                  <h3 className="text-xs font-black uppercase tracking-wide text-[#0C326F]">{grupo.titulo}</h3>
+                  <button type="button" onClick={() => setAba(grupo.aba)}
+                    className="min-h-11 px-2 text-xs font-extrabold text-[#0C326F] underline">
+                    Corrigir
+                  </button>
+                </div>
+                <dl>
+                  {grupo.itens.length === 0 && (
+                    <div className="px-4 py-2 text-xs font-semibold text-slate-600">
+                      Nada a informar nesta etapa para este tipo de turma.
+                    </div>
+                  )}
+                  {grupo.itens.map(([rotuloItem, valor]) => (
+                    <div key={rotuloItem}
+                      className="grid grid-cols-1 gap-0.5 border-t border-slate-100 px-4 py-2 sm:grid-cols-[220px_1fr] sm:gap-3">
+                      <dt className="text-[11px] font-black uppercase tracking-wide text-slate-500">{rotuloItem}</dt>
+                      <dd className="text-sm font-bold break-words text-slate-800">{valor}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </section>
+        )}
+
       </fieldset>
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 backdrop-blur">
@@ -1030,10 +1162,19 @@ export const TurmasPedagogico: React.FC<Props> = ({
               Continuar
             </button>
           )}
-          <button type="button" disabled={!alterado || encerrado || salvando || faltando.length > 0} onClick={() => void salvar()}
-            className="min-h-11 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:bg-slate-300">
-            Salvar turma
-          </button>
+          {aba < 3 ? (
+            <button type="button" disabled={!alterado || encerrado || salvando} onClick={() => setAba(3)}
+              className="min-h-11 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:bg-slate-300">
+              Salvar turma
+            </button>
+          ) : (
+            <button type="button"
+              disabled={!alterado || encerrado || salvando || pendencias.length > 0}
+              onClick={() => void salvar()}
+              className="min-h-11 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:bg-slate-300">
+              {salvando ? 'Salvando...' : 'Confirmar e salvar'}
+            </button>
+          )}
         </div>
       </div>
     </div>
