@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   History,
   Search,
@@ -14,14 +14,17 @@ import {
 import { Matricula } from '../../types/matricula';
 import { Student, School } from '../../types/student';
 import { formatDateToDisplay, resolveTurmaName } from '../../utils/codeAndDateUtils';
+import { fetchHistoricoMatriculas } from '../../lib/matriculasApi';
 
 interface HistoricoMatriculasProps {
+  escolaId?: string;
   allMatriculas: Matricula[];
   allStudents: Student[];
   schools: School[];
 }
 
 export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
+  escolaId,
   allMatriculas,
   allStudents,
   schools,
@@ -44,9 +47,19 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
 
   const selectedStudent = allStudents.find((s) => s.id === selectedStudentId);
 
-  // Student's history from matriculas list
-  const studentMatriculas = allMatriculas
-    .filter((m) => m.alunoId === selectedStudentId)
+  // Histórico da tabela de matrículas, buscado por aluno no servidor.
+  const [doServidor, setDoServidor] = useState<Matricula[]>([]);
+  useEffect(() => {
+    if (!escolaId || !selectedStudentId) { setDoServidor([]); return; }
+    let ativo = true;
+    fetchHistoricoMatriculas(escolaId, selectedStudentId).then(({ data }) => {
+      if (ativo) setDoServidor(data);
+    });
+    return () => { ativo = false; };
+  }, [escolaId, selectedStudentId]);
+  const studentMatriculas = (doServidor.length ? doServidor : allMatriculas
+    .filter((m) => m.alunoId === selectedStudentId))
+    .slice()
     .sort((a, b) => Number(b.anoLetivo) - Number(a.anoLetivo));
 
   // Fallback to student's historicoVinculos if any

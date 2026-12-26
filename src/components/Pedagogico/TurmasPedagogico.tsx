@@ -6,7 +6,7 @@ import { fetchMatrizesCurriculares } from '../../lib/matrizCurricularApi';
 import {
   enderecoVazio, fetchContagensTurmas, fetchEnderecoEscola,
   fetchProgramaCurricularDetalhes, fetchTurmasPedagogico,
-  nomeGeradoTurma, proximaOrdemTurma, salvarTurmaPedagogico, turmaVazia,
+  nomeGeradoTurma, ordemAutomaticaTurma, salvarTurmaPedagogico, turmaVazia,
   type ContagensTurma, type EnderecoTurma,
   type ProgramaCurricularDetalhes, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
@@ -223,11 +223,11 @@ export const TurmasPedagogico: React.FC<Props> = ({
     && (!regras?.curricular || (!!form.etapaEnsino && !!form.etapaSigla.trim() && !!form.serieSigla.trim()))
     && !!form.tipoEnsinoSigla.trim()
     && !!form.turno;
-  const sugestaoOrdem = useMemo(
-    () => (form && baseNomeCompleta ? proximaOrdemTurma(turmas, form) : ''),
+  const ordemAutomatica = useMemo(
+    () => (form && baseNomeCompleta ? ordemAutomaticaTurma(turmas, form) : ''),
     [form, turmas, baseNomeCompleta],
   );
-  const nomeGerado = form ? nomeGeradoTurma(form) : '';
+  const nomeGerado = form ? nomeGeradoTurma(form, ordemAutomatica || form.ordemTurma) : '';
   const cargaSemanal = useMemo(
     () => (form?.horarios ?? []).reduce((soma, h) => soma + minutosDia(h), 0),
     [form],
@@ -331,8 +331,6 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (regras.curricular && !form.etapaEnsino) lista.push('Selecione a etapa da turma.');
     if (!form.tipoEnsinoSigla.trim()) lista.push('Selecione o tipo de ensino.');
     if (!form.turno) lista.push('Selecione o turno.');
-    if (baseNomeCompleta && !form.ordemTurma.trim()) lista.push('Informe a ordem da turma: 1, 2, A, B ou outro texto curto.');
-    if (form.ordemTurma.trim().length > 20) lista.push('A ordem da turma precisa ser um texto curto.');
     if (nomeGerado && turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
       lista.push(`Já existe a turma ${nomeGerado} neste ano letivo.`);
     }
@@ -417,7 +415,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
         complemento: '',
       },
       nome: nomeGerado,
-      ordemTurma: form.ordemTurma.trim().toLocaleUpperCase('pt-BR'),
+      ordemTurma: ordemAutomatica,
       cargaSemanalMinutos: cargaSemanal,
       periodoLetivoId: anoLetivoPeriodoId,
       escolaId: activeSchool.id,
@@ -518,7 +516,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
             {form.id ? 'Editar turma' : 'Nova turma'} · {nomeGerado || 'nome vai aparecendo aqui'}
           </h1>
           <p className="text-xs font-semibold text-slate-600">
-            Etapa + tipo de ensino + turno formam o nome; a ordem fecha o nome
+            Etapa + tipo de ensino + turno formam o nome; o número final é automático
           </p>
         </div>
       </div>
@@ -578,25 +576,6 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   <option value="">Selecione</option>
                   {TURNOS.map((turno) => <option key={turno} value={turno}>{turno}</option>)}
                 </select></label>
-              <label><span className={rotulo}>Ordem da turma *</span>
-                <input className={`${campo}${campoInvalido(baseNomeCompleta && !form.ordemTurma.trim())}`}
-                  aria-invalid={baseNomeCompleta && !form.ordemTurma.trim()}
-                  value={form.ordemTurma} maxLength={20}
-                  disabled={!baseNomeCompleta}
-                  list="ordens-turma-sugeridas"
-                  placeholder={baseNomeCompleta ? '1, 2, A, B…' : 'Preencha etapa, ensino e turno'}
-                  onChange={(e) => mudar({ ordemTurma: e.target.value.toLocaleUpperCase('pt-BR') })} />
-                <datalist id="ordens-turma-sugeridas">
-                  {[sugestaoOrdem, '1', '2', '3', 'A', 'B', 'C'].filter(Boolean)
-                    .filter((valor, indice, lista) => lista.indexOf(valor) === indice)
-                    .map((valor) => <option key={valor} value={valor} />)}
-                </datalist>
-                {baseNomeCompleta && sugestaoOrdem && (
-                  <span className="mt-1 block text-[11px] font-semibold text-slate-500">
-                    Sugestão: {sugestaoOrdem} · pode usar A, B ou outro texto curto
-                  </span>
-                )}
-              </label>
               <label><span className={rotulo}>Nome da turma</span>
                 <input className={`${campo} bg-[#eef4fb] font-black text-[#0C326F]`}
                   value={nomeGerado} readOnly placeholder="Vai aparecendo aqui" /></label>

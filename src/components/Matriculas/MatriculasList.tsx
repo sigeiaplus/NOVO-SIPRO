@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Matricula, MatriculaFilters, SituacaoMatricula } from '../../types/matricula';
 import { Student, School } from '../../types/student';
-import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates } from '../../lib/matriculasApi';
+import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates, FiltrosBuscaMatriculas } from '../../lib/matriculasApi';
 import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
@@ -32,12 +32,14 @@ import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
 interface MatriculasListProps {
   matriculas: Matricula[];
+  porTurma?: Record<string, number>;
+  onBuscar?: (filtros: FiltrosBuscaMatriculas) => Promise<void>;
   allStudents: Student[];
   activeSchool: School;
   onViewMatricula: (matricula: Matricula) => void;
   onEditMatricula: (matricula: Matricula) => void;
   onEnturmarAluno: (matricula: Matricula) => void;
-  onChangeSituacao: (matricula: Matricula, novaSituacao: SituacaoMatricula) => void;
+  onChangeSituacao: (matricula: Matricula, novaSituacao: SituacaoMatricula, justificativa?: string) => void;
   onViewHistorico: (alunoId: string) => void;
   onOpenNovaMatricula: () => void;
   onBatchUpdateSuccess?: () => void;
@@ -46,6 +48,8 @@ interface MatriculasListProps {
 
 export const MatriculasList: React.FC<MatriculasListProps> = ({
   matriculas,
+  porTurma = {},
+  onBuscar,
   allStudents,
   activeSchool,
   onViewMatricula,
@@ -73,6 +77,8 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   // Situacao Modal State
   const [situacaoModalMatricula, setSituacaoModalMatricula] = useState<Matricula | null>(null);
   const [targetSituacao, setTargetSituacao] = useState<SituacaoMatricula>('Ativa');
+  const [justificativaSituacao, setJustificativaSituacao] = useState('');
+  const [justificativaLote, setJustificativaLote] = useState('');
 
   // Batch Edit Modal State
   const [showBatchModal, setShowBatchModal] = useState<boolean>(false);
@@ -164,6 +170,24 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   // Filtered matrículas
   const camposAluno = [filters.nomeAluno.trim().length >= 2, filtroNascimento.trim() !== '', filtroFiliacao.trim().length >= 2].filter(Boolean).length;
   const podeBuscarAluno = filters.simade.trim() !== '' || filters.inep.trim() !== '' || camposAluno >= 2 || turmaSelecionadaId !== '';
+  // Pesquisa de verdade no servidor (LGPD): sem filtro válido, nada é
+  // baixado; com filtro, a lista vem da tabela de matrículas.
+  useEffect(() => {
+    if (!onBuscar) return;
+    const timer = setTimeout(() => {
+      void onBuscar(podeBuscarAluno ? {
+        anoLetivo: filters.anoLetivo !== 'TODOS' ? Number(filters.anoLetivo) : undefined,
+        turmaId: turmaSelecionadaId || undefined,
+        situacao: filters.situacao !== 'TODAS' ? filters.situacao : undefined,
+        serie: filters.serie !== 'TODAS' ? filters.serie : undefined,
+        nomeAluno: filters.nomeAluno, nascimento: filtroNascimento,
+        filiacao: filtroFiliacao, cpf: filters.cpf,
+        inep: filters.inep, simade: filters.simade,
+      } : {});
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters, filtroNascimento, filtroFiliacao, turmaSelecionadaId, podeBuscarAluno]);
   const filteredMatriculas = useMemo(() => {
     if (!podeBuscarAluno) return [];
     return matriculas.filter((m) => {
@@ -250,6 +274,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     }
     if (applySerie) updates.serie = batchSerie;
     if (applyAno) updates.anoLetivo = Number(batchAno) || anoFiltroGlobal || new Date().getFullYear();
+    updates.justificativa = justificativaLote.trim() || 'Alteração em lote pela secretaria.';
 
     setBatchSaving(true);
     try {
@@ -321,7 +346,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
           <div className={classeLayoutTurmas(layoutTurmas)}>
             {turmasFiltradas.map((t) => (
               <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} etapa={t.etapa} turno={t.turno}
-                detalhe={`${matriculas.filter((m) => m.turmaId === t.id).length} matrícula(s)`}
+                detalhe={`${porTurma[t.id] ?? 0} matrícula(s)`}
                 apenasCard selecionada={turmaSelecionadaId === t.id}
                 onSelecionar={() => { setTurmaSelecionadaId(turmaSelecionadaId === t.id ? '' : t.id); setCurrentPage(1); }}
                 onEditar={() => setTurmaSelecionadaId(t.id)} />
@@ -399,8 +424,11 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               { value: 'Ativa', label: 'Ativa' },
               { value: 'Pendente', label: 'Pendente' },
               { value: 'Concluída', label: 'Concluída' },
-              { value: 'Transferido', label: 'Transferido' },
+              { value: 'Transferida', label: 'Transferida' },
               { value: 'Cancelada', label: 'Cancelada' },
+              { value: 'Abandono', label: 'Abandono' },
+              { value: 'Remanejada', label: 'Remanejada' },
+              { value: 'Falecido', label: 'Falecido' },
             ]}
           />
 
@@ -671,7 +699,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                           : m.situacao === 'Pendente'
                           ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                          : m.situacao === 'Transferido'
+                          : m.situacao === 'Transferida'
                           ? 'bg-purple-100 text-purple-800 border border-purple-300'
                           : 'bg-slate-200 text-slate-700'
                       }`}>
@@ -793,12 +821,22 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                   { value: 'Ativa', label: 'Ativa (Em curso)' },
                   { value: 'Pendente', label: 'Pendente (Documentação/Matrícula)' },
                   { value: 'Concluída', label: 'Concluída (Aprovado/Fim do ano)' },
-                  { value: 'Transferido', label: 'Transferido (Saída da escola)' },
+                  { value: 'Transferida', label: 'Transferida (Saída da escola)' },
                   { value: 'Cancelada', label: 'Cancelada' },
+                  { value: 'Abandono', label: 'Abandono' },
+                  { value: 'Remanejada', label: 'Remanejada' },
+                  { value: 'Falecido', label: 'Falecido' },
                 ]}
               />
             </div>
 
+            <label className="block">
+              <span className="block text-[11px] font-extrabold text-slate-700 mb-1">Justificativa da movimentação</span>
+              <textarea rows={2} value={justificativaSituacao}
+                onChange={(e) => setJustificativaSituacao(e.target.value)}
+                placeholder="Obrigatória ao transferir, cancelar, concluir, abandono ou falecimento"
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
+            </label>
             <div className="pt-2 flex justify-end space-x-2">
               <button
                 onClick={() => setSituacaoModalMatricula(null)}
@@ -808,7 +846,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               </button>
               <button
                 onClick={() => {
-                  onChangeSituacao(situacaoModalMatricula, targetSituacao);
+                  onChangeSituacao(situacaoModalMatricula, targetSituacao, justificativaSituacao.trim());
                   setSituacaoModalMatricula(null);
                 }}
                 className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
@@ -877,8 +915,11 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       { value: 'Ativa', label: 'Ativa (Em curso)' },
                       { value: 'Pendente', label: 'Pendente (Aguardando documentação)' },
                       { value: 'Concluída', label: 'Concluída (Aprovado / Fim do ano)' },
-                      { value: 'Transferido', label: 'Transferido (Transferência escolar)' },
+                      { value: 'Transferida', label: 'Transferida (Transferência escolar)' },
                       { value: 'Cancelada', label: 'Cancelada' },
+                      { value: 'Abandono', label: 'Abandono' },
+                      { value: 'Remanejada', label: 'Remanejada' },
+                      { value: 'Falecido', label: 'Falecido' },
                     ]}
                   />
                 )}
@@ -970,6 +1011,13 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
             </div>
 
+            <label className="block">
+              <span className="block text-[11px] font-extrabold text-slate-700 mb-1">Justificativa da alteração em lote</span>
+              <textarea rows={2} value={justificativaLote}
+                onChange={(e) => setJustificativaLote(e.target.value)}
+                placeholder="Motivo da alteração em lote"
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
+            </label>
             {/* Modal Actions */}
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <button

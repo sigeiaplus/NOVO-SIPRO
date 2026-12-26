@@ -10,9 +10,12 @@ import { Matricula, SituacaoMatricula, ImportPreviewSummary } from '../../types/
 import { Student, School } from '../../types/student';
 import {
   fetchMatriculas,
+  fetchResumoMatriculas,
   saveMatricula,
+  FiltrosBuscaMatriculas,
   INITIAL_MATRICULAS
 } from '../../lib/matriculasApi';
+import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 import { MatriculasList } from './MatriculasList';
 import { NovaMatriculaForm } from './NovaMatriculaForm';
 import { ImportadorMatriculasXlsx } from './ImportadorMatriculasXlsx';
@@ -42,26 +45,35 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
   );
 
   const [matriculas, setMatriculas] = useState<Matricula[]>(INITIAL_MATRICULAS);
+  const [porTurma, setPorTurma] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState<boolean>(true);
 
   // Modals & Active Edit States
   const [selectedMatriculaForDetail, setSelectedMatriculaForDetail] = useState<Matricula | null>(null);
   const [editingMatricula, setEditingMatricula] = useState<Matricula | null>(null);
 
-  // Load matriculas for active school
+  // Sem baixar a lista inteira: resumo da tabela + pesquisa LGPD no
+  // servidor quando a lista pede com filtro válido.
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchMatriculas(activeSchool.id, allStudents);
-      if (res.data) {
-        setMatriculas(res.data);
-      }
-    } catch (err) {
-      console.error('Erro ao carregar matrículas:', err);
+      const ano = anoLetivoSelecionado(activeSchool.id);
+      const res = await fetchResumoMatriculas(activeSchool.id, ano);
+      if (res.data) setPorTurma(res.data.porTurma);
+      if (res.error) onShowToast(res.error, 'warning');
     } finally {
       setLoading(false);
     }
-  }, [activeSchool.id, allStudents]);
+  }, [activeSchool.id, onShowToast]);
+
+  const buscarMatriculas = useCallback(async (filtros: FiltrosBuscaMatriculas) => {
+    const res = await fetchMatriculas(activeSchool.id, allStudents, filtros);
+    if (res.error) {
+      onShowToast(res.error, 'warning');
+      return;
+    }
+    setMatriculas(res.data);
+  }, [activeSchool.id, allStudents, onShowToast]);
 
   useEffect(() => {
     loadData();
@@ -139,10 +151,11 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
   };
 
   // Handler for quick status change
-  const handleChangeSituacao = async (matricula: Matricula, novaSituacao: SituacaoMatricula) => {
+  const handleChangeSituacao = async (matricula: Matricula, novaSituacao: SituacaoMatricula, justificativa?: string) => {
     const updated: Matricula = {
       ...matricula,
       situacao: novaSituacao,
+      justificativa: justificativa || matricula.justificativa,
     };
 
     const res = await saveMatricula(updated, activeSchool.id, matriculas);
@@ -212,8 +225,9 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
           alunoFiliacaoMae: item.row.nomeMae,
         };
 
-        await saveMatricula(mat, activeSchool.id, matriculas);
-        createdCount++;
+        const resImport = await saveMatricula(mat, activeSchool.id, matriculas);
+        if (resImport.success) createdCount++;
+        else onShowToast(resImport.error || 'Matrícula do importador não foi salva.', 'warning');
       }
     }
 
@@ -310,6 +324,8 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
       ) : activeTab === 'ativas' && !editingMatricula ? (
         <MatriculasList
           matriculas={matriculas}
+          porTurma={porTurma}
+          onBuscar={buscarMatriculas}
           allStudents={allStudents}
           activeSchool={activeSchool}
           onViewMatricula={(m) => setSelectedMatriculaForDetail(m)}
@@ -354,6 +370,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
         />
       ) : (
         <HistoricoMatriculas
+          escolaId={activeSchool.id}
           allMatriculas={matriculas}
           allStudents={allStudents.filter((a) => a.escolaAtualId === activeSchool.id)}
           schools={schools}

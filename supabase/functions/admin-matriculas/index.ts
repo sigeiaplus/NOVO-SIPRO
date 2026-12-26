@@ -1,0 +1,417 @@
+// Edge Function: Matrículas do SIREDE.
+//
+// A tabela `matriculas` é fechada (RLS sem policy). Aqui o servidor
+// confere sessão, papel (secretaria/diretor/admin), escola e ano
+// encerrado antes de qualquer leitura/escrita. Pesquisa de aluno
+// segue a regra LGPD no servidor: só INEP ou código de matrícula
+// busca sozinho; os demais campos precisam de mais de um preenchido
+// (ou a turma selecionada). Nada é apagado: movimentação muda a
+// situação com justificativa e histórico.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+const texto = (v: unknown) => String(v ?? "").trim();
+const digitos = (v: unknown) => texto(v).replace(/\D/g, "");
+const maiusculas = (v: unknown) => texto(v).toLocaleUpperCase("pt-BR");
+const normalizar = (v: unknown) =>
+  texto(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleUpperCase("pt-BR").replace(/\s+/g, " ").trim();
+const uuid = (v: unknown) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(texto(v));
+
+const SITUACOES = [
+  "Ativa", "Pendente", "Transferida", "Cancelada", "Concluída",
+  "Abandono", "Remanejada", "Falecido",
+];
+const situacaoCanonica = (v: unknown) => {
+  const s = texto(v);
+  if (s === "Transferido") return "Transferida";
+  if (s === "Remanejado") return "Remanejada";
+  return SITUACOES.includes(s) ? s : "";
+};
+// Situações que encerram a matrícula e pedem justificativa.
+const ENCERRAM = ["Transferida", "Cancelada", "Concluída", "Abandono", "Falecido"];
+
+function mapear(row: any, aluno?: any, turma?: any) {
+  return {
+    id: row.id,
+    alunoId: row.aluno_id,
+    escolaId: row.escola_id,
+    anoLetivo: Number(row.ano_letivo),
+    turmaId: row.turma_id ?? "",
+    turmaNome: turma?.nome ?? "",
+    serie: row.serie ?? turma?.ano_serie ?? turma?.etapa_ensino ?? "",
+    situacao: row.situacao,
+    tipoMatricula: row.tipo_matricula ?? "Regular",
+    dataMatricula: row.data_matricula ?? "",
+    dataEncerramento: row.data_encerramento ?? "",
+    escolaOrigem: row.escola_origem ?? "",
+    observacoes: row.observacoes ?? "",
+    justificativa: row.justificativa_movimentacao ?? "",
+    historico: Array.isArray(row.historico) ? row.historico : [],
+    criadoEm: row.criado_em,
+    atualizadoEm: row.atualizado_em,
+    alunoNome: aluno?.nome_completo ?? "",
+    alunoSimade: aluno?.codigo_simade ?? "",
+    alunoCpf: aluno?.cpf ?? "",
+    alunoInep: aluno?.codigo_inep ?? "",
+    alunoDataNascimento: aluno?.data_nascimento ?? "",
+    alunoEscolaId: row.escola_id,
+    alunoFiliacaoMae: aluno?.nome_mae ?? "",
+    alunoFiliacaoPai: aluno?.nome_pai ?? "",
+    alunoEndereco: aluno?.endereco ?? "",
+  };
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ erro: "Método não permitido." }, 405);
+  const admin = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  );
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: { user } } = await admin.auth.getUser(token);
+  if (!user) return json({ erro: "Sessão inválida. Entre novamente." }, 401);
+
+  const body = await req.json().catch(() => ({}));
+  const acao = texto(body.acao);
+  const escolaId = texto(body.escolaId);
+  if (!uuid(escolaId)) return json({ erro: "Escola não informada." }, 400);
+
+  // Papel conferido no servidor, mesmo padrão de Servidores/Usuários.
+  const { data: vinculos } = await admin
+    .from("perfil_usuario")
+    .select("escola_id,perfil(portal,nivel_acesso,ativo)")
+    .eq("auth_uid", user.id).eq("ativo", true);
+  let papel = "";
+  let autorizado = (vinculos ?? []).some((v: any) => {
+    const ok = v.perfil?.ativo && v.perfil?.portal === "sirede" &&
+      ["secretaria", "diretor", "admin"].includes(v.perfil?.nivel_acesso) &&
+      (v.perfil?.nivel_acesso === "admin" || v.escola_id === escolaId);
+    if (ok) papel = v.perfil.nivel_acesso;
+    return ok;
+  });
+  if (!autorizado && !(vinculos?.length)) {
+    const { data: antigos } = await admin
+      .from("perfis_usuarios").select("papel,escola_id")
+      .eq("auth_uid", user.id).eq("ativo", true);
+    autorizado = (antigos ?? []).some((p: any) => {
+      const ok = ["secretaria", "diretor", "admin"].includes(p.papel) &&
+        (p.papel === "admin" || p.escola_id === escolaId);
+      if (ok) papel = p.papel;
+      return ok;
+    });
+  }
+  if (!autorizado) return json({ erro: "Sem permissão para Matrículas nesta escola." }, 403);
+  const autorNome = texto(user.user_metadata?.nome || user.user_metadata?.name || user.email);
+
+  const erroBanco = (error: any) => {
+    const msg = String(error?.message || "");
+    if (/does not exist|schema cache|relation/i.test(msg)) {
+      return json({ erro: "Matrículas ainda dependem da migration aprovada. Nada foi salvo pela metade." }, 400);
+    }
+    if (/matriculas_uma_ativa|duplicate|unique/i.test(msg)) {
+      return json({ erro: "O aluno já possui matrícula ativa neste ano letivo." }, 409);
+    }
+    return json({ erro: "Não foi possível concluir. Tente novamente." }, 400);
+  };
+
+  async function anoEncerrado(ano: number): Promise<boolean> {
+    const { data } = await admin.rpc("ano_letivo_encerrado_escola", {
+      p_escola_id: escolaId, p_ano: ano,
+    });
+    return data === true;
+  }
+
+  async function juntar(rows: any[]) {
+    const alunoIds = [...new Set(rows.map((r) => r.aluno_id))];
+    const turmaIds = [...new Set(rows.map((r) => r.turma_id).filter(Boolean))];
+    const [alunosRes, turmasRes] = await Promise.all([
+      alunoIds.length
+        ? admin.from("alunos")
+          .select("id,nome_completo,codigo_simade,cpf,codigo_inep,data_nascimento,nome_mae,nome_pai,endereco,filiacao")
+          .in("id", alunoIds)
+        : Promise.resolve({ data: [] as any[] }),
+      turmaIds.length
+        ? admin.from("turmas").select("id,nome,ano_serie,etapa_ensino").in("id", turmaIds)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+    const alunos = new Map((alunosRes.data ?? []).map((a: any) => [a.id, a]));
+    const turmas = new Map((turmasRes.data ?? []).map((t: any) => [t.id, t]));
+    return rows.map((r) => mapear(r, alunos.get(r.aluno_id), turmas.get(r.turma_id)));
+  }
+
+  // Resumo do ano: mesma conta no Início e em Matrículas, da tabela.
+  if (acao === "resumo") {
+    const ano = Number(body.anoLetivo) || 0;
+    let consulta = admin.from("matriculas")
+      .select("aluno_id,situacao,turma_id").eq("escola_id", escolaId);
+    if (ano) consulta = consulta.eq("ano_letivo", ano);
+    const { data, error } = await consulta;
+    if (error) return erroBanco(error);
+    const rows = data ?? [];
+    const porTurma: Record<string, number> = {};
+    for (const r of rows) {
+      if (r.turma_id) porTurma[r.turma_id] = (porTurma[r.turma_id] ?? 0) + 1;
+    }
+    return json({
+      totalAlunos: new Set(rows.map((r: any) => r.aluno_id)).size,
+      matriculasAtivas: rows.filter((r: any) => r.situacao === "Ativa").length,
+      totalMatriculas: rows.length,
+      porTurma,
+    });
+  }
+
+  // Pesquisa LGPD no servidor: sem filtro válido, nenhuma lista sai.
+  if (acao === "listar") {
+    const f = body.filtros ?? {};
+    const turmaId = uuid(f.turmaId) ? texto(f.turmaId) : "";
+    const inep = digitos(f.inep);
+    const codigoMatricula = texto(f.simade);
+    const campos = [
+      texto(f.nomeAluno).length >= 2,
+      texto(f.nascimento) !== "",
+      texto(f.filiacao).length >= 2,
+      digitos(f.cpf).length >= 3,
+    ].filter(Boolean).length;
+    if (!turmaId && !inep && !codigoMatricula && campos < 2) {
+      return json({ matriculas: [], precisaFiltro: true });
+    }
+    let consulta = admin.from("matriculas").select("*").eq("escola_id", escolaId);
+    const ano = Number(f.anoLetivo) || 0;
+    if (ano) consulta = consulta.eq("ano_letivo", ano);
+    if (turmaId) consulta = consulta.eq("turma_id", turmaId);
+    const situacao = situacaoCanonica(f.situacao);
+    if (situacao) consulta = consulta.eq("situacao", situacao);
+    if (texto(f.serie)) consulta = consulta.eq("serie", texto(f.serie));
+    const { data, error } = await consulta.order("ano_letivo", { ascending: false }).limit(500);
+    if (error) return erroBanco(error);
+    let lista = await juntar(data ?? []);
+    // Filtros do aluno conferidos aqui, sem baixar a escola inteira.
+    const nome = normalizar(f.nomeAluno);
+    if (nome) lista = lista.filter((m) => normalizar(m.alunoNome).includes(nome));
+    if (inep) lista = lista.filter((m) => digitos(m.alunoInep).includes(inep));
+    if (codigoMatricula) {
+      lista = lista.filter((m) =>
+        texto(m.alunoSimade).toLocaleLowerCase("pt-BR")
+          .includes(codigoMatricula.toLocaleLowerCase("pt-BR")));
+    }
+    const cpf = digitos(f.cpf);
+    if (cpf) lista = lista.filter((m) => digitos(m.alunoCpf).includes(cpf));
+    const nasc = digitos(f.nascimento);
+    if (nasc) {
+      const invertida = nasc.length === 8
+        ? nasc.slice(4) + nasc.slice(2, 4) + nasc.slice(0, 2) : nasc;
+      lista = lista.filter((m) => {
+        const d = digitos(m.alunoDataNascimento);
+        return d.includes(nasc) || d.includes(invertida);
+      });
+    }
+    const filiacao = normalizar(f.filiacao);
+    if (filiacao) {
+      lista = lista.filter((m) =>
+        normalizar(m.alunoFiliacaoMae).includes(filiacao) ||
+        normalizar(m.alunoFiliacaoPai).includes(filiacao));
+    }
+    return json({ matriculas: lista });
+  }
+
+  if (acao === "historico") {
+    const alunoId = texto(body.alunoId);
+    if (!uuid(alunoId)) return json({ erro: "Aluno não informado." }, 400);
+    const { data, error } = await admin.from("matriculas").select("*")
+      .eq("escola_id", escolaId).eq("aluno_id", alunoId)
+      .order("ano_letivo", { ascending: false });
+    if (error) return erroBanco(error);
+    return json({ matriculas: await juntar(data ?? []) });
+  }
+
+  async function salvarUma(entrada: any): Promise<{ matricula?: any; erro?: string; status?: number }> {
+    const alunoId = texto(entrada.alunoId);
+    const ano = Number(entrada.anoLetivo) || 0;
+    const situacao = situacaoCanonica(entrada.situacao || "Ativa");
+    if (!uuid(alunoId)) return { erro: "Aluno ainda não foi salvo no banco. Matrícula não foi salva.", status: 400 };
+    if (!ano) return { erro: "Informe o ano letivo da matrícula.", status: 400 };
+    if (!situacao) return { erro: "Situação da matrícula inválida.", status: 400 };
+    if (await anoEncerrado(ano)) {
+      return { erro: `Ano letivo ${ano} encerrado: somente consulta.`, status: 409 };
+    }
+    const { data: aluno } = await admin.from("alunos")
+      .select("id,escola_id,turma_id").eq("id", alunoId).maybeSingle();
+    if (!aluno) return { erro: "Aluno não encontrado. Matrícula não foi salva.", status: 404 };
+    if (aluno.escola_id && aluno.escola_id !== escolaId && situacao === "Ativa") {
+      // Transferência de entrada: a matrícula nova é desta escola e o
+      // aluno passa a pertencer a ela ao sincronizar abaixo.
+    }
+
+    // Turma: por id ou pelo nome (importador), sempre desta escola/ano.
+    let turma: any = null;
+    if (uuid(entrada.turmaId) || texto(entrada.turmaNome)) {
+      let q = admin.from("turmas")
+        .select("id,nome,ano_serie,etapa_ensino,periodo_letivo_id,numero_maximo_alunos,limite_vagas")
+        .eq("escola_id", escolaId);
+      q = uuid(entrada.turmaId) ? q.eq("id", texto(entrada.turmaId)) : q.ilike("nome", texto(entrada.turmaNome));
+      const { data: turmas } = await q;
+      const candidatas = turmas ?? [];
+      if (candidatas.length > 1) {
+        // Mesmo nome em anos diferentes: fica a do ano da matrícula.
+        const { data: periodos } = await admin.from("periodos_letivos")
+          .select("id").eq("escola_id", escolaId).eq("ano_administrativo", ano);
+        const idsAno = new Set((periodos ?? []).map((p: any) => p.id));
+        turma = candidatas.find((t: any) => idsAno.has(t.periodo_letivo_id)) ?? null;
+        if (!turma) return { erro: "Turma ambígua para este ano letivo. Selecione a turma na tela.", status: 409 };
+      } else {
+        turma = candidatas[0] ?? null;
+      }
+      if (!turma) return { erro: "Turma não pertence a esta escola. Matrícula não foi salva.", status: 400 };
+      if (turma.periodo_letivo_id) {
+        const { data: periodo } = await admin.from("periodos_letivos")
+          .select("ano_administrativo").eq("id", turma.periodo_letivo_id).maybeSingle();
+        if (periodo && Number(periodo.ano_administrativo) !== ano) {
+          return { erro: "Turma é de outro ano letivo. Matrícula não foi salva.", status: 409 };
+        }
+      }
+    }
+
+    const idEntrada = uuid(entrada.id) ? texto(entrada.id) : "";
+    let existente: any = null;
+    if (idEntrada) {
+      const { data } = await admin.from("matriculas").select("*")
+        .eq("id", idEntrada).eq("escola_id", escolaId).maybeSingle();
+      existente = data;
+      if (!existente) return { erro: "Matrícula não encontrada nesta escola.", status: 404 };
+      if (existente.aluno_id !== alunoId) {
+        return { erro: "Matrícula pertence a outro aluno.", status: 409 };
+      }
+    }
+
+    const justificativa = texto(entrada.justificativa);
+    const mudouSituacao = existente && existente.situacao !== situacao;
+    const remanejou = existente && (existente.turma_id ?? "") !== (turma?.id ?? "") &&
+      existente.turma_id && turma?.id;
+    if ((mudouSituacao && ENCERRAM.includes(situacao)) || remanejou) {
+      if (justificativa.length < 3) {
+        return { erro: "Informe a justificativa da movimentação.", status: 400 };
+      }
+    }
+    // Aluno encerrado no ano não reativa pela matrícula.
+    if (situacao === "Ativa") {
+      const { data: encerrado } = await admin.from("encerramentos_ano_letivo")
+        .select("id").eq("escola_id", escolaId).eq("aluno_id", alunoId)
+        .eq("ano_letivo", ano).maybeSingle();
+      if (encerrado) {
+        return { erro: "Aluno já encerrado neste ano letivo; matrícula não pode voltar a Ativa.", status: 409 };
+      }
+    }
+
+    const hoje = new Date().toISOString().slice(0, 10);
+    const historico = Array.isArray(existente?.historico) ? [...existente.historico] : [];
+    historico.push({
+      acao: existente ? (remanejou ? "remanejamento" : mudouSituacao ? "situacao" : "edicao") : "criacao",
+      situacao, turma_id: turma?.id ?? null,
+      turma_origem_id: remanejou ? existente.turma_id : null,
+      justificativa: justificativa || null,
+      autor: autorNome || null, papel, em: new Date().toISOString(),
+    });
+    const row: Record<string, unknown> = {
+      aluno_id: alunoId,
+      escola_id: escolaId,
+      ano_letivo: ano,
+      turma_id: turma?.id ?? null,
+      serie: texto(entrada.serie) || turma?.ano_serie || turma?.etapa_ensino || null,
+      situacao,
+      tipo_matricula: texto(entrada.tipoMatricula) || "Regular",
+      data_matricula: texto(entrada.dataMatricula) || existente?.data_matricula || hoje,
+      data_encerramento: ENCERRAM.includes(situacao)
+        ? texto(entrada.dataEncerramento) || existente?.data_encerramento || hoje
+        : null,
+      escola_origem: maiusculas(entrada.escolaOrigem) || null,
+      observacoes: texto(entrada.observacoes) || null,
+      justificativa_movimentacao: justificativa || existente?.justificativa_movimentacao || null,
+      historico,
+      atualizado_em: new Date().toISOString(),
+    };
+    let salva: any;
+    if (existente) {
+      const { data, error } = await admin.from("matriculas")
+        .update(row).eq("id", existente.id).select("*").single();
+      if (error) return { erro: erroBanco(error).status === 409
+        ? "O aluno já possui matrícula ativa neste ano letivo."
+        : "Não foi possível salvar a matrícula. Tente novamente.", status: 409 };
+      salva = data;
+    } else {
+      row.criado_por_auth_uid = user.id;
+      row.criado_por_nome = autorNome || null;
+      const { data, error } = await admin.from("matriculas")
+        .insert(row).select("*").single();
+      if (error) return { erro: /uma_ativa|duplicate|unique/i.test(String(error.message))
+        ? "O aluno já possui matrícula ativa neste ano letivo."
+        : "Não foi possível salvar a matrícula. Tente novamente.", status: 409 };
+      salva = data;
+    }
+
+    // Turma atual do aluno sincronizada, sem apagar histórico/notas.
+    const alunoUpdate: Record<string, unknown> = {};
+    if (["Ativa", "Pendente", "Remanejada"].includes(situacao)) {
+      alunoUpdate.escola_id = escolaId;
+      alunoUpdate.turma_id = turma?.id ?? null;
+      alunoUpdate.periodo_letivo = ano;
+      if (remanejou) {
+        alunoUpdate.remanejado = true;
+        alunoUpdate.turma_origem_id = existente.turma_id;
+        alunoUpdate.remanejado_em = new Date().toISOString();
+      }
+    } else if (["Transferida", "Cancelada", "Abandono", "Falecido"].includes(situacao)) {
+      if (aluno.turma_id === (existente?.turma_id ?? turma?.id)) alunoUpdate.turma_id = null;
+    }
+    if (Object.keys(alunoUpdate).length) {
+      await admin.from("alunos").update(alunoUpdate).eq("id", alunoId);
+    }
+    const [mapeada] = await juntar([salva]);
+    return { matricula: mapeada };
+  }
+
+  if (acao === "salvar") {
+    const res = await salvarUma(body.matricula ?? {});
+    if (res.erro) return json({ erro: res.erro }, res.status ?? 400);
+    return json({ matricula: res.matricula });
+  }
+
+  if (acao === "lote") {
+    const ids: string[] = Array.isArray(body.ids) ? body.ids.map(texto).filter(uuid) : [];
+    const updates = body.updates ?? {};
+    if (!ids.length) return json({ erro: "Nenhuma matrícula selecionada." }, 400);
+    const { data: atuais, error } = await admin.from("matriculas").select("*")
+      .eq("escola_id", escolaId).in("id", ids);
+    if (error) return erroBanco(error);
+    let atualizadas = 0;
+    const falhas: string[] = [];
+    for (const atual of atuais ?? []) {
+      const res = await salvarUma({
+        id: atual.id, alunoId: atual.aluno_id,
+        anoLetivo: updates.anoLetivo ?? atual.ano_letivo,
+        turmaId: updates.turmaId !== undefined ? updates.turmaId : atual.turma_id,
+        turmaNome: updates.turmaNome,
+        serie: updates.serie ?? atual.serie,
+        situacao: updates.situacao ?? atual.situacao,
+        tipoMatricula: atual.tipo_matricula,
+        dataMatricula: atual.data_matricula,
+        escolaOrigem: atual.escola_origem,
+        observacoes: atual.observacoes,
+        justificativa: texto(body.justificativa) || texto(updates.justificativa) ||
+          "Alteração em lote pela secretaria.",
+      });
+      if (res.erro) falhas.push(res.erro);
+      else atualizadas += 1;
+    }
+    if (!atualizadas && falhas.length) return json({ erro: falhas[0] }, 409);
+    return json({ atualizadas, falhas: falhas.length });
+  }
+
+  return json({ erro: "Ação não reconhecida." }, 400);
+});

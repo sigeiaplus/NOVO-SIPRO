@@ -1,40 +1,19 @@
 import { Matricula, SituacaoMatricula, ImportPreviewItem, ImportPreviewSummary, ImportMatriculaRow } from '../types/matricula';
 import { Student } from '../types/student';
-import { getSupabaseClient } from './supabase';
-import { resolveTurmaName, isTurmaId } from '../utils/codeAndDateUtils';
-import { anoLetivoSelecionado, periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
+import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
+import { limparMensagemTecnica } from './mensagemLimpa';
 
-const STORAGE_KEYS = {
-  MATRICULAS: 'sipro_matriculas_v1',
-  ALUNOS: 'sipro_alunos_cache_v1',
-};
-
-function getLocal<T>(key: string, fallback: T): T {
-  try {
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function setLocal<T>(key: string, data: T) {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch (e) {
-    console.warn(`Erro ao salvar ${key} no localStorage:`, e);
-  }
-}
-
-// Initial matriculas default to empty array (only real data)
+// Matrículas de verdade: tabela fechada no servidor, acessada só pela
+// Edge Function admin-matriculas (sessão, papel, escola e ano
+// encerrado conferidos lá). localStorage antigo não é fonte: edição
+// guardada só no aparelho não vale mais.
 export const INITIAL_MATRICULAS: Matricula[] = [];
 
-// Helper to normalize strings for comparison
 export function cleanString(str?: string): string {
   if (!str) return '';
   return str.replace(/[^a-zA-Z0-9]/g, '').toLowerCase().trim();
 }
-
 
 export interface SchoolTurmaOption {
   id: string;
@@ -46,17 +25,33 @@ export interface SchoolTurmaOption {
   turno?: string | null;
 }
 
-/**
- * Fetch list of available turmas for the given school
- */
+async function chamarFuncao(body: Record<string, unknown>) {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return { data: null as any, error: 'Sistema indisponível no momento. Tente novamente.' };
+  }
+  const { data, error } = await client.functions.invoke('admin-matriculas', { body });
+  if (error) {
+    // A função devolve { erro } com status; o cliente empacota a mensagem.
+    let msg = String((error as any)?.message || '');
+    try {
+      const corpo = await (error as any)?.context?.json?.();
+      if (corpo?.erro) msg = String(corpo.erro);
+    } catch {}
+    if (/not found|404|failed to send/i.test(msg)) {
+      return { data: null, error: 'Matrículas ainda dependem da migration e da função no servidor aprovadas. Nada foi salvo pela metade.' };
+    }
+    return { data: null, error: limparMensagemTecnica(msg) || 'Erro ao comunicar com o servidor. Tente novamente.' };
+  }
+  if (data?.erro) return { data: null, error: String(data.erro) };
+  return { data, error: null };
+}
+
+/** Turmas reais da escola conectada, no ano letivo escolhido. */
 export async function fetchTurmasDaEscola(
   escolaId: string,
   _allStudents: Student[] = [],
 ): Promise<{ data: SchoolTurmaOption[]; error: string | null }> {
-  // Só turmas reais da escola conectada, no ano letivo escolhido.
-  // Sem turma simulada/padrão. Colunas reais de `turmas`: não existe
-  // coluna `etapa` (é etapa_ensino/ano_serie); pedir coluna que não
-  // existe fazia o banco recusar e a tela mostrar 0 turmas.
   const client = getSupabaseClient();
   if (!client || !escolaId) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   let consulta = client
@@ -73,261 +68,92 @@ export async function fetchTurmasDaEscola(
   return { data: turmas, error: null };
 }
 
-/**
- * Fetch all matriculas filtered by school (escola_id via alunos table join or real students list)
- */
-export async function fetchMatriculas(
-  escolaId: string,
-  allStudents: Student[] = []
-): Promise<{ data: Matricula[]; error: string | null }> {
-  const mapById = new Map<string, Matricula>();
-
-  // Load school turmas to resolve IDs to real names
-  const { data: dbTurmas } = await fetchTurmasDaEscola(escolaId, allStudents);
-
-  // 1. Try fetching from Supabase
-  const client = getSupabaseClient();
-  if (client) {
-    try {
-      const { data, error } = await client
-        .from('matriculas')
-        .select(`
-          id,
-          aluno_id,
-          ano_letivo,
-          turma_id,
-          serie,
-          situacao,
-          data_matricula,
-          tipo_matricula,
-          status,
-          escola_origem,
-          observacoes,
-          criado_em,
-          atualizado_em,
-          alunos!inner (
-            id,
-            nome_completo,
-            cpf,
-            codigo_inep,
-            data_nascimento,
-            escola_id,
-            nome_mae,
-            nome_pai,
-            endereco
-          )
-        `)
-        .eq('alunos.escola_id', escolaId);
-
-      if (!error && data) {
-        data.forEach((item: any) => {
-          const a = item.alunos || {};
-          const tName = resolveTurmaName(item.turma_nome, item.turma_id, dbTurmas);
-          mapById.set(item.id, {
-            id: item.id,
-            alunoId: item.aluno_id,
-            anoLetivo: Number(item.ano_letivo) || 2026,
-            turmaId: item.turma_id || '',
-            turmaNome: tName,
-            serie: item.serie || 'Série Inicial',
-            situacao: (item.situacao as any) || 'Ativa',
-            dataMatricula: item.data_matricula || new Date().toISOString().split('T')[0],
-            tipoMatricula: (item.tipo_matricula as any) || 'Regular',
-            status: (item.status as any) || 'Ativo',
-            escolaOrigem: item.escola_origem || '',
-            observacoes: item.observacoes || '',
-            criadoEm: item.criado_em,
-            atualizadoEm: item.atualizado_em,
-            alunoNome: a.nome_completo || 'Aluno Sem Nome',
-            alunoCpf: a.cpf || '',
-            alunoInep: a.codigo_inep || '',
-            alunoDataNascimento: a.data_nascimento || '',
-            alunoEscolaId: a.escola_id || escolaId,
-            alunoFiliacaoMae: a.nome_mae || '',
-            alunoFiliacaoPai: a.nome_pai || '',
-            alunoEndereco: a.endereco || '',
-          });
-        });
-      }
-    } catch (e: any) {
-      console.warn('Erro ao consultar matrículas no Supabase, utilizando fallback local:', e);
-    }
-  }
-
-  // 2. Read local storage saved matriculas (local edits have immediate priority)
-  const localMatriculas = getLocal<Matricula[]>(STORAGE_KEYS.MATRICULAS, []);
-  localMatriculas.forEach((m) => {
-    if (m.alunoEscolaId === escolaId) {
-      const existingInMap = mapById.get(m.id);
-      if (existingInMap) {
-        mapById.set(m.id, {
-          ...existingInMap,
-          situacao: m.situacao !== undefined ? m.situacao : existingInMap.situacao,
-          turmaId: m.turmaId !== undefined ? m.turmaId : existingInMap.turmaId,
-          turmaNome: resolveTurmaName(m.turmaNome || existingInMap.turmaNome, m.turmaId || existingInMap.turmaId, dbTurmas),
-          serie: m.serie !== undefined ? m.serie : existingInMap.serie,
-          anoLetivo: m.anoLetivo !== undefined ? m.anoLetivo : existingInMap.anoLetivo,
-          atualizadoEm: m.atualizadoEm || existingInMap.atualizadoEm,
-        });
-      } else {
-        mapById.set(m.id, {
-          ...m,
-          turmaNome: resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas),
-        });
-      }
-    }
-  });
-
-  // 3. For real students belonging to escolaId in allStudents, derive their active matricula if not present
-  const schoolStudents = allStudents.filter((s) => s.escolaAtualId === escolaId);
-  schoolStudents.forEach((s) => {
-    const existingForStudent = Array.from(mapById.values()).some((m) => m.alunoId === s.id);
-    if (!existingForStudent) {
-      const derivedMat: Matricula = {
-        id: `mat-std-${s.id}`,
-        alunoId: s.id,
-        anoLetivo: dbTurmas.some((t) => t.id === s.matricula?.turmaId) && anoLetivoSelecionado(escolaId)
-          ? anoLetivoSelecionado(escolaId)
-          : s.matricula?.anoLetivo ? Number(s.matricula.anoLetivo) : anoLetivoSelecionado(escolaId) || new Date().getFullYear(),
-        turmaId: s.matricula?.turmaId || '',
-        turmaNome: resolveTurmaName(s.matricula?.turma, s.matricula?.turmaId, dbTurmas),
-        serie: s.matricula?.anoSeriePretendida || s.matricula?.etapaModalidade || '1º Ano - Ensino Fundamental I',
-        situacao: (s.matricula?.situacaoMatricula as SituacaoMatricula) || 'Ativa',
-        dataMatricula: s.dataCriacao ? s.dataCriacao.split('T')[0] : new Date().toISOString().split('T')[0],
-        tipoMatricula: 'Regular',
-        status: 'Ativo',
-        escolaOrigem: s.matricula?.escolaOrigem || '',
-        observacoes: s.matricula?.observacoesVidaEscolar || '',
-        alunoNome: s.nomeCompleto,
-        alunoSimade: s.codigoSimade || '',
-        alunoCpf: s.documentos?.cpf || '',
-        alunoInep: s.codigoInep || '',
-        alunoDataNascimento: s.dataNascimento || '',
-        alunoEscolaId: escolaId,
-        alunoFiliacaoMae: s.filiacao?.find((f) => f.tipo === 'Mãe')?.nome || '',
-        alunoFiliacaoPai: s.filiacao?.find((f) => f.tipo === 'Pai')?.nome || '',
-        alunoEndereco: s.endereco?.logradouro ? `${s.endereco.logradouro}, ${s.endereco.numero || ''} - ${s.endereco.bairro || ''}` : '',
-      };
-      mapById.set(derivedMat.id, derivedMat);
-    }
-  });
-
-  // 4. Enrich student details with latest data from allStudents
-  const resultList = Array.from(mapById.values()).map((m) => {
-    const matchedStud = allStudents.find((s) => s.id === m.alunoId);
-    let resolvedTurma = resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas);
-    if ((!resolvedTurma || isTurmaId(resolvedTurma)) && matchedStud?.matricula?.turma) {
-      resolvedTurma = resolveTurmaName(matchedStud.matricula.turma, matchedStud.matricula.turmaId, dbTurmas);
-    }
-
-    const fallbackTurma =
-      (m.turmaNome && !isTurmaId(m.turmaNome) ? m.turmaNome : '') ||
-      (matchedStud?.matricula?.turma && !isTurmaId(matchedStud.matricula.turma) ? matchedStud.matricula.turma : '') ||
-      (m.turmaId ? resolveTurmaName('', m.turmaId, dbTurmas) : '');
-
-    const base = matchedStud
-      ? {
-          ...m,
-          alunoNome: matchedStud.nomeCompleto || m.alunoNome,
-          alunoSimade: matchedStud.codigoSimade || m.alunoSimade,
-          alunoCpf: matchedStud.documentos?.cpf || m.alunoCpf,
-          alunoInep: matchedStud.codigoInep || m.alunoInep,
-          alunoDataNascimento: matchedStud.dataNascimento || m.alunoDataNascimento,
-          alunoEscolaId: escolaId,
-          alunoFiliacaoMae: matchedStud.filiacao?.find((f) => f.tipo === 'Mãe')?.nome || m.alunoFiliacaoMae,
-          alunoFiliacaoPai: matchedStud.filiacao?.find((f) => f.tipo === 'Pai')?.nome || m.alunoFiliacaoPai,
-        }
-      : m;
-
-    return {
-      ...base,
-      turmaNome: resolvedTurma || fallbackTurma || base.turmaNome || 'Não enturmado',
-    };
-  });
-
-  return { data: resultList, error: null };
+export interface FiltrosBuscaMatriculas {
+  anoLetivo?: number;
+  turmaId?: string;
+  situacao?: string;
+  serie?: string;
+  nomeAluno?: string;
+  nascimento?: string;
+  filiacao?: string;
+  cpf?: string;
+  inep?: string;
+  simade?: string;
 }
 
 /**
- * Validates business rule: "Não permitir duas matrículas ativas para o mesmo aluno no mesmo ano letivo."
+ * Pesquisa no servidor com a regra LGPD: sem filtro válido nenhuma
+ * lista é baixada. Sem filtros, devolve vazio de propósito.
  */
+export async function fetchMatriculas(
+  escolaId: string,
+  _allStudents: Student[] = [],
+  filtros?: FiltrosBuscaMatriculas,
+): Promise<{ data: Matricula[]; error: string | null }> {
+  if (!filtros) return { data: [], error: null };
+  const { data, error } = await chamarFuncao({ acao: 'listar', escolaId, filtros });
+  return { data: (data?.matriculas ?? []) as Matricula[], error };
+}
+
+export interface ResumoMatriculas {
+  totalAlunos: number;
+  matriculasAtivas: number;
+  totalMatriculas: number;
+  porTurma: Record<string, number>;
+}
+
+/** Conta única da tabela, usada no Início e em Matrículas. */
+export async function fetchResumoMatriculas(escolaId: string, anoLetivo: number) {
+  const { data, error } = await chamarFuncao({ acao: 'resumo', escolaId, anoLetivo });
+  return {
+    data: (data ?? null) as ResumoMatriculas | null,
+    error,
+  };
+}
+
+export async function fetchHistoricoMatriculas(escolaId: string, alunoId: string) {
+  const { data, error } = await chamarFuncao({ acao: 'historico', escolaId, alunoId });
+  return { data: (data?.matriculas ?? []) as Matricula[], error };
+}
+
 export function checkActiveEnrollmentRule(
   alunoId: string,
   anoLetivo: number,
   currentMatriculaId?: string,
   existingMatriculas: Matricula[] = []
 ): { isValid: boolean; conflictMessage?: string } {
-  const activeConflict = existingMatriculas.find((m) => {
-    if (m.id === currentMatriculaId) return false;
-    if (m.alunoId !== alunoId) return false;
-    if (Number(m.anoLetivo) !== Number(anoLetivo)) return false;
-    return m.situacao === 'Ativa';
-  });
-
+  const activeConflict = existingMatriculas.find((m) =>
+    m.id !== currentMatriculaId && m.alunoId === alunoId &&
+    Number(m.anoLetivo) === Number(anoLetivo) && m.situacao === 'Ativa');
   if (activeConflict) {
     return {
       isValid: false,
-      conflictMessage: `O aluno já possui uma matrícula ATIVA (${activeConflict.serie} - ${activeConflict.turmaNome || 'Sem turma'}) no ano letivo de ${anoLetivo}. Altere a situação da matrícula existente antes de criar outra.`
+      conflictMessage: `O aluno já possui uma matrícula ATIVA (${activeConflict.serie} - ${activeConflict.turmaNome || 'Sem turma'}) no ano letivo de ${anoLetivo}. Altere a situação da matrícula existente antes de criar outra.`,
     };
   }
-
   return { isValid: true };
 }
 
-/**
- * Save or update a single Matricula
- */
+/** Salva na tabela pelo servidor; trava de uma ativa por aluno/ano é do banco. */
 export async function saveMatricula(
   matricula: Matricula,
   escolaId: string,
-  existingMatriculas: Matricula[] = []
+  _existingMatriculas: Matricula[] = []
 ): Promise<{ success: boolean; data?: Matricula; error: string | null }> {
-  if (matricula.situacao === 'Ativa') {
-    const ruleCheck = checkActiveEnrollmentRule(matricula.alunoId, matricula.anoLetivo, matricula.id, existingMatriculas);
-    if (!ruleCheck.isValid) return { success: false, error: ruleCheck.conflictMessage || 'Conflito de matrícula ativa.' };
-  }
-  const client = getSupabaseClient();
-  if (!client) return { success: false, error: 'Sistema indisponível. Matrícula não foi salva.' };
-  const isUuid = (v?: string) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-  if (!isUuid(matricula.alunoId)) return { success: false, error: 'Aluno ainda não foi salvo no banco. Matrícula não foi salva.' };
-  let turmaId: string | null = null;
-  if (matricula.turmaId) {
-    const { data: reais, error: erroTurmas } = await fetchTurmasDaEscola(escolaId);
-    if (erroTurmas) return { success: false, error: erroTurmas };
-    const turma = reais.find((t) => t.id === matricula.turmaId);
-    if (!turma) return { success: false, error: 'Turma não pertence a esta escola. Matrícula não foi salva.' };
-    turmaId = turma.id;
-    matricula = { ...matricula, turmaNome: turma.nome, serie: matricula.serie || turma.serie || '' };
-  }
-  const row: any = {
-    aluno_id: matricula.alunoId,
-    ano_letivo: matricula.anoLetivo,
-    turma_id: turmaId,
-    serie: matricula.serie || null,
-    situacao: matricula.situacao,
-    data_matricula: matricula.dataMatricula,
-    tipo_matricula: matricula.tipoMatricula,
-    status: matricula.status,
-    escola_origem: matricula.escolaOrigem || null,
-    observacoes: matricula.observacoes || null,
-    atualizado_em: new Date().toISOString(),
-  };
-  let savedId = matricula.id;
-  if (isUuid(matricula.id)) {
-    row.id = matricula.id;
-    const { error } = await client.from('matriculas').upsert(row);
-    if (error) return { success: false, error: `Não foi possível salvar a matrícula: ${error.message}` };
-  } else {
-    const { data, error } = await client.from('matriculas').insert(row).select('id').single();
-    if (error) return { success: false, error: `Não foi possível salvar a matrícula: ${error.message}` };
-    savedId = data.id;
-  }
-  const updatedMatricula: Matricula = { ...matricula, id: savedId, turmaId: turmaId || '', alunoEscolaId: escolaId, atualizadoEm: new Date().toISOString() };
-  const localMatriculas = getLocal<Matricula[]>(STORAGE_KEYS.MATRICULAS, INITIAL_MATRICULAS);
-  const idx = localMatriculas.findIndex((m) => m.id === savedId);
-  if (idx >= 0) localMatriculas[idx] = updatedMatricula; else localMatriculas.unshift(updatedMatricula);
-  setLocal(STORAGE_KEYS.MATRICULAS, localMatriculas);
-  return { success: true, data: updatedMatricula, error: null };
+  const { data, error } = await chamarFuncao({
+    acao: 'salvar', escolaId,
+    matricula: {
+      id: matricula.id, alunoId: matricula.alunoId, anoLetivo: matricula.anoLetivo,
+      turmaId: matricula.turmaId || '', turmaNome: matricula.turmaNome || '',
+      serie: matricula.serie, situacao: matricula.situacao,
+      tipoMatricula: matricula.tipoMatricula, dataMatricula: matricula.dataMatricula,
+      dataEncerramento: matricula.dataEncerramento || '',
+      escolaOrigem: matricula.escolaOrigem || '', observacoes: matricula.observacoes || '',
+      justificativa: matricula.justificativa || '',
+    },
+  });
+  if (error || !data?.matricula) return { success: false, error: error || 'Não foi possível salvar a matrícula.' };
+  return { success: true, data: data.matricula as Matricula, error: null };
 }
 
 /**
@@ -471,113 +297,26 @@ export interface BatchMatriculaUpdates {
   serie?: string;
   turno?: string;
   anoLetivo?: number;
+  justificativa?: string;
 }
 
-/**
- * Batch update multiple matrículas at once
- */
 export async function saveMatriculasLote(
   selectedIds: string[],
   updates: BatchMatriculaUpdates,
   escolaId: string,
-  existingMatriculas: Matricula[]
+  _existingMatriculas: Matricula[] = []
 ): Promise<{ success: boolean; updatedCount: number; error: string | null }> {
-  if (!selectedIds || selectedIds.length === 0) {
+  if (!selectedIds.length) {
     return { success: false, updatedCount: 0, error: 'Nenhuma matrícula selecionada para alteração.' };
   }
-
-  const localMatriculas = getLocal<Matricula[]>(STORAGE_KEYS.MATRICULAS, INITIAL_MATRICULAS);
-  let updatedCount = 0;
-
-  const updatedList = existingMatriculas.map((m) => {
-    if (!selectedIds.includes(m.id)) return m;
-
-    updatedCount++;
-    const updated: Matricula = {
-      ...m,
-      situacao: updates.situacao !== undefined ? updates.situacao : m.situacao,
-      turmaId: updates.turmaId !== undefined ? updates.turmaId : m.turmaId,
-      turmaNome: updates.turmaNome !== undefined ? updates.turmaNome : m.turmaNome,
-      serie: updates.serie !== undefined ? updates.serie : m.serie,
-      anoLetivo: updates.anoLetivo !== undefined ? updates.anoLetivo : m.anoLetivo,
-      atualizadoEm: new Date().toISOString(),
-    };
-
-    // Update local cache
-    const idx = localMatriculas.findIndex((lm) => lm.id === m.id);
-    if (idx >= 0) {
-      localMatriculas[idx] = updated;
-    } else {
-      localMatriculas.push(updated);
-    }
-
-    return updated;
+  const { data, error } = await chamarFuncao({
+    acao: 'lote', escolaId, ids: selectedIds,
+    updates: {
+      situacao: updates.situacao, turmaId: updates.turmaId,
+      turmaNome: updates.turmaNome, serie: updates.serie, anoLetivo: updates.anoLetivo,
+    },
+    justificativa: updates.justificativa || 'Alteração em lote pela secretaria.',
   });
-
-  setLocal(STORAGE_KEYS.MATRICULAS, localMatriculas);
-
-  // Sync with Supabase if client is active
-  const client = getSupabaseClient();
-  if (client) {
-    try {
-      const dbPromises = selectedIds.map(async (id) => {
-        const target = updatedList.find((m) => m.id === id);
-        if (!target) return;
-
-        try {
-          // 1. Sync with public.alunos table
-          const alunoUpdates: any = {};
-          if (updates.situacao !== undefined) alunoUpdates.situacao_final = updates.situacao;
-          if (updates.turmaId !== undefined || updates.turmaNome !== undefined) {
-            alunoUpdates.turma_id = /^[0-9a-f-]{36}$/i.test(target.turmaId || '') ? target.turmaId : null;
-          }
-          if (updates.serie !== undefined) {
-            alunoUpdates.etapa = updates.serie;
-            alunoUpdates.nivel_ensino = updates.serie;
-          }
-          if (updates.turno !== undefined) alunoUpdates.turno = updates.turno;
-
-          if (Object.keys(alunoUpdates).length > 0 && target.alunoId) {
-            await client.from('alunos').update(alunoUpdates).eq('id', target.alunoId);
-          }
-
-          // 2. Sync with public.matriculas table
-          const dbRow: any = {
-            aluno_id: target.alunoId,
-            ano_letivo: target.anoLetivo,
-            turma_id: /^[0-9a-f-]{36}$/i.test(target.turmaId || '') ? target.turmaId : null,
-            serie: target.serie,
-            situacao: target.situacao,
-            atualizado_em: new Date().toISOString(),
-          };
-
-          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target.id);
-          if (isUuid) {
-            dbRow.id = target.id;
-            await client.from('matriculas').upsert(dbRow);
-          } else {
-            const { data: existingDb } = await client
-              .from('matriculas')
-              .select('id')
-              .eq('aluno_id', target.alunoId)
-              .maybeSingle();
-
-            if (existingDb?.id) {
-              await client.from('matriculas').update(dbRow).eq('id', existingDb.id);
-            } else {
-              await client.from('matriculas').insert(dbRow);
-            }
-          }
-        } catch (itemErr) {
-          console.warn(`Erro ao atualizar aluno/matrícula ${id} no Supabase:`, itemErr);
-        }
-      });
-
-      await Promise.allSettled(dbPromises);
-    } catch (e: any) {
-      console.warn('Erro ao atualizar matrículas em lote no Supabase:', e);
-    }
-  }
-
-  return { success: true, updatedCount, error: null };
+  if (error) return { success: false, updatedCount: 0, error };
+  return { success: true, updatedCount: Number(data?.atualizadas) || 0, error: null };
 }

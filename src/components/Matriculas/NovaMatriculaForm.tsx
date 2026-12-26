@@ -632,8 +632,11 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                 { value: 'Ativa', label: 'Ativa (Início do ano / Em curso)' },
                 { value: 'Pendente', label: 'Pendente (Ag. documentos)' },
                 { value: 'Concluída', label: 'Concluída (Aprovado / Fim ano)' },
-                { value: 'Transferido', label: 'Transferido' },
+                { value: 'Transferida', label: 'Transferida' },
                 { value: 'Cancelada', label: 'Cancelada' },
+                { value: 'Abandono', label: 'Abandono' },
+                { value: 'Remanejada', label: 'Remanejada' },
+                { value: 'Falecido', label: 'Falecido' },
               ]}
             />
 

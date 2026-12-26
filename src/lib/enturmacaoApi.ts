@@ -7,7 +7,7 @@ import {
 import { Student } from '../types/student';
 import { Turma } from '../types/avaliacao';
 import { getSupabaseClient, upsertWithColumnFallback } from './supabase';
-import { saveMatricula, fetchMatriculas } from './matriculasApi';
+import { saveMatricula, fetchHistoricoMatriculas } from './matriculasApi';
 import { resolveTurmaName } from '../utils/codeAndDateUtils';
 
 const STORAGE_KEYS = {
@@ -274,6 +274,33 @@ export function validarRemanejamento(
   return { valido: true };
 }
 
+
+// Enturmação/remanejamento gravam também na tabela de matrículas
+// (fonte única); sem isso a matrícula ficaria divergente da turma.
+async function sincronizarMatricula(params: {
+  aluno: Student; escolaId: string; turmaId: string; turmaNome: string;
+  serie?: string; anoLetivo: number; justificativa: string;
+}): Promise<{ success: boolean; error: string | null }> {
+  const { data: existentes } = await fetchHistoricoMatriculas(params.escolaId, params.aluno.id);
+  const atual = existentes.find((m) => Number(m.anoLetivo) === params.anoLetivo &&
+    ['Ativa', 'Pendente', 'Remanejada'].includes(m.situacao));
+  const res = await saveMatricula({
+    id: atual?.id || crypto.randomUUID(),
+    alunoId: params.aluno.id, anoLetivo: params.anoLetivo,
+    turmaId: params.turmaId, turmaNome: params.turmaNome,
+    serie: params.serie || atual?.serie || '',
+    situacao: 'Ativa',
+    dataMatricula: atual?.dataMatricula || new Date().toISOString().split('T')[0],
+    tipoMatricula: (atual?.tipoMatricula as any) || 'Regular',
+    status: 'Ativo', escolaOrigem: atual?.escolaOrigem || '',
+    observacoes: atual?.observacoes || '', justificativa: params.justificativa,
+  }, params.escolaId, existentes);
+  return { success: res.success, error: res.error };
+}
+const anoDaEnturmacao = (aluno: Student, periodoLetivoNome?: string) =>
+  Number(String(periodoLetivoNome || '').match(/20\d{2}/)?.[0]) ||
+  Number(aluno.matricula?.anoLetivo) || new Date().getFullYear();
+
 /**
   * 1. ENTURMAR ALUNO (Criar nova enturmação)
   */
@@ -295,6 +322,12 @@ export async function enturmarAluno(params: {
   if (!val.valido) {
     return { success: false, error: val.mensagem || 'Validação falhou.' };
   }
+  const syncMat = await sincronizarMatricula({
+    aluno, escolaId, turmaId: turma.id, turmaNome: turma.nome,
+    serie: (turma as any).etapa || '', anoLetivo: anoDaEnturmacao(aluno, periodoLetivoNome),
+    justificativa: observacoes || 'Enturmação pela secretaria.',
+  });
+  if (!syncMat.success) return { success: false, error: syncMat.error };
 
   const enturmacaoId = `ent-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
   const nowStr = new Date().toISOString();
@@ -475,6 +508,13 @@ export async function remanejarAluno(params: {
   if (!val.valido) {
     return { success: false, error: val.mensagem || 'Remanejamento inválido.' };
   }
+  const syncRem = await sincronizarMatricula({
+    aluno, escolaId, turmaId: turmaDestino.id, turmaNome: turmaDestino.nome,
+    serie: (turmaDestino as any).etapa || '',
+    anoLetivo: anoDaEnturmacao(aluno, periodoLetivoNome),
+    justificativa: motivo || observacoes || 'Remanejamento pela secretaria.',
+  });
+  if (!syncRem.success) return { success: false, error: syncRem.error };
 
   const enturmacaoId = `rem-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
   const nowStr = new Date().toISOString();

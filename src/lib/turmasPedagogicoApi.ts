@@ -321,18 +321,40 @@ export function nomeGeradoTurma(t: TurmaPedagogico, ordem: string = t.ordemTurma
   return [prefixo, final].filter(Boolean).join(' ');
 }
 
-/** Sugestão da próxima ordem numérica livre; quem escolhe é a secretaria. */
+/**
+ * Ordem automática (Henrique, 2026-12-26): sem campo na tela. Turma
+ * existente mantém a ordem quando o nome não colide; turma nova ou
+ * nome que colidiria pega o próximo número livre do mesmo prefixo.
+ */
 export function proximaOrdemTurma(turmas: TurmaPedagogico[], atual: TurmaPedagogico): string {
   const prefixo = prefixoNomeTurma(atual);
-  let maior = 0;
+  const usadas = new Set<number>();
   for (const outra of turmas) {
     if (outra.id && outra.id === atual.id) continue;
     const nome = outra.nome.trim().toLocaleUpperCase('pt-BR');
-    if (!nome.startsWith(`${prefixo} `)) continue;
-    const numero = Number(nome.slice(prefixo.length + 1));
-    if (Number.isInteger(numero) && numero > maior) maior = numero;
+    if (prefixo && nome.startsWith(`${prefixo} `)) {
+      const numero = Number(nome.slice(prefixo.length + 1));
+      if (Number.isInteger(numero) && numero > 0) usadas.add(numero);
+    }
+    if (prefixoNomeTurma(outra) === prefixo) {
+      const numero = Number(outra.ordemTurma);
+      if (Number.isInteger(numero) && numero > 0) usadas.add(numero);
+    }
   }
-  return String(maior + 1);
+  let ordem = 1;
+  while (usadas.has(ordem)) ordem += 1;
+  return String(ordem);
+}
+
+export function ordemAutomaticaTurma(turmas: TurmaPedagogico[], atual: TurmaPedagogico): string {
+  const atualOrdem = atual.ordemTurma.trim().toLocaleUpperCase('pt-BR');
+  if (atual.id && atualOrdem) {
+    const nome = nomeGeradoTurma(atual, atualOrdem);
+    const colide = turmas.some((t) => t.id !== atual.id &&
+      t.nome.trim().toLocaleUpperCase('pt-BR') === nome);
+    if (!colide) return atualOrdem;
+  }
+  return proximaOrdemTurma(turmas, atual);
 }
 
 export interface ProgramaCurricularDetalhes {

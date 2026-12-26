@@ -1,4 +1,4 @@
-export type SituacaoMatricula = 'Ativa' | 'Pendente' | 'Concluída' | 'Transferido' | 'Cancelada';
+export type SituacaoMatricula = 'Ativa' | 'Pendente' | 'Concluída' | 'Transferida' | 'Cancelada' | 'Abandono' | 'Remanejada' | 'Falecido';
 export type TipoMatricula = 'Regular' | 'Renovação' | 'Transferência' | 'Nova';
 
 export interface Matricula {
@@ -14,6 +14,9 @@ export interface Matricula {
   status: 'Ativo' | 'Inativo';
   escolaOrigem?: string;
   observacoes?: string;
+  dataEncerramento?: string;
+  justificativa?: string;
+  historico?: { acao?: string; situacao?: string; justificativa?: string | null; autor?: string | null; em?: string }[];
   criadoEm?: string;
   atualizadoEm?: string;
 

@@ -18,7 +18,8 @@ import { fetchTurmasFromSupabase, isSupabaseReady } from '../lib/supabase';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from '../lib/pendenciasInicioApi';
 import { CarregandoPadrao } from './ui/CarregandoPadrao';
 import { fetchAlunosEncerradosComErro } from '../lib/encerradosApi';
-import { resumoMatriculasAno } from '../lib/matriculasContagem';
+import { fetchResumoMatriculas } from '../lib/matriculasApi';
+import { anoLetivoSelecionado } from '../lib/anoLetivoFiltro';
 import { periodoAnoLetivoSelecionado } from '../lib/anoLetivoFiltro';
 
 interface InicioDashboardProps {
@@ -96,19 +97,20 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
         ? fetchTurmasFromSupabase(activeSchool.id).catch(() => null)
         : Promise.resolve(null),
       fetchAlunosEncerradosComErro(activeSchool.id).catch(() => null),
+      fetchResumoMatriculas(activeSchool.id, anoLetivoSelecionado(activeSchool.id)).catch(() => null),
       dadosIniciais
         ? Promise.resolve(dadosIniciais.pendEnc)
         : fetchPendenciasEncerramentoInicio(activeSchool.id).catch(() => null),
-    ]).then(([turmasRes, encRes, pendRes]) => {
+    ]).then(([turmasRes, encRes, resumoRes, pendRes]) => {
       if (!isMounted) return;
       let novaContagem: ContagemInicio | null = null;
-      if (turmasRes && !turmasRes.error && encRes && !encRes.error) {
-        const enturmados = turmasRes.data.flatMap((t: any) => t.alunosIds ?? []);
-        const resumoAno = resumoMatriculasAno(enturmados, encRes.data);
+      if (turmasRes && !turmasRes.error && encRes && !encRes.error && resumoRes?.data) {
+        // Total e ativas vêm da tabela de matrículas, mesma conta da
+        // tela de Matrículas; turmas do ano escolhido no cabeçalho.
         novaContagem = {
           totalTurmas: turmasRes.data.length,
-          totalAlunos: resumoAno.totalAlunos,
-          matriculasAtivas: resumoAno.matriculasAtivas,
+          totalAlunos: resumoRes.data.totalAlunos,
+          matriculasAtivas: resumoRes.data.matriculasAtivas,
           encerrados: encRes.data,
         };
       }
