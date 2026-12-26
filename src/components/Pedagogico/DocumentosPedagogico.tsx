@@ -12,7 +12,7 @@ import {
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
   gerarDocxDeclaracoes, gerarPdfBoletins, gerarPdfDeclaracoes, hojeBr,
-  registrarEmissoes, resolverSituacaoDeclaracao, salvarBrasoesEscola,
+  registrarEmissoes, resolverSituacaoDeclaracao,
   type AlunoDocumento, type BoletimDados, type DeclaracaoDados,
   type DecisaoReclassificacaoDocumento, type DiretorDocumento,
   type EmissaoDocumento, type EscolaDocumento, type TurmaDocumento,
@@ -43,7 +43,7 @@ const DOCUMENTOS = [
   },
   {
     titulo: DOCUMENTO_BOLETIM,
-    descricao: 'Notas, faltas e frequência por período, com média e situação por disciplina.',
+    descricao: 'Notas, faltas e frequência por período, com total, faltas e situação por disciplina.',
     icon: ClipboardList,
     funcional: true,
   },
@@ -165,7 +165,7 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
         <div className="flex h-16 w-16 shrink-0 items-center justify-center">
           {dados.escola.brasaoA
             ? <img src={dados.escola.brasaoA} alt="Brasão A da escola" className="max-h-16 max-w-16 object-contain" />
-            : <span className="text-center text-[10px] font-bold text-slate-400">Brasão A</span>}
+            : null}
         </div>
         <div className="min-w-0 flex-1 text-center">
           {dados.escola.nome && <p className="text-base font-black leading-snug sm:text-lg">{dados.escola.nome}</p>}
@@ -182,7 +182,7 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
         <div className="flex h-16 w-16 shrink-0 items-center justify-center">
           {dados.escola.brasaoB
             ? <img src={dados.escola.brasaoB} alt="Brasão B da escola" className="max-h-16 max-w-16 object-contain" />
-            : <span className="text-center text-[10px] font-bold text-slate-400">Brasão B</span>}
+            : null}
         </div>
       </div>
       <h3 className="my-4 text-center text-lg font-black tracking-wide">BOLETIM ESCOLAR</h3>
@@ -212,18 +212,19 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
             <tr className="bg-[#0C326F] text-white">
               <th rowSpan={2} className="border border-slate-400 px-2 py-1.5 text-left">Disciplina</th>
               {dados.periodos.map((periodo) => (
-                <th key={periodo.nome} colSpan={3} className="border border-slate-400 px-2 py-1.5">
+                <th key={periodo.nome} colSpan={periodo.recuperacaoFinal ? 1 : 3} className="border border-slate-400 px-2 py-1.5">
                   {periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome}
                 </th>
               ))}
-              <th colSpan={3} className="border border-slate-400 px-2 py-1.5">Avaliação / Situação</th>
+              <th colSpan={4} className="border border-slate-400 px-2 py-1.5">Avaliação / Situação</th>
             </tr>
             <tr className="bg-[#0C326F] text-white">
-              {dados.periodos.flatMap((periodo) => ['N', 'F', '% Freq'].map((rotulo) => (
+              {dados.periodos.flatMap((periodo) => (periodo.recuperacaoFinal ? ['N'] : ['N', 'F', '% Freq']).map((rotulo) => (
                 <th key={`${periodo.nome}-${rotulo}`} className="border border-slate-400 px-1 py-1 text-xs">{rotulo}</th>
               )))}
-              <th className="border border-slate-400 px-1 py-1 text-xs">Média</th>
-              <th className="border border-slate-400 px-1 py-1 text-xs">% Freq Total</th>
+              <th className="border border-slate-400 px-1 py-1 text-xs">Total</th>
+              <th className="border border-slate-400 px-1 py-1 text-xs">Faltas</th>
+              <th className="border border-slate-400 px-1 py-1 text-xs">% Freq</th>
               <th className="border border-slate-400 px-1 py-1 text-xs">Situação</th>
             </tr>
           </thead>
@@ -231,19 +232,28 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
             {dados.linhas.map((linha, indice) => (
               <tr key={linha.disciplina} className={indice % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
                 <td className="border border-slate-300 px-2 py-1.5 font-semibold">{linha.disciplina}</td>
-                {linha.celulas.flatMap((celula, i) => [
-                  <td key={`n-${i}`} className={`border border-slate-300 px-1 py-1.5 text-center ${celula.nota === null ? 'font-semibold text-slate-500' : 'font-black'}`}>
-                    {formatarNotaBoletim(celula.nota)}
-                  </td>,
-                  <td key={`f-${i}`} className="border border-slate-300 px-1 py-1.5 text-center">
-                    {celula.faltas === null ? '—' : celula.faltas}
-                  </td>,
-                  <td key={`q-${i}`} className="border border-slate-300 px-1 py-1.5 text-center">
-                    {formatarFrequenciaBoletim(celula.frequencia)}
-                  </td>,
-                ])}
-                <td className={`border border-slate-300 px-1 py-1.5 text-center ${linha.media === null ? 'font-semibold text-slate-500' : 'font-black'}`}>
-                  {formatarNotaBoletim(linha.media)}
+                {linha.celulas.flatMap((celula, i) => {
+                  const nota = (
+                    <td key={`n-${i}`} className={`border border-slate-300 px-1 py-1.5 text-center ${celula.nota === null ? 'font-semibold text-slate-500' : 'font-black'}`}>
+                      {formatarNotaBoletim(celula.nota)}
+                    </td>
+                  );
+                  if (dados.periodos[i]?.recuperacaoFinal) return [nota];
+                  return [
+                    nota,
+                    <td key={`f-${i}`} className="border border-slate-300 px-1 py-1.5 text-center">
+                      {celula.faltas === null ? '—' : celula.faltas}
+                    </td>,
+                    <td key={`q-${i}`} className="border border-slate-300 px-1 py-1.5 text-center">
+                      {formatarFrequenciaBoletim(celula.frequencia)}
+                    </td>,
+                  ];
+                })}
+                <td className={`border border-slate-300 px-1 py-1.5 text-center ${linha.total === null ? 'font-semibold text-slate-500' : 'font-black'}`}>
+                  {formatarNotaBoletim(linha.total)}
+                </td>
+                <td className="border border-slate-300 px-1 py-1.5 text-center">
+                  {linha.faltasTotal === null ? '—' : linha.faltasTotal}
                 </td>
                 <td className="border border-slate-300 px-1 py-1.5 text-center">
                   {formatarFrequenciaBoletim(linha.frequenciaTotal)}
@@ -267,27 +277,6 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
     </div>
   </div>
 );
-
-/** Reduz a imagem enviada para JPEG, para caber no cadastro da escola. */
-const imagemParaJpegReduzida = (arquivo: File): Promise<string> => new Promise((resolve, reject) => {
-  const url = URL.createObjectURL(arquivo);
-  const imagem = new Image();
-  imagem.onload = () => {
-    URL.revokeObjectURL(url);
-    const escala = Math.min(1, 400 / Math.max(imagem.width, imagem.height, 1));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(imagem.width * escala));
-    canvas.height = Math.max(1, Math.round(imagem.height * escala));
-    const contexto = canvas.getContext('2d');
-    if (!contexto) { reject(new Error('canvas')); return; }
-    contexto.fillStyle = '#ffffff';
-    contexto.fillRect(0, 0, canvas.width, canvas.height);
-    contexto.drawImage(imagem, 0, 0, canvas.width, canvas.height);
-    resolve(canvas.toDataURL('image/jpeg', 0.85));
-  };
-  imagem.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem')); };
-  imagem.src = url;
-});
 
 export const DocumentosPedagogico: React.FC<Props> = ({
   activeSchool, anoLetivoPeriodoId, anoLetivo, onShowToast,
@@ -313,7 +302,6 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [boletins, setBoletins] = useState<BoletimDados[]>([]);
   const [carregandoBoletins, setCarregandoBoletins] = useState(false);
   const [erroBoletins, setErroBoletins] = useState('');
-  const [salvandoBrasoes, setSalvandoBrasoes] = useState(false);
   const [layout, setLayout] = useLayoutTurmas();
 
   const turmasFiltraveis = useMemo(() => turmas.map((t) => ({
@@ -421,12 +409,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     if (querDeclaracao && turma && !turma.anoSerie) lista.push('ano/série da turma');
     if (querDeclaracao && turma && !turma.etapa) lista.push('etapa de ensino da turma');
     if (turma && !turma.turno) lista.push('turno da turma');
-    if (querBoletim && escola && !escola.brasaoA) {
-      lista.push('brasão A da escola (cadastre abaixo, em Brasões da escola)');
-    }
-    if (querBoletim && escola && !escola.brasaoB) {
-      lista.push('brasão B da escola (cadastre abaixo, em Brasões da escola)');
-    }
+    // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
     if (querDeclaracao && diretor.gestores === 0) {
       lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
@@ -513,28 +496,6 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       void carregarHistorico();
     } finally {
       setEmitindo(false);
-    }
-  };
-
-  const enviarBrasao = async (lado: 'A' | 'B', arquivo: File | null) => {
-    if (!arquivo || !escola) return;
-    setSalvandoBrasoes(true);
-    try {
-      const imagem = await imagemParaJpegReduzida(arquivo);
-      const brasaoA = lado === 'A' ? imagem : escola.brasaoA;
-      const brasaoB = lado === 'B' ? imagem : escola.brasaoB;
-      const { error } = await salvarBrasoesEscola(activeSchool.id, brasaoA, brasaoB);
-      if (error) {
-        onShowToast?.(`Não foi possível salvar o brasão: ${error}`, 'error');
-        return;
-      }
-      setEscola({ ...escola, brasaoA, brasaoB });
-      setCodigos({});
-      onShowToast?.(`Brasão ${lado} da escola salvo.`, 'success');
-    } catch {
-      onShowToast?.('Não foi possível ler essa imagem. Envie JPG ou PNG.', 'error');
-    } finally {
-      setSalvandoBrasoes(false);
     }
   };
 
@@ -831,42 +792,6 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
               Falta completar no cadastro antes de emitir: {pendencias.join('; ')}.
             </div>
-          )}
-
-          {querBoletim && (
-            <section className={cartao}>
-              <h2 className="mb-1 text-sm font-black text-slate-900">Brasões da escola</h2>
-              <p className="mb-3 text-xs font-semibold text-slate-500">
-                Brasão A e brasão B saem nos lados do cabeçalho do boletim.
-                Envie a imagem real de cada um; sem brasão cadastrado, o boletim não emite.
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {(['A', 'B'] as const).map((lado) => {
-                  const imagem = lado === 'A' ? escola?.brasaoA : escola?.brasaoB;
-                  return (
-                    <label
-                      key={lado}
-                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-extrabold text-slate-800 hover:border-[#0C326F]"
-                    >
-                      {imagem
-                        ? <img src={imagem} alt={`Brasão ${lado} da escola`} className="h-10 w-10 shrink-0 object-contain" />
-                        : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-black text-slate-400">{lado}</span>}
-                      <span>{imagem ? `Trocar brasão ${lado}` : `Enviar brasão ${lado}`}</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg"
-                        className="sr-only"
-                        disabled={salvandoBrasoes}
-                        onChange={(e) => {
-                          void enviarBrasao(lado, e.target.files?.[0] ?? null);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-            </section>
           )}
 
           {carregandoBoletins ? (

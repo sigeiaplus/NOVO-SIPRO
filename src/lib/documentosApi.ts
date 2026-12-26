@@ -79,6 +79,27 @@ export interface DeclaracaoDados {
 
 const texto = (v: unknown) => String(v ?? '').trim();
 
+/**
+ * ID de matrícula que pode sair no documento: código curto real da
+ * ficha. JSON da matrícula (etapaModalidade, turmaId etc.) e UUID
+ * técnico nunca viram ID; sem código real, fica vazio e a tela
+ * mostra "Não informado".
+ */
+export function idMatriculaDocumento(valor: unknown): string {
+  let candidato: unknown = valor;
+  if (candidato && typeof candidato === 'object') {
+    const obj = candidato as Record<string, unknown>;
+    candidato = obj.idMatricula ?? obj.codigoMatricula ?? obj.matriculaCodigo
+      ?? obj.numeroMatricula ?? obj.codigo_simade ?? obj.codigoSimade ?? obj.simade;
+  }
+  const limpo = texto(candidato);
+  if (!limpo || limpo.length > 40) return '';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(limpo)) return '';
+  if (/[{}\[\]"]/.test(limpo)) return '';
+  if (/etapaModalidade|anoSeriePretendida|turmaId|turnoPreferencial/i.test(limpo)) return '';
+  return limpo;
+}
+
 export function dataBr(iso?: string | null): string {
   const bruto = texto(iso);
   if (!bruto) return '';
@@ -193,7 +214,7 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
     filiacao2: texto(a.filiacao2),
     situacaoMatricula: texto(a.situacaoMatricula),
     situacaoEncerramento: texto(a.situacaoEncerramento),
-    idMatricula: texto(a.idMatricula),
+    idMatricula: idMatriculaDocumento(a.idMatricula),
   }));
   const diretor: DiretorDocumento = {
     nome: texto(data.diretor?.nome),
@@ -223,15 +244,9 @@ export async function registrarEmissoes(
   return { codigos: (data?.codigos ?? []) as string[], error };
 }
 
-/** Salva os brasões A/B reais da escola (imagem enviada pela secretaria). */
-export async function salvarBrasoesEscola(
-  escolaId: string, brasaoA: string, brasaoB: string,
-) {
-  const { error } = await chamarFuncao({
-    acao: 'salvar_brasoes', escolaId, brasaoA, brasaoB,
-  });
-  return { error };
-}
+// Brasão A/B entra no cadastro ao criar a escola (fluxo futuro).
+// Aqui ele é só leitura e opcional: sem brasão, o documento emite
+// sem imagem e sem pendência; com brasão cadastrado, sai nos lados.
 
 export interface ResultadoValidacao {
   valido: boolean;
@@ -710,8 +725,9 @@ export function gerarDocxDeclaracoes(documentos: DeclaracaoDados[]): Blob {
 // declaração (nome, INEP, endereço, ano letivo, brasão A e B nos
 // lados do cabeçalho) e identificação do aluno. Tabela nos períodos
 // reais configurados, disciplinas do Programa sem duplicar, N/F/
-// %Freq por período e Avaliação/Situação com média/total oficial,
-// %Freq total e situação AP/RC/RF/RP em texto e cor. Nota oficial
+// %Freq por período, recuperação final só com a nota e
+// Avaliação/Situação com Total (maior entre soma e recuperação),
+// faltas totais, %Freq e situação AP/RC/RF/RP em texto e cor. Nota oficial
 // de notas_confirmadas via consolidação; período sem nota é INC,
 // nunca zero inventado.
 // ------------------------------------------------------------------
@@ -731,7 +747,8 @@ export interface CelulaBoletim {
 export interface LinhaBoletim {
   disciplina: string;
   celulas: CelulaBoletim[];
-  media: number | null;
+  total: number | null; // maior entre soma dos períodos e recuperação final
+  faltasTotal: number | null;
   frequenciaTotal: number | null;
   situacao: 'AP' | 'RC' | 'RF' | 'RP' | 'INC';
   situacaoTexto: string;
@@ -870,7 +887,17 @@ export async function fetchBoletins(params: {
       const frequenciaTotal = aulasDadasAno > 0
         ? Math.round(((aulasDadasAno - faltasAno) / aulasDadasAno) * 1000) / 10
         : null;
-      const media = disc.notaFinal ?? disc.mediaAnual;
+      // Total é a maior nota entre a soma dos períodos regulares e
+      // a recuperação final oficial. Não depende da configuração de
+      // composição da consolidação, que podia devolver notaFinal
+      // nula e deixar o total abaixo da recuperação (ex.: soma 55,
+      // recuperação 60, total tem que ser 60).
+      const candidatosTotal = [somaOriginal, notaRecuperacao]
+        .filter((v): v is number => v !== null && Number.isFinite(v));
+      const total = candidatosTotal.length
+        ? Math.round(Math.max(...candidatosTotal) * 100) / 100
+        : null;
+      const faltasTotal = aulasDadasAno > 0 ? faltasAno : null;
 
       let situacao: LinhaBoletim['situacao'];
       if (!todasLancadas || somaOriginal === null) {
@@ -894,7 +921,8 @@ export async function fetchBoletins(params: {
       return {
         disciplina: disc.disciplinaNome,
         celulas,
-        media,
+        total,
+        faltasTotal,
         frequenciaTotal,
         situacao,
         situacaoTexto: TEXTO_SITUACAO_BOLETIM[situacao],
@@ -907,7 +935,7 @@ export async function fetchBoletins(params: {
       alunoId: aluno.id,
       alunoNome: aluno.nome,
       alunoNascimento: aluno.dataNascimento,
-      idMatricula: aluno.idMatricula,
+      idMatricula: idMatriculaDocumento(aluno.idMatricula),
       turmaNome: params.turma.nomeSimples || params.turma.nome,
       anoLetivo: params.anoLetivo,
       etapaAgregada: params.turma.etapa,
@@ -1050,34 +1078,45 @@ export function gerarPdfBoletins(boletins: BoletimDados[]): Blob {
     });
     y -= Math.ceil(identificacao.length / colunasId) * 15 + 10;
 
-    // Tabela: disciplina, períodos N/F/%Freq, Avaliação/Situação.
-    const nPeriodos = boletim.periodos.length;
+    // Tabela: disciplina, períodos regulares N/F/%Freq, recuperação
+    // final só com a nota, Avaliação/Situação com Total, Faltas,
+    // %Freq e Situação.
     const larguraDisciplina = 118;
     const larguraSituacao = 92;
-    const larguraMedia = 52;
+    const larguraTotal = 52;
+    const larguraFaltasTotal = 46;
     const larguraFreqTotal = 58;
-    const larguraPeriodo = (util - larguraDisciplina - larguraSituacao
-      - larguraMedia - larguraFreqTotal) / Math.max(nPeriodos, 1);
-    const sub = larguraPeriodo / 3;
+    const subcolunasPeriodos = boletim.periodos.reduce(
+      (soma, periodo) => soma + (periodo.recuperacaoFinal ? 1 : 3), 0);
+    const sub = (util - larguraDisciplina - larguraSituacao
+      - larguraTotal - larguraFaltasTotal - larguraFreqTotal)
+      / Math.max(subcolunasPeriodos, 1);
+    const larguraPeriodo = (periodo: BoletimDados['periodos'][number]) =>
+      sub * (periodo.recuperacaoFinal ? 1 : 3);
     const alturaCabecalho = 30;
     const alturaLinha = 16;
 
     retangulo(MARGEM, y - alturaCabecalho, util, alturaCabecalho, '0.047 0.196 0.435');
     escrever('Disciplina', MARGEM + 4, y - 19, 9, true, '1 1 1');
-    boletim.periodos.forEach((periodo, i) => {
-      const x = MARGEM + larguraDisciplina + i * larguraPeriodo;
+    let xPeriodo = MARGEM + larguraDisciplina;
+    boletim.periodos.forEach((periodo) => {
+      const largura = larguraPeriodo(periodo);
       const nome = periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome;
-      escrever(nome, x, y - 12, 8, true, '1 1 1', 'centro', larguraPeriodo);
-      ['N', 'F', '% Freq'].forEach((rotulo, j) => {
-        escrever(rotulo, x + j * sub, y - 24, 7.5, true, '1 1 1', 'centro', sub);
-      });
+      escrever(nome, xPeriodo, y - 12, periodo.recuperacaoFinal ? 6.5 : 8,
+        true, '1 1 1', 'centro', largura);
+      (periodo.recuperacaoFinal ? ['N'] : ['N', 'F', '% Freq'])
+        .forEach((rotulo, j) => {
+          escrever(rotulo, xPeriodo + j * sub, y - 24, 7.5, true, '1 1 1', 'centro', sub);
+        });
+      xPeriodo += largura;
     });
-    const xAvaliacao = MARGEM + larguraDisciplina + nPeriodos * larguraPeriodo;
+    const xAvaliacao = xPeriodo;
     escrever('Avaliação / Situação', xAvaliacao, y - 12, 8, true, '1 1 1', 'centro',
-      larguraMedia + larguraFreqTotal + larguraSituacao);
-    escrever('Média', xAvaliacao, y - 24, 7.5, true, '1 1 1', 'centro', larguraMedia);
-    escrever('% Freq Total', xAvaliacao + larguraMedia, y - 24, 7.5, true, '1 1 1', 'centro', larguraFreqTotal);
-    escrever('Situação', xAvaliacao + larguraMedia + larguraFreqTotal, y - 24, 7.5, true, '1 1 1', 'centro', larguraSituacao);
+      larguraTotal + larguraFaltasTotal + larguraFreqTotal + larguraSituacao);
+    escrever('Total', xAvaliacao, y - 24, 7.5, true, '1 1 1', 'centro', larguraTotal);
+    escrever('Faltas', xAvaliacao + larguraTotal, y - 24, 7.5, true, '1 1 1', 'centro', larguraFaltasTotal);
+    escrever('% Freq', xAvaliacao + larguraTotal + larguraFaltasTotal, y - 24, 7.5, true, '1 1 1', 'centro', larguraFreqTotal);
+    escrever('Situação', xAvaliacao + larguraTotal + larguraFaltasTotal + larguraFreqTotal, y - 24, 7.5, true, '1 1 1', 'centro', larguraSituacao);
     borda(MARGEM, y - alturaCabecalho, util, alturaCabecalho);
     y -= alturaCabecalho;
 
@@ -1091,20 +1130,28 @@ export function gerarPdfBoletins(boletins: BoletimDados[]): Blob {
       borda(MARGEM, topoLinha - alturaLinha, util, alturaLinha);
       const textoY = topoLinha - 11.5;
       escrever(linha.disciplina, MARGEM + 4, textoY, 8.5, false);
+      let xCelula = MARGEM + larguraDisciplina;
       linha.celulas.forEach((celula, i) => {
-        const x = MARGEM + larguraDisciplina + i * larguraPeriodo;
-        escrever(formatarNotaBoletim(celula.nota), x, textoY, 8.5, celula.nota !== null,
+        const recuperacaoFinal = boletim.periodos[i]?.recuperacaoFinal;
+        escrever(formatarNotaBoletim(celula.nota), xCelula, textoY, 8.5, celula.nota !== null,
           celula.nota === null ? '0.42 0.45 0.5' : '0.08 0.1 0.16', 'centro', sub);
-        escrever(celula.faltas === null ? '—' : String(celula.faltas), x + sub, textoY, 8.5, false,
-          '0.08 0.1 0.16', 'centro', sub);
-        escrever(formatarFrequenciaBoletim(celula.frequencia), x + 2 * sub, textoY, 8.5, false,
-          '0.08 0.1 0.16', 'centro', sub);
+        if (!recuperacaoFinal) {
+          escrever(celula.faltas === null ? '—' : String(celula.faltas), xCelula + sub, textoY, 8.5, false,
+            '0.08 0.1 0.16', 'centro', sub);
+          escrever(formatarFrequenciaBoletim(celula.frequencia), xCelula + 2 * sub, textoY, 8.5, false,
+            '0.08 0.1 0.16', 'centro', sub);
+        }
+        xCelula += sub * (recuperacaoFinal ? 1 : 3);
       });
-      escrever(formatarNotaBoletim(linha.media), xAvaliacao, textoY, 8.5, linha.media !== null,
-        linha.media === null ? '0.42 0.45 0.5' : '0.08 0.1 0.16', 'centro', larguraMedia);
-      escrever(formatarFrequenciaBoletim(linha.frequenciaTotal), xAvaliacao + larguraMedia,
+      escrever(formatarNotaBoletim(linha.total), xAvaliacao, textoY, 8.5, linha.total !== null,
+        linha.total === null ? '0.42 0.45 0.5' : '0.08 0.1 0.16', 'centro', larguraTotal);
+      escrever(linha.faltasTotal === null ? '—' : String(linha.faltasTotal),
+        xAvaliacao + larguraTotal, textoY, 8.5, false, '0.08 0.1 0.16', 'centro', larguraFaltasTotal);
+      escrever(formatarFrequenciaBoletim(linha.frequenciaTotal),
+        xAvaliacao + larguraTotal + larguraFaltasTotal,
         textoY, 8.5, false, '0.08 0.1 0.16', 'centro', larguraFreqTotal);
-      escrever(linha.situacaoTexto, xAvaliacao + larguraMedia + larguraFreqTotal, textoY,
+      escrever(linha.situacaoTexto,
+        xAvaliacao + larguraTotal + larguraFaltasTotal + larguraFreqTotal, textoY,
         8.5, true, corSituacao[linha.situacao], 'centro', larguraSituacao);
       y -= alturaLinha;
     });
@@ -1291,30 +1338,37 @@ export function gerarDocxBoletins(boletins: BoletimDados[]): Blob {
 
     const cabecalho = ['Disciplina'];
     for (const periodo of boletim.periodos) {
-      cabecalho.push(
-        `${periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome} N`,
-        `${periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome} F`,
-        `${periodo.recuperacaoFinal ? 'Recuperação Final' : periodo.nome} % Freq`,
-      );
+      if (periodo.recuperacaoFinal) {
+        cabecalho.push('Recuperação Final N');
+      } else {
+        cabecalho.push(
+          `${periodo.nome} N`,
+          `${periodo.nome} F`,
+          `${periodo.nome} % Freq`,
+        );
+      }
     }
-    cabecalho.push('Média', '% Freq Total', 'Situação');
+    cabecalho.push('Total', 'Faltas', '% Freq', 'Situação');
     corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>');
     corpo.push('<w:tr>' + cabecalho.map((titulo) =>
       celula(titulo, { negrito: true, cor: 'FFFFFF', fundo: '0C326F' })).join('') + '</w:tr>');
     for (const linha of boletim.linhas) {
       const celulas = [celula(linha.disciplina, { alinhamento: 'left' })];
-      for (const celulaPeriodo of linha.celulas) {
+      linha.celulas.forEach((celulaPeriodo, i) => {
         celulas.push(celula(formatarNotaBoletim(celulaPeriodo.nota), {
           negrito: celulaPeriodo.nota !== null,
           cor: celulaPeriodo.nota === null ? '6B7280' : undefined,
         }));
-        celulas.push(celula(celulaPeriodo.faltas === null ? '—' : String(celulaPeriodo.faltas)));
-        celulas.push(celula(formatarFrequenciaBoletim(celulaPeriodo.frequencia)));
-      }
-      celulas.push(celula(formatarNotaBoletim(linha.media), {
-        negrito: linha.media !== null,
-        cor: linha.media === null ? '6B7280' : undefined,
+        if (!boletim.periodos[i]?.recuperacaoFinal) {
+          celulas.push(celula(celulaPeriodo.faltas === null ? '—' : String(celulaPeriodo.faltas)));
+          celulas.push(celula(formatarFrequenciaBoletim(celulaPeriodo.frequencia)));
+        }
+      });
+      celulas.push(celula(formatarNotaBoletim(linha.total), {
+        negrito: linha.total !== null,
+        cor: linha.total === null ? '6B7280' : undefined,
       }));
+      celulas.push(celula(linha.faltasTotal === null ? '—' : String(linha.faltasTotal)));
       celulas.push(celula(formatarFrequenciaBoletim(linha.frequenciaTotal)));
       celulas.push(celula(linha.situacaoTexto, { negrito: true, cor: corDocx[linha.situacao] }));
       corpo.push(`<w:tr>${celulas.join('')}</w:tr>`);

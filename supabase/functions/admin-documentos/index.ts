@@ -50,6 +50,35 @@ function gerarCodigo(): string {
 const normalizarCodigo = (v: unknown) =>
   texto(v).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+// ID de matrícula do documento: código curto real da ficha
+// (codigo_simade ou código simples gravado). A coluna `matricula`
+// guarda JSON com etapaModalidade/turmaId/turnoPreferencial em
+// parte dos alunos; esse JSON e qualquer UUID técnico nunca saem
+// como ID. Sem código real, vazio e a tela mostra "Não informado".
+function idMatriculaDocumento(matricula: unknown, codigoSimade: unknown): string {
+  const limpo = (v: unknown) => {
+    const t = texto(v);
+    if (!t || t.length > 40) return "";
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t)) return "";
+    if (/[{}\[\]"]/.test(t)) return "";
+    if (/etapaModalidade|anoSeriePretendida|turmaId|turnoPreferencial/i.test(t)) return "";
+    return t;
+  };
+  let candidato: unknown = matricula;
+  if (candidato && typeof candidato === "object") {
+    const obj = candidato as Record<string, unknown>;
+    candidato = obj.idMatricula ?? obj.codigoMatricula ?? obj.matriculaCodigo ??
+      obj.numeroMatricula ?? obj.codigo_simade ?? obj.codigoSimade ?? obj.simade;
+  } else if (typeof candidato === "string" && candidato.trim().startsWith("{")) {
+    try {
+      const obj = JSON.parse(candidato) as Record<string, unknown>;
+      candidato = obj.idMatricula ?? obj.codigoMatricula ?? obj.matriculaCodigo ??
+        obj.numeroMatricula ?? obj.codigo_simade ?? obj.codigoSimade ?? obj.simade;
+    } catch { candidato = ""; }
+  }
+  return limpo(candidato) || limpo(codigoSimade);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Método não permitido." }, 405);
@@ -270,35 +299,12 @@ Deno.serve(async (req) => {
           filiacao2: filiacao[1] ?? "",
           situacaoMatricula: matriculas.get(a.id) ?? "",
           situacaoEncerramento: encerramentos.get(a.id) ?? "",
-          idMatricula: texto(
-            typeof a.matricula === "string" ? a.matricula : "",
-          ) || texto(a.codigo_simade),
+          idMatricula: idMatriculaDocumento(a.matricula, a.codigo_simade),
         };
       }),
       diretor,
       decisoesReclassificacao,
     });
-  }
-
-  // Brasão A/B da escola, cadastrados pela secretaria na tela de
-  // Documentos. Só imagem real enviada; sem brasão, a emissão do
-  // boletim mostra pendência, nada é inventado.
-  if (acao === "salvar_brasoes") {
-    const brasaoA = texto(body.brasaoA);
-    const brasaoB = texto(body.brasaoB);
-    const valida = (v: string) =>
-      v === "" || /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(v);
-    if (!valida(brasaoA) || !valida(brasaoB)) {
-      return json({ erro: "Imagem de brasão não reconhecida. Envie JPG ou PNG." }, 400);
-    }
-    if (brasaoA.length > 600000 || brasaoB.length > 600000) {
-      return json({ erro: "Imagem de brasão muito grande. Envie uma imagem menor." }, 400);
-    }
-    const { error } = await admin.from("escolas")
-      .update({ brasao_a: brasaoA || null, brasao_b: brasaoB || null })
-      .eq("id", escolaId);
-    if (error) return json({ erro: "Erro ao salvar os brasões da escola." }, 500);
-    return json({ ok: true });
   }
 
   // Registra a emissão e gera o código de autenticidade de cada
