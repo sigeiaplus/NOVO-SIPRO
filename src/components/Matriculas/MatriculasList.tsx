@@ -25,7 +25,6 @@ import { Student, School } from '../../types/student';
 import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates, FiltrosBuscaMatriculas } from '../../lib/matriculasApi';
 import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
-import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
 import { fetchAlunosEncerradosComErro } from '../../lib/encerradosApi';
 import { situacaoMatriculaEfetiva } from '../../lib/matriculasContagem';
 import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
@@ -48,7 +47,6 @@ interface MatriculasListProps {
 
 export const MatriculasList: React.FC<MatriculasListProps> = ({
   matriculas,
-  porTurma = {},
   onBuscar,
   allStudents,
   activeSchool,
@@ -134,10 +132,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     return () => { ativo = false; };
   }, [activeSchool.id, allStudents, recarregarTurmas]);
 
-  // Turmas da escola em Matrículas: filtro código/etapa/nível/turno, card clicável
-  const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
-  const { filtradas: turmasFiltradas, filtro: filtroTurmas } = useFiltroTurmas(dbTurmas);
-  const [turmaSelecionadaId, setTurmaSelecionadaId] = useState('');
   const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
   const [erroEncerrados, setErroEncerrados] = useState<string | null>(null);
   useEffect(() => {
@@ -157,15 +151,10 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     return Array.from(setAnos).sort().reverse();
   }, [matriculas, anoFiltroGlobal]);
 
-  const turmasDisponiveis = useMemo(
-    () => [...new Set(dbTurmas.map((t) => t.nome).filter(Boolean))].sort(),
-    [dbTurmas],
-  );
-
   const seriesDisponiveis = useMemo(() => {
     const setSeries = new Set<string>();
     matriculas.forEach((m) => {
-      if (m.serie) setSeries.add(m.serie);
+      const etapaEnsino = m.etapaEnsino || m.serie; if (etapaEnsino) setSeries.add(etapaEnsino);
     });
     dbTurmas.forEach((t) => { if (t.serie) setSeries.add(t.serie); });
     return Array.from(setSeries);
@@ -186,6 +175,18 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     [matriculas, dbTurmas],
   );
 
+  const cardsEtapas = useMemo(() => {
+    const mapa = new Map<string, { etapaAgregada: string; etapaEnsino: string; total: number }>();
+    const registrar = (agregada?: string | null, ensino?: string | null, contar = false) => {
+      const a = (agregada || '').trim(); const e = (ensino || '').trim(); if (!a && !e) return;
+      const chave = `${a}|${e}`; const atual = mapa.get(chave) || { etapaAgregada: a, etapaEnsino: e, total: 0 };
+      if (contar) atual.total += 1; mapa.set(chave, atual);
+    };
+    dbTurmas.forEach((t) => registrar(t.etapaAgregada || t.nivel, t.serie));
+    matriculas.forEach((m) => registrar(m.etapaAgregada, m.etapaEnsino || m.serie, true));
+    return [...mapa.values()].sort((x,y)=>`${x.etapaAgregada} ${x.etapaEnsino}`.localeCompare(`${y.etapaAgregada} ${y.etapaEnsino}`,'pt-BR'));
+  }, [matriculas, dbTurmas]);
+
   // Filtered matrículas: lista completa da escola/ano; campos do topo
   // são filtros comuns (diferente de Pesquisar Alunos, que segue LGPD).
   // Lista completa no servidor, escopada por escola e ano letivo.
@@ -195,7 +196,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     const timer = setTimeout(() => {
       void onBuscar({
         anoLetivo: filters.anoLetivo !== 'TODOS' ? Number(filters.anoLetivo) : undefined,
-        turmaId: turmaSelecionadaId || (filters.turma !== 'TODAS' ? filters.turma : undefined),
         situacao: filters.situacao !== 'TODAS' ? filters.situacao : undefined,
         serie: filters.serie !== 'TODAS' ? filters.serie : undefined,
         tipoEnsino: filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' ? filters.tipoEnsino : undefined,
@@ -209,11 +209,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     }, 400);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, filtroNascimento, filtroFiliacao, turmaSelecionadaId ]);
+  }, [filters, filtroNascimento, filtroFiliacao]);
   const filteredMatriculas = useMemo(() => {
     return matriculas.filter((m) => {
-      if (turmaSelecionadaId && m.turmaId !== turmaSelecionadaId &&
-          resolveTurmaName(m.turmaNome, m.turmaId, dbTurmas) !== dbTurmas.find((t) => t.id === turmaSelecionadaId)?.nome) return false;
       const aluno = allStudents.find((a) => a.id === m.alunoId);
       if (filtroNascimento.trim()) {
         const nasc = (aluno?.dataNascimento || '').replace(/\D/g, '');
@@ -231,7 +229,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       if (filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' && (m.tipoEnsino || '') !== filters.tipoEnsino) return false;
       if (filters.etapaAgregada && filters.etapaAgregada !== 'TODAS' && (m.etapaAgregada || '') !== filters.etapaAgregada) return false;
       if (filters.turno && filters.turno !== 'TODOS' && (m.turno || '') !== filters.turno) return false;
-      if (filters.turma !== 'TODAS' && m.turmaId !== filters.turma) return false;
       if (filters.situacao !== 'TODAS' &&
           situacaoMatriculaEfetiva(m.situacao, alunosEncerrados.has(m.alunoId)) !== filters.situacao) {
         return false;
@@ -258,7 +255,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
       return true;
     });
-  }, [matriculas, filters , filtroNascimento, filtroFiliacao, allStudents, turmaSelecionadaId, dbTurmas, alunosEncerrados]);
+  }, [matriculas, filters , filtroNascimento, filtroFiliacao, allStudents, alunosEncerrados]);
 
   // Paginated matrículas
   const totalPages = Math.ceil(filteredMatriculas.length / itemsPerPage) || 1;
@@ -281,7 +278,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       cpf: '',
       inep: '',
     });
-    setFiltroNascimento(''); setFiltroFiliacao(''); setTurmaSelecionadaId('');
+    setFiltroNascimento(''); setFiltroFiliacao('');
     setCurrentPage(1);
   };
 
@@ -355,36 +352,34 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
         </button>
       </div>
 
-      {/* Turmas da escola */}
+      {/* Etapas: filtro principal de Matrículas, sem cards de turma */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Turmas da escola ({dbTurmas.length})</h3>
-          <TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} />
-        </div>
-        <FiltroTurmas filtro={filtroTurmas} />
+        <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Etapas ({cardsEtapas.length})</h3>
         {(erroTurmas || erroEncerrados) ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
             <p className="text-xs font-bold text-red-800">{erroTurmas || erroEncerrados}</p>
-            <button type="button" onClick={() => setRecarregarTurmas((n) => n + 1)}
-              className="cursor-pointer rounded-lg bg-[#0C326F] px-3 py-1.5 text-[11px] font-extrabold text-white">
-              Tentar de novo
-            </button>
+            <button type="button" onClick={() => setRecarregarTurmas((n) => n + 1)} className="cursor-pointer rounded-lg bg-[#0C326F] px-3 py-1.5 text-[11px] font-extrabold text-white">Tentar de novo</button>
           </div>
-        ) : turmasFiltradas.length === 0 ? (
-          <p className="text-xs font-semibold text-slate-500">Nenhuma turma encontrada para esse filtro.</p>
+        ) : cardsEtapas.length === 0 ? (
+          <p className="text-xs font-semibold text-slate-500">Nenhuma etapa encontrada.</p>
         ) : (
-          <div className={classeLayoutTurmas(layoutTurmas)}>
-            {turmasFiltradas.map((t) => (
-              <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} etapa={t.etapa} turno={t.turno}
-                detalhe={`${porTurma[t.id] ?? 0} matrícula(s)`}
-                apenasCard selecionada={turmaSelecionadaId === t.id}
-                onSelecionar={() => { setTurmaSelecionadaId(turmaSelecionadaId === t.id ? '' : t.id); setCurrentPage(1); }}
-                onEditar={() => setTurmaSelecionadaId(t.id)} />
-            ))}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {cardsEtapas.map((card) => {
+              const selecionada = (filters.etapaAgregada || 'TODAS') === (card.etapaAgregada || 'TODAS') && filters.serie === (card.etapaEnsino || 'TODAS');
+              return (
+                <button key={`${card.etapaAgregada}|${card.etapaEnsino}`} type="button" aria-pressed={selecionada}
+                  onClick={() => { setFilters({ ...filters, etapaAgregada: selecionada ? 'TODAS' : (card.etapaAgregada || 'TODAS'), serie: selecionada ? 'TODAS' : (card.etapaEnsino || 'TODAS') }); setCurrentPage(1); }}
+                  className={`aspect-square cursor-pointer rounded-2xl border p-3 text-left transition-all ${selecionada ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-slate-50 hover:border-[#0C326F]'}`}>
+                  <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500">{card.etapaAgregada || 'Etapa agregada'}</span>
+                  <span className="mt-1 block text-sm font-black text-[#0C326F]">{card.etapaEnsino || 'Etapa de ensino'}</span>
+                  <span className="mt-2 block text-[11px] font-bold text-slate-600">{card.total} matrícula(s)</span>
+                </button>
+              );
+            })}
           </div>
         )}
-        {turmaSelecionadaId && (
-          <p className="text-[11px] font-bold text-sky-800">Mostrando matrículas de {dbTurmas.find((t) => t.id === turmaSelecionadaId)?.nome}. Clique no card de novo para limpar.</p>
+        {(filters.etapaAgregada !== 'TODAS' || filters.serie !== 'TODAS') && (
+          <p className="text-[11px] font-bold text-sky-800">Mostrando matrículas da etapa selecionada. Clique no card de novo para limpar.</p>
         )}
       </div>
 
@@ -470,7 +465,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               setCurrentPage(1);
             }}
             options={[
-              { value: 'TODAS', label: 'Todas as Séries' },
+              { value: 'TODAS', label: 'Todas as etapas de ensino' },
               ...seriesDisponiveis.map((s) => ({ value: s, label: s })),
             ]}
           />
@@ -493,13 +488,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
             onChange={(val) => { setFilters({ ...filters, turno: val }); setCurrentPage(1); }}
             options={[{ value: 'TODOS', label: 'Todos os turnos' }, ...turnosDisponiveis.map((v) => ({ value: v, label: v }))]}
           />
-          <CustomSelect
-            label="Turma"
-            value={turmaSelecionadaId || filters.turma}
-            onChange={(val) => { setTurmaSelecionadaId(val === 'TODAS' ? '' : val); setFilters({ ...filters, turma: val }); setCurrentPage(1); }}
-            options={[{ value: 'TODAS', label: 'Todas as turmas' }, ...dbTurmas.map((t) => ({ value: t.id, label: t.nome }))]}
-          />
-
           {/* SIMADE */}
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
