@@ -60,6 +60,7 @@ export interface Servidor {
   telefone2: string;
   formacao: string;
   formacaoTipo: string;
+  registro: string; // registro profissional, ex.: do diretor nos documentos
   vinculoTipo: string;
   situacao: string;
 }
@@ -70,7 +71,7 @@ export function servidorVazio(escolaId: string): Servidor {
     dataNascimento: '', naturalidade: '', naturalidadeCidade: '', naturalidadeUf: '', estadoCivil: '', nomeFantasia: '',
     dataAbertura: '', situacaoCnpj: '', socioAdministrador: socioVazio(),
     endereco: enderecoPessoaVazio(), cargos: [], turnos: [], email: '',
-    telefone1: '', telefone2: '', formacao: '', formacaoTipo: '',
+    telefone1: '', telefone2: '', formacao: '', formacaoTipo: '', registro: '',
     vinculoTipo: '', situacao: 'Ativo',
   };
 }
@@ -261,6 +262,7 @@ export async function salvarServidor(servidor: Servidor) {
     },
     email: servidor.email.trim().toLowerCase(),
     formacao: maiusculasBanco(servidor.formacao),
+    registro: maiusculasBanco(servidor.registro),
   };
   const { data, error } = await chamarFuncao({ acao: 'salvar_servidor', escolaId: servidor.escolaId, servidor: payload });
   return { success: !error, error, servidor: (data?.servidor ?? null) as Servidor | null };

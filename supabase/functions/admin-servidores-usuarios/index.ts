@@ -96,6 +96,7 @@ function mapearServidor(row: any) {
     telefone2: row.telefone2 ?? "",
     formacao: row.formacao ?? "",
     formacaoTipo: row.formacao_tipo ?? "",
+    registro: row.registro ?? "",
     vinculoTipo: row.vinculo_tipo ?? "",
     situacao: row.situacao ?? "Ativo",
   };
@@ -307,6 +308,7 @@ Deno.serve(async (req) => {
       telefone2: texto(s.telefone2) || null,
       formacao: maiusculas(s.formacao) || null,
       formacao_tipo: texto(s.formacaoTipo) || null,
+      registro: maiusculas(s.registro) || null,
       vinculo_tipo: texto(s.vinculoTipo) || null,
       situacao: texto(s.situacao) || "Ativo",
     };

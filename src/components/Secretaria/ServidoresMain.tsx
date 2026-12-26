@@ -360,6 +360,9 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
               <option value="">Selecione</option>
               {FORMACOES_TIPO.map((tipo) => <option key={tipo}>{tipo}</option>)}
             </select></label>
+          <label><span className={rotulo}>Registro</span>
+            <input className={campo} value={form.registro}
+              onChange={(e) => mudar({ registro: e.target.value })} placeholder="Registro profissional" /></label>
           <label><span className={rotulo}>Tipo de vínculo</span>
             <select className={campo} value={form.vinculoTipo}
               onChange={(e) => mudar({ vinculoTipo: e.target.value })}>

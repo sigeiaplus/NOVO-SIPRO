@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft, Award, BadgeCheck, CalendarCheck2, ClipboardList, Eye,
-  FileDown, FileText, GraduationCap, History, IdCard, Search, Users,
+  FileDown, FileText, History, IdCard, Search, Stamp, Users,
 } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
   fetchTurmasPedagogico, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import {
-  blocosDeclaracaoMatricula, fetchAlunosTurmaDocumento, fetchDiretorDocumento,
-  fetchEscolaDocumento, fetchHistoricoEmissoes, gerarDocxDeclaracoes,
-  gerarPdfDeclaracoes, hojeBr, registrarEmissoes,
-  type AlunoDocumento, type DeclaracaoMatriculaDados, type EmissaoDocumento,
-  type EscolaDocumento,
+  DOCUMENTO_UNIFICADO, blocosDeclaracao, fetchDadosEmissao, fetchEscolaDocumento,
+  fetchHistoricoEmissoes, gerarDocxDeclaracoes, gerarPdfDeclaracoes, hojeBr,
+  registrarEmissoes, resolverSituacaoDeclaracao,
+  type AlunoDocumento, type DeclaracaoDados, type DiretorDocumento,
+  type EmissaoDocumento, type EscolaDocumento, type TurmaDocumento,
 } from '../../lib/documentosApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
@@ -28,18 +28,15 @@ interface Props {
   onShowToast?: (m: string, tipo?: string) => void;
 }
 
+// Tela 3 (Emitir): seleção múltipla de documentos. Só a declaração
+// unificada está funcional; os demais ficam Em breve, desabilitados,
+// sem simular função.
 const DOCUMENTOS = [
   {
-    titulo: 'Declaração de Matrícula',
-    descricao: 'Comprova a matrícula do aluno no ano letivo, turma e turno.',
+    titulo: DOCUMENTO_UNIFICADO,
+    descricao: 'Matrícula e escolaridade num documento só, com o texto conforme a situação do aluno.',
     icon: IdCard,
     funcional: true,
-  },
-  {
-    titulo: 'Declaração de Escolaridade',
-    descricao: 'Escolaridade do aluno, aguardando planejamento próprio.',
-    icon: GraduationCap,
-    funcional: false,
   },
   {
     titulo: 'Boletim Escolar',
@@ -79,7 +76,7 @@ const DOCUMENTOS = [
   },
 ];
 
-type Etapa = 'catalogo' | 'turmas' | 'alunos' | 'previa';
+type Etapa = 'turmas' | 'alunos' | 'emitir';
 
 const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
 const botaoPrincipal =
@@ -112,12 +109,12 @@ const dataHoraBr = (iso: string) => {
 };
 
 /** Prévia formal A4, mesmo modelo de texto do PDF e do DOCX. */
-const PreviaDeclaracao: React.FC<{ dados: DeclaracaoMatriculaDados }> = ({ dados }) => (
+const PreviaDeclaracao: React.FC<{ dados: DeclaracaoDados }> = ({ dados }) => (
   <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
     <div className="h-2 bg-[#0C326F]" />
     <div className="h-1 bg-[#12A437]" />
     <div className="px-6 py-8 font-serif text-slate-900 sm:px-14 sm:py-12">
-      {blocosDeclaracaoMatricula(dados).map((bloco, indice) => {
+      {blocosDeclaracao(dados).map((bloco, indice) => {
         if (bloco.tipo === 'cabecalho-nome') {
           return <p key={indice} className="text-center text-lg font-bold leading-snug">{bloco.texto}</p>;
         }
@@ -141,6 +138,9 @@ const PreviaDeclaracao: React.FC<{ dados: DeclaracaoMatriculaDados }> = ({ dados
             </div>
           );
         }
+        if (bloco.tipo === 'autenticidade') {
+          return <p key={indice} className="mt-10 break-words text-center text-xs text-slate-600">{bloco.texto}</p>;
+        }
         return <p key={indice} className="text-center text-sm">{bloco.texto}</p>;
       })}
     </div>
@@ -150,18 +150,22 @@ const PreviaDeclaracao: React.FC<{ dados: DeclaracaoMatriculaDados }> = ({ dados
 export const DocumentosPedagogico: React.FC<Props> = ({
   activeSchool, anoLetivoPeriodoId, anoLetivo, onShowToast,
 }) => {
-  const [etapa, setEtapa] = useState<Etapa>('catalogo');
-  const [carregando, setCarregando] = useState(false);
+  const [etapa, setEtapa] = useState<Etapa>('turmas');
+  const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [turmas, setTurmas] = useState<TurmaPedagogico[]>([]);
-  const [turma, setTurma] = useState<TurmaPedagogico | null>(null);
+  const [turma, setTurma] = useState<TurmaDocumento | null>(null);
   const [alunos, setAlunos] = useState<AlunoDocumento[]>([]);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [buscaAluno, setBuscaAluno] = useState('');
+  const [documentosSelecionados, setDocumentosSelecionados] = useState<Set<string>>(
+    new Set([DOCUMENTO_UNIFICADO]),
+  );
   const [escola, setEscola] = useState<EscolaDocumento | null>(null);
-  const [diretorNome, setDiretorNome] = useState('');
+  const [diretor, setDiretor] = useState<DiretorDocumento>({ nome: '', registro: '', gestores: 0 });
   const [historico, setHistorico] = useState<EmissaoDocumento[]>([]);
-  const [exportando, setExportando] = useState(false);
+  const [emitindo, setEmitindo] = useState(false);
+  const [codigos, setCodigos] = useState<Record<string, string>>({});
   const [layout, setLayout] = useLayoutTurmas();
 
   const turmasFiltraveis = useMemo(() => turmas.map((t) => ({
@@ -176,36 +180,49 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setHistorico(data);
   }, [activeSchool.id]);
 
-  useEffect(() => { void carregarHistorico(); }, [carregarHistorico]);
-
-  const abrirDeclaracaoMatricula = async () => {
-    setEtapa('turmas');
-    setErro('');
+  // Tela 1: seleção de turma, igual Turmas.
+  useEffect(() => {
+    let ativo = true;
     setCarregando(true);
-    const [resultadoTurmas, resultadoEscola, diretor] = await Promise.all([
-      fetchTurmasPedagogico(activeSchool.id, anoLetivoPeriodoId ?? ''),
-      fetchEscolaDocumento(activeSchool.id),
-      fetchDiretorDocumento(activeSchool.id),
-    ]);
-    setCarregando(false);
-    if (resultadoTurmas.error) setErro(resultadoTurmas.error);
-    else setTurmas(resultadoTurmas.data);
-    if (resultadoEscola.error) setErro(resultadoEscola.error);
-    else setEscola(resultadoEscola.data);
-    setDiretorNome(diretor);
-  };
+    setErro('');
+    void (async () => {
+      const [resultadoTurmas, resultadoEscola] = await Promise.all([
+        fetchTurmasPedagogico(activeSchool.id, anoLetivoPeriodoId ?? ''),
+        fetchEscolaDocumento(activeSchool.id),
+      ]);
+      if (!ativo) return;
+      setCarregando(false);
+      if (resultadoTurmas.error) setErro(resultadoTurmas.error);
+      else setTurmas(resultadoTurmas.data);
+      if (resultadoEscola.error) setErro(resultadoEscola.error);
+      else setEscola(resultadoEscola.data);
+    })();
+    void carregarHistorico();
+    return () => { ativo = false; };
+  }, [activeSchool.id, anoLetivoPeriodoId, carregarHistorico]);
 
   const escolherTurma = async (escolhida: TurmaPedagogico) => {
-    setTurma(escolhida);
+    if (!anoLetivo) {
+      setErro('Selecione o ano letivo no cabeçalho antes de emitir.');
+      return;
+    }
     setSelecionados(new Set());
     setBuscaAluno('');
+    setCodigos({});
     setEtapa('alunos');
     setErro('');
     setCarregando(true);
-    const { data, error } = await fetchAlunosTurmaDocumento(activeSchool.id, escolhida.id);
+    const { data, error } = await fetchDadosEmissao(activeSchool.id, escolhida.id, anoLetivo);
     setCarregando(false);
-    if (error) setErro(error);
-    else setAlunos(data);
+    if (error || !data) {
+      setErro(error || 'Erro ao carregar os alunos da turma. Tente novamente.');
+      setTurma(null);
+      setAlunos([]);
+      return;
+    }
+    setTurma(data.turma);
+    setAlunos(data.alunos);
+    setDiretor(data.diretor);
   };
 
   const alunosVisiveis = useMemo(() => {
@@ -219,67 +236,116 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     [alunos, selecionados],
   );
 
+  const urlValidacao = `${window.location.origin}/validar-documento`;
+
+  const declaracoes = useMemo<DeclaracaoDados[]>(() => {
+    if (!escola || !turma || !anoLetivo) return [];
+    if (!documentosSelecionados.has(DOCUMENTO_UNIFICADO)) return [];
+    return alunosSelecionados.flatMap((aluno) => {
+      const resolvida = resolverSituacaoDeclaracao(aluno, turma, anoLetivo);
+      if (!resolvida.situacao) return [];
+      return [{
+        escola,
+        alunoId: aluno.id,
+        alunoNome: aluno.nome,
+        alunoNascimento: aluno.dataNascimento,
+        filiacao1: aluno.filiacao1,
+        filiacao2: aluno.filiacao2,
+        situacao: resolvida.situacao,
+        textoSituacao: resolvida.textoSituacao,
+        anoLetivo,
+        dataEmissao: hojeBr(),
+        diretorNome: diretor.nome,
+        diretorRegistro: diretor.registro,
+        codigoVerificacao: codigos[aluno.id] ?? '',
+        urlValidacao,
+      }];
+    });
+  }, [escola, turma, anoLetivo, alunosSelecionados, documentosSelecionados, diretor, codigos, urlValidacao]);
+
   const pendencias = useMemo(() => {
     const lista: string[] = [];
     if (!anoLetivo) lista.push('ano letivo não selecionado no cabeçalho');
-    if (turma && !turma.etapaEnsino && !turma.anoSerie) lista.push('etapa/ano/série da turma');
+    if (turma && !turma.anoSerie) lista.push('ano/série da turma');
+    if (turma && !turma.etapa) lista.push('etapa de ensino da turma');
     if (turma && !turma.turno) lista.push('turno da turma');
-    for (const aluno of alunosSelecionados) {
-      if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+    if (diretor.gestores === 0) {
+      lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
+    } else if (diretor.gestores > 1) {
+      lista.push(`diretor(a) único em Servidores (há ${diretor.gestores} gestores/diretores ativos)`);
+    } else if (!diretor.registro) {
+      lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
+    }
+    if (turma && anoLetivo) {
+      for (const aluno of alunosSelecionados) {
+        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        const resolvida = resolverSituacaoDeclaracao(aluno, turma, anoLetivo);
+        if (resolvida.pendencia) lista.push(resolvida.pendencia);
+      }
     }
     return lista;
-  }, [anoLetivo, turma, alunosSelecionados]);
+  }, [anoLetivo, turma, diretor, alunosSelecionados]);
 
-  const declaracoes = useMemo<DeclaracaoMatriculaDados[]>(() => {
-    if (!escola || !turma || !anoLetivo) return [];
-    return alunosSelecionados.map((aluno) => ({
-      escola,
-      alunoNome: aluno.nome,
-      alunoNascimento: aluno.dataNascimento,
-      anoLetivo,
-      etapa: turma.etapaEnsino || turma.anoSerie,
-      turma: turma.nomeSimples || turma.nome,
-      turno: turma.turno,
-      dataEmissao: hojeBr(),
-      diretorNome,
-    }));
-  }, [escola, turma, anoLetivo, alunosSelecionados, diretorNome]);
+  const emitido = declaracoes.length > 0
+    && declaracoes.every((d) => Boolean(d.codigoVerificacao));
 
-  const exportar = async (formato: 'pdf' | 'docx') => {
-    if (!declaracoes.length || pendencias.length) return;
-    setExportando(true);
+  // Emitir registra no servidor e gera o código de cada documento;
+  // depois disso PDF e DOCX baixam o mesmo documento emitido.
+  const emitir = async () => {
+    if (!declaracoes.length || pendencias.length || emitido) return;
+    setEmitindo(true);
     try {
-      const blob = formato === 'pdf'
-        ? gerarPdfDeclaracoes(declaracoes)
-        : gerarDocxDeclaracoes(declaracoes);
-      const nomeBase = declaracoes.length === 1
-        ? `declaracao-matricula-${nomeArquivoAluno(declaracoes[0].alunoNome)}`
-        : `declaracoes-matricula-${nomeArquivoAluno(turma?.nomeSimples || turma?.nome || 'turma')}`;
-      baixar(blob, `${nomeBase}.${formato}`);
-      const { error } = await registrarEmissoes(
-        activeSchool.id, 'Declaração de Matrícula', declaracoes.length,
+      const { codigos: gerados, error } = await registrarEmissoes(
+        activeSchool.id,
+        declaracoes.map((d) => ({ alunoId: d.alunoId, situacao: d.situacao })),
       );
-      if (error) {
-        onShowToast?.(`Arquivo gerado, mas o histórico não gravou: ${error}`, 'error');
-      } else {
-        onShowToast?.(
-          declaracoes.length === 1
-            ? 'Declaração de Matrícula gerada.'
-            : `${declaracoes.length} declarações geradas, uma para cada aluno.`,
-          'success',
-        );
-        void carregarHistorico();
+      if (error || gerados.length !== declaracoes.length) {
+        onShowToast?.(`Não foi possível emitir: ${error || 'resposta incompleta do servidor.'}`, 'error');
+        return;
       }
+      const mapa: Record<string, string> = {};
+      declaracoes.forEach((d, indice) => { mapa[d.alunoId] = gerados[indice]; });
+      setCodigos(mapa);
+      onShowToast?.(
+        declaracoes.length === 1
+          ? 'Documento emitido, com código de autenticidade.'
+          : `${declaracoes.length} documentos emitidos, um para cada aluno.`,
+        'success',
+      );
+      void carregarHistorico();
     } finally {
-      setExportando(false);
+      setEmitindo(false);
     }
   };
 
+  const exportar = (formato: 'pdf' | 'docx') => {
+    if (!emitido) return;
+    const blob = formato === 'pdf'
+      ? gerarPdfDeclaracoes(declaracoes)
+      : gerarDocxDeclaracoes(declaracoes);
+    const nomeBase = declaracoes.length === 1
+      ? `declaracao-matricula-escolaridade-${nomeArquivoAluno(declaracoes[0].alunoNome)}`
+      : `declaracoes-matricula-escolaridade-${nomeArquivoAluno(turma?.nomeSimples || turma?.nome || 'turma')}`;
+    baixar(blob, `${nomeBase}.${formato}`);
+  };
+
   const alternarAluno = (id: string) => {
+    setCodigos({});
     setSelecionados((atual) => {
       const proximo = new Set(atual);
       if (proximo.has(id)) proximo.delete(id);
       else proximo.add(id);
+      return proximo;
+    });
+  };
+
+  const alternarDocumento = (titulo: string) => {
+    setCodigos({});
+    setDocumentosSelecionados((atual) => {
+      const proximo = new Set(atual);
+      if (proximo.has(titulo)) proximo.delete(titulo);
+      else proximo.add(titulo);
       return proximo;
     });
   };
@@ -292,10 +358,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           <span>Documentos</span>
         </h1>
         <p className="text-sm font-semibold text-slate-600">
-          {etapa === 'catalogo' && 'Escolha o documento para emitir.'}
-          {etapa === 'turmas' && 'Declaração de Matrícula: selecione a turma.'}
-          {etapa === 'alunos' && `Declaração de Matrícula: selecione os alunos da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
-          {etapa === 'previa' && 'Confira a pré-visualização antes de exportar.'}
+          {etapa === 'turmas' && '1. Selecione a turma.'}
+          {etapa === 'alunos' && `2. Selecione o(s) aluno(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
+          {etapa === 'emitir' && '3. Emitir: escolha o(s) documento(s), confira e emita.'}
         </p>
       </div>
 
@@ -305,67 +370,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         </div>
       )}
 
-      {etapa === 'catalogo' && (
-        <>
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {DOCUMENTOS.map((documento) => {
-              const Icon = documento.icon;
-              return (
-                <button
-                  key={documento.titulo}
-                  type="button"
-                  disabled={!documento.funcional}
-                  onClick={documento.funcional ? abrirDeclaracaoMatricula : undefined}
-                  className={`sirede-servico-card space-y-3 bg-white p-5 text-left ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="sirede-servico-icone p-3">
-                      <Icon className="h-6 w-6" />
-                    </div>
-                    {!documento.funcional && (
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        Em breve
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-black text-slate-900">{documento.titulo}</p>
-                    <p className="text-xs font-medium leading-relaxed text-slate-500">{documento.descricao}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <section className={cartao}>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
-              <History className="h-4 w-4 text-[#0C326F]" />
-              Histórico de emissões
-            </h2>
-            {historico.length === 0 ? (
-              <p className="text-sm font-semibold text-slate-500">
-                Nenhuma emissão registrada ainda.
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {historico.map((emissao, indice) => (
-                  <li key={`${emissao.emitidoEm}-${indice}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <span className="text-sm font-bold text-slate-800">{emissao.documento}</span>
-                    <span className="text-sm font-semibold text-slate-500">{dataHoraBr(emissao.emitidoEm)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-
       {etapa === 'turmas' && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={botaoSecundario} onClick={() => setEtapa('catalogo')}>
-              <ArrowLeft className="h-4 w-4" /> Documentos
-            </button>
+            <span className="text-sm font-black text-slate-800">Turmas do ano letivo</span>
             <div className="ml-auto flex items-center gap-2">
               <FiltroTurmas filtro={filtroTurmas.filtro} />
               <TurmasLayoutToggle layout={layout} onTrocar={setLayout} />
@@ -394,28 +402,49 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
             </div>
           )}
+
+          <section className={cartao}>
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
+              <History className="h-4 w-4 text-[#0C326F]" />
+              Histórico de emissões
+            </h2>
+            {historico.length === 0 ? (
+              <p className="text-sm font-semibold text-slate-500">
+                Nenhuma emissão registrada ainda.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {historico.map((emissao, indice) => (
+                  <li key={`${emissao.emitidoEm}-${indice}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <span className="text-sm font-bold text-slate-800">{emissao.documento}</span>
+                    <span className="text-sm font-semibold text-slate-500">{dataHoraBr(emissao.emitidoEm)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
 
-      {etapa === 'alunos' && turma && (
+      {etapa === 'alunos' && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={botaoSecundario} onClick={() => setEtapa('turmas')}>
               <ArrowLeft className="h-4 w-4" /> Turmas
             </button>
             <span className="text-sm font-black text-slate-800">
-              {turma.nomeSimples || turma.nome}
-              {turma.etapaEnsino ? ` · ${turma.etapaEnsino}` : ''}
-              {turma.turno ? ` · ${turma.turno}` : ''}
+              {turma?.nomeSimples || turma?.nome}
+              {turma?.anoSerie ? ` · ${turma.anoSerie}` : ''}
+              {turma?.turno ? ` · ${turma.turno}` : ''}
             </span>
             <button
               type="button"
               className={`${botaoPrincipal} ml-auto`}
               disabled={selecionados.size === 0}
-              onClick={() => setEtapa('previa')}
+              onClick={() => setEtapa('emitir')}
             >
-              <Eye className="h-4 w-4" />
-              Pré-visualizar ({selecionados.size})
+              <Stamp className="h-4 w-4" />
+              Emitir ({selecionados.size})
             </button>
           </div>
 
@@ -426,9 +455,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                   type="checkbox"
                   className="h-4 w-4 accent-[#12A437]"
                   checked={alunos.length > 0 && selecionados.size === alunos.length}
-                  onChange={(e) => setSelecionados(
-                    e.target.checked ? new Set(alunos.map((a) => a.id)) : new Set(),
-                  )}
+                  onChange={(e) => {
+                    setCodigos({});
+                    setSelecionados(
+                      e.target.checked ? new Set(alunos.map((a) => a.id)) : new Set(),
+                    );
+                  }}
                 />
                 Todos
               </label>
@@ -468,9 +500,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-bold text-slate-900">{aluno.nome}</span>
                         <span className="block text-xs font-semibold text-slate-500">
-                          {aluno.dataNascimento
-                            ? `Nascimento: ${aluno.dataNascimento}`
-                            : 'Sem data de nascimento na ficha'}
+                          {aluno.situacaoEncerramento
+                            || aluno.situacaoMatricula
+                            || 'Sem matrícula neste ano'}
+                          {aluno.dataNascimento ? ` · Nascimento: ${aluno.dataNascimento}` : ' · Sem data de nascimento'}
                         </span>
                       </span>
                       {selecionados.has(aluno.id) && (
@@ -485,48 +518,105 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         </>
       )}
 
-      {etapa === 'previa' && turma && (
+      {etapa === 'emitir' && turma && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={botaoSecundario} onClick={() => setEtapa('alunos')}>
               <ArrowLeft className="h-4 w-4" /> Alunos
             </button>
             <span className="text-sm font-black text-slate-800">
-              {declaracoes.length === 1
-                ? '1 declaração individual'
-                : `${declaracoes.length} declarações, uma para cada aluno`}
+              {alunosSelecionados.length === 1
+                ? '1 aluno selecionado'
+                : `${alunosSelecionados.length} alunos, um documento para cada um`}
             </span>
             <div className="ml-auto flex flex-wrap gap-2">
               <button
                 type="button"
                 className={botaoPrincipal}
-                disabled={exportando || pendencias.length > 0 || declaracoes.length === 0}
-                onClick={() => void exportar('pdf')}
+                disabled={emitindo || emitido || pendencias.length > 0 || declaracoes.length === 0}
+                onClick={() => void emitir()}
               >
-                <FileDown className="h-4 w-4" /> Exportar PDF
+                <Stamp className="h-4 w-4" />
+                {emitido ? 'Emitido' : 'Emitir documentos'}
               </button>
               <button
                 type="button"
                 className={botaoSecundario}
-                disabled={exportando || pendencias.length > 0 || declaracoes.length === 0}
-                onClick={() => void exportar('docx')}
+                disabled={!emitido}
+                onClick={() => exportar('pdf')}
               >
-                <FileDown className="h-4 w-4" /> Exportar DOCX
+                <FileDown className="h-4 w-4" /> PDF
+              </button>
+              <button
+                type="button"
+                className={botaoSecundario}
+                disabled={!emitido}
+                onClick={() => exportar('docx')}
+              >
+                <FileDown className="h-4 w-4" /> DOCX
               </button>
             </div>
           </div>
 
+          <section className={cartao}>
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
+              <Eye className="h-4 w-4 text-[#0C326F]" />
+              Documento(s) para emitir
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {DOCUMENTOS.map((documento) => {
+                const Icon = documento.icon;
+                const marcado = documentosSelecionados.has(documento.titulo);
+                return (
+                  <label
+                    key={documento.titulo}
+                    className={`space-y-3 rounded-2xl border bg-white p-4 ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437]' : 'border-slate-200'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="sirede-servico-icone p-3">
+                        <Icon className="h-6 w-6" />
+                      </div>
+                      {documento.funcional ? (
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-5 w-5 accent-[#12A437]"
+                          checked={marcado}
+                          onChange={() => alternarDocumento(documento.titulo)}
+                          aria-label={documento.titulo}
+                        />
+                      ) : (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                          Em breve
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-black text-slate-900">{documento.titulo}</p>
+                      <p className="text-xs font-medium leading-relaxed text-slate-500">{documento.descricao}</p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
           {pendencias.length > 0 && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
-              Falta completar no cadastro antes de exportar: {pendencias.join('; ')}.
+              Falta completar no cadastro antes de emitir: {pendencias.join('; ')}.
             </div>
           )}
 
-          <div className="space-y-6">
-            {declaracoes.map((dados) => (
-              <PreviaDeclaracao key={dados.alunoNome} dados={dados} />
-            ))}
-          </div>
+          {declaracoes.length === 0 ? (
+            <p className={`${cartao} text-sm font-semibold text-slate-500`}>
+              Selecione um documento funcional para ver a pré-visualização.
+            </p>
+          ) : (
+            <div className="space-y-6">
+              {declaracoes.map((dados) => (
+                <PreviaDeclaracao key={dados.alunoId} dados={dados} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

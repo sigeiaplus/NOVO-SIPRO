@@ -2,8 +2,13 @@
 //
 // A tabela `documentos_emissoes` é fechada (RLS sem policy). Aqui o
 // servidor confere sessão, papel (secretaria/diretor/admin) e escola
-// antes de listar ou registrar o histórico de emissões, que guarda
-// somente documento, data e horário.
+// antes de listar histórico, buscar os dados reais da emissão
+// (alunos, filiação, matrícula, encerramento e diretor) e registrar
+// a emissão gerando o código de autenticidade de cada documento.
+//
+// A validação pública é a única ação sem login: recebe só o código
+// e devolve somente documento, situação e data da emissão. Nenhum
+// dado do estudante sai por ela.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -22,16 +27,20 @@ const texto = (v: unknown) => String(v ?? "").trim();
 const uuid = (v: unknown) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(texto(v));
 
-const DOCUMENTOS = [
-  "Declaração de Matrícula",
-  "Declaração de Escolaridade",
-  "Boletim Escolar",
-  "Histórico Escolar",
-  "Declaração de Transferência",
-  "Dados Gerais",
-  "Certificado de Conclusão / Diploma",
-  "Declaração de Frequência",
-];
+const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
+const SITUACOES = ["Cursando", "Aprovado/Transferido", "Concluinte"];
+
+// Código legível, sem caracteres que confundem (0/O, 1/I/L).
+function gerarCodigo(): string {
+  const alfabeto = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const bruto = [...bytes].map((b) => alfabeto[b % alfabeto.length]).join("");
+  return `${bruto.slice(0, 4)}-${bruto.slice(4, 8)}-${bruto.slice(8, 12)}`;
+}
+
+const normalizarCodigo = (v: unknown) =>
+  texto(v).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -40,12 +49,35 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
+  const body = await req.json().catch(() => ({}));
+  const acao = texto(body.acao);
+
+  // Validação pública do código impresso no documento.
+  if (acao === "validar_publico") {
+    const codigo = normalizarCodigo(body.codigo);
+    if (codigo.length !== 12) {
+      return json({ valido: false, erro: "Código não encontrado." }, 404);
+    }
+    const formatado = `${codigo.slice(0, 4)}-${codigo.slice(4, 8)}-${codigo.slice(8, 12)}`;
+    const { data, error } = await admin
+      .from("documentos_emissoes")
+      .select("documento,situacao,emitido_em")
+      .eq("codigo_verificacao", formatado)
+      .maybeSingle();
+    if (error) return json({ erro: "Erro ao conferir o código. Tente novamente." }, 500);
+    if (!data) return json({ valido: false, erro: "Código não encontrado." }, 404);
+    return json({
+      valido: true,
+      documento: data.documento,
+      situacao: data.situacao ?? "",
+      emitidoEm: data.emitido_em,
+    });
+  }
+
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: { user } } = await admin.auth.getUser(token);
   if (!user) return json({ erro: "Sessão inválida. Entre novamente." }, 401);
 
-  const body = await req.json().catch(() => ({}));
-  const acao = texto(body.acao);
   const escolaId = texto(body.escolaId);
   if (!uuid(escolaId)) return json({ erro: "Escola não informada." }, 400);
 
@@ -84,19 +116,173 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Dados reais para montar a declaração: alunos da turma com
+  // filiação, situação da matrícula do ano e encerramento, e o
+  // diretor único com registro. Nada é inventado aqui.
+  if (acao === "dados_emissao") {
+    const turmaId = texto(body.turmaId);
+    const anoLetivo = Number(body.anoLetivo) || 0;
+    if (!uuid(turmaId) || !anoLetivo) {
+      return json({ erro: "Turma ou ano letivo não informado." }, 400);
+    }
+    const { data: turma, error: erroTurma } = await admin
+      .from("turmas")
+      .select("id,nome,sigla,etapa_agregada,etapa_ensino,etapa_ensino_inep,ano_serie,nivel,turno")
+      .eq("id", turmaId).eq("escola_id", escolaId)
+      .maybeSingle();
+    if (erroTurma) return json({ erro: "Erro ao carregar a turma." }, 500);
+    if (!turma) return json({ erro: "Turma não encontrada nesta escola." }, 404);
+
+    const { data: alunos, error: erroAlunos } = await admin
+      .from("alunos")
+      .select("id,nome_completo,data_nascimento,nome_mae,nome_pai,filiacao")
+      .eq("escola_id", escolaId).eq("turma_id", turmaId)
+      .order("nome_completo")
+      .limit(500);
+    if (erroAlunos) return json({ erro: "Erro ao carregar os alunos da turma." }, 500);
+    const alunoIds = (alunos ?? []).map((a: any) => a.id);
+
+    const matriculas = new Map<string, string>();
+    const encerramentos = new Map<string, string>();
+    if (alunoIds.length) {
+      const { data: mats, error: erroMats } = await admin
+        .from("matriculas")
+        .select("aluno_id,situacao,atualizado_em")
+        .eq("escola_id", escolaId).eq("ano_letivo", anoLetivo)
+        .in("aluno_id", alunoIds)
+        .order("atualizado_em", { ascending: false });
+      if (erroMats) return json({ erro: "Erro ao carregar as matrículas do ano." }, 500);
+      for (const m of mats ?? []) {
+        if (!matriculas.has(m.aluno_id)) matriculas.set(m.aluno_id, texto(m.situacao));
+      }
+      const { data: encs, error: erroEncs } = await admin
+        .from("encerramentos_ano_letivo")
+        .select("aluno_id,situacao_final,resultado_final_alterado,encerrado_em")
+        .eq("escola_id", escolaId).eq("ano_letivo", anoLetivo)
+        .in("aluno_id", alunoIds)
+        .order("encerrado_em", { ascending: false });
+      if (erroEncs) return json({ erro: "Erro ao carregar os encerramentos do ano." }, 500);
+      for (const e of encs ?? []) {
+        if (encerramentos.has(e.aluno_id)) continue;
+        const alterado = texto(e.resultado_final_alterado);
+        encerramentos.set(
+          e.aluno_id,
+          /aprovado/i.test(alterado)
+            ? "Aprovado"
+            : /reprovado/i.test(alterado)
+            ? "Reprovado"
+            : texto(e.situacao_final),
+        );
+      }
+    }
+
+    const filiacaoDe = (a: any): string[] => {
+      const nomes: string[] = [];
+      const empurrar = (nome: unknown) => {
+        const limpo = texto(nome);
+        if (limpo && !nomes.some((n) => n.toUpperCase() === limpo.toUpperCase())) {
+          nomes.push(limpo);
+        }
+      };
+      // Filiação 1/2, sem rótulo de mãe/pai: primeiro as colunas da
+      // ficha, depois a lista de filiação quando existir.
+      empurrar(a.nome_mae);
+      empurrar(a.nome_pai);
+      let lista: any = a.filiacao;
+      if (typeof lista === "string") {
+        try { lista = JSON.parse(lista); } catch { lista = []; }
+      }
+      if (Array.isArray(lista)) {
+        for (const item of lista) empurrar(item?.nome);
+      }
+      return nomes.slice(0, 2);
+    };
+
+    const { data: servidores, error: erroServidores } = await admin
+      .from("servidores")
+      .select("nome,registro,cargos,situacao")
+      .eq("escola_id", escolaId).eq("situacao", "Ativo");
+    if (erroServidores) return json({ erro: "Erro ao carregar o diretor em Servidores." }, 500);
+    const gestores = (servidores ?? []).filter((s: any) =>
+      Array.isArray(s.cargos) &&
+      s.cargos.some((c: string) => /diretor|gestor/i.test(c)) &&
+      texto(s.nome));
+    const diretor = gestores.length === 1
+      ? { nome: texto(gestores[0].nome), registro: texto(gestores[0].registro), gestores: 1 }
+      : { nome: "", registro: "", gestores: gestores.length };
+
+    return json({
+      turma: {
+        id: turma.id,
+        nome: texto(turma.nome),
+        nomeSimples: texto(turma.sigla),
+        etapaAgregada: texto(turma.etapa_agregada) || texto(turma.nivel),
+        anoSerie: texto(turma.ano_serie) || texto(turma.etapa_ensino_inep) ||
+          texto(turma.etapa_ensino),
+        turno: texto(turma.turno),
+      },
+      alunos: (alunos ?? []).map((a: any) => {
+        const filiacao = filiacaoDe(a);
+        return {
+          id: String(a.id),
+          nome: texto(a.nome_completo),
+          dataNascimento: texto(a.data_nascimento),
+          filiacao1: filiacao[0] ?? "",
+          filiacao2: filiacao[1] ?? "",
+          situacaoMatricula: matriculas.get(a.id) ?? "",
+          situacaoEncerramento: encerramentos.get(a.id) ?? "",
+        };
+      }),
+      diretor,
+    });
+  }
+
+  // Registra a emissão e gera o código de autenticidade de cada
+  // documento. Um registro por aluno/documento; o histórico da
+  // tela continua mostrando só documento, data e horário.
   if (acao === "registrar_emissao") {
     const documento = texto(body.documento);
-    if (!DOCUMENTOS.includes(documento)) {
+    if (documento !== DOCUMENTO_UNIFICADO) {
       return json({ erro: "Documento não reconhecido." }, 400);
     }
-    const quantidade = Math.min(500, Math.max(1, Number(body.quantidade) || 1));
-    const linhas = Array.from({ length: quantidade }, () => ({
-      escola_id: escolaId,
-      documento,
-    }));
-    const { error } = await admin.from("documentos_emissoes").insert(linhas);
-    if (error) return json({ erro: "Erro ao registrar a emissão no histórico." }, 500);
-    return json({ ok: true, quantidade });
+    const itens = Array.isArray(body.itens) ? body.itens.slice(0, 500) : [];
+    if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
+    for (const item of itens) {
+      if (!uuid(item?.alunoId) || !SITUACOES.includes(texto(item?.situacao))) {
+        return json({ erro: "Aluno ou situação não reconhecido na emissão." }, 400);
+      }
+    }
+    const alunoIds = [...new Set(itens.map((i: any) => texto(i.alunoId)))];
+    const { data: alunos, error: erroAlunos } = await admin
+      .from("alunos").select("id")
+      .eq("escola_id", escolaId).in("id", alunoIds);
+    if (erroAlunos) return json({ erro: "Erro ao conferir os alunos da emissão." }, 500);
+    if ((alunos ?? []).length !== alunoIds.length) {
+      return json({ erro: "Aluno não encontrado nesta escola." }, 404);
+    }
+
+    const codigos: string[] = [];
+    for (const item of itens) {
+      let gravado = false;
+      for (let tentativa = 0; tentativa < 5 && !gravado; tentativa += 1) {
+        const codigo = gerarCodigo();
+        const { error } = await admin.from("documentos_emissoes").insert({
+          escola_id: escolaId,
+          documento,
+          situacao: texto(item.situacao),
+          aluno_id: texto(item.alunoId),
+          codigo_verificacao: codigo,
+        });
+        if (!error) {
+          codigos.push(codigo);
+          gravado = true;
+        } else if (!/duplicate|unique/i.test(String(error.message ?? ""))) {
+          return json({ erro: "Erro ao registrar a emissão no histórico." }, 500);
+        }
+      }
+      if (!gravado) return json({ erro: "Erro ao gerar o código de autenticidade." }, 500);
+    }
+    return json({ ok: true, quantidade: codigos.length, codigos });
   }
 
   return json({ erro: "Ação não reconhecida." }, 400);

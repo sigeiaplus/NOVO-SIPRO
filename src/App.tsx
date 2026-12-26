@@ -26,6 +26,7 @@ import { ToastGlobalHost } from './components/ui/ToastPadrao';
 import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
 import { RedefinirSenhaIdentidade } from './components/RedefinirSenhaIdentidade';
+import { ValidarDocumento } from './components/ValidarDocumento';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
   getSupabaseClient,
@@ -255,6 +256,15 @@ export default function App() {
       }
       return token;
     } catch { return ''; }
+  });
+  // Página pública de validação do código impresso nos documentos:
+  // abre sem login e mostra só documento, situação e data.
+  const [validarDocumento] = useState<{ aberto: boolean; codigo: string }>(() => {
+    try {
+      const aberto = window.location.pathname.replace(/\/+$/, '') === '/validar-documento';
+      const codigo = new URLSearchParams(window.location.search).get('codigo') ?? '';
+      return { aberto, codigo };
+    } catch { return { aberto: false, codigo: '' }; }
   });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
   // Endereço do SIREDE sempre abre a landing; sistema só depois do login
@@ -761,6 +771,10 @@ export default function App() {
 
   if (tokenRedefinir) {
     return <RedefinirSenhaIdentidade token={tokenRedefinir} />;
+  }
+
+  if (validarDocumento.aberto) {
+    return <ValidarDocumento codigoInicial={validarDocumento.codigo} />;
   }
 
   if (!currentUser && handoffPendente) {
