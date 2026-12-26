@@ -271,7 +271,7 @@ Deno.serve(async (req) => {
     const ano = Number(body.anoLetivo) || 0;
     if (!ano) return json({ erro: "Selecione o ano letivo." }, 400);
     const { data, error } = await admin.from("matriculas").select("*")
-      .eq("escola_id", escolaId).eq("ano_letivo", ano).in("situacao", ["Ativa", "Pendente"]);
+      .eq("escola_id", escolaId).eq("ano_letivo", ano).in("situacao", ["Ativa", "Pendente", "Concluída"]);
     if (error) return erroBanco(error);
     return json({ matriculas: await juntar(data ?? []) });
   }

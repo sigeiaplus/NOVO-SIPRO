@@ -161,7 +161,10 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const alunosEnturmados = useMemo(() => {
     if (!selectedTurma) return [];
     return enturmacoes.filter((e) => e.turmaId === selectedTurma.id)
-      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[];
+      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId) || ({
+        id: e.alunoId, nomeCompleto: e.alunoNome || '', codigoSimade: e.alunoSimade || '',
+        matricula: { turmaId: e.turmaId, turma: e.turmaNome },
+      } as unknown as Student));
   }, [selectedTurma, schoolStudentsWithTurma, enturmacoes]);
 
   // Students without class (Phase 2)
@@ -169,7 +172,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     if (!selectedTurma) return [];
     const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const etapaTurma = (selectedTurma as any).etapaEnsino || selectedTurma.etapa || '';
-    return enturmacoes.filter((e: any) => !e.turmaId && !alunosEncerrados.has(e.alunoId)
+    return enturmacoes.filter((e: any) => !e.turmaId && ['Ativa', 'Pendente'].includes(e.situacaoMatricula || 'Ativa') && !alunosEncerrados.has(e.alunoId)
       && (!e.etapaEnsino || !etapaTurma || norm(e.etapaEnsino) === norm(etapaTurma) || norm(etapaTurma).startsWith(norm(e.etapaEnsino)))
       && (!e.turno || !selectedTurma.turno || norm(e.turno) === norm(selectedTurma.turno)))
       .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[];
@@ -500,7 +503,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                             )}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 text-center">
-                            {student.sexo || 'M'}
+                            {student.sexo || '-'}
                           </td>
                           <td className="p-2.5 border-r border-slate-200 text-center uppercase font-medium">
                             {student.matricula?.turnoPreferencial || selectedTurma.turno}
@@ -578,7 +581,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   ) : (
                     alunosEnturmados.map((student) => {
                       const isSelected = selectedEnturmadosIds.includes(student.id);
-                      const mae = student.filiacao?.find((f) => (f.tipo as string) === 'Mãe' || (f.tipo as string) === 'MÃE')?.nome || student.filiacao?.[0]?.nome || 'MARIA MAE TESTE';
+                      const mae = student.filiacao?.find((f) => (f.tipo as string) === 'Mãe' || (f.tipo as string) === 'MÃE')?.nome || student.filiacao?.[0]?.nome || '-';
 
                       return (
                         <tr key={student.id} className={`hover:bg-sky-50/50 ${isSelected ? 'bg-sky-50/80' : ''}`}>
