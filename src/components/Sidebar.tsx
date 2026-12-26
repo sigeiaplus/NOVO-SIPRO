@@ -33,7 +33,7 @@ export const moduloDaView = (view: string): string => {
   ) {
     return 'modulo-alunos';
   }
-  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
+  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'pedagogico-vinculos-professores' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
     return 'modulo-pedagogico';
   }
   if (view === 'modulo-escola' || view === 'transporte-escolar' || view === 'transporte') {

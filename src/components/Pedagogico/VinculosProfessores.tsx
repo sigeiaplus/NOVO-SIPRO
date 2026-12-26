@@ -1,0 +1,830 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CalendarDays, History, Link2, Plus, Save, Search, Trash2, Undo2, X,
+} from 'lucide-react';
+import type { School } from '../../types/student';
+import {
+  encerrarVinculoProfessor, fetchVinculosProfessores, formatarDocumento,
+  salvarVinculoProfessor, vinculoProfessorVazio,
+  type OpcaoComponenteVinculo, type OpcaoProfessorVinculo,
+  type OpcaoTurmaVinculo, type VinculoProfessorTurma,
+} from '../../lib/servidoresUsuariosApi';
+import {
+  confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando,
+} from '../../lib/toastGlobal';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import {
+  EditorJustificativa, JustificativaFormatada, textoPuroJustificativa,
+} from '../ui/EditorJustificativa';
+
+interface Props {
+  activeSchool: School;
+  anoLetivoPeriodoId?: string;
+  anoLetivo?: number;
+  anoLetivoSituacao?: string;
+  onShowToast?: (m: string, tipo?: string) => void;
+}
+
+interface LinhaVinculo extends VinculoProfessorTurma {
+  chave: string;
+  remover: boolean;
+  justificativaRemocao: string;
+}
+
+const campo =
+  'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F] disabled:bg-slate-100 disabled:text-slate-500';
+const rotulo = 'mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-600';
+const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
+
+const dataBr = (iso?: string) => {
+  if (!iso) return 'sem data de término';
+  const [a, m, d] = iso.slice(0, 10).split('-');
+  return d && m && a ? `${d}/${m}/${a}` : iso;
+};
+
+const dataHoraBr = (iso?: string) => {
+  if (!iso) return '';
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return dataBr(iso);
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  }).format(data);
+};
+
+const hoje = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+}).format(new Date());
+
+const situacaoLinha = (linha: LinhaVinculo) => {
+  if (linha.remover) return 'Remover ao salvar';
+  if (!linha.id && !linha.servidorId) return 'Sem professor';
+  if (linha.situacao === 'Encerrado') return 'Encerrado';
+  const dia = hoje();
+  if (linha.dataInicio && linha.dataInicio > dia) return 'Futuro';
+  if (linha.dataFim && linha.dataFim < dia) return 'Terminado';
+  return 'Ativo';
+};
+
+const seloSituacao = (situacao: string) =>
+  situacao === 'Ativo'
+    ? 'bg-emerald-100 text-emerald-800'
+    : situacao === 'Futuro'
+      ? 'bg-sky-100 text-sky-800'
+      : situacao === 'Remover ao salvar'
+        ? 'bg-red-100 text-red-800'
+        : 'bg-slate-200 text-slate-700';
+
+let sequenciaLinha = 0;
+const novaChave = () => `linha-${Date.now()}-${++sequenciaLinha}`;
+
+export const VinculosProfessores: React.FC<Props> = ({
+  activeSchool, anoLetivoPeriodoId = '', anoLetivo, anoLetivoSituacao,
+}) => {
+  const anoEncerrado = anoLetivoSituacao === 'Encerrado';
+  const [carregando, setCarregando] = useState(true);
+  const [vinculos, setVinculos] = useState<VinculoProfessorTurma[]>([]);
+  const [turmas, setTurmas] = useState<OpcaoTurmaVinculo[]>([]);
+  const [componentes, setComponentes] = useState<OpcaoComponenteVinculo[]>([]);
+  const [professores, setProfessores] = useState<OpcaoProfessorVinculo[]>([]);
+  const [buscaTurma, setBuscaTurma] = useState('');
+  const [turmaId, setTurmaId] = useState('');
+  const [linhas, setLinhas] = useState<LinhaVinculo[]>([]);
+  const [inicial, setInicial] = useState('[]');
+  const [salvando, setSalvando] = useState(false);
+  const [removendo, setRemovendo] = useState<LinhaVinculo | null>(null);
+  const [justificativa, setJustificativa] = useState('');
+
+  const componentesDaTurma = useCallback((idTurma: string) => {
+    const vistos = new Set<string>();
+    return componentes.filter((c) => {
+      if (c.turmaId !== idTurma) return false;
+      const chave = `${c.componenteId}|${c.disciplinaId}`;
+      if (vistos.has(chave)) return false;
+      vistos.add(chave);
+      return true;
+    });
+  }, [componentes]);
+
+  const montarLinhas = useCallback((
+    idTurma: string,
+    todosVinculos: VinculoProfessorTurma[],
+    todosComponentes: OpcaoComponenteVinculo[],
+  ): LinhaVinculo[] => {
+    const turma = turmas.find((t) => t.id === idTurma);
+    const existentes = todosVinculos
+      .filter((v) => v.turmaId === idTurma)
+      .sort((a, b) => `${a.componenteNome}|${a.dataInicio}`
+        .localeCompare(`${b.componenteNome}|${b.dataInicio}`, 'pt-BR'))
+      .map((v) => ({
+        ...v, chave: v.id, remover: false, justificativaRemocao: '',
+      }));
+    const disciplinasComVinculo = new Set(
+      existentes.filter((v) => v.situacao !== 'Encerrado')
+        .map((v) => v.disciplinaId),
+    );
+    const vistos = new Set<string>();
+    const vazias = todosComponentes
+      .filter((c) => c.turmaId === idTurma)
+      .filter((c) => {
+        const chave = `${c.componenteId}|${c.disciplinaId}`;
+        if (vistos.has(chave)) return false;
+        vistos.add(chave);
+        return !disciplinasComVinculo.has(c.disciplinaId);
+      })
+      .map((c) => ({
+        ...vinculoProfessorVazio(),
+        chave: novaChave(),
+        escolaId: activeSchool.id,
+        periodoLetivoId: anoLetivoPeriodoId,
+        turmaId: idTurma,
+        turmaNome: turma?.nome ?? '',
+        componenteId: c.componenteId,
+        componenteNome: c.nome,
+        disciplinaId: c.disciplinaId,
+        remover: false,
+        justificativaRemocao: '',
+      }));
+    return [...existentes, ...vazias];
+  }, [activeSchool.id, anoLetivoPeriodoId, turmas]);
+
+  const selecionarTurma = useCallback((
+    idTurma: string,
+    todosVinculos = vinculos,
+    todosComponentes = componentes,
+  ) => {
+    const novas = montarLinhas(idTurma, todosVinculos, todosComponentes);
+    setTurmaId(idTurma);
+    setLinhas(novas);
+    setInicial(JSON.stringify(novas));
+  }, [componentes, montarLinhas, vinculos]);
+
+  const carregar = useCallback(async (manterTurmaId = '') => {
+    setCarregando(true);
+    const res = await fetchVinculosProfessores(activeSchool.id, anoLetivoPeriodoId);
+    setVinculos(res.vinculos);
+    setTurmas(res.turmas);
+    setComponentes(res.componentes);
+    setProfessores(res.professores);
+    if (res.error) mostrarToast(res.error, 'error');
+    const escolhida = res.turmas.some((t) => t.id === manterTurmaId)
+      ? manterTurmaId
+      : (res.turmas[0]?.id ?? '');
+    // Monta com os dados recém-chegados, sem depender do estado anterior.
+    const turma = res.turmas.find((t) => t.id === escolhida);
+    const existentes = res.vinculos
+      .filter((v) => v.turmaId === escolhida)
+      .sort((a, b) => `${a.componenteNome}|${a.dataInicio}`
+        .localeCompare(`${b.componenteNome}|${b.dataInicio}`, 'pt-BR'))
+      .map((v) => ({
+        ...v, chave: v.id, remover: false, justificativaRemocao: '',
+      }));
+    const disciplinasComVinculo = new Set(
+      existentes.filter((v) => v.situacao !== 'Encerrado')
+        .map((v) => v.disciplinaId),
+    );
+    const vistos = new Set<string>();
+    const vazias = res.componentes
+      .filter((c) => c.turmaId === escolhida)
+      .filter((c) => {
+        const chave = `${c.componenteId}|${c.disciplinaId}`;
+        if (vistos.has(chave)) return false;
+        vistos.add(chave);
+        return !disciplinasComVinculo.has(c.disciplinaId);
+      })
+      .map((c) => ({
+        ...vinculoProfessorVazio(),
+        chave: novaChave(),
+        escolaId: activeSchool.id,
+        periodoLetivoId: anoLetivoPeriodoId,
+        turmaId: escolhida,
+        turmaNome: turma?.nome ?? '',
+        componenteId: c.componenteId,
+        componenteNome: c.nome,
+        disciplinaId: c.disciplinaId,
+        remover: false,
+        justificativaRemocao: '',
+      }));
+    const novas = [...existentes, ...vazias];
+    setTurmaId(escolhida);
+    setLinhas(novas);
+    setInicial(JSON.stringify(novas));
+    setCarregando(false);
+  }, [activeSchool.id, anoLetivoPeriodoId]);
+
+  useEffect(() => { void carregar(); }, [carregar]);
+
+  const turmaSelecionada = turmas.find((t) => t.id === turmaId);
+  const opcoesComponentes = useMemo(
+    () => componentesDaTurma(turmaId),
+    [componentesDaTurma, turmaId],
+  );
+  const turmasFiltradas = useMemo(() => turmas.filter((t) =>
+    `${t.codigo} ${t.nome} ${t.turno} ${t.anoSerieEtapa}`
+      .toLocaleLowerCase('pt-BR')
+      .includes(buscaTurma.trim().toLocaleLowerCase('pt-BR')),
+  ), [buscaTurma, turmas]);
+
+  const alterado = JSON.stringify(linhas) !== inicial;
+  const linhasPreenchidas = linhas.filter((l) =>
+    !l.remover && l.situacao !== 'Encerrado'
+    && (l.servidorId || l.dataInicio || l.dataFim || l.id));
+  const erroValidacao = useMemo(() => {
+    for (const linha of linhasPreenchidas) {
+      if (!linha.disciplinaId || !linha.servidorId || !linha.dataInicio) {
+        return 'Complete componente, professor(a) e data de início nas linhas preenchidas.';
+      }
+      if (linha.dataFim && linha.dataFim < linha.dataInicio) {
+        return 'A data de término não pode ser antes da data de início.';
+      }
+    }
+    for (let i = 0; i < linhasPreenchidas.length; i++) {
+      for (let j = i + 1; j < linhasPreenchidas.length; j++) {
+        const a = linhasPreenchidas[i];
+        const b = linhasPreenchidas[j];
+        if (a.disciplinaId !== b.disciplinaId) continue;
+        const sobrepoe = a.dataInicio <= (b.dataFim || '9999-12-31')
+          && b.dataInicio <= (a.dataFim || '9999-12-31');
+        if (sobrepoe) {
+          return `Já existe vínculo de ${a.componenteNome} nesta turma no mesmo período. Ajuste as datas ou remova um deles com justificativa.`;
+        }
+      }
+    }
+    const semJustificativa = linhas.some((l) =>
+      l.remover && textoPuroJustificativa(l.justificativaRemocao).length < 3);
+    if (semJustificativa) return 'Remover vínculo exige justificativa.';
+    return '';
+  }, [linhas, linhasPreenchidas]);
+
+  const mudarLinha = (chave: string, patch: Partial<LinhaVinculo>) =>
+    setLinhas((atuais) => atuais.map((l) =>
+      l.chave === chave ? { ...l, ...patch } : l));
+
+  const trocarTurma = async (idTurma: string) => {
+    if (idTurma === turmaId) return;
+    if (alterado) {
+      const resposta = await confirmarAcao({
+        mensagem: 'Trocar de turma sem salvar?',
+        detalhes: ['As alterações desta lista ainda não foram salvas e serão descartadas.'],
+        rotuloConfirmar: 'Trocar sem salvar',
+        variante: 'vermelho',
+      });
+      if (!resposta.confirmado) return;
+    }
+    selecionarTurma(idTurma);
+  };
+
+  const novoVinculo = () => {
+    if (!turmaSelecionada || anoEncerrado) return;
+    setLinhas((atuais) => [...atuais, {
+      ...vinculoProfessorVazio(),
+      chave: novaChave(),
+      escolaId: activeSchool.id,
+      periodoLetivoId: anoLetivoPeriodoId,
+      turmaId,
+      turmaNome: turmaSelecionada.nome,
+      remover: false,
+      justificativaRemocao: '',
+    }]);
+  };
+
+  const pedirRemocao = (linha: LinhaVinculo) => {
+    if (anoEncerrado) return;
+    if (!linha.id) {
+      // Linha ainda não salva: só sai da lista, sem histórico.
+      setLinhas((atuais) => atuais.filter((l) => l.chave !== linha.chave));
+      return;
+    }
+    setRemovendo(linha);
+    setJustificativa(linha.justificativaRemocao || '');
+  };
+
+  const confirmarRemocao = () => {
+    if (!removendo) return;
+    if (textoPuroJustificativa(justificativa).length < 3) {
+      mostrarToast('Informe a justificativa. Sem justificativa, o vínculo não é removido.', 'warning');
+      return;
+    }
+    mudarLinha(removendo.chave, {
+      remover: true,
+      justificativaRemocao: justificativa,
+    });
+    setRemovendo(null);
+    setJustificativa('');
+  };
+
+  const salvar = async () => {
+    if (!turmaSelecionada || salvando || anoEncerrado || !alterado) return;
+    if (erroValidacao) {
+      mostrarToast(erroValidacao, 'warning');
+      return;
+    }
+    const iniciais = JSON.parse(inicial) as LinhaVinculo[];
+    const inicialPorChave = new Map(iniciais.map((l) => [l.chave, l]));
+    const removidas = linhas.filter((l) => l.remover && l.id);
+    const paraSalvar = linhasPreenchidas.filter((l) => {
+      const antes = inicialPorChave.get(l.chave);
+      return !antes || JSON.stringify({ ...l, remover: false, justificativaRemocao: '' })
+        !== JSON.stringify({ ...antes, remover: false, justificativaRemocao: '' });
+    });
+    if (!removidas.length && !paraSalvar.length) return;
+
+    const resposta = await confirmarAcao({
+      mensagem: `Salvar os vínculos de ${turmaSelecionada.nome}?`,
+      detalhes: [
+        `${paraSalvar.length} vínculo(s) para criar ou atualizar.`,
+        ...removidas.map((l) =>
+          `Remover ${l.professorNome} · ${l.componenteNome}: ${textoPuroJustificativa(l.justificativaRemocao)}`),
+        'Fora do período de início e término, a turma não aparece para o professor.',
+      ],
+      rotuloConfirmar: 'Confirmar e salvar',
+    });
+    if (!resposta.confirmado) return;
+
+    setSalvando(true);
+    iniciarProcessando();
+    const erros: string[] = [];
+    // Remover primeiro libera o componente para um vínculo substituto.
+    for (const linha of removidas) {
+      const res = await encerrarVinculoProfessor(
+        activeSchool.id, anoLetivoPeriodoId, linha.id,
+        linha.justificativaRemocao,
+      );
+      if (!res.success) {
+        erros.push(`${linha.componenteNome}: ${res.error || 'erro ao remover'}`);
+      }
+    }
+    for (const linha of paraSalvar) {
+      const res = await salvarVinculoProfessor(
+        activeSchool.id, anoLetivoPeriodoId, linha,
+      );
+      if (!res.success) {
+        erros.push(`${linha.componenteNome}: ${res.error || 'erro ao salvar'}`);
+      }
+    }
+    pararProcessando();
+    setSalvando(false);
+    if (erros.length) {
+      mostrarToast(`Parte não foi salva: ${erros.join(' · ')}`, 'error');
+    } else {
+      mostrarToast('Vínculos salvos.', 'success');
+    }
+    await carregar(turmaId);
+  };
+
+  const historico = useMemo(() => {
+    const eventos: {
+      chave: string; quando: string; titulo: string;
+      justificativa?: string; autor?: string;
+    }[] = [];
+    for (const v of vinculos.filter((item) => item.turmaId === turmaId)) {
+      if (v.criadoEm) {
+        eventos.push({
+          chave: `${v.id}-criado`,
+          quando: v.criadoEm,
+          titulo: `Vínculo criado: ${v.professorNome} · ${v.componenteNome} · ${dataBr(v.dataInicio)} até ${dataBr(v.dataFim)}`,
+        });
+      }
+      if (v.atualizadoEm && v.atualizadoEm !== v.criadoEm
+        && v.atualizadoEm !== v.encerradoEm) {
+        eventos.push({
+          chave: `${v.id}-atualizado`,
+          quando: v.atualizadoEm,
+          titulo: `Vínculo atualizado: ${v.professorNome} · ${v.componenteNome}`,
+        });
+      }
+      if (v.encerradoEm) {
+        eventos.push({
+          chave: `${v.id}-encerrado`,
+          quando: v.encerradoEm,
+          titulo: `Vínculo removido/encerrado: ${v.professorNome} · ${v.componenteNome}`,
+          justificativa: v.justificativaEncerramento,
+          autor: v.encerradoPorNome,
+        });
+      }
+    }
+    return eventos.sort((a, b) => b.quando.localeCompare(a.quando));
+  }, [turmaId, vinculos]);
+
+  if (carregando) {
+    return <CarregandoPadrao tela="Vincular Professores às Turmas" className="my-6" />;
+  }
+
+  const dadoTurma = (rotuloDado: string, valor?: string) => (
+    <div className="min-w-0">
+      <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">
+        {rotuloDado}
+      </p>
+      <p className="break-words text-sm font-extrabold text-slate-900">
+        {valor || 'Não informado'}
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4 pb-28">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-slate-900">
+            <Link2 className="h-5 w-5 shrink-0 text-[#12A437]" />
+            Vincular Professores às Turmas
+          </h1>
+          <p className="text-xs font-semibold text-slate-600">
+            Escolha a turma e associe componente, professor(a) e período
+            {anoLetivo ? ` · Ano Letivo ${anoLetivo}` : ''}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={anoEncerrado || !turmaSelecionada}
+          onClick={novoVinculo}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#12A437] px-4 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+        >
+          <Plus className="h-4 w-4" /> Novo vínculo
+        </button>
+      </div>
+
+      {anoEncerrado && (
+        <div className={`${cartao} text-sm font-bold text-slate-700`}>
+          Ano letivo encerrado: somente consulta dos vínculos.
+        </div>
+      )}
+
+      <section className={`${cartao} space-y-3`}>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1.4fr]">
+          <label className="relative block">
+            <span className={rotulo}>Pesquisar turma</span>
+            <Search className="pointer-events-none absolute bottom-3 left-3 h-4 w-4 text-slate-500" />
+            <input
+              value={buscaTurma}
+              onChange={(e) => setBuscaTurma(e.target.value)}
+              placeholder="Código, nome, etapa ou turno"
+              className={`${campo} pl-9`}
+            />
+          </label>
+          <label>
+            <span className={rotulo}>Turma</span>
+            <select
+              className={campo}
+              value={turmaId}
+              onChange={(e) => void trocarTurma(e.target.value)}
+            >
+              {turmasFiltradas.length === 0 && (
+                <option value="">Nenhuma turma encontrada</option>
+              )}
+              {turmasFiltradas.map((turma) => (
+                <option key={turma.id} value={turma.id}>
+                  {turma.codigo ? `${turma.codigo} · ` : ''}{turma.nome}
+                  {turma.turno ? ` · ${turma.turno}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {turmaSelecionada ? (
+          <div className="rounded-2xl bg-[#eef4fb] p-4">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-[#0C326F]">
+              <CalendarDays className="h-4 w-4 text-[#12A437]" />
+              Dados da turma
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {dadoTurma(
+                'Código · Nome da turma · Endereço',
+                [turmaSelecionada.codigo, turmaSelecionada.nome,
+                  turmaSelecionada.endereco].filter(Boolean).join(' · '),
+              )}
+              {dadoTurma('Tipo de turma', turmaSelecionada.tipoTurma)}
+              {dadoTurma(
+                'Ano letivo',
+                turmaSelecionada.anoLetivo
+                  || (anoLetivo ? String(anoLetivo) : ''),
+              )}
+              {dadoTurma('Tipo de ensino', turmaSelecionada.tipoEnsino)}
+              {dadoTurma('Nível de ensino', turmaSelecionada.nivel)}
+              {dadoTurma('Ano / Série / Etapa', turmaSelecionada.anoSerieEtapa)}
+              {dadoTurma('Turno', turmaSelecionada.turno)}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm font-bold text-slate-700">
+            Nenhuma turma neste ano letivo para vincular professores.
+          </p>
+        )}
+      </section>
+
+      {turmaSelecionada && (
+        <section className={`${cartao} space-y-3`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="min-w-0 flex-1 text-base font-black text-[#0C326F]">
+              Associação de professores
+            </h2>
+            <span className="text-xs font-bold text-slate-600">
+              {linhasPreenchidas.length} vínculo(s) preenchido(s)
+            </span>
+          </div>
+
+          {opcoesComponentes.length === 0 && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
+              Esta turma ainda não tem componentes do Programa Curricular para vincular.
+            </p>
+          )}
+          {professores.length === 0 && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
+              Nenhuma pessoa com cargo Professor(a) em Servidores nesta escola.
+            </p>
+          )}
+
+          <div className="hidden grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_44px] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
+            <span>Componente curricular</span>
+            <span>Professor(a)</span>
+            <span>Data de início</span>
+            <span>Data de término</span>
+            <span className="sr-only">Excluir</span>
+          </div>
+
+          <div className="space-y-3">
+            {linhas.map((linha) => {
+              const bloqueada = anoEncerrado || linha.remover
+                || linha.situacao === 'Encerrado';
+              const situacao = situacaoLinha(linha);
+              return (
+                <article
+                  key={linha.chave}
+                  className={`rounded-2xl border p-3 ${
+                    linha.remover
+                      ? 'border-red-200 bg-red-50/70'
+                      : 'border-slate-200 bg-slate-50/70'
+                  }`}
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
+                    <strong className="min-w-0 truncate text-sm text-[#0C326F]">
+                      {linha.componenteNome || 'Novo vínculo'}
+                    </strong>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${seloSituacao(situacao)}`}>
+                      {situacao}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_44px] lg:items-end">
+                    <label>
+                      <span className={`${rotulo} lg:sr-only`}>Componente curricular</span>
+                      <select
+                        className={campo}
+                        disabled={bloqueada}
+                        value={`${linha.componenteId}|${linha.disciplinaId}`}
+                        onChange={(e) => {
+                          const [componenteId, disciplinaId] = e.target.value.split('|');
+                          const componente = opcoesComponentes.find((c) =>
+                            c.componenteId === componenteId
+                            && c.disciplinaId === disciplinaId);
+                          mudarLinha(linha.chave, {
+                            componenteId: componenteId || '',
+                            disciplinaId: disciplinaId || '',
+                            componenteNome: componente?.nome ?? '',
+                          });
+                        }}
+                      >
+                        <option value="|">Selecione o componente</option>
+                        {opcoesComponentes.map((componente) => (
+                          <option
+                            key={`${componente.componenteId}|${componente.disciplinaId}`}
+                            value={`${componente.componenteId}|${componente.disciplinaId}`}
+                            disabled={!componente.disciplinaId}
+                          >
+                            {componente.nome}
+                            {componente.codigo ? ` · ${componente.codigo}` : ''}
+                            {!componente.disciplinaId ? ' · sem disciplina ligada' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      <span className={`${rotulo} lg:sr-only`}>Professor(a)</span>
+                      <select
+                        className={campo}
+                        disabled={bloqueada}
+                        value={linha.servidorId}
+                        onChange={(e) => {
+                          const professor = professores.find((p) => p.id === e.target.value);
+                          mudarLinha(linha.chave, {
+                            servidorId: e.target.value,
+                            professorNome: professor?.nome ?? '',
+                          });
+                        }}
+                      >
+                        <option value="">Selecione o professor(a)</option>
+                        {professores.map((professor) => (
+                          <option
+                            key={professor.id}
+                            value={professor.id}
+                            disabled={professor.situacao !== 'Ativo'
+                              && professor.id !== linha.servidorId}
+                          >
+                            {professor.nome} · {formatarDocumento(professor.documento)}
+                            {professor.situacao !== 'Ativo'
+                              ? ` · ${professor.situacao}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      <span className={`${rotulo} lg:sr-only`}>Data de início</span>
+                      <input
+                        className={campo}
+                        type="date"
+                        disabled={bloqueada}
+                        value={linha.dataInicio}
+                        onChange={(e) => mudarLinha(linha.chave, {
+                          dataInicio: e.target.value,
+                        })}
+                      />
+                    </label>
+                    <label>
+                      <span className={`${rotulo} lg:sr-only`}>Data de término</span>
+                      <input
+                        className={campo}
+                        type="date"
+                        disabled={bloqueada}
+                        value={linha.dataFim}
+                        min={linha.dataInicio || undefined}
+                        onChange={(e) => mudarLinha(linha.chave, {
+                          dataFim: e.target.value,
+                        })}
+                      />
+                    </label>
+
+                    <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+                      {linha.remover ? (
+                        <button
+                          type="button"
+                          title="Desfazer remoção"
+                          aria-label="Desfazer remoção"
+                          onClick={() => mudarLinha(linha.chave, {
+                            remover: false, justificativaRemocao: '',
+                          })}
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#0C326F]/25 bg-white text-[#0C326F]"
+                        >
+                          <Undo2 className="h-4 w-4" />
+                        </button>
+                      ) : linha.situacao !== 'Encerrado' ? (
+                        <button
+                          type="button"
+                          title="Excluir associação"
+                          aria-label={`Excluir associação de ${linha.componenteNome || 'componente'}`}
+                          disabled={anoEncerrado}
+                          onClick={() => pedirRemocao(linha)}
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : (
+                        <span className="inline-flex min-h-11 min-w-11 items-center justify-center text-slate-400">
+                          <Trash2 className="h-4 w-4" />
+                        </span>
+                      )}
+                      <span className={`hidden rounded-full px-2 py-0.5 text-[10px] font-black lg:inline ${seloSituacao(situacao)}`}>
+                        {situacao}
+                      </span>
+                    </div>
+                  </div>
+
+                  {linha.remover && (
+                    <div className="mt-3 rounded-xl bg-white p-3 text-xs font-semibold text-red-800">
+                      <strong>Remoção ao salvar · justificativa:</strong>{' '}
+                      <JustificativaFormatada valor={linha.justificativaRemocao} />
+                    </div>
+                  )}
+                  {linha.situacao === 'Encerrado' && linha.justificativaEncerramento && (
+                    <div className="mt-3 rounded-xl bg-white p-3 text-xs font-semibold text-slate-700">
+                      <strong>Justificativa da remoção:</strong>{' '}
+                      <JustificativaFormatada valor={linha.justificativaEncerramento} />
+                      {linha.encerradoPorNome && (
+                        <span> · {linha.encerradoPorNome}</span>
+                      )}
+                      {linha.encerradoEm && (
+                        <span> · {dataHoraBr(linha.encerradoEm)}</span>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {linhas.length === 0 && (
+            <p className="text-center text-sm font-bold text-slate-700">
+              Nenhuma associação nesta turma. Use Novo vínculo.
+            </p>
+          )}
+          <p className="text-xs font-semibold text-slate-600">
+            Depois da data de término, a turma simplesmente some para o professor.
+            Antes do início, também não aparece. Remover vínculo salvo exige justificativa.
+          </p>
+          {alterado && erroValidacao && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-800">
+              {erroValidacao}
+            </p>
+          )}
+        </section>
+      )}
+
+      {turmaSelecionada && historico.length > 0 && (
+        <section className={`${cartao} space-y-3`}>
+          <h2 className="flex items-center gap-2 text-base font-black text-[#0C326F]">
+            <History className="h-4 w-4 text-[#12A437]" />
+            Histórico de atualização
+          </h2>
+          <div className="space-y-3">
+            {historico.map((evento) => (
+              <article key={evento.chave} className="border-l-4 border-[#12A437]/50 pl-3">
+                <p className="text-sm font-extrabold text-slate-900">{evento.titulo}</p>
+                <p className="text-xs font-semibold text-slate-600">
+                  {dataHoraBr(evento.quando)}
+                  {evento.autor ? ` · ${evento.autor}` : ''}
+                </p>
+                {evento.justificativa && (
+                  <div className="mt-1 text-xs font-semibold text-slate-700">
+                    <strong>Justificativa:</strong>{' '}
+                    <JustificativaFormatada valor={evento.justificativa} />
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {turmaSelecionada && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 backdrop-blur sm:static sm:flex sm:justify-end sm:border-0 sm:bg-transparent sm:p-0">
+          <button
+            type="button"
+            disabled={!alterado || !!erroValidacao || salvando || anoEncerrado}
+            onClick={() => void salvar()}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#12A437] px-6 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+          >
+            <Save className="h-4 w-4" /> Salvar
+          </button>
+        </div>
+      )}
+
+      {removendo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3">
+          <section className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-black text-slate-900">
+                  Remover associação
+                </h2>
+                <p className="mt-1 text-sm font-semibold text-slate-700">
+                  {removendo.professorNome} · {removendo.componenteNome} ·{' '}
+                  {removendo.turmaNome}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Cancelar remoção"
+                onClick={() => setRemovendo(null)}
+                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-300 text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <label className="mt-4 block">
+              <span className={rotulo}>Justificativa obrigatória</span>
+              <EditorJustificativa
+                value={justificativa}
+                onChange={setJustificativa}
+                placeholder="Por que este vínculo será removido?"
+                ariaLabel="Justificativa para remover o vínculo"
+              />
+            </label>
+            <p className="mt-2 text-xs font-semibold text-slate-600">
+              Sem justificativa, o vínculo não é removido. Ela fica no histórico
+              com autor e data ao salvar.
+            </p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setRemovendo(null)}
+                className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-extrabold text-[#0C326F]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={textoPuroJustificativa(justificativa).length < 3}
+                onClick={confirmarRemocao}
+                className="min-h-11 rounded-xl bg-red-600 px-4 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                Remover ao salvar
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};

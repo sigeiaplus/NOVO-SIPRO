@@ -16,6 +16,7 @@ import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
 import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
 import { AnoLetivoEscolher } from './components/AnoLetivoEscolher';
 import { TurmasPedagogico } from './components/Pedagogico/TurmasPedagogico';
+import { VinculosProfessores } from './components/Pedagogico/VinculosProfessores';
 import { ServidoresMain } from './components/Secretaria/ServidoresMain';
 import { UsuariosMain } from './components/Secretaria/UsuariosMain';
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
@@ -23,6 +24,7 @@ import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
 import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
+import { RedefinirSenhaIdentidade } from './components/RedefinirSenhaIdentidade';
 import { Student, School, FormMode, SiproUser } from './types/student';
 import {
   getSupabaseClient,
@@ -87,6 +89,9 @@ const parseHashRoute = (hash: string) => {
   }
   if (clean === 'pedagogico/turmas' || clean === 'pedagogico-turmas') {
     return { view: 'pedagogico-turmas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'pedagogico/vincular-professores' || clean === 'pedagogico-vinculos-professores') {
+    return { view: 'pedagogico-vinculos-professores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'secretaria/servidores' || clean === 'secretaria-servidores') {
     return { view: 'secretaria-servidores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -165,6 +170,8 @@ const buildHashRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return `#/${view}`;
     case 'pedagogico-turmas':
       return '#/pedagogico/turmas';
+    case 'pedagogico-vinculos-professores':
+      return '#/pedagogico/vincular-professores';
     case 'secretaria-servidores':
       return '#/secretaria/servidores';
     case 'secretaria-usuarios':
@@ -228,6 +235,21 @@ export default function App() {
     pendEnc: PendenciasEncerramentoInicio | null;
   } | null>(null);
   const [handoffPendente, setHandoffPendente] = useState<boolean>(() => { try { return Boolean(new URLSearchParams(window.location.search).get('handoff')); } catch { return false; } });
+  // Link de redefinição gerado pela secretaria: tela pública de
+  // confirmação de identidade. O token sai da barra de endereço
+  // assim que a tela abre, para não ficar exposto no histórico.
+  const [tokenRedefinir] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('redefinir') ?? '';
+      if (token) {
+        params.delete('redefinir');
+        const resto = params.toString();
+        window.history.replaceState(null, '', window.location.pathname + (resto ? `?${resto}` : ''));
+      }
+      return token;
+    } catch { return ''; }
+  });
   const [viewLoading, setViewLoading] = useState<boolean>(false);
   // Endereço do SIREDE sempre abre a landing; sistema só depois do login
   // (que cai no Início). Rota interna com hash/recarregar mantém a tela.
@@ -718,6 +740,10 @@ export default function App() {
     document.title = currentUser ? `${getPageTitle()} | SIREDE` : 'SIREDE | SIGEIA+';
   }, [currentView, isFormOpen, formMode, currentUser]);
 
+  if (tokenRedefinir) {
+    return <RedefinirSenhaIdentidade token={tokenRedefinir} />;
+  }
+
   if (!currentUser && handoffPendente) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] font-sans antialiased">
@@ -862,6 +888,14 @@ export default function App() {
             />
           ) : currentView === 'pedagogico-turmas' ? (
             <TurmasPedagogico
+              activeSchool={activeSchool}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
+              anoLetivo={anoLetivoAtual?.ano}
+              anoLetivoSituacao={anoLetivoAtual?.situacao}
+              onShowToast={showToast}
+            />
+          ) : currentView === 'pedagogico-vinculos-professores' ? (
+            <VinculosProfessores
               activeSchool={activeSchool}
               anoLetivoPeriodoId={anoLetivoPeriodoId}
               anoLetivo={anoLetivoAtual?.ano}

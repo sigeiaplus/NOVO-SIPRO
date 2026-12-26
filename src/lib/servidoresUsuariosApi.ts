@@ -250,3 +250,113 @@ export async function gerarLinkRedefinicao(escolaId: string, usuarioId: string) 
     mensagem: (data?.mensagem ?? '') as string,
   };
 }
+
+// --- Vincular Professores às Turmas ---
+// Professor é a pessoa de Servidores com cargo Professor(a). O
+// histórico com início/fim fica no servidor; fora do período a
+// turma deixa de aparecer/operar para ele, sem apagar o vínculo.
+
+export interface VinculoProfessorTurma {
+  id: string;
+  escolaId: string;
+  periodoLetivoId: string;
+  turmaId: string;
+  turmaNome: string;
+  turmaDisciplinaId: string;
+  componenteId: string;
+  componenteNome: string;
+  disciplinaId: string;
+  servidorId: string;
+  professorNome: string;
+  dataInicio: string;
+  dataFim: string;
+  situacao: 'Ativo' | 'Futuro' | 'Terminado' | 'Encerrado';
+  criadoEm: string;
+  atualizadoEm: string;
+  encerradoEm: string;
+  justificativaEncerramento: string;
+  encerradoPorNome: string;
+}
+
+export interface OpcaoTurmaVinculo {
+  id: string;
+  codigo: string;
+  nome: string;
+  endereco: string;
+  tipoTurma: string;
+  anoLetivo: string;
+  tipoEnsino: string;
+  nivel: string;
+  anoSerieEtapa: string;
+  turno: string;
+  programaCurricularId: string;
+}
+
+export interface OpcaoComponenteVinculo {
+  turmaId: string;
+  componenteId: string;
+  disciplinaId: string;
+  nome: string;
+  codigo: string;
+}
+
+export interface OpcaoProfessorVinculo {
+  id: string;
+  nome: string;
+  situacao: string;
+  documento: string;
+}
+
+export function vinculoProfessorVazio(): VinculoProfessorTurma {
+  return {
+    id: '', escolaId: '', periodoLetivoId: '', turmaId: '', turmaNome: '',
+    turmaDisciplinaId: '', componenteId: '', componenteNome: '',
+    disciplinaId: '', servidorId: '', professorNome: '',
+    dataInicio: '', dataFim: '', situacao: 'Ativo',
+    criadoEm: '', atualizadoEm: '', encerradoEm: '',
+    justificativaEncerramento: '', encerradoPorNome: '',
+  };
+}
+
+export async function fetchVinculosProfessores(
+  escolaId: string,
+  periodoLetivoId: string,
+) {
+  const { data, error } = await chamarFuncao({
+    acao: 'listar_vinculos_professores', escolaId, periodoLetivoId,
+  });
+  return {
+    vinculos: (data?.vinculos ?? []) as VinculoProfessorTurma[],
+    turmas: (data?.turmas ?? []) as OpcaoTurmaVinculo[],
+    componentes: (data?.componentes ?? []) as OpcaoComponenteVinculo[],
+    professores: (data?.professores ?? []) as OpcaoProfessorVinculo[],
+    anoEncerrado: Boolean(data?.anoEncerrado),
+    error: error && /migration/i.test(error)
+      ? 'Vínculos de professores ainda dependem da migration aprovada. Nada foi salvo pela metade.'
+      : error,
+  };
+}
+
+export async function salvarVinculoProfessor(
+  escolaId: string,
+  periodoLetivoId: string,
+  vinculo: VinculoProfessorTurma,
+) {
+  const { data, error } = await chamarFuncao({
+    acao: 'salvar_vinculo_professor', escolaId, periodoLetivoId, vinculo,
+  });
+  return { success: !error, error, vinculo: data?.vinculo ?? null };
+}
+
+export async function encerrarVinculoProfessor(
+  escolaId: string,
+  periodoLetivoId: string,
+  vinculoId: string,
+  justificativa: string,
+) {
+  const { error } = await chamarFuncao({
+    acao: 'encerrar_vinculo_professor', escolaId, periodoLetivoId, vinculoId,
+    justificativa,
+  });
+  return { success: !error, error };
+}

@@ -6,7 +6,7 @@ import {
 import { School as Escola } from '../../types/student';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
-  encerrarAnoLetivo, fetchStatusAnoLetivo, PendenciaAnoLetivo, PeriodoAnoLetivo, StatusAnoLetivo,
+  encerrarAnoLetivo, fecharAnoLetivoNovamente, fetchStatusAnoLetivo, reabrirAnoLetivoTemporariamente, PendenciaAnoLetivo, PeriodoAnoLetivo, StatusAnoLetivo,
 } from '../../lib/anoLetivoApi';
 import { guardarContextoPendenciaEncerramentoGeral } from '../../lib/contextoPendenciaEncerramentoGeral';
 import { confirmarAcao, iniciarProcessando, mostrarToast } from '../../lib/toastGlobal';
@@ -30,6 +30,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
   const [periodoId, setPeriodoId] = useState(anoLetivoPeriodoId || '');
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [justificativaReabertura, setJustificativaReabertura] = useState('');
 
   const carregar = useCallback(async (periodo?: string, forcar = false) => {
     if (!activeSchool?.id) return;
@@ -83,6 +84,54 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       'success',
       'Sucesso',
     );
+  };
+
+  const reabrir = async () => {
+    if (!activeSchool?.id || !status?.periodo || justificativaReabertura.trim().length < 3) return;
+    const resposta = await confirmarAcao({
+      titulo: 'Reabrir temporariamente?',
+      mensagem: `Reabrir ${status.periodo.nome} só para corrigir?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Reabrir temporariamente',
+      detalhes: [
+        `Justificativa: ${justificativaReabertura.trim()}`,
+        'O encerramento original não é apagado. A edição fica liberada só neste ano, até fechar novamente.',
+      ],
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
+    const res = await reabrirAnoLetivoTemporariamente(
+      activeSchool.id, status.periodo.id, justificativaReabertura.trim());
+    if (res.error || !res.data) {
+      mostrarToast(res.error || 'Não foi possível reabrir agora.', 'error', 'Erro');
+      return;
+    }
+    setStatus(res.data);
+    setJustificativaReabertura('');
+    window.dispatchEvent(new CustomEvent('sirede:ano-letivo-encerrado'));
+    mostrarToast('Ano temporariamente aberto para correção.', 'success', 'Sucesso');
+  };
+
+  const fecharNovamente = async () => {
+    if (!activeSchool?.id || !status?.periodo) return;
+    const resposta = await confirmarAcao({
+      titulo: 'Fechar novamente?',
+      mensagem: `Fechar ${status.periodo.nome} e voltar a somente consulta?`,
+      variante: 'vermelho',
+      rotuloConfirmar: 'Fechar novamente',
+      detalhes: ['Quem abriu, quando e a justificativa ficam no histórico.'],
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
+    const res = await fecharAnoLetivoNovamente(activeSchool.id, status.periodo.id);
+    if (res.error || !res.data) {
+      mostrarToast(res.error || 'Não foi possível fechar novamente.', 'error', 'Erro');
+      await carregar(status.periodo.id, true);
+      return;
+    }
+    setStatus(res.data);
+    window.dispatchEvent(new CustomEvent('sirede:ano-letivo-encerrado'));
+    mostrarToast('Ano fechado novamente. Voltou a somente consulta.', 'success', 'Sucesso');
   };
 
   const resolverPendencia = (pendencia: PendenciaAnoLetivo) => {
@@ -238,12 +287,13 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                 </option>
               )}
               {periodos.map((p) => {
-                const encerrado = (status?.encerrados ?? []).some(
+                const registro = (status?.encerrados ?? []).find(
                   (e) => String(e.periodo_letivo_id) === String(p.id));
+                const encerrado = !!registro && !registro.temporariamente_aberto;
                 return (
                   <option key={p.id} value={p.id}>
                     {p.ano_letivo ?? p.ano_administrativo} — {p.nome} · {dataBr(p.data_inicial)} a {dataBr(p.data_final)}
-                    {' · '}{encerrado ? 'Encerrado' : (p.situacao || 'Ativo')}
+                    {' · '}{registro?.temporariamente_aberto ? 'Temporariamente aberto' : encerrado ? 'Encerrado' : (p.situacao || 'Ativo')}
                   </option>
                 );
               })}
@@ -258,7 +308,9 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                   : 'bg-amber-50 text-amber-800'
             }`}>
               {status.encerrado ? <Lock className="h-3.5 w-3.5" /> : <GraduationCap className="h-3.5 w-3.5" />}
-              {status.encerrado
+              {status.temporariamente_aberto
+                ? 'Temporariamente aberto para correção'
+                : status.encerrado
                 ? `Encerrado em ${dataBr(status.encerrado_em)} · somente consulta`
                 : status.pode_encerrar
                   ? 'Pronto para encerrar'
@@ -271,6 +323,76 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       {erro && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm font-bold text-red-800">
           {erro}
+        </div>
+      )}
+
+      {status?.periodo && (status.encerrado || status.temporariamente_aberto ||
+        (status.historico_reaberturas?.length ?? 0) > 0) && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 space-y-4">
+          <div>
+            <h3 className="text-base font-black text-[#0C326F]">
+              {status.temporariamente_aberto
+                ? 'Temporariamente aberto para correção'
+                : 'Reabrir temporariamente'}
+            </h3>
+            <p className="text-xs font-semibold text-slate-600 mt-1">
+              {status.temporariamente_aberto
+                ? `Aberto por ${status.reabertura_atual?.aberto_por_nome || 'usuário'} em ${dataBr(status.reabertura_atual?.aberto_em)}. Edição liberada só neste ano até fechar novamente.`
+                : 'Remove o encerramento só por um período, para corrigir. O encerramento original e os dados não são apagados.'}
+            </p>
+          </div>
+          {status.encerrado && (
+            <div className="space-y-2">
+              <label className="block text-xs font-black text-slate-700">
+                Justificativa obrigatória
+                <textarea
+                  value={justificativaReabertura}
+                  onChange={(e) => setJustificativaReabertura(e.target.value)}
+                  rows={3}
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-[#12A437]"
+                  placeholder="Por que precisa corrigir este ano?"
+                />
+              </label>
+              <button
+                type="button" onClick={reabrir}
+                disabled={justificativaReabertura.trim().length < 3 || loading}
+                className="min-h-11 rounded-xl bg-[#0C326F] px-5 py-3 text-sm font-black text-white enabled:cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                Reabrir temporariamente
+              </button>
+            </div>
+          )}
+          {status.temporariamente_aberto && (
+            <button
+              type="button" onClick={fecharNovamente}
+              disabled={!status.pode_fechar_novamente || loading || status.pendencias.length > 0}
+              className="min-h-11 rounded-xl bg-[#12A437] px-5 py-3 text-sm font-black text-white enabled:cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              Fechar novamente
+            </button>
+          )}
+          {status.temporariamente_aberto && !status.pode_fechar_novamente && (
+            <p className="text-xs font-bold text-amber-800">
+              Só quem reabriu pode fechar novamente. Em emergência, admin ou diretor também pode.
+            </p>
+          )}
+          {(status.historico_reaberturas?.length ?? 0) > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-black uppercase tracking-wider text-slate-600">
+                Histórico de reaberturas
+              </p>
+              {status.historico_reaberturas!.map((r) => (
+                <div key={r.id} className="rounded-xl bg-white p-3 text-xs font-semibold text-slate-700">
+                  <p><strong>Aberto</strong> por {r.aberto_por_nome || 'usuário'} ({r.aberto_por_papel || 'papel'}) em {dataBr(r.aberto_em)} — {r.justificativa}</p>
+                  <p className="mt-1">
+                    {r.fechado_em
+                      ? <><strong>Fechado</strong> por {r.fechado_por_nome || 'usuário'} ({r.fechado_por_papel || 'papel'}) em {dataBr(r.fechado_em)}.</>
+                      : <strong>Ainda aberto.</strong>}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -381,7 +503,9 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
             <div className="mt-4 flex items-start gap-3 rounded-2xl bg-green-50 p-4 text-sm font-bold text-[#0e8a2e]">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
               <span>
-                {status.encerrado
+                {status.temporariamente_aberto
+                  ? 'OK. Sem pendências. Já pode fechar novamente.'
+                  : status.encerrado
                   ? 'OK. Ano letivo encerrado. Este ano está somente consulta.'
                   : 'OK. Tudo fechado e sem pendências. O botão de encerrar está liberado.'}
               </span>
@@ -395,12 +519,13 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
               </p>
               <button
                 type="button"
-                onClick={encerrar}
-                disabled={!status.pode_encerrar || loading}
+                onClick={status.temporariamente_aberto ? fecharNovamente : encerrar}
+                disabled={loading || (status.temporariamente_aberto
+                  ? !status.pode_fechar_novamente : !status.pode_encerrar)}
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 py-3 text-sm font-black text-white transition-all enabled:cursor-pointer enabled:hover:bg-[#0e8a2e] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
               >
                 <Lock className="h-4 w-4" />
-                {status.encerrado ? 'Ano letivo encerrado' : 'Encerrar ano letivo'}
+                {status.temporariamente_aberto ? 'Fechar novamente' : status.encerrado ? 'Ano letivo encerrado' : 'Encerrar ano letivo'}
               </button>
             </div>
           </div>

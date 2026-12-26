@@ -121,7 +121,11 @@ export const UsuariosMain: React.FC<Props> = ({ activeSchool }) => {
   const gerarLink = async (usuario: UsuarioAcesso) => {
     const resposta = await confirmarAcao({
       mensagem: `Gerar link de redefinição de senha para ${usuario.nome}?`,
-      detalhes: ['O link será copiado numa mensagem pronta para você analisar e enviar.'],
+      detalhes: [
+        'O link será copiado numa mensagem pronta para você analisar e enviar.',
+        'Vale por 30 minutos, uma única vez. Ao abrir, a pessoa confirma CPF, nome, nascimento e perguntas censuradas antes de criar a nova senha.',
+        'Gerar um link novo bloqueia o anterior.',
+      ],
       rotuloConfirmar: 'Gerar link',
     });
     if (!resposta.confirmado) return;

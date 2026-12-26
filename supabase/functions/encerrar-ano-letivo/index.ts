@@ -509,16 +509,16 @@ Deno.serve(async (req) => {
   const acao = String(body?.acao ?? "status");
   let periodoId = String(body?.periodo_letivo_id ?? "");
   if (!escolaId) return json({ erro: "escola é obrigatória" }, 400);
-  if (!["status", "situacao", "encerrar"].includes(acao)) {
+  if (!["status", "situacao", "encerrar", "reabrir_temporariamente", "fechar_novamente"].includes(acao)) {
     return json({ erro: "ação inválida" }, 400);
   }
 
   // Vínculos: fonte nova perfil_usuario + perfil; reserva antiga
   // perfis_usuarios só sem vínculo novo, sem misturar as fontes.
-  let perfis: { papel: string; escola_id: string | null }[] = [];
+  let perfis: { papel: string; escola_id: string | null; user_id?: string | null }[] = [];
   const { data: vinculos, error: errVinculos } = await admin
     .from("perfil_usuario")
-    .select("escola_id,perfil(nivel_acesso,ativo)")
+    .select("user_id,escola_id,perfil(nivel_acesso,ativo)")
     .eq("auth_uid", user.id)
     .eq("ativo", true);
   if (errVinculos) {
@@ -529,6 +529,7 @@ Deno.serve(async (req) => {
     .map((v: any) => ({
       papel: String(v.perfil?.nivel_acesso ?? "").toLowerCase(),
       escola_id: v.escola_id,
+      user_id: v.user_id ?? null,
     }));
   if (!perfis.length) {
     const { data: antigos, error: errAntigos } = await admin
@@ -552,28 +553,49 @@ Deno.serve(async (req) => {
     return json({ erro: "Usuário sem acesso autorizado ao SIREDE nesta escola." }, 403);
   }
 
-  const [periodosRes, encerradosRes, bloqueadoRes] = await Promise.all([
+  const papelAtual = perfis.find((p) => PAPEIS.includes(p.papel) &&
+    (String(p.escola_id ?? "") === escolaId || (p.papel === "admin" && !p.escola_id)))?.papel ?? "";
+  const userIds = [...new Set(perfis.map((p) => p.user_id).filter(Boolean))];
+  const { data: usuariosNome } = userIds.length
+    ? await admin.from("users").select("id,nome").in("id", userIds)
+    : { data: [] as any[] };
+  const nomeAtual = String(usuariosNome?.[0]?.nome ??
+    user.user_metadata?.nome ?? user.user_metadata?.name ?? "").trim() || null;
+
+  const [periodosRes, encerradosRes, bloqueadoRes, reaberturasRes] = await Promise.all([
     admin.from("periodos_letivos")
       .select("id,nome,ano_administrativo,data_inicial,data_final,situacao")
       .eq("escola_id", escolaId)
       .order("ano_administrativo", { ascending: false }),
     admin.from("anos_letivos_encerrados")
-      .select("periodo_letivo_id,ano_letivo,encerrado_em")
+      .select("id,periodo_letivo_id,ano_letivo,encerrado_em")
       .eq("escola_id", escolaId)
       .order("ano_letivo", { ascending: false }),
     admin.rpc("ano_bloqueado_escola", { p_escola_id: escolaId }),
+    admin.from("reaberturas_ano_letivo")
+      .select("*").eq("escola_id", escolaId)
+      .order("aberto_em", { ascending: false }),
   ]);
-  if (periodosRes.error || encerradosRes.error || bloqueadoRes.error) {
-    const causa = periodosRes.error ?? encerradosRes.error ?? bloqueadoRes.error;
+  if (periodosRes.error || encerradosRes.error || bloqueadoRes.error || reaberturasRes.error) {
+    const causa = periodosRes.error ?? encerradosRes.error ?? bloqueadoRes.error ?? reaberturasRes.error;
     return json({ erro: `Não foi possível conferir o ano letivo: ${motivoErro(causa)}` }, 500);
   }
-  const encerrados = encerradosRes.data ?? [];
-  const encerradosIds = new Set(encerrados.map((e: any) => String(e.periodo_letivo_id)));
+  const reaberturas = reaberturasRes.data ?? [];
+  const reaberturaAbertaPorPeriodo = new Map(
+    reaberturas.filter((r: any) => !r.fechado_em)
+      .map((r: any) => [String(r.periodo_letivo_id), r]));
+  const encerrados = (encerradosRes.data ?? []).map((e: any) => ({
+    ...e,
+    temporariamente_aberto: reaberturaAbertaPorPeriodo.has(String(e.periodo_letivo_id)),
+  }));
+  const encerradosIds = new Set(encerrados
+    .filter((e: any) => !e.temporariamente_aberto)
+    .map((e: any) => String(e.periodo_letivo_id)));
   // Um só ano: ano_letivo é o ano do período; encerrado mostra Encerrado.
   const periodos = (periodosRes.data ?? []).map((p: any) => ({
     ...p,
     ano_letivo: p.ano_administrativo,
-    situacao: encerradosIds.has(String(p.id)) ? "Encerrado" : p.situacao,
+    situacao: reaberturaAbertaPorPeriodo.has(String(p.id)) ? "Temporariamente aberto" : encerradosIds.has(String(p.id)) ? "Encerrado" : p.situacao,
   }));
   const situacao = {
     periodos,
@@ -612,6 +634,41 @@ Deno.serve(async (req) => {
 
   const registroEncerrado = encerrados.find(
     (e: any) => String(e.periodo_letivo_id) === periodoId);
+  let reaberturaAtual = reaberturaAbertaPorPeriodo.get(periodoId) ?? null;
+  const historicoReaberturas = reaberturas
+    .filter((r: any) => String(r.periodo_letivo_id) === periodoId);
+
+  if (acao === "reabrir_temporariamente") {
+    const justificativa = String(body?.justificativa ?? "").trim();
+    if (!registroEncerrado) return json({ erro: "Este ano letivo não está encerrado." }, 409);
+    if (reaberturaAtual) return json({ erro: "Este ano já está temporariamente aberto." }, 409);
+    if (justificativa.length < 3) {
+      return json({ erro: "Informe a justificativa para reabrir temporariamente." }, 400);
+    }
+    const { data: nova, error } = await admin.from("reaberturas_ano_letivo")
+      .insert({
+        escola_id: escolaId,
+        periodo_letivo_id: periodoId,
+        ano_letivo: periodo.ano_administrativo,
+        encerramento_id: registroEncerrado.id,
+        justificativa,
+        aberto_por_auth_uid: user.id,
+        aberto_por_nome: nomeAtual,
+        aberto_por_papel: papelAtual,
+      }).select("*").single();
+    if (error) return json({ erro: `Não foi possível reabrir: ${motivoErro(error)}` }, 409);
+    const { error: erroSituacao } = await admin.from("periodos_letivos")
+      .update({ situacao: "Temporariamente aberto" })
+      .eq("id", periodoId).eq("escola_id", escolaId);
+    if (erroSituacao) {
+      await admin.from("reaberturas_ano_letivo").delete().eq("id", nova.id);
+      return json({ erro: `Não foi possível reabrir: ${motivoErro(erroSituacao)}` }, 409);
+    }
+    reaberturaAtual = nova;
+    historicoReaberturas.unshift(nova);
+    periodo.situacao = "Temporariamente aberto";
+    registroEncerrado.temporariamente_aberto = true;
+  }
   let conferencia;
   try {
     conferencia = await conferirPendencias(admin, escolaId, periodo);
@@ -629,9 +686,12 @@ Deno.serve(async (req) => {
       },
     }, 500);
   }
-  const encerrado = !!registroEncerrado;
+  const encerrado = !!registroEncerrado && !reaberturaAtual;
   const pendencias = encerrado ? [] : conferencia.pendencias;
-  const podeEncerrar = !encerrado && pendencias.length === 0;
+  const podeEncerrar = !registroEncerrado && pendencias.length === 0;
+  const podeFecharNovamente = !!reaberturaAtual &&
+    (String(reaberturaAtual.aberto_por_auth_uid) === user.id ||
+     ["admin", "diretor"].includes(papelAtual));
   const status = {
     periodo: {
       id: periodo.id, nome: periodo.nome, ano: periodo.ano_administrativo,
@@ -641,10 +701,55 @@ Deno.serve(async (req) => {
     },
     encerrado,
     encerrado_em: registroEncerrado?.encerrado_em ?? null,
+    temporariamente_aberto: !!reaberturaAtual,
+    reabertura_atual: reaberturaAtual,
+    historico_reaberturas: historicoReaberturas,
+    pode_fechar_novamente: podeFecharNovamente,
     pode_encerrar: podeEncerrar,
     pendencias,
     resumo: { ...conferencia.resumo, pendencias_total: pendencias.length },
   };
+
+  if (acao === "fechar_novamente") {
+    if (!reaberturaAtual) return json({ erro: "Este ano não está temporariamente aberto." }, 409);
+    if (!podeFecharNovamente) {
+      return json({ erro: "Só quem reabriu, admin ou diretor pode fechar novamente." }, 403);
+    }
+    if (pendencias.length) {
+      return json({
+        erro: `Ainda há ${pendencias.length} pendência(s). Resolva todas antes de fechar novamente.`,
+        pendencias, resumo: status.resumo,
+      }, 409);
+    }
+    const fechadoEm = new Date().toISOString();
+    const { data: fechada, error } = await admin.from("reaberturas_ano_letivo")
+      .update({
+        fechado_por_auth_uid: user.id,
+        fechado_por_nome: nomeAtual,
+        fechado_por_papel: papelAtual,
+        fechado_em: fechadoEm,
+      }).eq("id", reaberturaAtual.id).is("fechado_em", null)
+      .select("*").single();
+    if (error) return json({ erro: `Não foi possível fechar novamente: ${motivoErro(error)}` }, 409);
+    const { error: erroSituacao } = await admin.from("periodos_letivos")
+      .update({ situacao: "Encerrado" })
+      .eq("id", periodoId).eq("escola_id", escolaId);
+    if (erroSituacao) return json({ erro: `Não foi possível fechar novamente: ${motivoErro(erroSituacao)}` }, 409);
+    const historico = historicoReaberturas.map((r: any) =>
+      r.id === fechada.id ? fechada : r);
+    return json({
+      ok: true, ...situacao, ...status,
+      periodo: { ...status.periodo, situacao: "Encerrado" },
+      encerrado: true,
+      temporariamente_aberto: false,
+      reabertura_atual: null,
+      historico_reaberturas: historico,
+      pode_fechar_novamente: false,
+      pode_encerrar: false,
+      pendencias: [],
+      resumo: { ...status.resumo, pendencias_total: 0 },
+    });
+  }
 
   if (acao === "encerrar") {
     if (encerrado) {

@@ -35,7 +35,7 @@ export interface PeriodoAnoLetivo {
 
 export interface StatusAnoLetivo {
   periodos: PeriodoAnoLetivo[];
-  encerrados: { periodo_letivo_id: string; ano_letivo: number; encerrado_em: string }[];
+  encerrados: { periodo_letivo_id: string; ano_letivo: number; encerrado_em: string; temporariamente_aberto?: boolean }[];
   ano_bloqueado: number | null;
   periodo: {
     id: string; nome: string; ano: number; ano_letivo?: number;
@@ -43,6 +43,10 @@ export interface StatusAnoLetivo {
   } | null;
   encerrado: boolean;
   encerrado_em: string | null;
+  temporariamente_aberto?: boolean;
+  reabertura_atual?: ReaberturaAnoLetivo | null;
+  historico_reaberturas?: ReaberturaAnoLetivo[];
+  pode_fechar_novamente?: boolean;
   pode_encerrar: boolean;
   pendencias: PendenciaAnoLetivo[];
   resumo: {
@@ -58,6 +62,17 @@ export interface StatusAnoLetivo {
   };
   divisoes_fechadas_agora?: number;
   ja_encerrado?: boolean;
+}
+
+export interface ReaberturaAnoLetivo {
+  id: string;
+  justificativa: string;
+  aberto_por_nome: string | null;
+  aberto_por_papel: string | null;
+  aberto_em: string;
+  fechado_por_nome: string | null;
+  fechado_por_papel: string | null;
+  fechado_em: string | null;
 }
 
 async function chamar(body: Record<string, unknown>): Promise<{ data: StatusAnoLetivo | null; error: string | null }> {
@@ -116,6 +131,25 @@ export async function encerrarAnoLetivo(escolaId: string, periodoId: string) {
   return res;
 }
 
+export async function reabrirAnoLetivoTemporariamente(
+  escolaId: string, periodoId: string, justificativa: string,
+) {
+  const res = await chamar({
+    acao: 'reabrir_temporariamente', escola_id: escolaId,
+    periodo_letivo_id: periodoId, justificativa,
+  });
+  cacheStatus.clear(); cacheSituacao.clear();
+  return res;
+}
+
+export async function fecharAnoLetivoNovamente(escolaId: string, periodoId: string) {
+  const res = await chamar({
+    acao: 'fechar_novamente', escola_id: escolaId, periodo_letivo_id: periodoId,
+  });
+  cacheStatus.clear(); cacheSituacao.clear();
+  return res;
+}
+
 /** Situação para a trava de somente consulta do App. Erro não trava a tela. */
 const cacheSituacao = new Map<string, { em: number; ano: number | null }>();
 export async function fetchAnoBloqueado(escolaId: string): Promise<number | null> {
@@ -137,13 +171,18 @@ export async function fetchAnosLetivos(escolaId: string): Promise<{
 }> {
   const res = await chamar({ acao: 'situacao', escola_id: escolaId });
   const encerrados = res.data?.encerrados ?? [];
-  const encerradosIds = new Set(encerrados.map((e) => String(e.periodo_letivo_id)));
+  const encerradosIds = new Set(encerrados
+    .filter((e) => !e.temporariamente_aberto)
+    .map((e) => String(e.periodo_letivo_id)));
+  const abertosIds = new Set(encerrados
+    .filter((e) => e.temporariamente_aberto)
+    .map((e) => String(e.periodo_letivo_id)));
   const periodos = (res.data?.periodos ?? []).map((p) => ({
     ...p,
     ano_letivo: Number(p.ano_letivo ?? p.ano_administrativo),
     // Encerrado é a situação do ano depois do encerramento geral,
     // mesmo se a coluna antiga ainda disser Ativo.
-    situacao: encerradosIds.has(String(p.id)) ? 'Encerrado' : p.situacao,
+    situacao: abertosIds.has(String(p.id)) ? 'Temporariamente aberto' : encerradosIds.has(String(p.id)) ? 'Encerrado' : p.situacao,
   }));
   return {
     periodos,

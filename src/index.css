@@ -1283,3 +1283,25 @@ a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
     width: 4.1rem !important; min-width: 4.1rem;
   }
 }
+
+/* Ícone dentro do campo nunca cobre texto/placeholder (Henrique,
+   2026-12-26): espaçamento esquerdo consistente em todo o sistema,
+   mesmo com o padrão global de campos e em mobile/zoom. */
+.relative:has(> svg.absolute) > input,
+.relative > input.pl-8,
+.relative > input.pl-9,
+.relative > input.pl-10,
+.relative > input.pl-11 {
+  padding-left: 2.75rem !important;
+}
+.relative > svg.absolute {
+  left: 0.9rem !important;
+  width: 1rem !important;
+  height: 1rem !important;
+  pointer-events: none;
+  z-index: 1;
+}
+.relative:not(:has(> span)) > svg.absolute {
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+}
