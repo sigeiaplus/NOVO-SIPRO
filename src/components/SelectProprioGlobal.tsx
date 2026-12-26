@@ -27,11 +27,13 @@ import { useEffect } from 'react';
  */
 export function SelectProprioGlobal() {
   useEffect(() => {
-    let aberto: { wrap: HTMLElement; lista: HTMLElement; botao: HTMLButtonElement } | null = null;
+    let aberto: { wrap: HTMLElement; lista: HTMLElement; botao: HTMLButtonElement; fundo?: HTMLElement } | null = null;
+    const ehMobile = () => window.innerWidth <= 640;
 
     const fechar = () => {
       if (!aberto) return;
       aberto.lista.remove();
+      aberto.fundo?.remove();
       aberto.botao.setAttribute('aria-expanded', 'false');
       aberto = null;
     };
@@ -152,9 +154,21 @@ export function SelectProprioGlobal() {
         lista.appendChild(busca);
       }
       lista.appendChild(itensWrap);
+      // Mobile: card inferior (bottom sheet) com fundo — não some ao
+      // rolar, abrir teclado ou redimensionar; só fecha tocando fora,
+      // no fundo, Esc ou escolhendo.
+      let fundo: HTMLElement | undefined;
+      if (ehMobile()) {
+        lista.classList.add('sirede-select-lista-mobile');
+        fundo = document.createElement('div');
+        fundo.className = 'sirede-seletor-fundo';
+        fundo.addEventListener('click', fechar);
+        document.body.appendChild(fundo);
+      }
       document.body.appendChild(lista);
 
-      // Posição: cabe na tela, abre para cima perto do fim, rolagem dentro.
+      // Posição desktop: cabe na tela, abre para cima perto do fim.
+      if (!ehMobile()) {
       const r = botao.getBoundingClientRect();
       const largura = Math.min(r.width, window.innerWidth - 16);
       lista.style.width = `${largura}px`;
@@ -168,16 +182,20 @@ export function SelectProprioGlobal() {
         lista.style.top = `${r.bottom + 6}px`;
         lista.style.maxHeight = `${Math.max(140, Math.min(340, abaixo))}px`;
       }
+      }
       botao.setAttribute('aria-expanded', 'true');
-      aberto = { wrap, lista, botao };
+      aberto = { wrap, lista, botao, fundo };
 
       const ativo = itensWrap.querySelector<HTMLButtonElement>('.sirede-select-item-ativo');
       if (ativo) {
         itensWrap.scrollTop = Math.max(0, ativo.offsetTop - itensWrap.clientHeight / 2);
       }
-      if (busca) busca.focus({ preventScroll: true });
-      else (ativo || itensWrap.querySelector<HTMLButtonElement>('.sirede-select-item:not(:disabled)'))
-        ?.focus({ preventScroll: true });
+      // Mobile não foca busca/item: o teclado/rolagem fazia a lista sumir.
+      if (!ehMobile()) {
+        if (busca) busca.focus({ preventScroll: true });
+        else (ativo || itensWrap.querySelector<HTMLButtonElement>('.sirede-select-item:not(:disabled)'))
+          ?.focus({ preventScroll: true });
+      }
     };
 
     const melhorar = (sel: HTMLSelectElement) => {
@@ -279,7 +297,8 @@ export function SelectProprioGlobal() {
       else if (e.key === 'Enter' && atual < 0 && itens.length === 1) { e.preventDefault(); itens[0].click(); }
     };
     const aoRolar = (e: Event) => {
-      // Rolar dentro da própria lista não fecha; rolar a página fecha.
+      // Mobile: card inferior fixo, rolar/redimensionar nunca fecha.
+      if (ehMobile()) return;
       if (aberto && e.target instanceof Node && aberto.lista.contains(e.target)) return;
       fechar();
     };

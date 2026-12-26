@@ -873,8 +873,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
             ) : (
               <div className="space-y-2">
                 {form.mesmoHorario ? (
-                  <div className="grid grid-cols-[1fr_auto_auto_auto] items-end gap-2">
-                    <span className="pb-3 text-xs font-extrabold text-slate-700">
+                  <div className="grid grid-cols-2 items-end gap-2 rounded-xl border border-slate-100 p-2 sm:grid-cols-[1fr_auto_auto_auto] sm:border-0 sm:p-0">
+                    <span className="col-span-2 pb-1 text-xs font-extrabold text-slate-700 sm:col-span-1 sm:pb-3">
                       {form.diasSemana.map((dia) => DIAS[dia]).join(' · ')}
                     </span>
                     <label><span className={rotulo}>Início</span>
@@ -886,7 +886,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                     <span className="pb-3 text-xs font-black text-[#0C326F]">
                       {horas(minutosDia(form.horarios[0]))} por dia
                     </span>
-                    <span className="pb-3 text-xs font-extrabold text-slate-700">Intervalo</span>
+                    <span className="col-span-2 pb-1 text-xs font-extrabold text-slate-700 sm:col-span-1 sm:pb-3">Intervalo</span>
                     <label><span className={rotulo}>Início do intervalo</span>
                       <input className={campo} type="time" value={form.horarios[0]?.intervaloInicio || ''}
                         onChange={(e) => mudarHorario(form.horarios[0].dia, 'intervaloInicio', e.target.value)} /></label>
@@ -900,8 +900,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
                     </span>
                   </div>
                 ) : form.horarios.map((horario) => (
-                  <div key={horario.dia} className="grid grid-cols-[1fr_auto_auto_auto] items-end gap-2">
-                    <span className="pb-3 text-xs font-extrabold text-slate-700">{DIAS[horario.dia]}</span>
+                  <div key={horario.dia} className="grid grid-cols-2 items-end gap-2 rounded-xl border border-slate-100 p-2 sm:grid-cols-[1fr_auto_auto_auto] sm:border-0 sm:p-0">
+                    <span className="col-span-2 pb-1 text-xs font-extrabold text-slate-700 sm:col-span-1 sm:pb-3">{DIAS[horario.dia]}</span>
                     <label><span className={rotulo}>Início</span>
                       <input className={campo} type="time" value={horario.inicio}
                         onChange={(e) => mudarHorario(horario.dia, 'inicio', e.target.value)} /></label>
@@ -911,7 +911,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                     <span className="pb-3 text-xs font-black text-[#0C326F]">
                       {horas(minutosDia(horario))}
                     </span>
-                    <span className="pb-3 text-xs font-extrabold text-slate-700">Intervalo</span>
+                    <span className="col-span-2 pb-1 text-xs font-extrabold text-slate-700 sm:col-span-1 sm:pb-3">Intervalo</span>
                     <label><span className={rotulo}>Início do intervalo</span>
                       <input className={campo} type="time" value={horario.intervaloInicio || ''}
                         onChange={(e) => mudarHorario(horario.dia, 'intervaloInicio', e.target.value)} /></label>

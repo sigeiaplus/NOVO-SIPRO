@@ -54,8 +54,22 @@ const mascara = (v: string) => {
 export function CalendarioProprioGlobal() {
   useEffect(() => {
     const registro = new Map<HTMLInputElement, { wrap: HTMLElement; texto: HTMLInputElement; botao: HTMLButtonElement }>();
-    let aberto: { popup: HTMLElement } | null = null;
-    const fechar = () => { aberto?.popup.remove(); aberto = null; };
+    let aberto: { popup: HTMLElement; fundo?: HTMLElement } | null = null;
+    const ehMobile = () => window.innerWidth <= 640;
+    const fechar = () => { aberto?.popup.remove(); aberto?.fundo?.remove(); aberto = null; };
+    // Mobile: calendário/horário viram card inferior com fundo.
+    const montarPopup = (popup: HTMLElement) => {
+      let fundo: HTMLElement | undefined;
+      if (ehMobile()) {
+        popup.classList.add('sirede-calendario-mobile');
+        fundo = document.createElement('div');
+        fundo.className = 'sirede-seletor-fundo';
+        fundo.addEventListener('click', fechar);
+        document.body.appendChild(fundo);
+      }
+      document.body.appendChild(popup);
+      aberto = { popup, fundo };
+    };
 
     const definirValor = (input: HTMLInputElement, iso: string) => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
@@ -91,10 +105,10 @@ export function CalendarioProprioGlobal() {
       popup.className = 'sirede-calendario';
       popup.setAttribute('role', 'dialog');
       popup.setAttribute('aria-label', 'Calendário');
-      document.body.appendChild(popup);
-      aberto = { popup };
+      montarPopup(popup);
 
       const posicionar = () => {
+        if (ehMobile()) return;
         const r = botao.getBoundingClientRect();
         popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 300))}px`;
         popup.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 360)}px`;
@@ -230,11 +244,12 @@ export function CalendarioProprioGlobal() {
       popup.className = 'sirede-calendario sirede-horario';
       popup.setAttribute('role', 'dialog');
       popup.setAttribute('aria-label', 'Escolher horário');
-      document.body.appendChild(popup);
-      aberto = { popup };
-      const r = botao.getBoundingClientRect();
-      popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 264))}px`;
-      popup.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 340))}px`;
+      montarPopup(popup);
+      if (!ehMobile()) {
+        const r = botao.getBoundingClientRect();
+        popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 264))}px`;
+        popup.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 340))}px`;
+      }
 
       const aplicar = () => {
         const valor = `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
@@ -306,7 +321,7 @@ export function CalendarioProprioGlobal() {
       rodape.append(limpar, agora, pronto);
       popup.appendChild(rodape);
       aplicar();
-      popup.querySelector<HTMLButtonElement>('.sirede-calendario-dia-ativo')
+      if (!ehMobile()) popup.querySelector<HTMLButtonElement>('.sirede-calendario-dia-ativo')
         ?.scrollIntoView({ block: 'center' });
     };
 
@@ -392,14 +407,15 @@ export function CalendarioProprioGlobal() {
     const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
     document.addEventListener('mousedown', aoClicarFora);
     document.addEventListener('keydown', aoTeclar);
-    window.addEventListener('resize', fechar);
+    const aoRedimensionar = () => { if (!ehMobile()) fechar(); };
+    window.addEventListener('resize', aoRedimensionar);
     return () => {
       observador.disconnect();
       registro.forEach(({ wrap }) => wrap.remove());
       registro.clear();
       document.removeEventListener('mousedown', aoClicarFora);
       document.removeEventListener('keydown', aoTeclar);
-      window.removeEventListener('resize', fechar);
+      window.removeEventListener('resize', aoRedimensionar);
       fechar();
     };
   }, []);
