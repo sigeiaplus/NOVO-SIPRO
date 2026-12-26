@@ -31,6 +31,8 @@ interface NovaMatriculaFormProps {
     newStudentData?: Partial<Student>
   ) => Promise<void>;
   onCancel: () => void;
+  onIncluirAluno?: () => void;
+  initialAlunoId?: string;
   onShowToast: (msg: string, type?: 'success' | 'warning' | 'info') => void;
 }
 
@@ -41,79 +43,34 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
   initialEditMatricula,
   onSaveMatriculaAndStudent,
   onCancel,
+  onIncluirAluno,
+  initialAlunoId,
   onShowToast,
 }) => {
-  // Toggle between selecting existing student or creating new
-  const [isNewStudentMode, setIsNewStudentMode] = useState<boolean>(!initialEditMatricula && false);
+  const isNewStudentMode = false;
   const [buscaAluno, setBuscaAluno] = useState({ nome: '', matricula: '', inep: '', nascimento: '', filiacao: '' });
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(() => {
-    if (initialEditMatricula) {
-      return allStudents.find((s) => s.id === initialEditMatricula.alunoId) || null;
-    }
-    return null;
-  });
-
-  // Form state for New Student
-  const [newStudentForm, setNewStudentForm] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sipro_draft_nova_matricula');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.newStudentForm) return parsed.newStudentForm;
-      }
-    } catch {}
-    return {
-      nomeCompleto: '',
-      cpf: '',
-      dataNascimento: '',
-      codigoInep: '',
-      nomeMae: '',
-      nomePai: '',
-      logradouro: '',
-      bairro: '',
-    };
-  });
-
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(() => allStudents.find((x) => x.id === (initialAlunoId || initialEditMatricula?.alunoId)) || null);
+  React.useEffect(()=>{ if(initialAlunoId){ const a=allStudents.find(x=>x.id===initialAlunoId); if(a) setSelectedStudent(a); } },[initialAlunoId,allStudents]);
   // Form state for Matrícula
-  const [matriculaForm, setMatriculaForm] = useState(() => {
-    try {
-      const saved = localStorage.getItem('sipro_draft_nova_matricula');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.matriculaForm) return parsed.matriculaForm;
-      }
-    } catch {}
-    return {
-      anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : String(anoLetivoSelecionado(activeSchool.id) || new Date().getFullYear()),
+  const [matriculaForm, setMatriculaForm] = useState({
+      anoLetivo: initialEditMatricula ? String(initialEditMatricula.anoLetivo) : String(anoLetivoSelecionado(activeSchool.id) || ''),
+      tipoEnsino: initialEditMatricula?.tipoEnsino || 'Regular',
+      etapaAgregada: initialEditMatricula?.etapaAgregada || '',
+      etapaEnsino: initialEditMatricula?.etapaEnsino || initialEditMatricula?.serie || '',
       serie: initialEditMatricula?.serie || '',
+      turno: initialEditMatricula?.turno || '',
       turmaId: initialEditMatricula?.turmaId || '',
       turmaNome: initialEditMatricula?.turmaNome || '',
-      tipoMatricula: (initialEditMatricula?.tipoMatricula as TipoMatricula) || 'Regular',
+      tipoMatricula: (initialEditMatricula?.tipoMatricula as TipoMatricula) || 'Nova',
       situacao: (initialEditMatricula?.situacao as SituacaoMatricula) || 'Ativa',
       dataMatricula: initialEditMatricula?.dataMatricula || new Date().toISOString().split('T')[0],
+      dataEncerramento: initialEditMatricula?.dataEncerramento || '',
+      motivoEncerramento: initialEditMatricula?.motivoEncerramento || '',
       escolaOrigem: initialEditMatricula?.escolaOrigem || '',
       observacoes: initialEditMatricula?.observacoes || '',
-    };
-  });
+    });
 
-  // Auto-save draft locally
-  React.useEffect(() => {
-    try {
-      localStorage.setItem(
-        'sipro_draft_nova_matricula',
-        JSON.stringify({ newStudentForm, matriculaForm, isNewStudentMode })
-      );
-    } catch (e) {
-      console.warn('Erro ao salvar rascunho de matrícula:', e);
-    }
-  }, [newStudentForm, matriculaForm, isNewStudentMode]);
-
-  const clearDraft = () => {
-    try {
-      localStorage.removeItem('sipro_draft_nova_matricula');
-    } catch {}
-  };
-
+  const clearDraft = () => { try { localStorage.removeItem('sipro_draft_nova_matricula'); } catch {} };
   const [saving, setSaving] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [schoolTurmas, setSchoolTurmas] = useState<SchoolTurmaOption[]>([]);
@@ -148,22 +105,16 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
     setFormError(null);
 
     // Validation 1: Student Selection
-    if (!isNewStudentMode && !selectedStudent && !initialEditMatricula) {
-      setFormError('Selecione um aluno existente ou opte por cadastrar um novo aluno.');
+    if (!selectedStudent && !initialEditMatricula) {
+      setFormError('Selecione um aluno existente ou inclua o aluno em Pesquisar Alunos.');
       return;
     }
 
-    if (isNewStudentMode) {
-      if (!newStudentForm.nomeCompleto.trim() || !newStudentForm.dataNascimento) {
-        setFormError('Nome Completo e Data de Nascimento do aluno são campos obrigatórios.');
-        return;
-      }
-    }
+    if (!matriculaForm.tipoEnsino || !matriculaForm.etapaAgregada || !matriculaForm.etapaEnsino || !matriculaForm.turno) { setFormError('Falta: tipo de ensino, etapa agregada, etapa de ensino e turno da pré-enturmação.'); return; }
+    if (['Transferida','Cancelada','Concluída','Abandono','Falecido'].includes(matriculaForm.situacao) && (!matriculaForm.dataEncerramento || matriculaForm.motivoEncerramento.trim().length < 3)) { setFormError('Falta: data e motivo do encerramento.'); return; }
 
     const anoLetivoNum = Number(matriculaForm.anoLetivo) || anoLetivoSelecionado(activeSchool.id) || new Date().getFullYear();
-    const targetStudentId = isNewStudentMode
-      ? crypto.randomUUID()
-      : selectedStudent?.id || initialEditMatricula?.alunoId;
+    const targetStudentId = selectedStudent?.id || initialEditMatricula?.alunoId;
 
     if (!targetStudentId) {
       setFormError('ID do aluno inválido.');
@@ -191,54 +142,24 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
         id: initialEditMatricula?.id || crypto.randomUUID(),
         alunoId: targetStudentId,
         anoLetivo: anoLetivoNum,
-        serie: matriculaForm.serie,
-        turmaId: matriculaForm.turmaId,
-        turmaNome: matriculaForm.turmaNome,
+        serie: matriculaForm.etapaEnsino, tipoEnsino: matriculaForm.tipoEnsino, etapaAgregada: matriculaForm.etapaAgregada, etapaEnsino: matriculaForm.etapaEnsino, turno: matriculaForm.turno,
+        turmaId: initialEditMatricula?.turmaId || '', turmaNome: initialEditMatricula?.turmaNome || '',
         tipoMatricula: matriculaForm.tipoMatricula,
         situacao: matriculaForm.situacao,
-        dataMatricula: matriculaForm.dataMatricula,
+        dataMatricula: matriculaForm.dataMatricula, dataEncerramento: matriculaForm.dataEncerramento, motivoEncerramento: matriculaForm.motivoEncerramento, justificativa: matriculaForm.motivoEncerramento,
         escolaOrigem: matriculaForm.escolaOrigem,
         observacoes: matriculaForm.observacoes,
         status: 'Ativo',
 
         // Joined cached student info
-        alunoNome: isNewStudentMode ? newStudentForm.nomeCompleto : selectedStudent?.nomeCompleto,
-        alunoCpf: isNewStudentMode ? newStudentForm.cpf : selectedStudent?.documentos?.cpf,
-        alunoInep: isNewStudentMode ? newStudentForm.codigoInep : selectedStudent?.codigoInep,
-        alunoDataNascimento: isNewStudentMode ? newStudentForm.dataNascimento : selectedStudent?.dataNascimento,
-        alunoEscolaId: activeSchool.id,
-        alunoFiliacaoMae: isNewStudentMode ? newStudentForm.nomeMae : selectedStudent?.filiacao?.find(f => f.tipo === 'Mãe')?.nome,
+        alunoNome: selectedStudent?.nomeCompleto, alunoCpf: selectedStudent?.documentos?.cpf, alunoInep: selectedStudent?.codigoInep, alunoDataNascimento: selectedStudent?.dataNascimento, alunoEscolaId: activeSchool.id, alunoFiliacao1: selectedStudent?.filiacao?.[0]?.nome, alunoFiliacao2: selectedStudent?.filiacao?.[1]?.nome,
       };
 
-      let newStudentPayload: Partial<Student> | undefined = undefined;
-      if (isNewStudentMode) {
-        newStudentPayload = {
-          nomeCompleto: newStudentForm.nomeCompleto.trim(),
-          dataNascimento: newStudentForm.dataNascimento,
-          codigoInep: newStudentForm.codigoInep.trim(),
-          escolaAtualId: activeSchool.id, // Mandatory assignment to logged-in school
-          situacaoCadastral: 'Ativo',
-          documentos: { cpf: newStudentForm.cpf.trim() },
-          filiacao: [
-            { nome: newStudentForm.nomeMae.trim(), tipo: 'Mãe', resideComAluno: true },
-            { nome: newStudentForm.nomePai.trim(), tipo: 'Pai', resideComAluno: true },
-          ],
-          endereco: {
-            logradouro: newStudentForm.logradouro.trim(),
-            bairro: newStudentForm.bairro.trim(),
-            municipio: activeSchool.city,
-            uf: activeSchool.uf,
-          },
-        };
-      }
-
-      await onSaveMatriculaAndStudent(matriculaPayload, newStudentPayload);
+      await onSaveMatriculaAndStudent(matriculaPayload);
       clearDraft();
     } catch (err: any) {
       setFormError(limparMensagemTecnica(err.message || 'Erro ao processar matrícula.'));
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   };
 
   const handleCancelClick = () => {
@@ -297,7 +218,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                   <span>PASSO 1: IDENTIFICAÇÃO DO ALUNO</span>
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Localize um aluno cadastrado no sistema ou efetue o registro de um novo
+                  Localize um aluno cadastrado ou inclua em Pesquisar Alunos e volte selecionado
                 </p>
               </div>
 
@@ -306,7 +227,6 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setIsNewStudentMode(false);
                     setFormError(null);
                   }}
                   className={`px-3 py-1.5 text-xs font-extrabold rounded-lg transition-all cursor-pointer ${
@@ -317,27 +237,12 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                 >
                   Aluno Existente
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsNewStudentMode(true);
-                    setSelectedStudent(null);
-                    setFormError(null);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-extrabold rounded-lg transition-all cursor-pointer flex items-center space-x-1 ${
-                    isNewStudentMode
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <UserPlus className="w-3.5 h-3.5 inline" />
-                  <span>Cadastrar Novo Aluno</span>
-                </button>
+                <button type="button" onClick={() => onIncluirAluno?.()} className="px-3 py-1.5 text-xs font-extrabold rounded-lg transition-all cursor-pointer flex items-center space-x-1 text-slate-600 hover:text-slate-900"><UserPlus className="w-3.5 h-3.5 inline" /><span>Incluir aluno</span></button>
               </div>
             </div>
 
             {/* CASE A: Select existing student */}
-            {!isNewStudentMode ? (
+            {true ? (
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold text-slate-700">
                   Pesquisar aluno
@@ -413,130 +318,11 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                   </div>
                 ) : (
                   <p className="text-xs text-slate-500 italic">
-                    Nenhum aluno selecionado ainda. Digite a busca acima ou clique em "Cadastrar Novo Aluno".
+                    Nenhum aluno selecionado ainda. Digite a busca acima ou clique em "Incluir aluno".
                   </p>
                 )}
               </div>
-            ) : (
-              /* CASE B: Form to create new student */
-              <div className="p-5 bg-sky-50/50 border border-sky-200 rounded-2xl space-y-4">
-                <div className="flex items-center space-x-2 text-xs font-bold text-sky-800">
-                  <Info className="w-4 h-4 text-sky-600 shrink-0" />
-                  <span>
-                    O novo aluno será vinculado automaticamente à escola logada: <strong>{activeSchool.name}</strong>
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  
-                  <div className="sm:col-span-2">
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Nome Completo do Aluno *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Nome completo sem abreviações"
-                      value={newStudentForm.nomeCompleto}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, nomeCompleto: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Data de Nascimento *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={newStudentForm.dataNascimento}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, dataNascimento: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      CPF do Aluno
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="000.000.000-00"
-                      value={newStudentForm.cpf}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, cpf: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Código INEP do Aluno
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="12 dígitos"
-                      value={newStudentForm.codigoInep}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, codigoInep: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Nome da Mãe
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Nome completo da mãe"
-                      value={newStudentForm.nomeMae}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, nomeMae: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Nome do Pai
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Nome completo do pai"
-                      value={newStudentForm.nomePai}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, nomePai: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Endereço (Rua e Número)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Rua, número"
-                      value={newStudentForm.logradouro}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, logradouro: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-extrabold text-slate-700 mb-1">
-                      Bairro
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Nome do bairro"
-                      value={newStudentForm.bairro}
-                      onChange={(e) => setNewStudentForm({ ...newStudentForm, bairro: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-white"
-                    />
-                  </div>
-
-                </div>
-              </div>
-            )}
+            ) : null}
           </div>
         )}
 
@@ -549,7 +335,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
               <span>PASSO 2: PARÂMETROS DA MATRÍCULA</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Defina a série, ano letivo, tipo de matrícula e situação
+              Defina a pré-enturmação: tipo de ensino, etapa agregada, etapa de ensino e turno
             </p>
           </div>
 
@@ -567,49 +353,11 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
               ])).filter(Boolean).sort().reverse().map((a) => ({ value: a, label: a }))}
             />
 
-            {/* Série / Etapa */}
-            <CustomSelect
-              label="Série / Etapa de Ensino *"
-              value={matriculaForm.serie}
-              onChange={(val) => setMatriculaForm({ ...matriculaForm, serie: val })}
-              searchable
-              options={[
-                { value: '1º Ano - Ensino Fundamental I', label: '1º Ano - Ensino Fundamental I' },
-                { value: '2º Ano - Ensino Fundamental I', label: '2º Ano - Ensino Fundamental I' },
-                { value: '3º Ano - Ensino Fundamental I', label: '3º Ano - Ensino Fundamental I' },
-                { value: '4º Ano - Ensino Fundamental I', label: '4º Ano - Ensino Fundamental I' },
-                { value: '5º Ano - Ensino Fundamental I', label: '5º Ano - Ensino Fundamental I' },
-                { value: '6º Ano - Ensino Fundamental II', label: '6º Ano - Ensino Fundamental II' },
-                { value: '7º Ano - Ensino Fundamental II', label: '7º Ano - Ensino Fundamental II' },
-                { value: '8º Ano - Ensino Fundamental II', label: '8º Ano - Ensino Fundamental II' },
-                { value: '9º Ano - Ensino Fundamental II', label: '9º Ano - Ensino Fundamental II' },
-                { value: '1º Ano - Ensino Médio', label: '1º Ano - Ensino Médio' },
-                { value: '2º Ano - Ensino Médio', label: '2º Ano - Ensino Médio' },
-                { value: '3º Ano - Ensino Médio', label: '3º Ano - Ensino Médio' },
-              ]}
-            />
-
-            {/* Turma */}
-            <CustomSelect
-              label="Turma de Enturmação"
-              value={matriculaForm.turmaId}
-              onChange={(val) => {
-                const matchedTurma = schoolTurmas.find((t) => t.id === val);
-                setMatriculaForm({
-                  ...matriculaForm,
-                  turmaNome: matchedTurma?.nome || '',
-                  turmaId: matchedTurma?.id || '',
-                  serie: matchedTurma?.serie || matriculaForm.serie,
-                });
-              }}
-              searchable
-              placeholder={schoolTurmas.length ? "-- Aguardando Enturmação --" : "Sem turmas reais nesta escola"}
-              options={[
-                { value: '', label: '-- Aguardando Enturmação --' },
-                ...schoolTurmas.map((t) => ({ value: t.id, label: t.nome, description: t.serie })),
-              ]}
-            />
-
+            <CustomSelect label="Tipo de ensino *" value={matriculaForm.tipoEnsino} onChange={(val)=>setMatriculaForm({...matriculaForm,tipoEnsino:val})} options={['Regular','EJA','Educação Especial','Educação Profissional'].map(v=>({value:v,label:v}))} />
+            <CustomSelect label="Etapa agregada *" value={matriculaForm.etapaAgregada} onChange={(val)=>setMatriculaForm({...matriculaForm,etapaAgregada:val,etapaEnsino:''})} options={['Educação Infantil','Ensino Fundamental','Ensino Médio','Multi e correção de fluxo'].map(v=>({value:v,label:v}))} />
+            <CustomSelect label="Etapa de ensino *" value={matriculaForm.etapaEnsino} onChange={(val)=>setMatriculaForm({...matriculaForm,etapaEnsino:val,serie:val})} searchable options={(matriculaForm.etapaAgregada==='Educação Infantil'?['Creche','Pré-escola','Unificada']:matriculaForm.etapaAgregada==='Ensino Médio'?['1ª série','2ª série','3ª série','4ª série']:matriculaForm.etapaAgregada==='Multi e correção de fluxo'?['Multietapa','Multi','Correção de fluxo']:['1º ano','2º ano','3º ano','4º ano','5º ano','6º ano','7º ano','8º ano','9º ano']).map(v=>({value:v,label:v}))} />
+            <CustomSelect label="Turno *" value={matriculaForm.turno} onChange={(val)=>setMatriculaForm({...matriculaForm,turno:val})} options={['Manhã','Tarde','Noite','Integral','Outros'].map(v=>({value:v,label:v}))} />
+            <p className="sm:col-span-3 text-[11px] font-bold text-sky-800">Pré-enturmação: nenhuma turma de destino é escolhida aqui. Em Enturmar, só aparecem turmas da mesma etapa de ensino e turno, com vaga.</p>
             {/* Tipo de Matrícula */}
             <CustomSelect
               label="Tipo de Matrícula *"
@@ -628,18 +376,20 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
               label="Situação da Matrícula *"
               value={matriculaForm.situacao}
               onChange={(val) => setMatriculaForm({ ...matriculaForm, situacao: val as SituacaoMatricula })}
-              options={[
-                { value: 'Ativa', label: 'Ativa (Início do ano / Em curso)' },
-                { value: 'Pendente', label: 'Pendente (Ag. documentos)' },
-                { value: 'Concluída', label: 'Concluída (Aprovado / Fim ano)' },
-                { value: 'Transferida', label: 'Transferida' },
-                { value: 'Cancelada', label: 'Cancelada' },
-                { value: 'Abandono', label: 'Abandono' },
-                { value: 'Remanejada', label: 'Remanejada' },
+              options={initialEditMatricula ? [
+                { value: 'Ativa', label: 'Ativa' }, { value: 'Pendente', label: 'Pendente' },
+                { value: 'Concluída', label: 'Concluída' }, { value: 'Transferida', label: 'Transferida' },
+                { value: 'Cancelada', label: 'Cancelada' }, { value: 'Abandono', label: 'Abandono' },
                 { value: 'Falecido', label: 'Falecido' },
+              ] : [
+                { value: 'Ativa', label: 'Ativa (pré-enturmada)' },
+                { value: 'Pendente', label: 'Pendente (aguardando documentos)' },
               ]}
             />
-
+            {['Transferida','Cancelada','Concluída','Abandono','Falecido'].includes(matriculaForm.situacao) && (<>
+              <div><label className="block font-extrabold text-slate-700 mb-1">Data do encerramento *</label><input type="date" value={matriculaForm.dataEncerramento} onChange={(e)=>setMatriculaForm({...matriculaForm,dataEncerramento:e.target.value})} className="w-full px-3 py-2.5 border border-slate-300 rounded-xl font-medium bg-slate-50/50" /></div>
+              <div className="sm:col-span-2"><label className="block font-extrabold text-slate-700 mb-1">Motivo do encerramento *</label><input type="text" value={matriculaForm.motivoEncerramento} onChange={(e)=>setMatriculaForm({...matriculaForm,motivoEncerramento:e.target.value})} className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium bg-slate-50/50" /></div>
+            </>)}
             {/* Data de Matrícula */}
             <div>
               <label className="block font-extrabold text-slate-700 mb-1">

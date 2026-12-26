@@ -1,4 +1,4 @@
-export type SituacaoMatricula = 'Ativa' | 'Pendente' | 'Concluída' | 'Transferida' | 'Cancelada' | 'Abandono' | 'Remanejada' | 'Falecido';
+export type SituacaoMatricula = 'Ativa' | 'Pendente' | 'Concluída' | 'Transferida' | 'Cancelada' | 'Abandono' | 'Falecido';
 export type TipoMatricula = 'Regular' | 'Renovação' | 'Transferência' | 'Nova';
 
 export interface Matricula {
@@ -8,6 +8,11 @@ export interface Matricula {
   turmaId?: string;
   turmaNome?: string;
   serie: string;
+  tipoEnsino?: string;
+  etapaAgregada?: string;
+  etapaEnsino?: string;
+  turno?: string;
+  motivoEncerramento?: string;
   situacao: SituacaoMatricula;
   dataMatricula: string;
   tipoMatricula: TipoMatricula;
@@ -27,6 +32,8 @@ export interface Matricula {
   alunoInep?: string;
   alunoDataNascimento?: string;
   alunoEscolaId?: string;
+  alunoFiliacao1?: string;
+  alunoFiliacao2?: string;
   alunoFiliacaoMae?: string;
   alunoFiliacaoPai?: string;
   alunoEndereco?: string;
@@ -39,6 +46,11 @@ export interface MatriculaFilters {
   anoLetivo: string;
   turma: string;
   serie: string;
+  tipoEnsino?: string;
+  etapaAgregada?: string;
+  etapaEnsino?: string;
+  turno?: string;
+  motivoEncerramento?: string;
   situacao: string;
   nomeAluno: string;
   simade: string;
@@ -54,11 +66,16 @@ export interface ImportMatriculaRow {
   dataNascimento: string;
   anoLetivo: number;
   serie: string;
+  tipoEnsino?: string;
+  etapaAgregada?: string;
+  etapaEnsino?: string;
+  turno?: string;
+  motivoEncerramento?: string;
   turmaNome?: string;
   tipoMatricula?: TipoMatricula;
   escolaOrigem?: string;
-  nomeMae?: string;
-  nomePai?: string;
+  filiacao1?: string; nomeMae?: string;
+  filiacao2?: string; nomePai?: string;
   observacoes?: string;
 }
 

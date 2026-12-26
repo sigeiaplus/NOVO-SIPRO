@@ -78,14 +78,15 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
   const [situacaoModalMatricula, setSituacaoModalMatricula] = useState<Matricula | null>(null);
   const [targetSituacao, setTargetSituacao] = useState<SituacaoMatricula>('Ativa');
   const [justificativaSituacao, setJustificativaSituacao] = useState('');
+  const [dataEncerramentoSituacao, setDataEncerramentoSituacao] = useState('');
   const [justificativaLote, setJustificativaLote] = useState('');
 
   // Batch Edit Modal State
   const [showBatchModal, setShowBatchModal] = useState<boolean>(false);
   const [batchSaving, setBatchSaving] = useState<boolean>(false);
-  const [applySituacao, setApplySituacao] = useState<boolean>(true);
+  const [applySituacao, setApplySituacao] = useState<boolean>(false);
   const [batchSituacao, setBatchSituacao] = useState<SituacaoMatricula>('Ativa');
-  const [applyTurma, setApplyTurma] = useState<boolean>(true);
+  const [applyTurma, setApplyTurma] = useState<boolean>(false);
   const [batchTurma, setBatchTurma] = useState<string>('');
   const [applySerie, setApplySerie] = useState<boolean>(false);
   const [batchSerie, setBatchSerie] = useState<string>('');
@@ -274,7 +275,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     }
     if (applySerie) updates.serie = batchSerie;
     if (applyAno) updates.anoLetivo = Number(batchAno) || anoFiltroGlobal || new Date().getFullYear();
-    updates.justificativa = justificativaLote.trim() || 'Alteração em lote pela secretaria.';
+    if (justificativaLote.trim().length < 3) { onShowToast?.('Informe a justificativa da alteração em lote.','warning'); return; }
+    if (applyAno || applySerie) { onShowToast?.('Ano letivo e etapa de ensino não são alterados em lote.','warning'); return; }
+    updates.justificativa = justificativaLote.trim();
 
     setBatchSaving(true);
     try {
@@ -427,14 +430,13 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               { value: 'Transferida', label: 'Transferida' },
               { value: 'Cancelada', label: 'Cancelada' },
               { value: 'Abandono', label: 'Abandono' },
-              { value: 'Remanejada', label: 'Remanejada' },
               { value: 'Falecido', label: 'Falecido' },
             ]}
           />
 
           {/* Série */}
           <CustomSelect
-            label="Série / Etapa"
+            label="Etapa de ensino"
             value={filters.serie}
             onChange={(val) => {
               setFilters({ ...filters, serie: val });
@@ -593,7 +595,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                   <th className="py-3 px-3">SIMADE / INEP / CPF</th>
                   <th className="py-3 px-3">Nascimento</th>
                   <th className="py-3 px-3 text-center">Ano</th>
-                  <th className="py-3 px-3">Série / Etapa</th>
+                  <th className="py-3 px-3">Etapa de ensino</th>
                   <th className="py-3 px-3">Turma</th>
                   <th className="py-3 px-3 text-center">Data Matrícula</th>
                   <th className="py-3 px-3 text-center">Situação</th>
@@ -637,7 +639,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                             )}
                           </div>
                           <p className="text-[10px] text-slate-500 font-medium">
-                            Mãe: {m.alunoFiliacaoMae || 'Não informada'}
+                            Filiação 1: {m.alunoFiliacao1 || m.alunoFiliacaoMae || 'Não informada'}
                           </p>
                         </div>
                       </div>
@@ -824,7 +826,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                   { value: 'Transferida', label: 'Transferida (Saída da escola)' },
                   { value: 'Cancelada', label: 'Cancelada' },
                   { value: 'Abandono', label: 'Abandono' },
-                  { value: 'Remanejada', label: 'Remanejada' },
                   { value: 'Falecido', label: 'Falecido' },
                 ]}
               />
@@ -834,9 +835,10 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               <span className="block text-[11px] font-extrabold text-slate-700 mb-1">Justificativa da movimentação</span>
               <textarea rows={2} value={justificativaSituacao}
                 onChange={(e) => setJustificativaSituacao(e.target.value)}
-                placeholder="Obrigatória ao transferir, cancelar, concluir, abandono ou falecimento"
+                placeholder="Motivo obrigatório ao transferir, cancelar, concluir, abandono ou falecimento"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
             </label>
+            {['Transferida','Cancelada','Concluída','Abandono','Falecido'].includes(targetSituacao) && <label className="block"><span className="block text-[11px] font-extrabold text-slate-700 mb-1">Data do encerramento *</span><input type="date" value={dataEncerramentoSituacao} onChange={(e)=>setDataEncerramentoSituacao(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl" /></label>}
             <div className="pt-2 flex justify-end space-x-2">
               <button
                 onClick={() => setSituacaoModalMatricula(null)}
@@ -846,7 +848,8 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               </button>
               <button
                 onClick={() => {
-                  onChangeSituacao(situacaoModalMatricula, targetSituacao, justificativaSituacao.trim());
+                  if (['Transferida','Cancelada','Concluída','Abandono','Falecido'].includes(targetSituacao) && (!dataEncerramentoSituacao || justificativaSituacao.trim().length < 3)) { onShowToast?.('Informe data e motivo do encerramento.','warning'); return; }
+                  onChangeSituacao({ ...situacaoModalMatricula, dataEncerramento: dataEncerramentoSituacao, motivoEncerramento: justificativaSituacao.trim() }, targetSituacao, justificativaSituacao.trim());
                   setSituacaoModalMatricula(null);
                 }}
                 className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
@@ -918,7 +921,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       { value: 'Transferida', label: 'Transferida (Transferência escolar)' },
                       { value: 'Cancelada', label: 'Cancelada' },
                       { value: 'Abandono', label: 'Abandono' },
-                      { value: 'Remanejada', label: 'Remanejada' },
                       { value: 'Falecido', label: 'Falecido' },
                     ]}
                   />
@@ -956,7 +958,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                 )}
               </div>
 
-              {/* Field 3: Série / Etapa */}
+              {/* Field 3: Etapa de ensino */}
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="flex items-center space-x-2 text-xs font-black text-slate-800 cursor-pointer">
@@ -966,7 +968,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       onChange={(e) => setApplySerie(e.target.checked)}
                       className="w-4 h-4 text-sky-600 rounded border-slate-300 focus:ring-sky-500"
                     />
-                    <span>Alterar Série / Etapa de Ensino</span>
+                    <span>Alterar Etapa de ensino</span>
                   </label>
                   {applySerie && (
                     <span className="text-[10px] font-extrabold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">Ativo</span>

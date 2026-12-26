@@ -160,27 +160,20 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   // Students for currently selected Turma (Phase 2)
   const alunosEnturmados = useMemo(() => {
     if (!selectedTurma) return [];
-    return schoolStudentsWithTurma.filter((s) => {
-      if (s.matricula?.turmaId && (s.matricula.turmaId === selectedTurma.id || s.matricula.turmaId === selectedTurma.codigo)) {
-        return true;
-      }
-      if (s.matricula?.turma && s.matricula.turma === selectedTurma.nome) {
-        return true;
-      }
-      if (selectedTurma.alunosIds?.includes(s.id)) {
-        return true;
-      }
-      return false;
-    });
-  }, [selectedTurma, schoolStudentsWithTurma]);
+    return enturmacoes.filter((e) => e.turmaId === selectedTurma.id)
+      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[];
+  }, [selectedTurma, schoolStudentsWithTurma, enturmacoes]);
 
   // Students without class (Phase 2)
   const alunosSemEnturmacao = useMemo(() => {
-    return schoolStudentsWithTurma.filter((s) => {
-      const hasTurma = Boolean(s.matricula?.turmaId || s.matricula?.turma);
-      return !hasTurma;
-    });
-  }, [schoolStudentsWithTurma]);
+    if (!selectedTurma) return [];
+    const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const etapaTurma = (selectedTurma as any).etapaEnsino || selectedTurma.etapa || '';
+    return enturmacoes.filter((e: any) => !e.turmaId && !alunosEncerrados.has(e.alunoId)
+      && (!e.etapaEnsino || !etapaTurma || norm(e.etapaEnsino) === norm(etapaTurma) || norm(etapaTurma).startsWith(norm(e.etapaEnsino)))
+      && (!e.turno || !selectedTurma.turno || norm(e.turno) === norm(selectedTurma.turno)))
+      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[];
+  }, [schoolStudentsWithTurma, enturmacoes, selectedTurma, alunosEncerrados]);
 
   // Handlers for selection in Section 1 (Sem Enturmação)
   const handleToggleSelectAllSemEnturmacao = () => {
@@ -414,8 +407,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                     <th className="p-2.5 border-r border-sky-800">Ano Admin.</th>
                     <th className="p-2.5 border-r border-sky-800">Ano Letivo</th>
                     <th className="p-2.5 border-r border-sky-800">Tipo de Ensino</th>
-                    <th className="p-2.5 border-r border-sky-800">Nível</th>
-                    <th className="p-2.5 border-r border-sky-800">Etapa</th>
+                    <th className="p-2.5 border-r border-sky-800">Etapa agregada</th>
+                    <th className="p-2.5 border-r border-sky-800">Etapa de ensino</th>
                     <th className="p-2.5 border-r border-sky-800">Dependência</th>
                     <th className="p-2.5 border-r border-sky-800">Capacidade</th>
                     <th className="p-2.5">Alunos Ativos</th>
@@ -427,13 +420,13 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                       {selectedTurma.codigo} - {selectedTurma.nome} - {selectedTurma.enderecoEscola || activeSchool.name}
                     </td>
                     <td className="p-2.5 border-r border-sky-800">{selectedTurma.turno}</td>
-                    <td className="p-2.5 border-r border-sky-800">2026</td>
-                    <td className="p-2.5 border-r border-sky-800">2026</td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.tipoEnsino || 'ENSINO REGULAR'}</td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.nivel || 'ENSINO MÉDIO'}</td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.etapa || '1º'}</td>
-                    <td className="p-2.5 border-r border-sky-800">22</td>
-                    <td className="p-2.5 border-r border-sky-800">35</td>
+                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.anoLetivo || "—"}</td>
+                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.anoLetivo || "—"}</td>
+                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.tipoEnsino || 'Regular'}</td>
+                    <td className="p-2.5 border-r border-sky-800">{(selectedTurma as any).etapaAgregada || selectedTurma.nivel || '—'}</td>
+                    <td className="p-2.5 border-r border-sky-800">{(selectedTurma as any).etapaEnsino || selectedTurma.etapa || '—'}</td>
+                    <td className="p-2.5 border-r border-sky-800">—</td>
+                    <td className="p-2.5 border-r border-sky-800">{(selectedTurma as any).capacidade ?? (selectedTurma as any).numeroMaximoAlunos ?? "—"}</td>
                     <td className="p-2.5 font-bold text-amber-300 text-sm">{alunosEnturmados.length}</td>
                   </tr>
                 </tbody>

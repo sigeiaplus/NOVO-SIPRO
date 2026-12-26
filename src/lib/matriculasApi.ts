@@ -23,6 +23,9 @@ export interface SchoolTurmaOption {
   etapa?: string | null;
   nivel?: string | null;
   turno?: string | null;
+  etapaAgregada?: string | null;
+  etapaEnsino?: string | null;
+  capacidade?: number | null;
 }
 
 async function chamarFuncao(body: Record<string, unknown>) {
@@ -53,7 +56,7 @@ export async function fetchTurmasDaEscola(
   if (!client || !escolaId) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   let consulta = client
     .from('turmas')
-    .select('id, nome, codigo, etapa_ensino, ano_serie, nivel, turno, escola_id, periodo_letivo_id')
+    .select('id, nome, codigo, etapa_agregada, etapa_ensino, etapa_ensino_inep, ano_serie, nivel, turno, escola_id, periodo_letivo_id, numero_maximo_alunos, limite_vagas, tipo_ensino_sigla')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
@@ -61,7 +64,7 @@ export async function fetchTurmasDaEscola(
   if (error || !data) return { data: [], error: 'Erro ao carregar as turmas da escola. Tente novamente.' };
   const seen = new Set<string>();
   const turmas = data.filter((t: any) => t.id && t.nome && !seen.has(t.id) && seen.add(t.id))
-    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.ano_serie || t.etapa_ensino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: t.ano_serie || t.etapa_ensino || null, nivel: t.nivel || null, turno: t.turno || null }));
+    .map((t: any) => ({ id: t.id, nome: t.nome, serie: t.ano_serie || t.etapa_ensino || undefined, codigo: t.codigo ? String(t.codigo) : null, etapa: t.ano_serie || t.etapa_ensino || null, etapaAgregada: t.etapa_agregada || t.nivel || null, etapaEnsino: t.ano_serie || t.etapa_ensino_inep || t.etapa_ensino || null, capacidade: t.numero_maximo_alunos ?? t.limite_vagas ?? null, nivel: t.nivel || null, turno: t.turno || null }));
   return { data: turmas, error: null };
 }
 
@@ -142,9 +145,9 @@ export async function saveMatricula(
     matricula: {
       id: matricula.id, alunoId: matricula.alunoId, anoLetivo: matricula.anoLetivo,
       turmaId: matricula.turmaId || '', turmaNome: matricula.turmaNome || '',
-      serie: matricula.serie, situacao: matricula.situacao,
+      serie: matricula.etapaEnsino || matricula.serie, tipoEnsino: matricula.tipoEnsino || '', etapaAgregada: matricula.etapaAgregada || '', etapaEnsino: matricula.etapaEnsino || matricula.serie, turno: matricula.turno || '', situacao: matricula.situacao,
       tipoMatricula: matricula.tipoMatricula, dataMatricula: matricula.dataMatricula,
-      dataEncerramento: matricula.dataEncerramento || '',
+      dataEncerramento: matricula.dataEncerramento || '', motivoEncerramento: matricula.motivoEncerramento || '',
       escolaOrigem: matricula.escolaOrigem || '', observacoes: matricula.observacoes || '',
       justificativa: matricula.justificativa || '',
     },
@@ -210,13 +213,17 @@ export function generateImportPreview(
   let matriculasCriadasCount = 0;
   let errosCount = 0;
 
+  const vistos = new Set<string>();
   rows.forEach((row) => {
-    if (!row.nomeCompleto || !row.dataNascimento) {
+    const chave = [cleanString(row.inep), cleanString(row.cpf), cleanString(row.nomeCompleto)+cleanString(row.dataNascimento)].filter(Boolean).join('|');
+    if (chave && vistos.has(chave)) { errosCount++; items.push({row,isNovoAluno:false,statusText:'Erro: linha duplicada na planilha.',statusType:'error',errorMessage:'Duplicidade na planilha'}); return; }
+    if (chave) vistos.add(chave);
+    if (!row.nomeCompleto || !row.dataNascimento || !row.anoLetivo || !(row.etapaEnsino || row.serie) || !row.etapaAgregada || !row.tipoEnsino || !row.turno) {
       errosCount++;
       items.push({
         row,
         isNovoAluno: false,
-        statusText: 'Erro: Nome completo e Data de Nascimento são obrigatórios.',
+        statusText: 'Erro: nome, nascimento, ano letivo, tipo de ensino, etapa agregada, etapa de ensino e turno são obrigatórios. Nada é preenchido automaticamente.',
         statusType: 'error',
         errorMessage: 'Campos obrigatórios ausentes'
       });
@@ -231,7 +238,7 @@ export function generateImportPreview(
       // Check duplicate active enrollment for same year
       const activeCheck = checkActiveEnrollmentRule(
         student.id,
-        row.anoLetivo || 2026,
+        row.anoLetivo,
         undefined,
         existingMatriculas
       );
@@ -247,7 +254,7 @@ export function generateImportPreview(
           },
           isNovoAluno: false,
           statusText: `Aviso/Bloqueio: ${activeCheck.conflictMessage}`,
-          statusType: 'warning',
+          statusType: 'error',
           errorMessage: activeCheck.conflictMessage
         });
         return;
@@ -266,14 +273,8 @@ export function generateImportPreview(
         statusType: 'success'
       });
     } else {
-      novosAlunosCount++;
-      matriculasCriadasCount++;
-      items.push({
-        row,
-        isNovoAluno: true,
-        statusText: 'Novo Aluno será cadastrado e vinculado à escola atual.',
-        statusType: 'success'
-      });
+      errosCount++;
+      items.push({ row, isNovoAluno: false, statusText: 'Erro: aluno não encontrado. Inclua o aluno em Pesquisar Alunos antes de importar; importador não cria aluno.', statusType: 'error', errorMessage: 'Aluno não encontrado' });
     }
   });
 

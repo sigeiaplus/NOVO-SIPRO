@@ -993,12 +993,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Nível de Ensino</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Etapa agregada</span>
             <span className="font-bold text-slate-800">{turma.nivel || '—'}</span>
           </div>
 
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <span className="text-[10px] font-bold text-slate-500 uppercase block">Ano / Série / Etapa</span>
+            <span className="text-[10px] font-bold text-slate-500 uppercase block">Etapa de ensino</span>
             <span className="font-bold text-slate-800">{turma.etapa || '—'}</span>
           </div>
 

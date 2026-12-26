@@ -30,6 +30,8 @@ interface MatriculasMainProps {
   onShowToast: (msg: string, type?: 'success' | 'warning' | 'info') => void;
   onSaveStudentGlobal?: (student: Student, mode: 'INCLUIR' | 'EDITAR') => Promise<void>;
   initialTab?: string;
+  initialAlunoId?: string;
+  onIncluirAluno?: () => void;
 }
 
 export const MatriculasMain: React.FC<MatriculasMainProps> = ({
@@ -39,9 +41,11 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
   onShowToast,
   onSaveStudentGlobal,
   initialTab,
+  initialAlunoId,
+  onIncluirAluno,
 }) => {
   const [activeTab, setActiveTab] = useState<'ativas' | 'nova' | 'importar' | 'historico'>(
-    (initialTab as any) || 'ativas'
+    (initialTab as any) || (initialAlunoId ? 'nova' : 'ativas')
   );
 
   const [matriculas, setMatriculas] = useState<Matricula[]>(INITIAL_MATRICULAS);
@@ -84,44 +88,14 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
     matriculaData: Partial<Matricula>,
     newStudentData?: Partial<Student>
   ) => {
-    let studentId = matriculaData.alunoId!;
-
-    // Create new student globally if requested
-    if (newStudentData && onSaveStudentGlobal) {
-      const realStudentId = crypto.randomUUID();
-      studentId = realStudentId;
-
-      const fullStudent: Student = {
-        id: realStudentId,
-        codigoSimade: newStudentData.codigoSimade || `SIM-${Date.now().toString().slice(-6)}`,
-        codigoInep: newStudentData.codigoInep || '',
-        nomeCompleto: newStudentData.nomeCompleto || 'Novo Aluno',
-        dataNascimento: newStudentData.dataNascimento || '',
-        sexo: newStudentData.sexo || 'Outro',
-        corRaca: newStudentData.corRaca || 'Não declarada',
-        nacionalidade: 'Brasileira',
-        ufNascimento: activeSchool.uf || 'MG',
-        municipioNascimento: activeSchool.city || 'Municipio',
-        escolaAtualId: activeSchool.id,
-        situacaoCadastral: 'Ativo',
-        arquivoPermanente: false,
-        averbadoNome: false,
-        documentos: newStudentData.documentos || {},
-        filiacao: newStudentData.filiacao || [],
-        endereco: newStudentData.endereco || {},
-      };
-
-      await onSaveStudentGlobal(fullStudent, 'INCLUIR');
-      matriculaData.alunoId = realStudentId;
-    }
-
+    const studentId = matriculaData.alunoId!;
     const fullMatricula: Matricula = {
       id: matriculaData.id || crypto.randomUUID(),
       alunoId: studentId,
-      anoLetivo: matriculaData.anoLetivo || 2026,
+      anoLetivo: matriculaData.anoLetivo || anoLetivoSelecionado(activeSchool.id) || 0,
       turmaId: matriculaData.turmaId || '',
       turmaNome: matriculaData.turmaNome || '',
-      serie: matriculaData.serie || 'Série Inicial',
+      serie: matriculaData.etapaEnsino || matriculaData.serie || '', tipoEnsino: matriculaData.tipoEnsino, etapaAgregada: matriculaData.etapaAgregada, etapaEnsino: matriculaData.etapaEnsino, turno: matriculaData.turno, dataEncerramento: matriculaData.dataEncerramento, motivoEncerramento: matriculaData.motivoEncerramento, justificativa: matriculaData.justificativa,
       situacao: matriculaData.situacao || 'Ativa',
       dataMatricula: matriculaData.dataMatricula || new Date().toISOString().split('T')[0],
       tipoMatricula: matriculaData.tipoMatricula || 'Regular',
@@ -135,7 +109,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
       alunoInep: matriculaData.alunoInep,
       alunoDataNascimento: matriculaData.alunoDataNascimento,
       alunoEscolaId: activeSchool.id,
-      alunoFiliacaoMae: matriculaData.alunoFiliacaoMae,
+      alunoFiliacao1: matriculaData.alunoFiliacao1, alunoFiliacao2: matriculaData.alunoFiliacao2,
     };
 
     const res = await saveMatricula(fullMatricula, activeSchool.id, matriculas);
@@ -170,70 +144,15 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
 
   // Handler for batch XLSX import
   const handleConfirmBatchImport = async (summary: ImportPreviewSummary) => {
-    let createdCount = 0;
-
+    let createdCount = 0; const falhas: string[] = [];
     for (const item of summary.items) {
-      if (item.statusType === 'error') continue;
-
-      let alunoId = item.alunoEncontrado?.id;
-
-      // If new student, create student first
-      if (item.isNovoAluno && onSaveStudentGlobal) {
-        alunoId = crypto.randomUUID();
-        const newStud: Student = {
-          id: alunoId,
-          codigoSimade: `SIM-${Date.now().toString().slice(-6)}`,
-          codigoInep: item.row.inep || '',
-          nomeCompleto: item.row.nomeCompleto,
-          dataNascimento: item.row.dataNascimento,
-          sexo: 'Outro',
-          corRaca: 'Não declarada',
-          nacionalidade: 'Brasileira',
-          ufNascimento: activeSchool.uf || 'MG',
-          municipioNascimento: activeSchool.city || 'Municipio',
-          escolaAtualId: activeSchool.id,
-          situacaoCadastral: 'Ativo',
-          arquivoPermanente: false,
-          averbadoNome: false,
-          documentos: { cpf: item.row.cpf || '' },
-          filiacao: [
-            { nome: item.row.nomeMae || '', tipo: 'Mãe', resideComAluno: true },
-            { nome: item.row.nomePai || '', tipo: 'Pai', resideComAluno: true },
-          ],
-        };
-        await onSaveStudentGlobal(newStud, 'INCLUIR');
-      }
-
-      if (alunoId) {
-        const mat: Matricula = {
-          id: crypto.randomUUID(),
-          alunoId,
-          anoLetivo: item.row.anoLetivo || 2026,
-          turmaNome: item.row.turmaNome || '',
-          serie: item.row.serie || '',
-          situacao: 'Ativa',
-          dataMatricula: new Date().toISOString().split('T')[0],
-          tipoMatricula: item.row.tipoMatricula || 'Regular',
-          status: 'Ativo',
-          escolaOrigem: item.row.escolaOrigem || '',
-          
-          alunoNome: item.row.nomeCompleto,
-          alunoCpf: item.row.cpf,
-          alunoInep: item.row.inep,
-          alunoDataNascimento: item.row.dataNascimento,
-          alunoEscolaId: activeSchool.id,
-          alunoFiliacaoMae: item.row.nomeMae,
-        };
-
-        const resImport = await saveMatricula(mat, activeSchool.id, matriculas);
-        if (resImport.success) createdCount++;
-        else onShowToast(resImport.error || 'Matrícula do importador não foi salva.', 'warning');
-      }
+      if (item.statusType === 'error' || !item.alunoEncontrado?.id) { falhas.push(`Linha ${item.row.rowNumber}: ${item.statusText}`); continue; }
+      const mat: Matricula = { id: crypto.randomUUID(), alunoId: item.alunoEncontrado.id, anoLetivo: item.row.anoLetivo, turmaId: '', turmaNome: '', serie: item.row.etapaEnsino || item.row.serie, tipoEnsino: item.row.tipoEnsino, etapaAgregada: item.row.etapaAgregada, etapaEnsino: item.row.etapaEnsino || item.row.serie, turno: item.row.turno, situacao: 'Pendente', dataMatricula: new Date().toISOString().split('T')[0], tipoMatricula: item.row.tipoMatricula || 'Nova', status: 'Ativo', escolaOrigem: item.row.escolaOrigem || '', observacoes: item.row.observacoes || '', alunoNome: item.row.nomeCompleto, alunoCpf: item.row.cpf, alunoInep: item.row.inep, alunoDataNascimento: item.row.dataNascimento, alunoEscolaId: activeSchool.id, alunoFiliacao1: item.row.filiacao1, alunoFiliacao2: item.row.filiacao2 };
+      const resImport = await saveMatricula(mat, activeSchool.id, matriculas);
+      if (resImport.success) createdCount++; else falhas.push(`Linha ${item.row.rowNumber}: ${resImport.error || 'não salva'}`);
     }
-
-    onShowToast(`Importação concluída! ${createdCount} matrículas registradas com sucesso.`, 'success');
-    setActiveTab('ativas');
-    await loadData();
+    onShowToast(`Importação: ${createdCount} pré-enturmação(ões) salva(s)${falhas.length ? `; ${falhas.length} erro(s): ${falhas.slice(0,3).join(' | ')}` : ''}.`, falhas.length ? 'warning' : 'success');
+    if (createdCount) { setActiveTab('ativas'); await loadData(); }
   };
 
   return (
@@ -243,7 +162,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
       <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           
-          {/* Tab 1: Matrículas Ativas */}
+          {/* Tab 1: Consultar */}
           <button
             onClick={() => {
               setActiveTab('ativas');
@@ -256,7 +175,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
             }`}
           >
             <GraduationCap className="w-4 h-4" />
-            <span>Matrículas Ativas</span>
+            <span>Consultar</span>
           </button>
 
           {/* Tab 2: Nova Matrícula */}
@@ -347,7 +266,7 @@ export const MatriculasMain: React.FC<MatriculasMainProps> = ({
           onShowToast={onShowToast}
         />
       ) : activeTab === 'nova' ? (
-        <NovaMatriculaForm
+        <NovaMatriculaForm onIncluirAluno={onIncluirAluno} initialAlunoId={initialAlunoId}
           allStudents={allStudents}
           activeSchool={activeSchool}
           existingMatriculas={matriculas}

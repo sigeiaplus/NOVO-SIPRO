@@ -451,7 +451,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Nível de Ensino</label>
+                <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Etapa agregada</label>
                 <select
                   disabled={modalMode === 'VISUALIZAR'}
                   value={formNivel}
@@ -608,7 +608,7 @@ export const MatrizCurricularList: React.FC<Props> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Nível de Ensino</label>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Etapa agregada</label>
             <select
               value={filterNivel}
               onChange={(e) => setFilterNivel(e.target.value)}

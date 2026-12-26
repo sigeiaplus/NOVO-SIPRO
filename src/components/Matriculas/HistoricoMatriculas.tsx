@@ -178,7 +178,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1">
                         <div>
-                          <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Série / Etapa</span>
+                          <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Etapa de ensino</span>
                           <span className="font-extrabold text-slate-800">{m.serie}</span>
                         </div>
 

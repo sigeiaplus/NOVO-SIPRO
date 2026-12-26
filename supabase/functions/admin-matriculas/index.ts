@@ -32,12 +32,12 @@ const uuid = (v: unknown) =>
 
 const SITUACOES = [
   "Ativa", "Pendente", "Transferida", "Cancelada", "Concluída",
-  "Abandono", "Remanejada", "Falecido",
+  "Abandono", "Falecido",
 ];
 const situacaoCanonica = (v: unknown) => {
   const s = texto(v);
   if (s === "Transferido") return "Transferida";
-  if (s === "Remanejado") return "Remanejada";
+  if (s === "Remanejado" || s === "Remanejada") return "Ativa"; // remanejamento é movimentação, não situação
   return SITUACOES.includes(s) ? s : "";
 };
 // Situações que encerram a matrícula e pedem justificativa.
@@ -51,7 +51,7 @@ function mapear(row: any, aluno?: any, turma?: any) {
     anoLetivo: Number(row.ano_letivo),
     turmaId: row.turma_id ?? "",
     turmaNome: turma?.nome ?? "",
-    serie: row.serie ?? turma?.ano_serie ?? turma?.etapa_ensino ?? "",
+    serie: row.etapa_ensino ?? row.serie ?? turma?.ano_serie ?? turma?.etapa_ensino ?? "", tipoEnsino: row.tipo_ensino ?? "", etapaAgregada: row.etapa_agregada ?? turma?.etapa_agregada ?? "", etapaEnsino: row.etapa_ensino ?? row.serie ?? turma?.ano_serie ?? "", turno: row.turno ?? turma?.turno ?? "", motivoEncerramento: row.motivo_encerramento ?? "",
     situacao: row.situacao,
     tipoMatricula: row.tipo_matricula ?? "Regular",
     dataMatricula: row.data_matricula ?? "",
@@ -68,8 +68,8 @@ function mapear(row: any, aluno?: any, turma?: any) {
     alunoInep: aluno?.codigo_inep ?? "",
     alunoDataNascimento: aluno?.data_nascimento ?? "",
     alunoEscolaId: row.escola_id,
-    alunoFiliacaoMae: aluno?.nome_mae ?? "",
-    alunoFiliacaoPai: aluno?.nome_pai ?? "",
+    alunoFiliacao1: aluno?.filiacao?.[0]?.nome ?? aluno?.nome_mae ?? "", alunoFiliacaoMae: aluno?.filiacao?.[0]?.nome ?? aluno?.nome_mae ?? "",
+    alunoFiliacao2: aluno?.filiacao?.[1]?.nome ?? aluno?.nome_pai ?? "", alunoFiliacaoPai: aluno?.filiacao?.[1]?.nome ?? aluno?.nome_pai ?? "",
     alunoEndereco: aluno?.endereco ?? "",
   };
 }
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
           .in("id", alunoIds)
         : Promise.resolve({ data: [] as any[] }),
       turmaIds.length
-        ? admin.from("turmas").select("id,nome,ano_serie,etapa_ensino").in("id", turmaIds)
+        ? admin.from("turmas").select("id,nome,ano_serie,etapa_ensino,etapa_agregada,turno").in("id", turmaIds)
         : Promise.resolve({ data: [] as any[] }),
     ]);
     const alunos = new Map((alunosRes.data ?? []).map((a: any) => [a.id, a]));
@@ -222,10 +222,18 @@ Deno.serve(async (req) => {
     const filiacao = normalizar(f.filiacao);
     if (filiacao) {
       lista = lista.filter((m) =>
-        normalizar(m.alunoFiliacaoMae).includes(filiacao) ||
-        normalizar(m.alunoFiliacaoPai).includes(filiacao));
+        normalizar(m.alunoFiliacao1).includes(filiacao) || normalizar(m.alunoFiliacao2).includes(filiacao));
     }
     return json({ matriculas: lista });
+  }
+
+  if (acao === "enturmacao-dados") {
+    const ano = Number(body.anoLetivo) || 0;
+    if (!ano) return json({ erro: "Selecione o ano letivo." }, 400);
+    const { data, error } = await admin.from("matriculas").select("*")
+      .eq("escola_id", escolaId).eq("ano_letivo", ano).in("situacao", ["Ativa", "Pendente"]);
+    if (error) return erroBanco(error);
+    return json({ matriculas: await juntar(data ?? []) });
   }
 
   if (acao === "historico") {
@@ -260,7 +268,7 @@ Deno.serve(async (req) => {
     let turma: any = null;
     if (uuid(entrada.turmaId) || texto(entrada.turmaNome)) {
       let q = admin.from("turmas")
-        .select("id,nome,ano_serie,etapa_ensino,periodo_letivo_id,numero_maximo_alunos,limite_vagas")
+        .select("id,nome,ano_serie,etapa_ensino,etapa_ensino_inep,etapa_agregada,turno,periodo_letivo_id,numero_maximo_alunos,limite_vagas")
         .eq("escola_id", escolaId);
       q = uuid(entrada.turmaId) ? q.eq("id", texto(entrada.turmaId)) : q.ilike("nome", texto(entrada.turmaNome));
       const { data: turmas } = await q;
@@ -297,7 +305,38 @@ Deno.serve(async (req) => {
       }
     }
 
-    const justificativa = texto(entrada.justificativa);
+    const tipoEnsino = texto(entrada.tipoEnsino) || existente?.tipo_ensino || "";
+    const etapaAgregada = texto(entrada.etapaAgregada) || existente?.etapa_agregada || "";
+    const etapaEnsino = texto(entrada.etapaEnsino) || texto(entrada.serie) || existente?.etapa_ensino || existente?.serie || "";
+    const turno = texto(entrada.turno) || existente?.turno || "";
+    if (!existente && (!tipoEnsino || !etapaAgregada || !etapaEnsino || !turno)) {
+      return { erro: "Falta: tipo de ensino, etapa agregada, etapa de ensino e turno da pré-enturmação.", status: 400 };
+    }
+    if (!existente && turma) {
+      return { erro: "Matrícula é pré-enturmação: não escolha turma de destino aqui. Entume depois em Enturmar.", status: 400 };
+    }
+    if (!existente && !["Ativa", "Pendente"].includes(situacao)) {
+      return { erro: "Nova matrícula nasce Ativa ou Pendente.", status: 400 };
+    }
+    // Enturmar/remanejar: só mesma etapa de ensino e turno, com vaga real.
+    if (turma && existente && (existente.turma_id ?? "") !== turma.id) {
+      const etapaTurma = texto(turma.ano_serie || turma.etapa_ensino_inep || turma.etapa_ensino);
+      const normEtapa = (v: string) => normalizar(v).replace(/[^A-Z0-9]/g, "");
+      if (etapaEnsino && etapaTurma && normEtapa(etapaEnsino) !== normEtapa(etapaTurma) && !normEtapa(etapaTurma).startsWith(normEtapa(etapaEnsino))) {
+        return { erro: `Turma é da etapa de ensino ${etapaTurma}; pré-enturmação é ${etapaEnsino}.`, status: 409 };
+      }
+      if (turno && turma.turno && normalizar(turno) !== normalizar(turma.turno)) {
+        return { erro: `Turma é do turno ${turma.turno}; pré-enturmação é ${turno}.`, status: 409 };
+      }
+      const capacidade = Number(turma.numero_maximo_alunos ?? turma.limite_vagas ?? 0);
+      if (capacidade > 0) {
+        const { count } = await admin.from("matriculas").select("id", { count: "exact", head: true })
+          .eq("escola_id", escolaId).eq("ano_letivo", ano).eq("turma_id", turma.id)
+          .in("situacao", ["Ativa", "Pendente"]).neq("id", existente.id);
+        if ((count ?? 0) >= capacidade) return { erro: `Turma sem vaga: ${count}/${capacidade}.`, status: 409 };
+      }
+    }
+    const justificativa = texto(entrada.justificativa) || texto(entrada.motivoEncerramento);
     const mudouSituacao = existente && existente.situacao !== situacao;
     const remanejou = existente && (existente.turma_id ?? "") !== (turma?.id ?? "") &&
       existente.turma_id && turma?.id;
@@ -307,15 +346,20 @@ Deno.serve(async (req) => {
       }
     }
     // Aluno encerrado no ano não reativa pela matrícula.
-    if (situacao === "Ativa") {
+    if (["Ativa", "Pendente"].includes(situacao)) {
       const { data: encerrado } = await admin.from("encerramentos_ano_letivo")
         .select("id").eq("escola_id", escolaId).eq("aluno_id", alunoId)
         .eq("ano_letivo", ano).maybeSingle();
       if (encerrado) {
-        return { erro: "Aluno já encerrado neste ano letivo; matrícula não pode voltar a Ativa.", status: 409 };
+        return { erro: "Aluno encerrado neste ano letivo: matrícula somente consulta, sem enturmar/remanejar/reativar.", status: 409 };
       }
     }
 
+    if (ENCERRAM.includes(situacao) && mudouSituacao) {
+      if (!texto(entrada.dataEncerramento) || justificativa.length < 3) {
+        return { erro: "Informe data e motivo do encerramento da matrícula.", status: 400 };
+      }
+    }
     const hoje = new Date().toISOString().slice(0, 10);
     const historico = Array.isArray(existente?.historico) ? [...existente.historico] : [];
     historico.push({
@@ -330,12 +374,12 @@ Deno.serve(async (req) => {
       escola_id: escolaId,
       ano_letivo: ano,
       turma_id: turma?.id ?? null,
-      serie: texto(entrada.serie) || turma?.ano_serie || turma?.etapa_ensino || null,
+      serie: etapaEnsino || null, tipo_ensino: tipoEnsino || null, etapa_agregada: etapaAgregada || null, etapa_ensino: etapaEnsino || null, turno: turno || null, motivo_encerramento: ENCERRAM.includes(situacao) ? (texto(entrada.motivoEncerramento) || justificativa || existente?.motivo_encerramento || null) : null,
       situacao,
       tipo_matricula: texto(entrada.tipoMatricula) || "Regular",
       data_matricula: texto(entrada.dataMatricula) || existente?.data_matricula || hoje,
       data_encerramento: ENCERRAM.includes(situacao)
-        ? texto(entrada.dataEncerramento) || existente?.data_encerramento || hoje
+        ? texto(entrada.dataEncerramento) || existente?.data_encerramento || null
         : null,
       escola_origem: maiusculas(entrada.escolaOrigem) || null,
       observacoes: texto(entrada.observacoes) || null,
@@ -364,7 +408,7 @@ Deno.serve(async (req) => {
 
     // Turma atual do aluno sincronizada, sem apagar histórico/notas.
     const alunoUpdate: Record<string, unknown> = {};
-    if (["Ativa", "Pendente", "Remanejada"].includes(situacao)) {
+    if (["Ativa", "Pendente"].includes(situacao)) {
       alunoUpdate.escola_id = escolaId;
       alunoUpdate.turma_id = turma?.id ?? null;
       alunoUpdate.periodo_letivo = ano;
@@ -390,6 +434,10 @@ Deno.serve(async (req) => {
   }
 
   if (acao === "lote") {
+    if (texto(body.justificativa).length < 3) return json({ erro: "Informe a justificativa da alteração em lote." }, 400);
+    if ((body.updates ?? {}).anoLetivo !== undefined || (body.updates ?? {}).serie !== undefined) {
+      return json({ erro: "Ano letivo e etapa de ensino não são alterados em lote." }, 400);
+    }
     const ids: string[] = Array.isArray(body.ids) ? body.ids.map(texto).filter(uuid) : [];
     const updates = body.updates ?? {};
     if (!ids.length) return json({ erro: "Nenhuma matrícula selecionada." }, 400);
@@ -401,23 +449,22 @@ Deno.serve(async (req) => {
     for (const atual of atuais ?? []) {
       const res = await salvarUma({
         id: atual.id, alunoId: atual.aluno_id,
-        anoLetivo: updates.anoLetivo ?? atual.ano_letivo,
+        anoLetivo: atual.ano_letivo, tipoEnsino: atual.tipo_ensino, etapaAgregada: atual.etapa_agregada, etapaEnsino: atual.etapa_ensino || atual.serie, turno: atual.turno,
         turmaId: updates.turmaId !== undefined ? updates.turmaId : atual.turma_id,
         turmaNome: updates.turmaNome,
-        serie: updates.serie ?? atual.serie,
+        serie: atual.serie,
         situacao: updates.situacao ?? atual.situacao,
         tipoMatricula: atual.tipo_matricula,
         dataMatricula: atual.data_matricula,
         escolaOrigem: atual.escola_origem,
         observacoes: atual.observacoes,
-        justificativa: texto(body.justificativa) || texto(updates.justificativa) ||
-          "Alteração em lote pela secretaria.",
+        justificativa: texto(body.justificativa), dataEncerramento: texto(updates.dataEncerramento), motivoEncerramento: texto(body.justificativa),
       });
-      if (res.erro) falhas.push(res.erro);
+      if (res.erro) falhas.push(`${atual.id}: ${res.erro}`);
       else atualizadas += 1;
     }
     if (!atualizadas && falhas.length) return json({ erro: falhas[0] }, 409);
-    return json({ atualizadas, falhas: falhas.length });
+    return json({ atualizadas, falhas: falhas.length, detalhesFalhas: falhas });
   }
 
   return json({ erro: "Ação não reconhecida." }, 400);

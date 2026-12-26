@@ -50,34 +50,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
 
   // Download Sample Template
   const handleDownloadTemplate = () => {
-    const sampleData = [
-      {
-        'INEP': '1192837401',
-        'CPF': '128.930.410-44',
-        'Nome Completo': 'Gabriel Oliveira Santos',
-        'Data Nascimento': '2014-05-14',
-        'Ano Letivo': 2026,
-        'Serie': '5º Ano - Ensino Fundamental I',
-        'Turma': '5º Ano A - Matutino',
-        'Tipo Matricula': 'Regular',
-        'Escola Origem': 'Escola Estadual Tiradentes',
-        'Nome da Mae': 'Mariana Oliveira Santos',
-        'Nome do Pai': 'Carlos Eduardo Santos'
-      },
-      {
-        'INEP': '',
-        'CPF': '199.202.303-88',
-        'Nome Completo': 'Fernanda Souza Lima',
-        'Data Nascimento': '2015-08-20',
-        'Ano Letivo': 2026,
-        'Serie': '4º Ano - Ensino Fundamental I',
-        'Turma': '4º Ano A - Vespertino',
-        'Tipo Matricula': 'Nova',
-        'Escola Origem': 'E.M. Infantil Pequeno Príncipe',
-        'Nome da Mae': 'Patricia Souza Lima',
-        'Nome do Pai': 'Marcos Lima'
-      }
-    ];
+    const sampleData = [{ 'INEP':'', 'CPF':'', 'Nome Completo':'', 'Data Nascimento':'', 'Ano Letivo':'', 'Tipo de ensino':'Regular', 'Etapa agregada':'Ensino Fundamental', 'Etapa de ensino':'8º ano', 'Turno':'Noite', 'Tipo Matricula':'Nova', 'Escola Origem':'', 'Filiação 1':'', 'Filiação 2':'' }];
 
     const worksheet = XLSX.utils.json_to_sheet(sampleData);
     const workbook = XLSX.utils.book_new();
@@ -141,13 +114,13 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
             }
           }
 
-          const anoLetivo = Number(getVal(['ano', 'anoletivo'])) || 2026;
-          const serie = getVal(['serie', 'etapa']) || '5º Ano - Ensino Fundamental I';
-          const turmaNome = getVal(['turma']);
-          const tipoMatricula = (getVal(['tipo', 'tipomatricula']) as any) || 'Regular';
+          const anoLetivo = Number(getVal(['anoletivo','ano'])) || 0;
+          const etapaEnsino = getVal(['etapadeensino','serie']); const serie = etapaEnsino; const etapaAgregada = getVal(['etapaagregada']); const tipoEnsino = getVal(['tipodeensino','tipoensino']); const turno = getVal(['turno']);
+          const turmaNome = ''; // pré-enturmação: importador não escolhe turma de destino
+          const tipoMatricula = (getVal(['tipomatricula']) as any) || 'Nova';
           const escolaOrigem = getVal(['escolaorigem', 'origem']);
-          const nomeMae = getVal(['mae', 'nomemae', 'filiacaomae']);
-          const nomePai = getVal(['pai', 'nomepai']);
+          const filiacao1 = getVal(['filiacao1','mae','nomemae']);
+          const filiacao2 = getVal(['filiacao2','pai','nomepai']);
 
           return {
             rowNumber: index + 2,
@@ -160,8 +133,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
             turmaNome,
             tipoMatricula,
             escolaOrigem,
-            nomeMae,
-            nomePai,
+            tipoEnsino, etapaAgregada, etapaEnsino, turno, filiacao1, filiacao2,
           };
         });
 
@@ -202,7 +174,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
             Importar Matrículas via Planilha XLSX
           </h2>
           <p className="text-xs text-sky-200 max-w-xl">
-            Importe dados de alunos e matrículas com cruzamento automático por INEP, CPF ou Nome e Data de Nascimento.
+            Importe pré-enturmações de alunos já incluídos, com cruzamento por INEP, CPF ou nome + nascimento. Erros aparecem na prévia e nada é inventado.
           </p>
         </div>
 

@@ -39,8 +39,8 @@ export const MatriculaDetailModal: React.FC<MatriculaDetailModalProps> = ({
   const inep = student?.codigoInep || matricula.alunoInep || 'Não informado';
   const simade = student?.codigoSimade || 'Não informado';
   
-  const mae = student?.filiacao?.find((f) => f.tipo === 'Mãe')?.nome || matricula.alunoFiliacaoMae || 'Não informada';
-  const pai = student?.filiacao?.find((f) => f.tipo === 'Pai')?.nome || matricula.alunoFiliacaoPai || 'Não informado';
+  const mae = student?.filiacao?.[0]?.nome || matricula.alunoFiliacao1 || matricula.alunoFiliacaoMae || 'Não informada';
+  const pai = student?.filiacao?.[1]?.nome || matricula.alunoFiliacao2 || matricula.alunoFiliacaoPai || 'Não informado';
   
   const maeTel = student?.filiacao?.find((f) => f.tipo === 'Mãe')?.telefone || matricula.alunoTelefone || 'Não informado';
   
@@ -137,12 +137,12 @@ export const MatriculaDetailModal: React.FC<MatriculaDetailModalProps> = ({
               </div>
 
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Filiação - Mãe</span>
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Filiação 1</span>
                 <span className="font-bold text-slate-800">{mae}</span>
               </div>
 
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Filiação - Pai</span>
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase block">Filiação 2</span>
                 <span className="font-bold text-slate-800">{pai}</span>
               </div>
 
@@ -186,7 +186,7 @@ export const MatriculaDetailModal: React.FC<MatriculaDetailModalProps> = ({
               </div>
 
               <div className="bg-sky-50/60 p-3 rounded-xl border border-sky-200">
-                <span className="text-[10px] font-extrabold text-sky-800 uppercase block">Turma de Enturmação</span>
+                <span className="text-[10px] font-extrabold text-sky-800 uppercase block">Turma (enturmação)</span>
                 <span className="font-extrabold text-sky-950">{resolveTurmaName(matricula.turmaNome, matricula.turmaId) || 'Aguardando Enturmação'}</span>
               </div>
 
@@ -226,7 +226,7 @@ export const MatriculaDetailModal: React.FC<MatriculaDetailModalProps> = ({
         {/* Modal Footer Actions */}
         <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="text-[11px] text-slate-500 font-mono">
-            ID Matrícula: <span className="font-bold text-slate-700">{matricula.id}</span>
+            ID Matrícula: <span className="font-bold text-slate-700">{matricula.alunoSimade && !matricula.alunoSimade.startsWith('{') ? matricula.alunoSimade : 'Não informado'}</span>
           </div>
 
           <div className="flex items-center space-x-2">

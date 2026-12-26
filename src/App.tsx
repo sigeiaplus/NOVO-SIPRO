@@ -349,6 +349,8 @@ export default function App() {
   const viewAntesAnoRef = useRef<string>('inicio');
   currentViewRef.current = currentView;
   const [selectedStudent, setSelectedStudent] = useState<Student | undefined>(undefined);
+  const [voltarParaMatricula, setVoltarParaMatricula] = useState(false);
+  const [alunoParaMatriculaId, setAlunoParaMatriculaId] = useState<string | undefined>(undefined);
 
   // Draft indicator state
   const [hasActiveDraft, setHasActiveDraft] = useState<boolean>(false);
@@ -684,6 +686,12 @@ export default function App() {
   const handleCloseForm = () => {
     setIsFormOpen(false);
     setSelectedStudent(undefined);
+    if (voltarParaMatricula) {
+      setVoltarParaMatricula(false);
+      setCurrentView('matriculas');
+      syncRouteToWindow('matriculas', false, 'INCLUIR');
+      return;
+    }
     syncRouteToWindow(currentView, false, 'INCLUIR');
   };
 
@@ -718,6 +726,16 @@ export default function App() {
       }
     });
 
+    if (voltarParaMatricula && mode === 'INCLUIR') {
+      setAlunoParaMatriculaId(studentToSave.id);
+      setVoltarParaMatricula(false);
+      setIsFormOpen(false);
+      setSelectedStudent(undefined);
+      setCurrentView('matriculas');
+      syncRouteToWindow('matriculas', false, 'INCLUIR');
+      showToast('Aluno incluído e selecionado na matrícula.', 'success');
+      return;
+    }
     handleCloseForm();
   };
 
@@ -978,6 +996,16 @@ export default function App() {
             <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'matriculas' || currentView === 'matricula' ? (
             <MatriculasMain
+              initialAlunoId={alunoParaMatriculaId}
+              onIncluirAluno={() => {
+                setAlunoParaMatriculaId(undefined);
+                setVoltarParaMatricula(true);
+                setCurrentView('pesquisar-aluno');
+                setFormMode('INCLUIR');
+                setSelectedStudent(undefined);
+                setIsFormOpen(true);
+                syncRouteToWindow('pesquisar-aluno', true, 'INCLUIR');
+              }}
               activeSchool={activeSchool}
               allStudents={students}
               schools={schools}
