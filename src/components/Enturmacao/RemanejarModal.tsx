@@ -141,8 +141,9 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-medium focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
                 >
                   <option value="TARDE">TARDE</option>
-                  <option value="MATUTINO">MATUTINO</option>
-                  <option value="NOTURNO">NOTURNO</option>
+                  <option value="MANHÃ">MANHÃ</option>
+                  <option value="NOITE">NOITE</option>
+                  <option value="OUTROS">OUTROS</option>
                   <option value="INTEGRAL">INTEGRAL</option>
                 </select>
               </div>

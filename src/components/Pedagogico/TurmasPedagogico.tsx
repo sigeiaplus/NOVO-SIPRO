@@ -76,7 +76,8 @@ const BNCC: { area: string; itens: [number, string][] }[] = [
 ];
 
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
-const TURNOS = ['Manhã', 'Tarde', 'Noite', 'Integral', 'Vespertino', 'Matutino'];
+// Um turno só: manhã = matutino e tarde = vespertino (Henrique, 2026-12-26).
+const TURNOS = ['Manhã', 'Tarde', 'Noite', 'Integral', 'Outros'];
 const TIPOS_ENSINO: [string, string][] = [
   ['REG', 'Regular'], ['EJA', 'EJA'], ['ESP', 'Educação Especial'], ['BIL', 'Bilíngue de Surdos'],
   ['ALT', 'Formação por Alternância'], ['TEC', 'Curso Técnico'], ['QUA', 'Qualificação Profissional'],
@@ -225,7 +226,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
   const regras = form ? regrasTurma(form) : null;
   const baseNomeCompleta = !!form
-    && (!regras?.curricular || (!!form.etapaEnsino && !!form.etapaSigla.trim() && !!form.serieSigla.trim()))
+    && (!regras?.curricular || (!!form.etapaAgregada && !!form.etapaEnsino && !!form.etapaSigla.trim() && !!form.serieSigla.trim()))
     && !!form.tipoEnsinoSigla.trim()
     && !!form.turno;
   const ordemAutomatica = useMemo(
@@ -280,15 +281,28 @@ export const TurmasPedagogico: React.FC<Props> = ({
   const mudar = (patch: Partial<TurmaPedagogico>) =>
     setForm((atual) => (atual ? limparOcultos({ ...atual, ...patch }) : atual));
 
-  const mudarEtapa = (etapaAgregada: string, etapaEnsino: string) =>
+  // Etapa agregada e Etapa de ensino SEPARADAS, como no Censo
+  // (Henrique, 2026-12-26): agregada escolhe o agrupamento e a de
+  // ensino só mostra as opções daquele agrupamento.
+  const mudarEtapaAgregada = (etapaAgregada: string) =>
     mudar({
       etapaAgregada,
+      etapaEnsino: '',
+      serieSigla: '',
+      etapaSigla: '',
+      nivel: etapaAgregada.toLocaleUpperCase('pt-BR'),
+      anoSerie: '',
+    });
+
+  const mudarEtapaEnsino = (etapaEnsino: string) => {
+    if (!form) return;
+    mudar({
       etapaEnsino,
       serieSigla: serieDaEtapa(etapaEnsino),
-      etapaSigla: siglaEtapa(etapaAgregada, etapaEnsino),
-      nivel: etapaAgregada.toLocaleUpperCase('pt-BR'),
+      etapaSigla: siglaEtapa(form.etapaAgregada, etapaEnsino),
       anoSerie: etapaEnsino.toLocaleUpperCase('pt-BR'),
     });
+  };
 
   const selecionarPrograma = async (programaId: string) => {
     mudar({ programaCurricularId: programaId });
@@ -334,7 +348,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
     const falta = (texto: string, abaDestino: number) => lista.push({ texto, aba: abaDestino });
     if (encerrado) falta(`Ano letivo ${anoLetivo ?? ''} encerrado: somente consulta.`, 0);
     if (!anoLetivoPeriodoId) falta('Escolha o Ano letivo no cabeçalho.', 0);
-    if (regras.curricular && !form.etapaEnsino) falta('Selecione a etapa da turma.', 0);
+    if (regras.curricular && !form.etapaAgregada) falta('Selecione a etapa agregada da turma.', 0);
+    else if (regras.curricular && !form.etapaEnsino) falta('Selecione a etapa de ensino da turma.', 0);
     if (!form.tipoEnsinoSigla.trim()) falta('Selecione o tipo de ensino.', 0);
     if (!form.turno) falta('Selecione o turno.', 0);
     if (nomeGerado && turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
@@ -512,7 +527,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
       titulo: 'Identificação', aba: 0,
       itens: [
         ['Tipo de turma', tipoTurmaCurto(form.tipoTurma)],
-        ...(curricular ? [['Etapa', form.etapaEnsino || 'Não selecionada'] as [string, string]] : []),
+        ...(curricular ? [
+          ['Etapa agregada', form.etapaAgregada || 'Não selecionada'] as [string, string],
+          ['Etapa de ensino', form.etapaEnsino || 'Não selecionada'] as [string, string],
+        ] : []),
         ['Tipo de ensino', form.tipoEnsinoSigla || 'Não selecionado'],
         ['Turno', form.turno || 'Não selecionado'],
         ['Mediação', form.mediacao],
@@ -603,24 +621,31 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   {TIPOS_TURMA.map((tipo) => <option key={tipo} value={tipo}>{tipoTurmaCurto(tipo)}</option>)}
                 </select></label>
               {curricular && (
-                <label><span className={rotulo}>Etapa *</span>
-                  <select className={`${campo}${campoInvalido(!form.etapaEnsino)}`}
-                    aria-invalid={!form.etapaEnsino}
-                    value={form.etapaEnsino ? `${form.etapaAgregada}|${form.etapaEnsino}` : ''}
-                    onChange={(e) => {
-                      const [agregada, ensino] = e.target.value.split('|');
-                      if (agregada && ensino) mudarEtapa(agregada, ensino);
-                    }}>
-                    <option value="">Selecione a etapa</option>
-                    {Object.entries(ETAPAS).map(([grupo, etapas]) => (
-                      <optgroup key={grupo} label={grupo}>
-                        {etapas.map((etapa) => (
-                          <option key={`${grupo}|${etapa}`} value={`${grupo}|${etapa}`}>{etapa}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-</label>
+                <>
+                  <label><span className={rotulo}>Etapa agregada *</span>
+                    <select className={`${campo}${campoInvalido(!form.etapaAgregada)}`}
+                      aria-invalid={!form.etapaAgregada}
+                      value={form.etapaAgregada}
+                      onChange={(e) => mudarEtapaAgregada(e.target.value)}>
+                      <option value="">Selecione a etapa agregada</option>
+                      {Object.keys(ETAPAS).map((grupo) => (
+                        <option key={grupo} value={grupo}>{grupo}</option>
+                      ))}
+                    </select></label>
+                  <label><span className={rotulo}>Etapa de ensino *</span>
+                    <select className={`${campo}${campoInvalido(!!form.etapaAgregada && !form.etapaEnsino)}`}
+                      aria-invalid={!!form.etapaAgregada && !form.etapaEnsino}
+                      value={form.etapaEnsino}
+                      disabled={!form.etapaAgregada}
+                      onChange={(e) => mudarEtapaEnsino(e.target.value)}>
+                      <option value="">
+                        {form.etapaAgregada ? 'Selecione a etapa de ensino' : 'Selecione a etapa agregada primeiro'}
+                      </option>
+                      {(ETAPAS[form.etapaAgregada] ?? []).map((etapa) => (
+                        <option key={etapa} value={etapa}>{etapa}</option>
+                      ))}
+                    </select></label>
+                </>
               )}
               <label><span className={rotulo}>Tipo de ensino *</span>
                 <select className={`${campo}${campoInvalido(!form.tipoEnsinoSigla)}`}

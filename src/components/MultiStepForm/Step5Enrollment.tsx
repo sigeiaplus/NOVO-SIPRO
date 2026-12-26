@@ -127,9 +127,9 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
               onChange={(e) => updateMat({ turnoPreferencial: e.target.value as any })}
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 text-slate-800 font-medium"
             >
-              <option value="Matutino">Matutino (Manhã)</option>
-              <option value="Vespertino">Vespertino (Tarde)</option>
-              <option value="Noturno">Noturno (Noite)</option>
+              <option value="Matutino">Manhã</option>
+              <option value="Vespertino">Tarde</option>
+              <option value="Noturno">Noite</option>
               <option value="Integral">Integral</option>
             </select>
           </div>

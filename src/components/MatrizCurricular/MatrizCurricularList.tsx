@@ -500,8 +500,8 @@ export const MatrizCurricularList: React.FC<Props> = ({
                   className="w-full px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
                 >
                   <option value="MANHÃ / TARDE">MANHÃ / TARDE</option>
-                  <option value="MATUTINO">MATUTINO</option>
-                  <option value="VESPERTINO">VESPERTINO</option>
+                  <option value="MANHÃ">MANHÃ</option>
+                  <option value="TARDE">TARDE</option>
                   <option value="NOITE">NOITE</option>
                   <option value="INTEGRAL">INTEGRAL</option>
                 </select>

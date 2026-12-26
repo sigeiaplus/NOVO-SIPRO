@@ -79,6 +79,56 @@ export const enderecoVazio = (): EnderecoTurma => ({
   cep: '', logradouro: '', numero: '', complemento: '', bairro: '', municipio: '', uf: '',
 });
 
+/**
+ * Um turno só (Henrique, 2026-12-26): manhã = matutino,
+ * tarde = vespertino, noite = noturno. Valor antigo equivalente
+ * é lido e gravado já no nome único, sem duplicar opção.
+ */
+export function normalizarTurno(turno?: string | null): string {
+  const t = String(turno ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .trim().toUpperCase();
+  if (!t) return '';
+  if (t.startsWith('MANHA') || t.startsWith('MATUTINO')) return 'Manhã';
+  if (t.startsWith('TARDE') || t.startsWith('VESPERTINO')) return 'Tarde';
+  if (t.startsWith('NOITE') || t.startsWith('NOTURNO')) return 'Noite';
+  if (t.startsWith('INTEGRAL')) return 'Integral';
+  if (t.startsWith('OUTRO')) return 'Outros';
+  return String(turno).trim();
+}
+
+// Etapa agregada e de ensino voltam do banco em maiúsculas; a tela
+// compara com os nomes do Censo, então a leitura devolve o nome
+// canônico de cada campo separado.
+const ETAPAS_AGREGADAS = [
+  'Educação Infantil', 'Ensino Fundamental',
+  'Multi e correção de fluxo (Ensino Fundamental)', 'Ensino Médio',
+  'Ensino Médio – Normal/Magistério', 'Educação de Jovens e Adultos',
+  'Curso Técnico e Qualificação Profissional',
+];
+const ETAPAS_ENSINO = [
+  'Creche (0 a 3 anos)', 'Pré-escola (4 e 5 anos)', 'Unificada (0 a 5 anos)',
+  '1º ano', '2º ano', '3º ano', '4º ano', '5º ano', '6º ano', '7º ano',
+  '8º ano', '9º ano', 'Educação Infantil e Ensino Fundamental – multietapa',
+  'Ensino Fundamental – multi', 'Ensino Fundamental – correção de fluxo',
+  '1ª série', '2ª série', '3ª série', '4ª série', 'Não seriada',
+  'Ensino Fundamental – anos iniciais (1º segmento)',
+  'Ensino Fundamental – anos finais (2º segmento)',
+  'Ensino Fundamental – anos iniciais e anos finais (EJA Multietapas)',
+  'Ensino Médio (3º segmento)',
+  'Curso FIC integrado na modalidade EJA – nível fundamental',
+  'Curso FIC integrado na modalidade EJA – nível médio',
+  'Curso técnico integrado na modalidade EJA', 'Curso técnico – concomitante',
+  'Curso técnico – subsequente', 'Curso técnico – misto',
+  'Qualificação profissional (Curso FIC) – concomitante',
+  'Qualificação profissional (Curso FIC) – não vinculada',
+];
+const canonico = (valor: unknown, lista: string[]): string => {
+  const bruto = String(valor ?? '').trim();
+  if (!bruto) return '';
+  return lista.find((item) =>
+    item.toLocaleUpperCase('pt-BR') === bruto.toLocaleUpperCase('pt-BR')) ?? bruto;
+};
+
 export function turmaVazia(escolaId: string, periodoLetivoId: string): TurmaPedagogico {
   return {
     id: '', codigo: '', nome: '', nomeSimples: '', coordenadorServidorId: '', coordenadorNome: '', descricao: '', escolaId, periodoLetivoId,
@@ -114,7 +164,7 @@ function mapear(row: any): TurmaPedagogico {
     programaCurricularId: row.programa_curricular_id ?? '',
     calendarioLetivoId: row.calendario_letivo_id ?? '',
     numeroMaximoAlunos: row.numero_maximo_alunos ?? null,
-    turno: row.turno ?? '',
+    turno: normalizarTurno(row.turno),
     mediacao: row.mediacao_didatico_pedagogica ?? base.mediacao,
     educacaoEspecial: Boolean(row.educacao_especial),
     bilingueSurdos: Boolean(row.educacao_bilingue_surdos),
@@ -127,8 +177,8 @@ function mapear(row: any): TurmaPedagogico {
     horarios: arr<HorarioDiaTurma>(row.horarios_funcionamento),
     cargaSemanalMinutos: Number(row.carga_horaria_semanal_minutos) || 0,
     tipoTurma: row.tipo_turma_inep ?? base.tipoTurma,
-    etapaAgregada: row.etapa_agregada ?? '',
-    etapaEnsino: row.etapa_ensino_inep ?? row.etapa_ensino ?? '',
+    etapaAgregada: canonico(row.etapa_agregada, ETAPAS_AGREGADAS),
+    etapaEnsino: canonico(row.etapa_ensino_inep ?? row.etapa_ensino, ETAPAS_ENSINO),
     formaOrganizacao: row.forma_organizacao ?? '',
     organizacaoCurricular: arr<string>(row.organizacao_curricular),
     itinerarioAreas: arr<string>(row.itinerario_areas),
@@ -201,6 +251,7 @@ export function normalizarTurmaCondicional(t: TurmaPedagogico): TurmaPedagogico 
   const bncc = false; // componentes vêm do Programa Curricular, não da turma
   return {
     ...t,
+    turno: normalizarTurno(t.turno),
     etapaAgregada: curricular ? t.etapaAgregada : '',
     etapaEnsino: curricular ? t.etapaEnsino : '',
     nivel: curricular ? t.nivel : '', anoSerie: curricular ? t.anoSerie : '',
@@ -299,7 +350,7 @@ export function inicialTurno(turno: string): string {
   if (t.startsWith('TARDE')) return 'T';
   if (t.startsWith('NOITE') || t.startsWith('NOTURNO')) return 'N';
   if (t.startsWith('INTEGRAL')) return 'I';
-  if (t.startsWith('VESPERTINO')) return 'V';
+  if (t.startsWith('VESPERTINO')) return 'T';
   if (t.startsWith('MATUTINO')) return 'M';
   return t.slice(0, 1);
 }
