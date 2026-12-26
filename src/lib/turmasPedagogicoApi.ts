@@ -16,6 +16,8 @@ export interface HorarioDiaTurma {
   dia: number; // 0 domingo ... 6 sábado
   inicio: string;
   fim: string;
+  intervaloInicio?: string;
+  intervaloFim?: string;
 }
 
 export interface AtividadeComplementarTurma {
@@ -29,6 +31,9 @@ export interface TurmaPedagogico {
   id: string;
   codigo: string;
   nome: string;
+  nomeSimples: string;
+  coordenadorServidorId: string;
+  coordenadorNome: string;
   descricao: string;
   escolaId: string;
   periodoLetivoId: string;
@@ -76,7 +81,7 @@ export const enderecoVazio = (): EnderecoTurma => ({
 
 export function turmaVazia(escolaId: string, periodoLetivoId: string): TurmaPedagogico {
   return {
-    id: '', codigo: '', nome: '', descricao: '', escolaId, periodoLetivoId,
+    id: '', codigo: '', nome: '', nomeSimples: '', coordenadorServidorId: '', coordenadorNome: '', descricao: '', escolaId, periodoLetivoId,
     programaCurricularId: '', calendarioLetivoId: '', numeroMaximoAlunos: null,
     turno: '', mediacao: 'Presencial', educacaoEspecial: false, bilingueSurdos: false,
     formacaoAlternancia: false, enderecoTipo: 'escola', endereco: enderecoVazio(),
@@ -102,6 +107,9 @@ function mapear(row: any): TurmaPedagogico {
     id: String(row.id),
     codigo: row.codigo ?? '',
     nome: row.nome ?? '',
+    nomeSimples: row.sigla ?? '',
+    coordenadorServidorId: row.coordenador_servidor_id ?? '',
+    coordenadorNome: row.coordenador_nome ?? '',
     descricao: row.descricao ?? '',
     programaCurricularId: row.programa_curricular_id ?? '',
     calendarioLetivoId: row.calendario_letivo_id ?? '',
@@ -157,14 +165,16 @@ export async function fetchEnderecoEscola(escolaId: string): Promise<EnderecoTur
   if (!client) return enderecoVazio();
   const { data } = await client
     .from('escolas')
-    .select('endereco,numero,bairro,municipio,uf')
+    .select('endereco,numero,complemento,bairro,municipio,uf,cep')
     .eq('id', escolaId)
     .maybeSingle();
   if (!data) return enderecoVazio();
   return {
     ...enderecoVazio(),
+    cep: (data as any).cep ?? '',
     logradouro: (data as any).endereco ?? '',
     numero: (data as any).numero ?? '',
+    complemento: (data as any).complemento ?? '',
     bairro: (data as any).bairro ?? '',
     municipio: (data as any).municipio ?? '',
     uf: (data as any).uf ?? '',
@@ -177,6 +187,10 @@ export async function salvarTurmaPedagogico(turma: TurmaPedagogico) {
   const row: Record<string, unknown> = {
     codigo: turma.codigo || null,
     nome: maiusculasBanco(turma.nome.trim()),
+    sigla: turma.nomeSimples.trim() ? maiusculasBanco(turma.nomeSimples.trim()) : null,
+    coordenador_servidor_id: turma.coordenadorServidorId || null,
+    coordenador_nome: turma.coordenadorServidorId && turma.coordenadorNome.trim()
+      ? maiusculasBanco(turma.coordenadorNome.trim()) : null,
     descricao: turma.descricao ? maiusculasBanco(turma.descricao) : null,
     escola_id: turma.escolaId,
     periodo_letivo_id: turma.periodoLetivoId || null,
@@ -189,7 +203,11 @@ export async function salvarTurmaPedagogico(turma: TurmaPedagogico) {
     educacao_bilingue_surdos: turma.bilingueSurdos,
     formacao_alternancia: turma.formacaoAlternancia,
     endereco_tipo: turma.enderecoTipo,
-    endereco: Object.fromEntries(Object.entries(turma.endereco).map(([k, v]) => [k, k === 'uf' ? maiusculasBanco(v) : maiusculasBanco(v)])),
+    // Endereço da escola vem da tabela escolas, sem duplicar na
+    // turma; só o endereço manual diferente fica gravado aqui.
+    endereco: turma.enderecoTipo === 'outro'
+      ? Object.fromEntries(Object.entries(turma.endereco).map(([k, v]) => [k, maiusculasBanco(v)]))
+      : {},
     local_funcionamento_diferenciado: turma.localDiferenciado,
     mesmo_horario_todos_dias: turma.mesmoHorario,
     dias_semana: turma.diasSemana,
@@ -337,4 +355,37 @@ export async function fetchProgramaCurricularDetalhes(
     },
     error: null,
   };
+}
+
+export interface ContagensTurma {
+  turmaId: string;
+  total: number;
+  meninos: number;
+  meninas: number;
+  aee: number;
+  transporte: number;
+  beneficiarios: number;
+}
+
+/**
+ * Contagens calculadas dos enturmados no servidor, só agregado:
+ * total, meninos, meninas, AEE, transporte e beneficiários.
+ * Nada é digitado nem expõe aluno; papel/escola conferidos lá.
+ */
+export async function fetchContagensTurmas(escolaId: string, periodoLetivoId: string) {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) {
+    return { data: [] as ContagensTurma[], error: 'Sistema indisponível no momento. Tente novamente.' };
+  }
+  const { data, error } = await client.functions.invoke('admin-servidores-usuarios', {
+    body: { acao: 'listar_contagens_turmas', escolaId, periodoLetivoId },
+  });
+  if (error || data?.erro) {
+    return {
+      data: [] as ContagensTurma[],
+      error: limparMensagemTecnica(String(data?.erro || (error as any)?.message || ''))
+        || 'Erro ao carregar as contagens das turmas. Tente novamente.',
+    };
+  }
+  return { data: (data?.contagens ?? []) as ContagensTurma[], error: null };
 }

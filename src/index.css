@@ -659,6 +659,22 @@ select, .sirede-select-botao { width: 100%; margin: 0; }
   padding: 0.4rem 1rem; font-size: 0.75rem; font-weight: 800; cursor: pointer; min-height: 2.25rem;
 }
 .sirede-calendario-rodape button:hover { border-color: #12a437; color: #0e8a2e; }
+.sirede-horario { width: 248px; }
+.sirede-horario-titulo { font-size: 1.05rem; font-weight: 900; letter-spacing: 0.04em; }
+.sirede-horario-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; padding: 0.65rem; }
+.sirede-horario-coluna { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.sirede-horario-lista {
+  display: flex; flex-direction: column; gap: 0.2rem; max-height: 11.5rem;
+  overflow-y: auto; padding-right: 0.15rem; overscroll-behavior: contain;
+}
+.sirede-horario-opcao {
+  min-height: 2.75rem; border: 0; border-radius: 0.75rem; background: transparent;
+  color: #0f172a; font-size: 0.9rem; font-weight: 700; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.sirede-horario-opcao:hover { background: #eef4fb; }
+.sirede-horario-opcao.sirede-calendario-dia-ativo { background: #12a437; color: #fff; font-weight: 900; }
+.sirede-hora-texto { font-variant-numeric: tabular-nums; }
 div:has(> .sirede-data-wrap) { border: 0 !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; }
 
 /* Mini tela de notas/faltas: card por aluno e disciplina, uma borda só,

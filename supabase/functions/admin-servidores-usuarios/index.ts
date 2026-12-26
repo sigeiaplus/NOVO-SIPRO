@@ -649,6 +649,65 @@ Deno.serve(async (req) => {
     return { vinculos: vinculos ?? [], error: null };
   }
 
+
+  if (acao === "listar_contagens_turmas") {
+    // Contagens calculadas dos enturmados, só agregado: nenhum
+    // aluno é exposto. AEE vem das necessidades especiais da
+    // ficha; beneficiário, do campo da ficha do aluno.
+    const periodoLetivoId = texto(body.periodoLetivoId);
+    let turmasQuery = admin.from("turmas").select("id")
+      .eq("escola_id", escolaId);
+    if (periodoLetivoId) {
+      turmasQuery = turmasQuery.eq("periodo_letivo_id", periodoLetivoId);
+    }
+    const { data: turmas, error: erroTurmas } = await turmasQuery;
+    if (erroTurmas) return erroBanco(erroTurmas);
+    const turmaIds = (turmas ?? []).map((t: any) => String(t.id));
+    const contagens = new Map(turmaIds.map((id) => [id, {
+      turmaId: id, total: 0, meninos: 0, meninas: 0,
+      aee: 0, transporte: 0, beneficiarios: 0,
+    }]));
+    if (turmaIds.length) {
+      const { data: alunos, error: erroAlunos } = await admin
+        .from("alunos")
+        .select("turma_id,sexo,transporte_escolar,necessidades_especiais,necessidade_especial_opcao,transtorno_espectro_autista,altas_habilidades_superdotacao,outros_necessidades,exclusivo_sala_recursos,exclusivo_certificacao,recebe_beneficios_programas_sociais")
+        .eq("escola_id", escolaId)
+        .in("turma_id", turmaIds);
+      if (erroAlunos) return erroBanco(erroAlunos);
+      const possui = (v: unknown) => {
+        const t = normalizar(v);
+        return !!t && t !== "NAO POSSUI" && t !== "NAO";
+      };
+      for (const aluno of alunos ?? []) {
+        const c = contagens.get(String(aluno.turma_id));
+        if (!c) continue;
+        c.total += 1;
+        const sexo = normalizar(aluno.sexo);
+        if (sexo === "M" || sexo.startsWith("MASC")) c.meninos += 1;
+        if (sexo === "F" || sexo.startsWith("FEM")) c.meninas += 1;
+        let ne: any = aluno.necessidades_especiais;
+        if (typeof ne === "string") {
+          try { ne = JSON.parse(ne); } catch { ne = {}; }
+        }
+        const aee = Boolean(
+          ne?.possuiNecessidades ||
+          (Array.isArray(ne?.deficiencias) && ne.deficiencias.length) ||
+          possui(aluno.necessidade_especial_opcao) ||
+          possui(aluno.transtorno_espectro_autista) ||
+          possui(aluno.altas_habilidades_superdotacao) ||
+          possui(aluno.outros_necessidades) ||
+          aluno.exclusivo_sala_recursos ||
+          aluno.exclusivo_certificacao,
+        );
+        if (aee) c.aee += 1;
+        const transporte = normalizar(aluno.transporte_escolar);
+        if (transporte && transporte !== "NAO UTILIZA") c.transporte += 1;
+        if (aluno.recebe_beneficios_programas_sociais) c.beneficiarios += 1;
+      }
+    }
+    return json({ contagens: [...contagens.values()] });
+  }
+
   if (
     acao === "listar_vinculos_professores" ||
     acao === "salvar_vinculo_professor" ||
@@ -786,7 +845,7 @@ Deno.serve(async (req) => {
         );
 
       const { data: escola } = await admin.from("escolas")
-        .select("endereco,numero,bairro,municipio,uf")
+        .select("endereco,numero,complemento,bairro,municipio,uf,cep")
         .eq("id", escolaId).maybeSingle();
       const formatarEndereco = (e: any) => {
         if (!e || typeof e !== "object") return "";

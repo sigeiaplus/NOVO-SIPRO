@@ -108,6 +108,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
       ufNascimento: 'MG',
       municipioNascimento: activeSchool.city || 'Belo Horizonte',
       situacaoCadastral: 'Ativo',
+      recebeBeneficiosProgramasSociais: false,
       escolaAtualId: activeSchool.id,
       arquivoPermanente: false,
       averbadoNome: false,

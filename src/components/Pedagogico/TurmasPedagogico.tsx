@@ -4,10 +4,13 @@ import type { School } from '../../types/student';
 import type { MatrizCurricular } from '../../types/matrizCurricular';
 import { fetchMatrizesCurriculares } from '../../lib/matrizCurricularApi';
 import {
-  fetchEnderecoEscola, fetchProgramaCurricularDetalhes, fetchTurmasPedagogico,
+  enderecoVazio, fetchContagensTurmas, fetchEnderecoEscola,
+  fetchProgramaCurricularDetalhes, fetchTurmasPedagogico,
   nomeGeradoTurma, proximaOrdemTurma, salvarTurmaPedagogico, turmaVazia,
+  type ContagensTurma, type EnderecoTurma,
   type ProgramaCurricularDetalhes, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
+import { fetchServidores, type Servidor } from '../../lib/servidoresUsuariosApi';
 import { confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
@@ -105,8 +108,20 @@ const minutos = (inicio: string, fim: string) => {
   if ([hi, mi, hf, mf].some((n) => Number.isNaN(n))) return 0;
   return Math.max(0, hf * 60 + mf - (hi * 60 + mi));
 };
+const minutosDia = (h: { inicio: string; fim: string; intervaloInicio?: string; intervaloFim?: string }) =>
+  Math.max(0, minutos(h.inicio, h.fim)
+    - (h.intervaloInicio && h.intervaloFim ? minutos(h.intervaloInicio, h.intervaloFim) : 0));
 const horas = (totalMinutos: number) =>
   `${String(Math.floor(totalMinutos / 60)).padStart(2, '0')}:${String(totalMinutos % 60).padStart(2, '0')}`;
+const rotulosContagens = (c: ContagensTurma): string[] => [
+  `Alunos: ${c.total}`,
+  `Meninos: ${c.meninos}`,
+  `Meninas: ${c.meninas}`,
+  `AEE: ${c.aee}`,
+  `Transporte: ${c.transporte}`,
+  `Beneficiários: ${c.beneficiarios}`,
+];
+
 const dataBr = (iso?: string) => {
   if (!iso) return '';
   const [a, m, d] = iso.slice(0, 10).split('-');
@@ -127,15 +142,24 @@ export const TurmasPedagogico: React.FC<Props> = ({
   const [detalhes, setDetalhes] = useState<ProgramaCurricularDetalhes | null>(null);
   const [atividade, setAtividade] = useState({ area: '', subarea: '', codigo: '', nome: '' });
   const [salvando, setSalvando] = useState(false);
+  const [servidores, setServidores] = useState<Servidor[]>([]);
+  const [contagens, setContagens] = useState<Map<string, ContagensTurma>>(new Map());
+  const [enderecoEscola, setEnderecoEscola] = useState<EnderecoTurma>(enderecoVazio());
 
   const carregar = useCallback(async () => {
     setCarregando(true);
-    const [t, p] = await Promise.all([
+    const [t, p, sv, ct, end] = await Promise.all([
       fetchTurmasPedagogico(activeSchool.id, anoLetivoPeriodoId),
       fetchMatrizesCurriculares(activeSchool.id, anoLetivoPeriodoId || undefined),
+      fetchServidores(activeSchool.id),
+      fetchContagensTurmas(activeSchool.id, anoLetivoPeriodoId),
+      fetchEnderecoEscola(activeSchool.id),
     ]);
     setTurmas(t.data);
     setProgramas(p.data);
+    setServidores(sv.data);
+    setContagens(new Map(ct.data.map((c) => [c.turmaId, c])));
+    setEnderecoEscola(end);
     if (t.error) mostrarToast(t.error, 'error');
     if (p.error) mostrarToast(p.error, 'error');
     setCarregando(false);
@@ -154,7 +178,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
   );
   const nomeGerado = form ? nomeGeradoTurma(form) : '';
   const cargaSemanal = useMemo(
-    () => (form?.horarios ?? []).reduce((soma, h) => soma + minutos(h.inicio, h.fim), 0),
+    () => (form?.horarios ?? []).reduce((soma, h) => soma + minutosDia(h), 0),
     [form],
   );
   const alterado = !!form && JSON.stringify({ ...form, nome: nomeGerado, cargaSemanalMinutos: cargaSemanal }) !== inicial;
@@ -163,7 +187,9 @@ export const TurmasPedagogico: React.FC<Props> = ({
     const base = turma
       ? { ...turma, endereco: { ...turma.endereco }, horarios: turma.horarios.map((h) => ({ ...h })) }
       : turmaVazia(activeSchool.id, anoLetivoPeriodoId);
-    if (!turma) base.endereco = await fetchEnderecoEscola(activeSchool.id);
+    // Endereço da escola vem da tabela escolas, sem duplicar
+    // digitação; o campo da turma guarda só o manual diferente.
+    if (base.enderecoTipo === 'escola') base.endereco = enderecoVazio();
     if (turma) {
       // Turma antiga sem as siglas novas: completa só para editar, sem
       // inventar etapa/série/tipo/turno numa turma nova.
@@ -182,7 +208,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
     setInicial(JSON.stringify({
       ...base,
       nome: nomeGeradoTurma(base),
-      cargaSemanalMinutos: base.horarios.reduce((s, h) => s + minutos(h.inicio, h.fim), 0),
+      cargaSemanalMinutos: base.horarios.reduce((s, h) => s + minutosDia(h), 0),
     }));
     setAba(0);
     setDetalhes(null);
@@ -225,13 +251,16 @@ export const TurmasPedagogico: React.FC<Props> = ({
     let horarios = form.horarios.filter((h) => diasSemana.includes(h.dia));
     if (!marcado) {
       const referencia = form.mesmoHorario ? form.horarios[0] : undefined;
-      horarios = [...horarios, { dia, inicio: referencia?.inicio || '08:00', fim: referencia?.fim || '12:00' }]
+      horarios = [...horarios, {
+        dia, inicio: referencia?.inicio || '08:00', fim: referencia?.fim || '12:00',
+        intervaloInicio: referencia?.intervaloInicio || '', intervaloFim: referencia?.intervaloFim || '',
+      }]
         .sort((a, b) => a.dia - b.dia);
     }
     mudar({ diasSemana, horarios });
   };
 
-  const mudarHorario = (dia: number, campoHorario: 'inicio' | 'fim', valor: string) => {
+  const mudarHorario = (dia: number, campoHorario: 'inicio' | 'fim' | 'intervaloInicio' | 'intervaloFim', valor: string) => {
     if (!form) return;
     mudar({
       horarios: form.horarios.map((h) =>
@@ -251,9 +280,29 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
       return `Já existe a turma ${nomeGerado} neste ano letivo.`;
     }
+    const nomeSimples = form.nomeSimples.trim().toLocaleUpperCase('pt-BR');
+    if (nomeSimples.length > 20) return 'O nome simples precisa ser um texto curto, tipo 801.';
+    if (nomeSimples && turmas.some((t) => t.id !== form.id
+      && t.nomeSimples.trim().toLocaleUpperCase('pt-BR') === nomeSimples)) {
+      return `Já existe turma com nome simples ${nomeSimples} neste ano letivo.`;
+    }
+    if (form.coordenadorServidorId && !coordenadores.some((sv) => sv.id === form.coordenadorServidorId)) {
+      return 'Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.';
+    }
     if (form.diasSemana.length === 0) return 'Selecione ao menos um dia da semana.';
     if (form.horarios.some((h) => !h.inicio || !h.fim || minutos(h.inicio, h.fim) <= 0)) {
       return 'Confira o horário de funcionamento: o fim precisa ser depois do início.';
+    }
+    if (form.horarios.some((h) => Boolean(h.intervaloInicio) !== Boolean(h.intervaloFim))) {
+      return 'Informe início e fim do intervalo, ou deixe os dois vazios.';
+    }
+    if (form.horarios.some((h) => h.intervaloInicio && h.intervaloFim && (
+      minutos(h.intervaloInicio, h.intervaloFim) <= 0
+      || h.intervaloInicio < h.inicio
+      || h.intervaloFim > h.fim
+      || minutosDia(h) <= 0
+    ))) {
+      return 'O intervalo precisa ficar dentro do horário da aula, com fim depois do início.';
     }
     const curricular = form.tipoTurma.startsWith('Curricular');
     if (curricular && (!form.etapaAgregada || !form.etapaEnsino)) return 'Informe a etapa de ensino.';
@@ -328,8 +377,12 @@ export const TurmasPedagogico: React.FC<Props> = ({
     await carregar();
   };
 
+  const coordenadores = servidores.filter((sv) =>
+    sv.cargos.some((cargo) => /supervisor|coordenador/i.test(cargo)));
+  const contagemAtual = form?.id ? contagens.get(form.id) : undefined;
   const filtradas = turmas.filter((t) =>
-    `${t.nome} ${t.etapaEnsino} ${t.turno} ${t.tipoTurma}`.toLocaleLowerCase('pt-BR')
+    `${t.nome} ${t.nomeSimples} ${t.coordenadorNome} ${t.etapaEnsino} ${t.turno} ${t.tipoTurma}`
+      .toLocaleLowerCase('pt-BR')
       .includes(busca.trim().toLocaleLowerCase('pt-BR')));
 
   if (carregando) return <CarregandoPadrao tela="Turmas" className="my-6" />;
@@ -364,15 +417,32 @@ export const TurmasPedagogico: React.FC<Props> = ({
               <button key={turma.id} type="button" onClick={() => void abrir(turma)}
                 className={`${cartao} text-left transition-colors hover:border-[#0C326F]/40`}>
                 <span className="flex items-start justify-between gap-2">
-                  <span className="text-base font-black text-slate-900">{turma.nome}</span>
+                  <span className="text-base font-black text-slate-900">
+                    {turma.nome}
+                    {turma.nomeSimples && (
+                      <span className="ml-2 rounded-full bg-[#eef4fb] px-2 py-0.5 text-[11px] font-black text-[#0C326F]">
+                        {turma.nomeSimples}
+                      </span>
+                    )}
+                  </span>
                   <Pencil className="h-4 w-4 shrink-0 text-[#0C326F]" />
                 </span>
                 <span className="mt-1 block text-xs font-semibold text-slate-600">
                   {turma.etapaEnsino || turma.tipoTurma} · {turma.turno || 'Sem turno'}
+                  {turma.coordenadorNome ? ` · Coord.: ${turma.coordenadorNome}` : ''}
                 </span>
                 <span className="mt-2 block text-[11px] font-bold text-slate-500">
                   {turma.tipoTurma} · {horas(turma.cargaSemanalMinutos)} por semana
                 </span>
+                {contagens.get(turma.id) && (
+                  <span className="mt-2 flex flex-wrap gap-1 text-[11px] font-extrabold text-[#0C326F]">
+                    {rotulosContagens(contagens.get(turma.id)!).map((rotuloContagem) => (
+                      <span key={rotuloContagem} className="rounded-full bg-[#eef4fb] px-2 py-0.5">
+                        {rotuloContagem}
+                      </span>
+                    ))}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -453,6 +523,56 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   value={nomeGerado} readOnly placeholder="Vai aparecendo aqui" /></label>
             </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label><span className={rotulo}>Nome simples</span>
+                <input className={campo} value={form.nomeSimples} maxLength={20}
+                  placeholder="801"
+                  onChange={(e) => mudar({ nomeSimples: e.target.value.toLocaleUpperCase('pt-BR') })} />
+                <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                  Apelido curto ao lado do nome oficial, sem substituir.
+                </span></label>
+              <label><span className={rotulo}>Coordenador(a)/Supervisor(a)</span>
+                <select className={campo} value={form.coordenadorServidorId}
+                  onChange={(e) => {
+                    const escolhido = coordenadores.find((sv) => sv.id === e.target.value);
+                    mudar({
+                      coordenadorServidorId: e.target.value,
+                      coordenadorNome: escolhido?.nome ?? '',
+                    });
+                  }}>
+                  <option value="">Sem coordenador(a)/supervisor(a)</option>
+                  {coordenadores.map((sv) => (
+                    <option key={sv.id} value={sv.id}>
+                      {sv.nome}{sv.situacao !== 'Ativo' ? ` · ${sv.situacao}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {coordenadores.length === 0 && (
+                  <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                    Nenhum servidor com cargo Supervisor(a)/Coordenador(a) ainda.
+                  </span>
+                )}</label>
+            </div>
+
+            {form.id && (
+              <div className="rounded-2xl bg-[#eef4fb] p-4">
+                <span className={rotulo}>Alunos enturmados · contagens calculadas</span>
+                {contagemAtual ? (
+                  <div className="flex flex-wrap gap-1 text-[11px] font-extrabold text-[#0C326F]">
+                    {rotulosContagens(contagemAtual).map((rotuloContagem) => (
+                      <span key={rotuloContagem} className="rounded-full bg-white px-2 py-1">
+                        {rotuloContagem}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs font-semibold text-slate-600">
+                    Contagens indisponíveis agora; nada é digitado aqui.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label><span className={rotulo}>Tipo de mediação didático-pedagógica</span>
                 <select className={campo} value={form.mediacao} onChange={(e) => mudar({ mediacao: e.target.value })}>
@@ -527,6 +647,12 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   </button>
                 ))}
               </div>
+              {form.enderecoTipo === 'escola' && !enderecoEscola.logradouro && (
+                <p className="rounded-xl bg-amber-50 p-3 text-xs font-bold text-amber-900">
+                  A escola conectada ainda não tem endereço cadastrado; complete no cadastro
+                  da escola ou use outro endereço nesta turma.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {([
                   ['cep', 'CEP'], ['logradouro', 'Logradouro'], ['numero', 'Número'], ['complemento', 'Complemento'],
@@ -534,8 +660,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
                 ] as const).map(([chave, nome]) => (
                   <label key={chave} className={chave === 'logradouro' ? 'col-span-2' : ''}>
                     <span className={rotulo}>{nome}</span>
-                    <input className={campo} value={form.endereco[chave]}
+                    <input className={campo}
+                      value={form.enderecoTipo === 'escola' ? enderecoEscola[chave] : form.endereco[chave]}
                       disabled={form.enderecoTipo === 'escola'}
+                      placeholder={form.enderecoTipo === 'escola' ? 'Da escola conectada' : ''}
                       onChange={(e) => mudar({ endereco: { ...form.endereco, [chave]: e.target.value } })} />
                   </label>
                 ))}
@@ -558,7 +686,20 @@ export const TurmasPedagogico: React.FC<Props> = ({
               Turma funciona no mesmo horário todos os dias
               <select className="min-h-9 rounded-lg border border-slate-300 px-2"
                 value={form.mesmoHorario ? 'Sim' : 'Não'}
-                onChange={(e) => mudar({ mesmoHorario: e.target.value === 'Sim' })}>
+                onChange={(e) => {
+                  const mesmo = e.target.value === 'Sim';
+                  const referencia = form.horarios[0];
+                  mudar({
+                    mesmoHorario: mesmo,
+                    horarios: mesmo && referencia
+                      ? form.horarios.map((h) => ({
+                        ...h, inicio: referencia.inicio, fim: referencia.fim,
+                        intervaloInicio: referencia.intervaloInicio || '',
+                        intervaloFim: referencia.intervaloFim || '',
+                      }))
+                      : form.horarios,
+                  });
+                }}>
                 <option>Sim</option><option>Não</option>
               </select>
             </label>
@@ -581,7 +722,34 @@ export const TurmasPedagogico: React.FC<Props> = ({
               </p>
             ) : (
               <div className="space-y-2">
-                {form.horarios.map((horario) => (
+                {form.mesmoHorario ? (
+                  <div className="grid grid-cols-[1fr_auto_auto_auto] items-end gap-2">
+                    <span className="pb-3 text-xs font-extrabold text-slate-700">
+                      {form.diasSemana.map((dia) => DIAS[dia]).join(' · ')}
+                    </span>
+                    <label><span className={rotulo}>Início</span>
+                      <input className={campo} type="time" value={form.horarios[0]?.inicio || ''}
+                        onChange={(e) => mudarHorario(form.horarios[0].dia, 'inicio', e.target.value)} /></label>
+                    <label><span className={rotulo}>Fim</span>
+                      <input className={campo} type="time" value={form.horarios[0]?.fim || ''}
+                        onChange={(e) => mudarHorario(form.horarios[0].dia, 'fim', e.target.value)} /></label>
+                    <span className="pb-3 text-xs font-black text-[#0C326F]">
+                      {horas(minutosDia(form.horarios[0]))} por dia
+                    </span>
+                    <span className="pb-3 text-xs font-extrabold text-slate-700">Intervalo</span>
+                    <label><span className={rotulo}>Início do intervalo</span>
+                      <input className={campo} type="time" value={form.horarios[0]?.intervaloInicio || ''}
+                        onChange={(e) => mudarHorario(form.horarios[0].dia, 'intervaloInicio', e.target.value)} /></label>
+                    <label><span className={rotulo}>Fim do intervalo</span>
+                      <input className={campo} type="time" value={form.horarios[0]?.intervaloFim || ''}
+                        onChange={(e) => mudarHorario(form.horarios[0].dia, 'intervaloFim', e.target.value)} /></label>
+                    <span className="pb-3 text-xs font-bold text-slate-500">
+                      {form.horarios[0]?.intervaloInicio && form.horarios[0]?.intervaloFim
+                        ? `desconta ${horas(minutos(form.horarios[0].intervaloInicio, form.horarios[0].intervaloFim))}`
+                        : 'sem intervalo'}
+                    </span>
+                  </div>
+                ) : form.horarios.map((horario) => (
                   <div key={horario.dia} className="grid grid-cols-[1fr_auto_auto_auto] items-end gap-2">
                     <span className="pb-3 text-xs font-extrabold text-slate-700">{DIAS[horario.dia]}</span>
                     <label><span className={rotulo}>Início</span>
@@ -591,12 +759,24 @@ export const TurmasPedagogico: React.FC<Props> = ({
                       <input className={campo} type="time" value={horario.fim}
                         onChange={(e) => mudarHorario(horario.dia, 'fim', e.target.value)} /></label>
                     <span className="pb-3 text-xs font-black text-[#0C326F]">
-                      {horas(minutos(horario.inicio, horario.fim))}
+                      {horas(minutosDia(horario))}
+                    </span>
+                    <span className="pb-3 text-xs font-extrabold text-slate-700">Intervalo</span>
+                    <label><span className={rotulo}>Início do intervalo</span>
+                      <input className={campo} type="time" value={horario.intervaloInicio || ''}
+                        onChange={(e) => mudarHorario(horario.dia, 'intervaloInicio', e.target.value)} /></label>
+                    <label><span className={rotulo}>Fim do intervalo</span>
+                      <input className={campo} type="time" value={horario.intervaloFim || ''}
+                        onChange={(e) => mudarHorario(horario.dia, 'intervaloFim', e.target.value)} /></label>
+                    <span className="pb-3 text-xs font-bold text-slate-500">
+                      {horario.intervaloInicio && horario.intervaloFim
+                        ? `desconta ${horas(minutos(horario.intervaloInicio, horario.intervaloFim))}`
+                        : 'sem intervalo'}
                     </span>
                   </div>
                 ))}
                 <p className="text-sm font-black text-[#0C326F]">
-                  Carga horária semanal: {horas(cargaSemanal)}
+                  Carga horária semanal: {horas(cargaSemanal)} · já descontando o intervalo
                 </p>
               </div>
             )}

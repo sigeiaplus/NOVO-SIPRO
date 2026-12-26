@@ -121,6 +121,7 @@ export interface Student {
   paisOrigem?: string;
   dataEntradaPais?: string;
   situacaoCadastral: 'Ativo' | 'Transferido' | 'Inativo' | 'Pendente';
+  recebeBeneficiosProgramasSociais?: boolean;
   
   // Vínculos com escolas
   escolaAtualId: string; // ID da escola onde está vinculado/associado atualmente

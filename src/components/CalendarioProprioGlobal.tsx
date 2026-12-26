@@ -5,6 +5,8 @@ import { useEffect } from 'react';
  * campo de data, sem o padrão do navegador. O input[type=date] original
  * fica oculto e continua sendo a fonte do valor (AAAA-MM-DD); na tela
  * aparece campo digitável DD/MM/AAAA + botão que abre o calendário.
+ * O mesmo vale para horas: campo digitável HH:MM + relógio próprio
+ * azul/verde, sem o seletor padrão do navegador.
  */
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -20,6 +22,14 @@ const brParaIso = (br: string) => {
   const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
   if (d.getFullYear() !== Number(m[3]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[1])) return null;
   return `${m[3]}-${m[2]}-${m[1]}`;
+};
+const mascaraHora = (v: string) => {
+  const n = v.replace(/\D/g, '').slice(0, 4);
+  return [n.slice(0, 2), n.slice(2)].filter(Boolean).join(':');
+};
+const horaValida = (v: string) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(v.trim());
+  return !!m && Number(m[1]) <= 23 && Number(m[2]) <= 59;
 };
 const mascara = (v: string) => {
   const n = v.replace(/\D/g, '').slice(0, 8);
@@ -167,10 +177,156 @@ export function CalendarioProprioGlobal() {
       if (texto.disabled !== input.disabled) texto.disabled = input.disabled;
     };
 
+
+    const abrirHora = (input: HTMLInputElement, texto: HTMLInputElement, botao: HTMLButtonElement) => {
+      if (aberto) { fechar(); return; }
+      const atual = horaValida(input.value) ? input.value : '08:00';
+      let [hora, minuto] = atual.split(':').map(Number);
+      const popup = document.createElement('div');
+      popup.className = 'sirede-calendario sirede-horario';
+      popup.setAttribute('role', 'dialog');
+      popup.setAttribute('aria-label', 'Escolher horário');
+      document.body.appendChild(popup);
+      aberto = { popup };
+      const r = botao.getBoundingClientRect();
+      popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 264))}px`;
+      popup.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 340))}px`;
+
+      const aplicar = () => {
+        const valor = `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
+        definirValor(input, valor);
+        texto.value = valor;
+        const titulo = popup.querySelector('.sirede-horario-titulo');
+        if (titulo) titulo.textContent = valor;
+        popup.querySelectorAll<HTMLButtonElement>('[data-hora]').forEach((el) =>
+          el.classList.toggle('sirede-calendario-dia-ativo', Number(el.dataset.hora) === hora));
+        popup.querySelectorAll<HTMLButtonElement>('[data-minuto]').forEach((el) =>
+          el.classList.toggle('sirede-calendario-dia-ativo', Number(el.dataset.minuto) === minuto));
+      };
+
+      const cab = document.createElement('div');
+      cab.className = 'sirede-calendario-cab';
+      const titulo = document.createElement('span');
+      titulo.className = 'sirede-horario-titulo';
+      titulo.textContent = atual;
+      const rotuloCab = document.createElement('span');
+      rotuloCab.textContent = 'Horário';
+      cab.append(rotuloCab, titulo);
+      popup.appendChild(cab);
+
+      const colunas = document.createElement('div');
+      colunas.className = 'sirede-horario-colunas';
+      const coluna = (rotulo: string, valores: number[], atributo: string, escolher: (v: number) => void) => {
+        const caixa = document.createElement('div');
+        caixa.className = 'sirede-horario-coluna';
+        const tituloColuna = document.createElement('span');
+        tituloColuna.className = 'sirede-calendario-semana';
+        tituloColuna.textContent = rotulo;
+        caixa.appendChild(tituloColuna);
+        const lista = document.createElement('div');
+        lista.className = 'sirede-horario-lista';
+        valores.forEach((valor) => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.textContent = String(valor).padStart(2, '0');
+          el.className = 'sirede-horario-opcao';
+          el.dataset[atributo] = String(valor);
+          el.onclick = () => { escolher(valor); aplicar(); };
+          lista.appendChild(el);
+        });
+        caixa.appendChild(lista);
+        return caixa;
+      };
+      colunas.append(
+        coluna('Hora', Array.from({ length: 24 }, (_, i) => i), 'hora', (v) => { hora = v; }),
+        coluna('Minuto', [...new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, minuto])]
+          .sort((a, b) => a - b), 'minuto', (v) => { minuto = v; }),
+      );
+      popup.appendChild(colunas);
+
+      const rodape = document.createElement('div');
+      rodape.className = 'sirede-calendario-rodape';
+      const limpar = document.createElement('button');
+      limpar.type = 'button'; limpar.textContent = 'Limpar';
+      limpar.onclick = () => { definirValor(input, ''); texto.value = ''; fechar(); };
+      const agora = document.createElement('button');
+      agora.type = 'button'; agora.textContent = 'Agora';
+      agora.onclick = () => {
+        const d = new Date();
+        hora = d.getHours(); minuto = d.getMinutes();
+        aplicar(); fechar(); texto.focus();
+      };
+      const pronto = document.createElement('button');
+      pronto.type = 'button'; pronto.textContent = 'Pronto';
+      pronto.onclick = () => { aplicar(); fechar(); texto.focus(); };
+      rodape.append(limpar, agora, pronto);
+      popup.appendChild(rodape);
+      aplicar();
+      popup.querySelector<HTMLButtonElement>('.sirede-calendario-dia-ativo')
+        ?.scrollIntoView({ block: 'center' });
+    };
+
+    const prepararHora = (input: HTMLInputElement) => {
+      if (input.dataset.siredeHorario) return;
+      input.dataset.siredeHorario = '1';
+      const wrap = document.createElement('span');
+      wrap.className = 'sirede-data-wrap';
+      input.parentNode?.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      input.classList.add('sirede-select-oculto');
+      input.setAttribute('aria-hidden', 'true');
+      input.tabIndex = -1;
+
+      const texto = document.createElement('input');
+      texto.type = 'text';
+      texto.inputMode = 'numeric';
+      texto.placeholder = 'HH:MM';
+      texto.maxLength = 5;
+      texto.className = 'sirede-data-texto sirede-hora-texto';
+      texto.value = horaValida(input.value) ? input.value : '';
+      texto.disabled = input.disabled;
+      if (input.id) texto.id = `${input.id}-texto`;
+
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'sirede-data-botao sirede-hora-botao';
+      botao.setAttribute('aria-label', 'Abrir seletor de horário');
+      botao.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+      botao.disabled = input.disabled;
+      botao.onclick = () => abrirHora(input, texto, botao);
+
+      texto.addEventListener('input', () => {
+        const m = mascaraHora(texto.value);
+        if (texto.value !== m) texto.value = m;
+        if (horaValida(m)) definirValor(input, m);
+        else if (!m) definirValor(input, '');
+      });
+      texto.addEventListener('blur', () => {
+        texto.value = horaValida(texto.value) ? texto.value
+          : (horaValida(input.value) ? input.value : '');
+      });
+
+      wrap.append(texto, botao);
+    };
+
+    const sincronizarHora = (input: HTMLInputElement) => {
+      const texto = input.parentElement?.querySelector<HTMLInputElement>('.sirede-hora-texto');
+      if (!texto || document.activeElement === texto) return;
+      const valor = horaValida(input.value) ? input.value : '';
+      if (texto.value !== valor) texto.value = valor;
+      if (texto.disabled !== input.disabled) texto.disabled = input.disabled;
+      const botao = input.parentElement?.querySelector<HTMLButtonElement>('.sirede-hora-botao');
+      if (botao && botao.disabled !== input.disabled) botao.disabled = input.disabled;
+    };
+
     const varrer = () => {
       document.querySelectorAll<HTMLInputElement>('input[type="date"]').forEach((input) => {
         preparar(input);
         sincronizar(input);
+      });
+      document.querySelectorAll<HTMLInputElement>('input[type="time"]').forEach((input) => {
+        prepararHora(input);
+        sincronizarHora(input);
       });
     };
     varrer();
@@ -178,7 +334,7 @@ export function CalendarioProprioGlobal() {
     observador.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['value', 'disabled'] });
     const aoClicarFora = (e: MouseEvent) => {
       if (aberto && !aberto.popup.contains(e.target as Node)
-        && !(e.target as HTMLElement).closest('.sirede-data-botao')) fechar();
+        && !(e.target as HTMLElement).closest('.sirede-data-botao, .sirede-hora-botao')) fechar();
     };
     const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
     document.addEventListener('mousedown', aoClicarFora);
