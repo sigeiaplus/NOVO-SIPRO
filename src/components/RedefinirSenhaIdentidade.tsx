@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import {
-  confirmarIdentidade, definirNovaSenha, iniciarRedefinicao, senhaForte,
+  confirmarIdentidade, definirNovaSenha, faltasSenha, iniciarRedefinicao,
   type PerguntaIdentidade,
 } from '../lib/redefinirSenhaApi';
 import { formatarDocumento, somenteDigitos } from '../lib/servidoresUsuariosApi';
@@ -26,6 +26,8 @@ export const RedefinirSenhaIdentidade: React.FC<{ token: string }> = ({ token })
   const [confirmacao, setConfirmacao] = useState('');
   const [processando, setProcessando] = useState(false);
   const [concluido, setConcluido] = useState(false);
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -62,8 +64,9 @@ export const RedefinirSenhaIdentidade: React.FC<{ token: string }> = ({ token })
 
   const salvarSenha = async () => {
     if (processando) return;
-    if (!senhaForte(senha)) {
-      setErro('A senha precisa ter pelo menos 8 caracteres, com letra maiúscula, minúscula, número e símbolo (# - @ ! & *).');
+    const faltas = faltasSenha(senha);
+    if (faltas.length) {
+      setErro(`Falta na senha: ${faltas.join(', ')}.`);
       return;
     }
     if (senha !== confirmacao) {
@@ -201,28 +204,66 @@ export const RedefinirSenhaIdentidade: React.FC<{ token: string }> = ({ token })
               </>
             ) : (
               <>
-                <label className="block">
-                  <span className={rotulo}>Nova senha</span>
-                  <input
-                    className={campo}
-                    type="password"
-                    autoComplete="new-password"
-                    data-preserve-case
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                  />
-                </label>
-                <label className="block">
-                  <span className={rotulo}>Confirmar nova senha</span>
-                  <input
-                    className={campo}
-                    type="password"
-                    autoComplete="new-password"
-                    data-preserve-case
-                    value={confirmacao}
-                    onChange={(e) => setConfirmacao(e.target.value)}
-                  />
-                </label>
+                <div>
+                  <label className="block" htmlFor="nova-senha">
+                    <span className={rotulo}>Nova senha</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="nova-senha"
+                      className={`${campo} pr-12`}
+                      type={mostrarSenha ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      data-preserve-case
+                      value={senha}
+                      onChange={(e) => setSenha(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      aria-label={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                      title={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                      onClick={() => setMostrarSenha((v) => !v)}
+                      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-600"
+                    >
+                      {mostrarSenha ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  {!!senha && faltasSenha(senha).length > 0 && (
+                    <p className="mt-1 text-xs font-bold text-red-700">
+                      Falta na senha: {faltasSenha(senha).join(', ')}.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block" htmlFor="confirmar-nova-senha">
+                    <span className={rotulo}>Confirmar nova senha</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="confirmar-nova-senha"
+                      className={`${campo} pr-12`}
+                      type={mostrarConfirmacao ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      data-preserve-case
+                      value={confirmacao}
+                      onChange={(e) => setConfirmacao(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      aria-label={mostrarConfirmacao ? 'Ocultar senha' : 'Mostrar senha'}
+                      title={mostrarConfirmacao ? 'Ocultar senha' : 'Mostrar senha'}
+                      onClick={() => setMostrarConfirmacao((v) => !v)}
+                      className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-600"
+                    >
+                      {mostrarConfirmacao ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  {!!confirmacao && senha !== confirmacao && (
+                    <p className="mt-1 text-xs font-bold text-red-700">
+                      A confirmação não é igual à nova senha.
+                    </p>
+                  )}
+                </div>
                 <p className="text-xs font-semibold text-slate-600">
                   Pelo menos 8 caracteres, com letra maiúscula, minúscula, número e
                   símbolo (# - @ ! &amp; *).

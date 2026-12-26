@@ -58,8 +58,16 @@ export async function definirNovaSenha(token: string, verificacao: string, senha
   return { success: !error, error };
 }
 
+export function faltasSenha(senha: string): string[] {
+  const faltas: string[] = [];
+  if (senha.length < 8) faltas.push('pelo menos 8 caracteres');
+  if (!/[A-Z]/.test(senha)) faltas.push('uma letra maiúscula');
+  if (!/[a-z]/.test(senha)) faltas.push('uma letra minúscula');
+  if (!/\d/.test(senha)) faltas.push('um número');
+  if (!/[#\-@!&*]/.test(senha)) faltas.push('um símbolo (# - @ ! & *)');
+  return faltas;
+}
+
 export function senhaForte(senha: string): boolean {
-  return senha.length >= 8 &&
-    /[a-z]/.test(senha) && /[A-Z]/.test(senha) && /\d/.test(senha) &&
-    /[#\-@!&*]/.test(senha);
+  return faltasSenha(senha).length === 0;
 }

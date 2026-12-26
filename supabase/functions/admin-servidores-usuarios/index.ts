@@ -164,6 +164,33 @@ function tokenAleatorio(): string {
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+
+// Identificador interno invisível (conta criada sem e-mail real pelo
+// link de identidade): nunca mostrado nem usado para mensagem. Ao
+// cadastrar e-mail real, ele troca o identificador na mesma conta.
+const DOMINIO_INTERNO = "@interno.sigeia.invalid";
+const ehIdentificadorInterno = (email: unknown) =>
+  texto(email).toLowerCase().endsWith(DOMINIO_INTERNO);
+
+async function trocarIdentificadorPorEmailReal(
+  admin: any, userId: string, emailReal: string,
+): Promise<void> {
+  const { data: pessoa } = await admin
+    .from("users").select("email").eq("id", userId).maybeSingle();
+  if (!pessoa || !ehIdentificadorInterno(pessoa.email)) return;
+  const { data: vinculos } = await admin
+    .from("perfil_usuario").select("auth_uid")
+    .eq("user_id", userId).not("auth_uid", "is", null).limit(1);
+  const authUid = vinculos?.[0]?.auth_uid;
+  if (authUid) {
+    const { error } = await admin.auth.admin.updateUserById(authUid, {
+      email: emailReal, email_confirm: true,
+    });
+    if (error) return; // mantém interno; tenta de novo no próximo salvar
+  }
+  await admin.from("users").update({ email: emailReal }).eq("id", userId);
+}
+
 interface PerguntaIdentidade {
   id: string;
   tipo: string;
@@ -216,6 +243,8 @@ async function vincularPerfilPessoa(
     const emailNovo = texto(servidor.email).toLowerCase();
     if (emailNovo && !existente[0].email) {
       await admin.from("users").update({ email: emailNovo }).eq("id", userId);
+    } else if (emailNovo && ehIdentificadorInterno(existente[0].email)) {
+      await trocarIdentificadorPorEmailReal(admin, userId, emailNovo);
     }
   } else {
     const { data: criado, error: erroCriar } = await admin
@@ -398,6 +427,15 @@ Deno.serve(async (req) => {
       documento: data.documento,
       data_nascimento: data.data_nascimento,
     }).eq("servidor_id", data.id).eq("escola_id", escolaId);
+    const emailRealServidor = texto(data.email).toLowerCase();
+    if (emailRealServidor) {
+      const { data: acessosPessoa } = await admin
+        .from("usuarios_acesso").select("user_id")
+        .eq("servidor_id", data.id).not("user_id", "is", null);
+      for (const acessoPessoa of acessosPessoa ?? []) {
+        await trocarIdentificadorPorEmailReal(admin, acessoPessoa.user_id, emailRealServidor);
+      }
+    }
     return json({ servidor: mapearServidor(data) });
   }
 

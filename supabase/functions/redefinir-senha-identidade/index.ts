@@ -42,10 +42,47 @@ const ERRO_GENERICO =
 const ERRO_LINK =
   "Este link não está mais válido. Procure a secretaria da escola para gerar um novo link.";
 
-function senhaForte(senha: string): boolean {
-  return senha.length >= 8 &&
-    /[a-z]/.test(senha) && /[A-Z]/.test(senha) && /\d/.test(senha) &&
-    /[#\-@!&*]/.test(senha);
+function faltasSenha(senha: string): string[] {
+  const faltas: string[] = [];
+  if (senha.length < 8) faltas.push("pelo menos 8 caracteres");
+  if (!/[A-Z]/.test(senha)) faltas.push("uma letra maiúscula");
+  if (!/[a-z]/.test(senha)) faltas.push("uma letra minúscula");
+  if (!/\d/.test(senha)) faltas.push("um número");
+  if (!/[#\-@!&*]/.test(senha)) faltas.push("um símbolo (# - @ ! & *)");
+  return faltas;
+}
+
+// Identificador interno invisível: o Supabase Auth exige e-mail ou
+// telefone para criar a conta, mas e-mail/telefone são opcionais no
+// SIGEIA e o login continua sendo por CPF. Sem e-mail real, a conta
+// nasce com este identificador derivado do CPF (hash, sem expor o
+// CPF), guardado só em users.email para o resolver-cpf encontrar a
+// conta. Nunca é mostrado na tela nem usado para enviar mensagem
+// (domínio .invalid não recebe e-mail). Quando um e-mail real for
+// cadastrado, admin-servidores-usuarios troca o identificador pelo
+// e-mail real na mesma conta, sem duplicar.
+const DOMINIO_INTERNO = "@interno.sigeia.invalid";
+const ehIdentificadorInterno = (email: unknown) =>
+  texto(email).toLowerCase().endsWith(DOMINIO_INTERNO);
+async function identificadorInterno(cpf: string): Promise<string> {
+  return `u${(await sha256Hex(`sigeia:${cpf}`)).slice(0, 32)}${DOMINIO_INTERNO}`;
+}
+
+function erroSenhaEspecifico(error: any): string {
+  const msg = texto(error?.message).toLowerCase();
+  if (/already.*regist|already.*exist|duplicate/.test(msg)) {
+    return "Já existe uma conta para esta pessoa. Tente entrar com o CPF e a senha, ou procure a secretaria.";
+  }
+  if (/weak|password.*(short|length|character)/.test(msg)) {
+    return "A senha não atende às regras: pelo menos 8 caracteres, com letra maiúscula, minúscula, número e símbolo (# - @ ! & *).";
+  }
+  if (/rate|too many/.test(msg)) {
+    return "Muitas tentativas agora. Aguarde um minuto e tente novamente.";
+  }
+  if (/invalid.*(email|phone)/.test(msg)) {
+    return "O identificador de acesso não foi aceito. Procure a secretaria para conferir o cadastro.";
+  }
+  return "Não foi possível criar a senha agora. Tente novamente; se continuar, procure a secretaria.";
 }
 
 Deno.serve(async (req) => {
@@ -141,10 +178,9 @@ Deno.serve(async (req) => {
         new Date(registro.verificacao_expira_em).getTime() < Date.now()) {
       return json({ erro: ERRO_LINK }, 400);
     }
-    if (!senhaForte(senha)) {
-      return json({
-        erro: "A senha precisa ter pelo menos 8 caracteres, com letra maiúscula, minúscula, número e símbolo (# - @ ! & *).",
-      }, 400);
+    const faltas = faltasSenha(senha);
+    if (faltas.length) {
+      return json({ erro: `Falta na senha: ${faltas.join(", ")}.` }, 400);
     }
 
     const { data: acesso } = await admin
@@ -153,47 +189,77 @@ Deno.serve(async (req) => {
       return json({ erro: ERRO_LINK }, 400);
     }
     const { data: pessoa } = await admin
-      .from("users").select("nome,email").eq("id", acesso.user_id).maybeSingle();
+      .from("users").select("nome,email,cpf").eq("id", acesso.user_id).maybeSingle();
     const { data: servidor } = registro.servidor_id
       ? await admin.from("servidores").select("email,telefone1").eq("id", registro.servidor_id).maybeSingle()
       : { data: null as any };
     // E-mail e telefone opcionais: a identidade já foi confirmada por
     // CPF, nome, nascimento e perguntas; falta deles não trava.
-    const email = texto(pessoa?.email || servidor?.email).toLowerCase();
+    const cpf = digitos(pessoa?.cpf || acesso.documento);
+    if (cpf.length !== 11) {
+      return json({ erro: "CPF não encontrado no cadastro. Procure a secretaria para conferir o cadastro." }, 400);
+    }
+    const emailCadastrado = texto(pessoa?.email).toLowerCase();
+    const emailReal = ehIdentificadorInterno(emailCadastrado)
+      ? texto(servidor?.email).toLowerCase()
+      : texto(emailCadastrado || servidor?.email).toLowerCase();
+    const interno = await identificadorInterno(cpf);
+    // Identificador de login da conta: e-mail real, ou o interno
+    // invisível. Telefone sozinho não serve ao login por CPF.
+    const emailLogin = emailReal || interno;
     const telefoneDigitos = texto(servidor?.telefone1).replace(/\D/g, "");
     const telefone = [10, 11].includes(telefoneDigitos.length)
       ? `+55${telefoneDigitos}` : "";
 
-    // Conta Auth: vínculo existente, ou conta pelo e-mail, ou primeira
-    // ativação agora que a identidade foi confirmada.
+    // Conta Auth: vínculo existente, ou conta pelo identificador
+    // (real, interno ou telefone), ou primeira ativação agora que a
+    // identidade foi confirmada.
     let authUid: string | null = null;
     const { data: vinculos } = await admin
       .from("perfil_usuario").select("id,auth_uid")
       .eq("user_id", acesso.user_id).eq("ativo", true);
     authUid = (vinculos ?? []).find((v: any) => v.auth_uid)?.auth_uid ?? null;
 
-    if (!authUid && (email || telefone)) {
+    if (!authUid) {
       const { data: lista } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       authUid = (lista?.users ?? []).find(
-        (u: any) => (email && texto(u.email).toLowerCase() === email)
+        (u: any) => [emailLogin, interno].includes(texto(u.email).toLowerCase())
           || (telefone && texto(u.phone).replace(/\D/g, "") === telefone.replace(/\D/g, "")),
       )?.id ?? null;
     }
 
     if (authUid) {
-      const { error } = await admin.auth.admin.updateUserById(authUid, { password: senha });
-      if (error) return json({ erro: "Não foi possível criar a senha agora. Tente novamente." }, 400);
+      // Troca identificador interno por e-mail real na mesma conta,
+      // quando o e-mail real apareceu depois da ativação.
+      const { data: contaAtual } = await admin.auth.admin.getUserById(authUid);
+      const emailAtual = texto(contaAtual?.user?.email).toLowerCase();
+      const trocarEmail = emailReal && emailAtual !== emailReal
+        && (ehIdentificadorInterno(emailAtual) || !emailAtual);
+      const { error } = await admin.auth.admin.updateUserById(authUid, {
+        password: senha,
+        ...(trocarEmail ? { email: emailReal, email_confirm: true } : {}),
+      } as any);
+      if (error) return json({ erro: erroSenhaEspecifico(error) }, 400);
     } else {
       const { data: criado, error } = await admin.auth.admin.createUser({
-        ...(email ? { email, email_confirm: true } : {}),
-        ...(!email && telefone ? { phone: telefone, phone_confirm: true } : {}),
+        email: emailLogin,
+        email_confirm: true,
+        ...(telefone ? { phone: telefone, phone_confirm: true } : {}),
         password: senha,
         user_metadata: { nome: texto(pessoa?.nome || acesso.nome) },
+        app_metadata: { identificador_interno: !emailReal },
       } as any);
       if (error || !criado?.user) {
-        return json({ erro: "Não foi possível criar a senha agora. Tente novamente." }, 400);
+        return json({ erro: erroSenhaEspecifico(error) }, 400);
       }
       authUid = criado.user.id;
+    }
+
+    // users.email guarda o identificador de login para o resolver-cpf
+    // (login por CPF) encontrar a conta. Identificador interno nunca
+    // aparece na tela: Usuários mostra só o e-mail de Servidores.
+    if (emailCadastrado !== emailLogin) {
+      await admin.from("users").update({ email: emailLogin }).eq("id", acesso.user_id);
     }
 
     // Completa o vínculo Auth onde ainda faltava, sem apagar nada.
