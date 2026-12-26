@@ -24,7 +24,7 @@ import {
  * Tela de serviços de um módulo principal.
  *
  * O menu lateral só tem os módulos (Início, Programa Curricular, Alunos,
- * Pedagógico, Escola e Secretaria). Ao clicar num módulo, abre esta tela com
+ * Pedagógico, Escola e Administrativo). Ao clicar num módulo, abre esta tela com
  * cards clicáveis: ícone, nome e uma linha do que cada um faz. Sem botão dentro do
  * card — o card inteiro clica e navega.
  */
@@ -141,6 +141,13 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: FileText,
       },
       {
+        titulo: 'Relatórios',
+        descricao: 'Vida escolar, desempenho, frequência e resultados, em construção.',
+        view: 'pedagogico-relatorios',
+        icon: FileText,
+        emBreve: true,
+      },
+      {
         titulo: 'Distribuição Semanal',
         descricao: 'Quantas aulas de cada disciplina em cada dia.',
         view: 'aulas-distribuicao',
@@ -165,32 +172,25 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
     ],
   },
-  'modulo-secretaria': {
-    titulo: 'Secretaria',
+  'modulo-administrativo': {
+    titulo: 'Administrativo',
     servicos: [
       {
         titulo: 'Servidores',
         descricao: 'Secretários, professores e demais servidores da escola.',
-        view: 'secretaria-servidores',
+        view: 'administrativo-servidores',
         icon: Users,
       },
       {
         titulo: 'Usuários',
         descricao: 'Acesso ao SIGEIA, situação e link de redefinição de senha.',
-        view: 'secretaria-usuarios',
+        view: 'administrativo-usuarios',
         icon: ShieldCheck,
-      },
-      {
-        titulo: 'Relatórios',
-        descricao: 'Documentos e listas da secretaria, em construção.',
-        view: 'relatorios',
-        icon: FileText,
-        emBreve: true,
       },
       {
         titulo: 'Configurações',
         descricao: 'Ajustes gerais do sistema, em construção.',
-        view: 'configuracoes',
+        view: 'administrativo-configuracoes',
         icon: Settings,
         emBreve: true,
       },
@@ -253,11 +253,13 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
 
 interface TelaEmBreveProps {
   titulo: string;
+  modulo: string;
+  moduloTitulo: string;
   onNavigate: (view: string) => void;
 }
 
 /** Tela honesta para serviço que ainda não existe (Relatórios, Configurações). */
-export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, onNavigate }) => (
+export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, modulo, moduloTitulo, onNavigate }) => (
   <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-8 sm:p-10 my-6 max-w-2xl mx-auto text-center space-y-4 animate-fade-in">
     <div className="w-16 h-16 bg-orange-50 text-[#0e8a2e] rounded-3xl flex items-center justify-center mx-auto border border-orange-200/80">
       <Construction className="w-8 h-8" />
@@ -272,11 +274,11 @@ export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, onNavigate }) 
     </div>
     <button
       type="button"
-      onClick={() => onNavigate('modulo-secretaria')}
+      onClick={() => onNavigate(modulo)}
       className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-100 hover:bg-orange-200 text-[#08234d] font-extrabold text-xs rounded-xl transition-all cursor-pointer"
     >
       <ArrowLeft className="w-4 h-4" />
-      <span>Voltar para Secretaria</span>
+      <span>Voltar para {moduloTitulo}</span>
     </button>
   </div>
 );

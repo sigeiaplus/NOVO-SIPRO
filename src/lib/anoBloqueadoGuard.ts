@@ -41,7 +41,7 @@ export function instalarGuardAnoBloqueado(
     if (!alvo?.closest) return;
     if (alvo.closest('aside, header, [data-ano-letivo-permitido]')) return;
     // Pessoas e acesso não são dados do ano encerrado.
-    if (['secretaria-servidores', 'secretaria-usuarios', 'ano-letivo-escolher'].includes(getView())) return;
+    if (['administrativo-servidores', 'administrativo-usuarios', 'ano-letivo-escolher'].includes(getView())) return;
     // Confirmação do cadastro do período do ano seguinte.
     if (getView() === 'matriz-periodo' && alvo.closest('.sirede-modal-fundo')
         && document.querySelector('[data-ano-letivo-permitido] form')) return;
@@ -80,7 +80,7 @@ export function instalarGuardAnoBloqueado(
     const campo = e.target as HTMLElement | null;
     if (!campo?.closest) return;
     if (campo.closest('aside, header, [data-ano-letivo-permitido]')) return;
-    if (['secretaria-servidores', 'secretaria-usuarios', 'ano-letivo-escolher'].includes(getView())) return;
+    if (['administrativo-servidores', 'administrativo-usuarios', 'ano-letivo-escolher'].includes(getView())) return;
     if (!/^(INPUT|TEXTAREA|SELECT)$/.test(campo.tagName)) return;
     if ((campo as HTMLInputElement).readOnly || (campo as HTMLInputElement).disabled) return;
     if (campoPermitido(campo)) return;
@@ -91,7 +91,7 @@ export function instalarGuardAnoBloqueado(
   const aoEnviar = (e: SubmitEvent) => {
     const alvo = e.target as HTMLElement | null;
     if (alvo?.closest?.('[data-ano-letivo-permitido]')) return;
-    if (['secretaria-servidores', 'secretaria-usuarios'].includes(getView())) return;
+    if (['administrativo-servidores', 'administrativo-usuarios'].includes(getView())) return;
     barrar(e);
   };
 

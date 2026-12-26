@@ -98,17 +98,28 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
     return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'secretaria/servidores' || clean === 'secretaria-servidores') {
-    return { view: 'secretaria-servidores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  // Administrativo: Servidores/Usuários saíram do antigo módulo
+  // Secretaria; link antigo cai na rota limpa nova.
+  if (clean === 'administrativo/servidores' || clean === 'administrativo-servidores' || clean === 'secretaria/servidores' || clean === 'secretaria-servidores') {
+    return { view: 'administrativo-servidores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'secretaria/usuarios' || clean === 'secretaria-usuarios') {
-    return { view: 'secretaria-usuarios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  if (clean === 'administrativo/usuarios' || clean === 'administrativo-usuarios' || clean === 'secretaria/usuarios' || clean === 'secretaria-usuarios') {
+    return { view: 'administrativo-usuarios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'pedagogico/relatorios' || clean === 'pedagogico-relatorios' || clean === 'secretaria/relatorios' || clean === 'relatorios') {
+    return { view: 'pedagogico-relatorios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'administrativo/configuracoes' || clean === 'administrativo-configuracoes' || clean === 'secretaria/configuracoes' || clean === 'configuracoes') {
+    return { view: 'administrativo-configuracoes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'administrativo' || clean === 'modulo-administrativo' || clean === 'secretaria' || clean === 'modulo-secretaria') {
+    return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'ano-letivo' || clean === 'ano-letivo-escolher') {
     return { view: 'ano-letivo-escolher', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'redes-configuracoes') {
-    return { view: 'modulo-secretaria', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
     const sub = clean.split('/')[1] || clean;
@@ -122,9 +133,8 @@ const parseHashRoute = (hash: string) => {
 
   if (
     clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
-    clean === 'modulo-escola' || clean === 'modulo-secretaria' ||
-    clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas' ||
-    clean === 'relatorios' || clean === 'configuracoes'
+    clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
+    clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas'
   ) {
     return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
@@ -166,23 +176,26 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'modulo-pedagogico':
     case 'modulo-aulas':
     case 'modulo-escola':
-    case 'modulo-secretaria':
     case 'aulas-distribuicao':
     case 'aulas-lancamento':
     case 'aulas-dadas':
-    case 'relatorios':
-    case 'configuracoes':
       return `/${view}`;
+    case 'modulo-administrativo':
+      return '/administrativo';
     case 'pedagogico-turmas':
       return '/pedagogico/turmas';
     case 'pedagogico-vinculos-professores':
       return '/pedagogico/vincular-professores';
     case 'pedagogico-documentos':
       return '/pedagogico/documentos';
-    case 'secretaria-servidores':
-      return '/secretaria/servidores';
-    case 'secretaria-usuarios':
-      return '/secretaria/usuarios';
+    case 'administrativo-servidores':
+      return '/administrativo/servidores';
+    case 'administrativo-usuarios':
+      return '/administrativo/usuarios';
+    case 'pedagogico-relatorios':
+      return '/pedagogico/relatorios';
+    case 'administrativo-configuracoes':
+      return '/administrativo/configuracoes';
     case 'ano-letivo-escolher':
       return '/ano-letivo';
     case 'fechamento-trimestres':
@@ -943,18 +956,18 @@ export default function App() {
               anoLetivoSituacao={anoLetivoAtual?.situacao}
               onShowToast={showToast}
             />
-          ) : currentView === 'secretaria-servidores' ? (
+          ) : currentView === 'administrativo-servidores' ? (
             <ServidoresMain activeSchool={activeSchool} onShowToast={showToast} />
-          ) : currentView === 'secretaria-usuarios' ? (
+          ) : currentView === 'administrativo-usuarios' ? (
             <UsuariosMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'aulas-distribuicao' ? (
             <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'aulas-lancamento' || currentView === 'aulas-dadas' ? (
             <AvaliacaoFrequenciaMain activeSchool={activeSchool} students={students} onShowToast={showToast} currentUser={currentUser} />
-          ) : currentView === 'relatorios' ? (
-            <TelaEmBreve titulo="Relatórios" onNavigate={handleNavigateView} />
-          ) : currentView === 'configuracoes' ? (
-            <TelaEmBreve titulo="Configurações" onNavigate={handleNavigateView} />
+          ) : currentView === 'pedagogico-relatorios' ? (
+            <TelaEmBreve titulo="Relatórios" modulo="modulo-pedagogico" moduloTitulo="Pedagógico" onNavigate={handleNavigateView} />
+          ) : currentView === 'administrativo-configuracoes' ? (
+            <TelaEmBreve titulo="Configurações" modulo="modulo-administrativo" moduloTitulo="Administrativo" onNavigate={handleNavigateView} />
           ) : currentView === 'transporte-escolar' || currentView === 'transporte' ? (
             <TransporteEscolarMain
               activeSchool={activeSchool}

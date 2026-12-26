@@ -97,18 +97,18 @@ export function caminhoDaPagina(
     case 'transporte-escolar':
     case 'transporte':
       return ['Início', 'Escola', 'Transporte Escolar'];
-    case 'modulo-secretaria':
-      return ['Início', 'Secretaria'];
-    case 'secretaria-servidores':
-      return ['Início', 'Secretaria', 'Servidores'];
-    case 'secretaria-usuarios':
-      return ['Início', 'Secretaria', 'Usuários'];
+    case 'modulo-administrativo':
+      return ['Início', 'Administrativo'];
+    case 'administrativo-servidores':
+      return ['Início', 'Administrativo', 'Servidores'];
+    case 'administrativo-usuarios':
+      return ['Início', 'Administrativo', 'Usuários'];
     case 'ano-letivo-escolher':
       return ['Início', 'Ano Letivo'];
-    case 'relatorios':
-      return ['Início', 'Secretaria', 'Relatórios'];
-    case 'configuracoes':
-      return ['Início', 'Secretaria', 'Configurações'];
+    case 'pedagogico-relatorios':
+      return ['Início', 'Pedagógico', 'Relatórios'];
+    case 'administrativo-configuracoes':
+      return ['Início', 'Administrativo', 'Configurações'];
     default:
       return ['Início', currentView];
   }

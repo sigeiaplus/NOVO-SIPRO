@@ -19,7 +19,7 @@ export const MODULOS_MENU = [
   { titulo: 'Alunos', icon: Users, id: 'modulo-alunos' },
   { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
-  { titulo: 'Secretaria', icon: Building2, id: 'modulo-secretaria' },
+  { titulo: 'Administrativo', icon: Building2, id: 'modulo-administrativo' },
 ];
 
 /** Qual módulo do menu fica marcado para cada tela aberta. */
@@ -33,17 +33,17 @@ export const moduloDaView = (view: string): string => {
   ) {
     return 'modulo-alunos';
   }
-  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'pedagogico-vinculos-professores' || view === 'pedagogico-documentos' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
+  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'pedagogico-vinculos-professores' || view === 'pedagogico-documentos' || view === 'pedagogico-relatorios' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
     return 'modulo-pedagogico';
   }
   if (view === 'modulo-escola' || view === 'transporte-escolar' || view === 'transporte') {
     return 'modulo-escola';
   }
   if (
-    view === 'modulo-secretaria' ||
-    ['secretaria-servidores', 'secretaria-usuarios', 'relatorios', 'configuracoes'].includes(view)
+    view === 'modulo-administrativo' ||
+    ['administrativo-servidores', 'administrativo-usuarios', 'administrativo-configuracoes'].includes(view)
   ) {
-    return 'modulo-secretaria';
+    return 'modulo-administrativo';
   }
   return '';
 };
