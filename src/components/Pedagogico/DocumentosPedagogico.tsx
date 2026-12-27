@@ -10,7 +10,7 @@ import {
 import {
   DOCUMENTO_BOLETIM, DOCUMENTO_CERTIFICADO, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_FREQUENCIA, DOCUMENTO_HISTORICO, DOCUMENTO_TRANSFERENCIA,
   DOCUMENTO_UNIFICADO,
-  ROTULO_SITUACAO_TRANSFERENCIA, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosFrequencia, blocosTransferencia, dataBr,
+  ROTULO_SITUACAO_TRANSFERENCIA, agruparLinhasHistorico, anosDoHistorico, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
   fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
@@ -235,55 +235,123 @@ const PreviaCertificado: React.FC<{ dados: CertificadoDados }> = ({ dados }) => 
   <PreviaBlocos blocos={blocosCertificado(dados)} />
 );
 
-/** Prévia da frequência: tabela componente x período + dias gerais. */
+/** Prévia da frequência A4 retrato, mesmo formulário do PDF/DOCX. */
+const CelulaRotulo: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <td className="border border-slate-400 bg-[#E8EEF6] px-2 py-1.5 font-black">{children}</td>
+);
+const CelulaValor: React.FC<{ children: React.ReactNode; colSpan?: number; centro?: boolean; forte?: boolean }> =
+  ({ children, colSpan, centro, forte }) => (
+    <td colSpan={colSpan}
+      className={`border border-slate-400 px-2 py-1.5 ${centro ? 'text-center' : ''} ${forte ? 'font-black' : 'font-semibold'}`}>
+      {children}
+    </td>
+  );
+const CabecalhoTabela: React.FC<{ children: React.ReactNode; colSpan?: number }> = ({ children, colSpan }) => (
+  <th colSpan={colSpan} className="border border-slate-400 bg-[#0C326F] px-2 py-1.5 text-white">{children}</th>
+);
+
 const PreviaFrequencia: React.FC<{ dados: FrequenciaDados }> = ({ dados }) => (
-  <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+  <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
     <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
-    <div className="px-4 py-6 text-slate-900 sm:px-8">
+    <div className="px-4 py-6 text-slate-900 sm:px-10">
       <p className="text-center text-base font-black">{dados.escola.nome}</p>
-      <h3 className="my-4 text-center text-lg font-black">DECLARAÇÃO DE FREQUÊNCIA</h3>
-      <p className="mb-4 text-[13px] font-semibold">
-        {dados.alunoNome} · Nascimento: {dados.alunoNascimento || 'Não informado'} ·
-        Filiação 1: {dados.filiacao1 || 'Não informado'}
-        {dados.filiacao2 ? ` · Filiação 2: ${dados.filiacao2}` : ''} ·
-        Turma {dados.turmaNome} · Turno {dados.turno || 'Não informado'} · Ano letivo {dados.anoLetivo}
+      <p className="text-center text-xs font-semibold text-slate-600">
+        {[dados.escola.endereco,
+          [dados.escola.municipio, dados.escola.uf].filter(Boolean).join(' - '),
+          dados.escola.codigoInep ? `Código INEP: ${dados.escola.codigoInep}` : '',
+        ].filter(Boolean).join(' · ')}
       </p>
-      <div className="overflow-x-auto"><table className="w-full min-w-[640px] border-collapse text-[13px]">
-        <thead><tr className="bg-[#0C326F] text-white">
-          <th className="border border-slate-400 px-2 py-1.5 text-left">Componente</th>
-          {dados.periodos.map((p) => (
-            <th key={p.nome} className="border border-slate-400 px-2 py-1.5">{p.nome}<br />F | % Freq</th>
-          ))}
-          <th className="border border-slate-400 px-2 py-1.5">Total<br />Faltas | % Freq</th>
-        </tr></thead>
+      <h3 className="my-5 text-center text-xl font-black tracking-wide">DECLARAÇÃO DE FREQUÊNCIA</h3>
+      <div className="overflow-x-auto"><table className="w-full min-w-[560px] border-collapse text-[13px]">
+        <tbody>
+          <tr><CelulaRotulo>Estudante</CelulaRotulo><CelulaValor colSpan={3} forte>{dados.alunoNome}</CelulaValor></tr>
+          <tr><CelulaRotulo>Filiação 1</CelulaRotulo><CelulaValor>{dados.filiacao1 || 'Não informado'}</CelulaValor>
+            <CelulaRotulo>Filiação 2</CelulaRotulo><CelulaValor>{dados.filiacao2 || 'Não informado'}</CelulaValor></tr>
+          <tr><CelulaRotulo>Data de Nascimento</CelulaRotulo><CelulaValor>{dados.alunoNascimento || 'Não informado'}</CelulaValor>
+            <CelulaRotulo>ID matrícula</CelulaRotulo><CelulaValor>{dados.idMatricula || 'Não informado'}</CelulaValor></tr>
+          <tr><CelulaRotulo>Etapa agregada</CelulaRotulo><CelulaValor>{dados.etapaAgregada || 'Não informado'}</CelulaValor>
+            <CelulaRotulo>Etapa de ensino</CelulaRotulo><CelulaValor>{dados.etapaEnsino || 'Não informado'}</CelulaValor></tr>
+          <tr><CelulaRotulo>Turma / Turno</CelulaRotulo>
+            <CelulaValor>{dados.turmaNome}{dados.turno ? ` · ${dados.turno}` : ''}</CelulaValor>
+            <CelulaRotulo>Ano letivo</CelulaRotulo><CelulaValor>{dados.anoLetivo}</CelulaValor></tr>
+        </tbody></table></div>
+      <p className="my-5 text-[14px] leading-6">
+        Declaramos que o(a) estudante acima apresentou a frequência abaixo, por componente
+        curricular e período, conforme os registros de aulas dadas e chamadas desta
+        instituição de ensino.
+      </p>
+      <h4 className="mb-2 text-center text-sm font-black">FREQUÊNCIA POR COMPONENTE E PERÍODO</h4>
+      <div className="overflow-x-auto"><table className="w-full min-w-[620px] border-collapse text-[13px]">
+        <thead>
+          <tr><CabecalhoTabela>Componente Curricular</CabecalhoTabela>
+            {dados.periodos.map((p) => <CabecalhoTabela key={p.nome} colSpan={2}>{p.nome}</CabecalhoTabela>)}
+            <CabecalhoTabela colSpan={2}>Total do Ano</CabecalhoTabela></tr>
+          <tr><CabecalhoTabela>{''}</CabecalhoTabela>
+            {dados.periodos.flatMap((p) => [
+              <CabecalhoTabela key={`${p.nome}-f`}>Faltas</CabecalhoTabela>,
+              <CabecalhoTabela key={`${p.nome}-q`}>% Freq</CabecalhoTabela>,
+            ])}
+            <CabecalhoTabela>Faltas</CabecalhoTabela><CabecalhoTabela>% Freq</CabecalhoTabela></tr>
+        </thead>
         <tbody>{dados.linhas.map((l) => (
           <tr key={l.disciplina}>
-            <td className="border border-slate-300 px-2 py-1.5 font-semibold">{l.disciplina}</td>
-            {l.celulas.map((c, i) => (
-              <td key={i} className="border border-slate-300 px-2 py-1.5 text-center">
-                {c.faltas ?? '—'} | {formatarFrequenciaBoletim(c.frequencia)}
-              </td>
-            ))}
-            <td className="border border-slate-300 px-2 py-1.5 text-center font-black">
-              {l.faltasTotal ?? '—'} | {formatarFrequenciaBoletim(l.frequenciaTotal)}
-            </td>
+            <CelulaValor>{l.disciplina}</CelulaValor>
+            {l.celulas.flatMap((c, i) => [
+              <CelulaValor key={`f-${i}`} centro>{c.faltas ?? '—'}</CelulaValor>,
+              <CelulaValor key={`q-${i}`} centro>{formatarFrequenciaBoletim(c.frequencia)}</CelulaValor>,
+            ])}
+            <CelulaValor centro forte>{l.faltasTotal ?? '—'}</CelulaValor>
+            <CelulaValor centro forte>{formatarFrequenciaBoletim(l.frequenciaTotal)}</CelulaValor>
           </tr>))}
         </tbody></table></div>
-      <p className="mt-4 text-sm font-black">
-        Dias com aula dada: {dados.diasLetivos} · Dias com frequência (presença): {dados.diasPresenca} ·
-        Dias com falta: {dados.diasFalta} · Frequência geral: {formatarFrequenciaBoletim(dados.percentualGeral)}
-      </p>
-      {dados.diasPorPeriodo.map((p) => (
-        <p key={p.periodo} className="text-[13px] font-semibold text-slate-600">
-          {p.periodo}: {p.diasLetivos} dias com aula dada · {p.diasPresenca} dias com presença · {p.diasFalta} dias com falta
-        </p>
-      ))}
-      <p className="mt-6 break-words text-center text-xs font-semibold text-slate-500">
+      <h4 className="mb-2 mt-6 text-center text-sm font-black">QUANTIDADE GERAL DE DIAS</h4>
+      <div className="overflow-x-auto"><table className="w-full min-w-[560px] border-collapse text-center text-[13px]">
+        <thead><tr>
+          <CabecalhoTabela>Dias com aula dada</CabecalhoTabela>
+          <CabecalhoTabela>Dias com frequência</CabecalhoTabela>
+          <CabecalhoTabela>Dias com falta</CabecalhoTabela>
+          <CabecalhoTabela>Frequência geral</CabecalhoTabela>
+        </tr></thead>
+        <tbody><tr>
+          {[dados.diasLetivos, dados.diasPresenca, dados.diasFalta].map((v, i) => (
+            <td key={i} className="border border-slate-400 px-2 py-2 text-xl font-black">{v}</td>
+          ))}
+          <td className="border border-slate-400 px-2 py-2 text-xl font-black">
+            {formatarFrequenciaBoletim(dados.percentualGeral)}
+          </td>
+        </tr></tbody></table></div>
+      {dados.diasPorPeriodo.length > 0 && (
+        <>
+          <h4 className="mb-2 mt-6 text-center text-sm font-black">DIAS POR PERÍODO</h4>
+          <div className="overflow-x-auto"><table className="w-full min-w-[560px] border-collapse text-[13px]">
+            <thead><tr>
+              <CabecalhoTabela>Período</CabecalhoTabela>
+              <CabecalhoTabela>Dias com aula dada</CabecalhoTabela>
+              <CabecalhoTabela>Dias com presença</CabecalhoTabela>
+              <CabecalhoTabela>Dias com falta</CabecalhoTabela>
+            </tr></thead>
+            <tbody>{dados.diasPorPeriodo.map((p) => (
+              <tr key={p.periodo}>
+                <CelulaValor>{p.periodo}</CelulaValor>
+                <CelulaValor centro>{p.diasLetivos}</CelulaValor>
+                <CelulaValor centro>{p.diasPresenca}</CelulaValor>
+                <CelulaValor centro>{p.diasFalta}</CelulaValor>
+              </tr>))}
+            </tbody></table></div>
+        </>
+      )}
+      <div className="mt-14 text-center text-[13px]">
+        <div className="mx-auto w-72 max-w-full border-t border-slate-900" />
+        <p className="mt-1 font-bold">{dados.diretorNome}</p>
+        <p>Diretor(a) Escolar{dados.diretorRegistro ? ` - Reg. nº ${dados.diretorRegistro}` : ''}</p>
+      </div>
+      <p className="mt-8 break-words text-center text-xs font-semibold text-slate-500">
         {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
       </p>
     </div>
   </div>
 );
+
 
 const CLASSE_SITUACAO_BOLETIM: Record<BoletimDados['linhas'][number]['situacao'], string> = {
   AP: 'text-[#12A437]', RC: 'text-amber-600', RF: 'text-orange-600',
@@ -414,80 +482,143 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
 );
 
 
-/** Prévia do Histórico Escolar A4 retrato, modelo SEDU-ES adaptado. */
-const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => (
-  <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-    <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
-    <div className="px-4 py-6 text-slate-900 sm:px-8">
-      <p className="text-center text-base font-black">{dados.escola.nome}</p>
-      <p className="text-center text-xs font-semibold text-slate-600">
-        {[dados.escola.endereco, [dados.escola.municipio, dados.escola.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · ')}
-      </p>
-      {dados.escola.codigoInep && <p className="text-center text-xs font-semibold text-slate-600">Código INEP: {dados.escola.codigoInep}</p>}
-      <h3 className="my-4 text-center text-lg font-black">HISTÓRICO ESCOLAR{dados.etapaAgregada ? ` - ${dados.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}</h3>
-      <dl className="mb-4 grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
-        {([
-          ['Estudante', dados.alunoNome],
-          ['Filiação 1', dados.filiacao1 || 'Não informado'],
-          ['Filiação 2', dados.filiacao2 || 'Não informado'],
-          ['CPF', dados.cpf || 'Não informado'],
-          ['Data de nascimento', dados.alunoNascimento || 'Não informado'],
-          ['Naturalidade', dados.naturalidade || 'Não informado'],
-          ['Nacionalidade', dados.nacionalidade || 'Não informado'],
-          ['ID matrícula', dados.idMatricula || 'Não informado'],
-          ['Tipo de ensino', dados.tipoEnsino],
-          ['Etapa agregada', dados.etapaAgregada || 'Não informado'],
-          ['Etapa de ensino', dados.etapaEnsino || 'Não informado'],
-          ['Turma', dados.turmaNome], ['Turno', dados.turno || 'Não informado'],
-          ['Ano letivo', String(dados.anoLetivo)],
-        ] as Array<[string, string]>).map(([r, v]) => (
-          <div key={r} className="flex gap-1.5"><dt className="shrink-0 font-black">{r}:</dt><dd className="font-semibold">{v}</dd></div>
+/** Prévia do Histórico A4 paisagem, frente SEDU-ES: caixas de
+ * identificação, detalhamento por área/ano, trajetória e assinaturas. */
+const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
+  const anos = anosDoHistorico(dados);
+  const municipioUf = [dados.escola.municipio, dados.escola.uf].filter(Boolean).join(' - ');
+  const totalLinha = (rotulo: string, valorAtual: React.ReactNode, resultadoPorAno = false) => (
+    <tr key={rotulo}>
+      <td colSpan={2} className="border border-slate-400 bg-[#E8EEF6] px-2 py-1.5 font-black">{rotulo}</td>
+      {anos.map((a) => (
+        <td key={a.anoLetivo} colSpan={3}
+          className="border border-slate-400 px-2 py-1.5 text-center font-black">
+          {a.anoLetivo === dados.anoLetivo ? valorAtual : (resultadoPorAno ? (a.resultado || '—') : '—')}
+        </td>
+      ))}
+    </tr>
+  );
+  return (
+    <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+      <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+      <div className="px-4 py-6 text-slate-900 sm:px-8">
+        <p className="text-center text-base font-black">{dados.escola.nome}</p>
+        <h3 className="my-3 text-center text-xl font-black tracking-wide">
+          HISTÓRICO ESCOLAR{dados.etapaAgregada ? ` - ${dados.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}
+        </h3>
+        <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
+          <tbody>
+            <tr><CelulaRotulo>Unidade Escolar</CelulaRotulo>
+              <CelulaValor colSpan={3}>{dados.escola.nome || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Endereço</CelulaRotulo>
+              <CelulaValor colSpan={3}>{dados.escola.endereco || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Município/UF</CelulaRotulo><CelulaValor>{municipioUf || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Código INEP</CelulaRotulo><CelulaValor>{dados.escola.codigoInep || 'Não informado'}</CelulaValor></tr>
+          </tbody></table></div>
+        <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
+          <tbody>
+            <tr><CelulaRotulo>Estudante</CelulaRotulo><CelulaValor colSpan={3} forte>{dados.alunoNome}</CelulaValor></tr>
+            <tr><CelulaRotulo>Filiação 1</CelulaRotulo><CelulaValor>{dados.filiacao1 || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Filiação 2</CelulaRotulo><CelulaValor>{dados.filiacao2 || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>CPF</CelulaRotulo><CelulaValor>{dados.cpf || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Data de Nascimento</CelulaRotulo><CelulaValor>{dados.alunoNascimento || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Naturalidade</CelulaRotulo><CelulaValor>{dados.naturalidade || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Nacionalidade</CelulaRotulo><CelulaValor>{dados.nacionalidade || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>ID matrícula</CelulaRotulo><CelulaValor>{dados.idMatricula || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Turma / Turno</CelulaRotulo>
+              <CelulaValor>{dados.turmaNome}{dados.turno ? ` · ${dados.turno}` : ''}</CelulaValor></tr>
+          </tbody></table></div>
+        <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
+          <tbody>
+            <tr><CelulaRotulo>Tipo de ensino</CelulaRotulo><CelulaValor>{dados.tipoEnsino || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Etapa agregada</CelulaRotulo><CelulaValor>{dados.etapaAgregada || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Etapa de ensino</CelulaRotulo><CelulaValor>{dados.etapaEnsino || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Ano letivo</CelulaRotulo><CelulaValor>{dados.anoLetivo}</CelulaValor></tr>
+          </tbody></table></div>
+        <h4 className="mb-2 mt-5 text-center text-sm font-black">DETALHAMENTO DO CURSO</h4>
+        <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse text-[12.5px]">
+          <thead>
+            <tr><CabecalhoTabela>Área de Conhecimento</CabecalhoTabela>
+              <CabecalhoTabela>Componente Curricular</CabecalhoTabela>
+              {anos.map((a) => (
+                <CabecalhoTabela key={a.anoLetivo} colSpan={3}>
+                  {a.etapaEnsino || 'Etapa'} · {a.anoLetivo}{a.turno ? ` · ${a.turno}` : ''}
+                </CabecalhoTabela>
+              ))}</tr>
+            <tr><CabecalhoTabela>{''}</CabecalhoTabela><CabecalhoTabela>{''}</CabecalhoTabela>
+              {anos.flatMap((a) => [
+                <CabecalhoTabela key={`${a.anoLetivo}-p`}>Pontos</CabecalhoTabela>,
+                <CabecalhoTabela key={`${a.anoLetivo}-c`}>Carga Horária</CabecalhoTabela>,
+                <CabecalhoTabela key={`${a.anoLetivo}-f`}>Nº de Faltas</CabecalhoTabela>,
+              ])}</tr>
+          </thead>
+          <tbody>
+            {agruparLinhasHistorico(dados).flatMap((grupo) => grupo.linhas.map((l, i) => (
+              <tr key={l.disciplina}>
+                <td className="border border-slate-400 bg-[#E8EEF6] px-2 py-1.5 font-black">
+                  {i === 0 ? grupo.area : ''}
+                </td>
+                <CelulaValor>{l.disciplina}</CelulaValor>
+                {anos.flatMap((a) => (a.anoLetivo === dados.anoLetivo ? [
+                  <CelulaValor key={`${a.anoLetivo}-p`} centro forte>{formatarNotaBoletim(l.total)}</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-c`} centro>{l.cargaHoraria ?? '—'}</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-f`} centro>{l.faltasTotal ?? '—'}</CelulaValor>,
+                ] : [
+                  <CelulaValor key={`${a.anoLetivo}-p`} centro>—</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-c`} centro>—</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-f`} centro>—</CelulaValor>,
+                ]))}
+              </tr>
+            )))}
+            {totalLinha('Total de Carga Horária Anual', dados.totalCargaHoraria ?? '—')}
+            {totalLinha('Total de Dias Letivos', dados.diasLetivos || '—')}
+            {totalLinha('Total de Faltas', dados.totalFaltas ?? '—')}
+            {totalLinha('% de Frequência', formatarFrequenciaBoletim(dados.frequenciaTotal))}
+            {totalLinha('Resultado Final', dados.resultadoFinal || '—', true)}
+          </tbody></table></div>
+        <h4 className="mb-2 mt-5 text-center text-sm font-black">TRAJETÓRIA ESCOLAR</h4>
+        <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse text-[12.5px]">
+          <thead><tr>
+            {['Etapa de ensino', 'Ano letivo', 'Turma', 'Turno', 'Situação', 'Resultado', 'Unidade Escolar']
+              .map((c) => <CabecalhoTabela key={c}>{c}</CabecalhoTabela>)}
+          </tr></thead>
+          <tbody>{dados.trajetoria.map((t, i) => (
+            <tr key={i}>
+              {[t.etapaEnsino, String(t.anoLetivo), t.turma, t.turno, t.situacao, t.resultado,
+                `${t.escola}${t.municipioUf ? ` · ${t.municipioUf}` : ''}`]
+                .map((v, j) => <CelulaValor key={j} centro>{v || '—'}</CelulaValor>)}
+            </tr>))}
+          </tbody></table></div>
+        <p className="mt-4 text-xs font-semibold text-slate-700">
+          Critérios de avaliação: ano letivo em 3 trimestres (30 + 30 + 40 pontos); escala de
+          0 a 100, mínimo de 60 pontos por componente e 75% de frequência para aprovação.
+        </p>
+        <p className="text-xs font-semibold text-slate-700">
+          Legenda: AP = Aprovado · RC = Recuperação · RF = Reclassificação (frequência) ·
+          RP = Reprovado · INC = Incompleto (período sem nota oficial).
+        </p>
+        {dados.observacoes.map((o) => (
+          <p key={o} className="text-xs font-semibold text-slate-700">Observações: {o}</p>
         ))}
-      </dl>
-      <h4 className="mb-2 text-center text-sm font-black">DETALHAMENTO DO CURSO</h4>
-      <div className="overflow-x-auto"><table className="w-full min-w-[560px] border-collapse text-[13px]">
-        <thead><tr className="bg-[#0C326F] text-white">
-          {['Componente Curricular', 'Pontos', 'Nº de Faltas', '% Freq', 'Situação'].map((c) => (
-            <th key={c} className="border border-slate-400 px-2 py-1.5">{c}</th>))}
-        </tr></thead>
-        <tbody>{dados.linhas.map((l) => (
-          <tr key={l.disciplina}>
-            <td className="border border-slate-300 px-2 py-1.5 font-semibold">{l.disciplina}</td>
-            <td className="border border-slate-300 px-2 py-1.5 text-center font-black">{formatarNotaBoletim(l.total)}</td>
-            <td className="border border-slate-300 px-2 py-1.5 text-center">{l.faltasTotal ?? '—'}</td>
-            <td className="border border-slate-300 px-2 py-1.5 text-center">{formatarFrequenciaBoletim(l.frequenciaTotal)}</td>
-            <td className="border border-slate-300 px-2 py-1.5 text-center font-black">{l.situacaoTexto}</td>
-          </tr>))}
-        </tbody></table></div>
-      <p className="mt-2 text-[13px] font-bold">Total de faltas: {dados.totalFaltas ?? '—'} · Frequência mínima: {formatarFrequenciaBoletim(dados.frequenciaTotal)} · Resultado final: {dados.resultadoFinal}</p>
-      <h4 className="mb-2 mt-5 text-center text-sm font-black">TRAJETÓRIA ESCOLAR</h4>
-      <div className="overflow-x-auto"><table className="w-full min-w-[640px] border-collapse text-[12px]">
-        <thead><tr className="bg-[#0C326F] text-white">
-          {['Etapa de ensino', 'Ano letivo', 'Turma', 'Turno', 'Situação', 'Resultado', 'Unidade Escolar', 'Município/UF'].map((c) => (
-            <th key={c} className="border border-slate-400 px-2 py-1.5">{c}</th>))}
-        </tr></thead>
-        <tbody>{dados.trajetoria.map((t, i) => (
-          <tr key={i}>{[t.etapaEnsino, String(t.anoLetivo), t.turma, t.turno, t.situacao, t.resultado, t.escola, t.municipioUf].map((v, j) => (
-            <td key={j} className="border border-slate-300 px-2 py-1.5 text-center">{v || '—'}</td>))}
-          </tr>))}
-        </tbody></table></div>
-      <p className="mt-4 text-xs font-semibold text-slate-600">Critérios de avaliação: pontos de 0 a 100; mínimo de 60 pontos por componente e 75% de frequência para aprovação.</p>
-      <p className="text-xs font-semibold text-slate-600">Legenda: AP = Aprovado · RC = Recuperação · RF = Reclassificação (frequência) · RP = Reprovado · INC = Incompleto.</p>
-      {dados.observacoes.map((o) => <p key={o} className="text-xs font-semibold text-slate-600">Observação: {o}</p>)}
-      <div className="mt-8 grid grid-cols-2 gap-6 text-center text-[13px]">
-        <div><div className="mx-auto w-52 max-w-full border-t border-slate-900" />
-          <p className="mt-1 font-bold">{dados.secretarioNome}</p>
-          <p>Secretário(a) Escolar{dados.secretarioRegistro ? ` - Reg. nº ${dados.secretarioRegistro}` : ''}</p></div>
-        <div><div className="mx-auto w-52 max-w-full border-t border-slate-900" />
-          <p className="mt-1 font-bold">{dados.diretorNome}</p>
-          <p>Diretor(a) Escolar{dados.diretorRegistro ? ` - Reg. nº ${dados.diretorRegistro}` : ''}</p></div>
+        <p className="mt-5 text-right text-[13px] font-semibold">
+          {municipioUf ? `${municipioUf}, ` : ''}{dados.dataEmissao}.
+        </p>
+        <div className="mt-12 grid grid-cols-2 gap-8 text-center text-[13px]">
+          <div><div className="mx-auto w-64 max-w-full border-t border-slate-900" />
+            <p className="mt-1 font-bold">{dados.secretarioNome}</p>
+            <p>Secretário(a) Escolar{dados.secretarioRegistro ? ` - Reg. nº ${dados.secretarioRegistro}` : ''}</p></div>
+          <div><div className="mx-auto w-64 max-w-full border-t border-slate-900" />
+            <p className="mt-1 font-bold">{dados.diretorNome}</p>
+            <p>Diretor(a) Escolar{dados.diretorRegistro ? ` - Reg. nº ${dados.diretorRegistro}` : ''}</p></div>
+        </div>
+        <p className="mt-8 break-words text-center text-xs font-semibold text-slate-500">
+          {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
+        </p>
       </div>
-      <p className="mt-6 break-words text-center text-xs font-semibold text-slate-500">
-        {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
-      </p>
     </div>
-  </div>
-);
+  );
+};
+
 
 export const DocumentosPedagogico: React.FC<Props> = ({
   activeSchool, anoLetivoPeriodoId, anoLetivo, onShowToast,
