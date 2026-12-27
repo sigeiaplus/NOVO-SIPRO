@@ -32,6 +32,8 @@ const DOCUMENTO_BOLETIM = "Boletim Escolar";
 const DOCUMENTO_HISTORICO = "Histórico Escolar";
 const DOCUMENTO_TRANSFERENCIA = "Declaração de Transferência";
 const DOCUMENTO_DADOS_GERAIS = "Dados Gerais";
+const DOCUMENTO_CERTIFICADO = "Certificado de Conclusão / Diploma";
+const DOCUMENTO_FREQUENCIA = "Declaração de Frequência";
 const SITUACOES_TRANSFERENCIA = [
   "Cursando", "Aprovado(a)", "Reprovado(a)", "Resultado final pendente",
 ];
@@ -503,6 +505,92 @@ Deno.serve(async (req) => {
     });
   }
 
+
+  // Dias de frequência: aulas lecionadas da turma e chamadas reais.
+  // Dia com presença = data com ao menos uma presença do aluno;
+  // dia com falta = data com ao menos uma falta não abonada.
+  if (acao === "dados_frequencia") {
+    const alunoIds = Array.isArray(body.alunoIds)
+      ? body.alunoIds.map(texto).filter(uuid).slice(0, 500) : [];
+    const turmaId = texto(body.turmaId);
+    if (!alunoIds.length || !uuid(turmaId)) {
+      return json({ erro: "Aluno ou turma não informado." }, 400);
+    }
+    const { data: turma } = await admin.from("turmas").select("id")
+      .eq("id", turmaId).eq("escola_id", escolaId).maybeSingle();
+    if (!turma) return json({ erro: "Turma não encontrada nesta escola." }, 404);
+    const aulas: any[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await admin.from("aulas")
+        .select("id,data,divisao_id").eq("turma_id", turmaId)
+        .eq("status", "lecionada").order("id").range(de, de + 999);
+      if (error) return json({ erro: "Erro ao carregar as aulas dadas." }, 500);
+      aulas.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    const divisaoIds = [...new Set(aulas.map((a) => texto(a.divisao_id)).filter(uuid))];
+    const nomeDivisao = new Map<string, string>();
+    if (divisaoIds.length) {
+      const { data: divs } = await admin.from("divisoes")
+        .select("id,nome,recuperacao_final").in("id", divisaoIds);
+      for (const dv of divs ?? []) {
+        if (!dv.recuperacao_final) nomeDivisao.set(String(dv.id), texto(dv.nome));
+      }
+    }
+    const aulasValidas = aulas.filter((a) =>
+      texto(a.data) && (!texto(a.divisao_id) || nomeDivisao.has(texto(a.divisao_id))));
+    const aulaPor = new Map(aulasValidas.map((a) => [String(a.id), a]));
+    const chamadas: any[] = [];
+    const aulaIds = aulasValidas.map((a) => String(a.id));
+    for (let i = 0; i < aulaIds.length; i += 200) {
+      const { data, error } = await admin.from("chamadas")
+        .select("aula_id,aluno_id,presente,falta_abonada")
+        .in("aula_id", aulaIds.slice(i, i + 200)).in("aluno_id", alunoIds);
+      if (error) return json({ erro: "Erro ao carregar as chamadas." }, 500);
+      chamadas.push(...(data ?? []));
+    }
+    const dataDe = (a: any) => texto(a?.data).slice(0, 10);
+    const diasLetivos = new Set(aulasValidas.map(dataDe).filter(Boolean));
+    const periodos = [...new Set(aulasValidas.map((a) =>
+      nomeDivisao.get(texto(a.divisao_id)) ?? "").filter(Boolean))];
+    return json({
+      alunos: alunoIds.map((alunoId) => {
+        const minhas = chamadas.filter((c) => String(c.aluno_id) === alunoId);
+        const presenca = new Set<string>(); const falta = new Set<string>();
+        for (const c of minhas) {
+          const dia = dataDe(aulaPor.get(String(c.aula_id)));
+          if (!dia) continue;
+          if (c.presente === true) presenca.add(dia);
+          else if (c.presente === false && c.falta_abonada !== true) falta.add(dia);
+        }
+        return {
+          id: alunoId,
+          diasLetivos: diasLetivos.size,
+          diasPresenca: presenca.size,
+          diasFalta: falta.size,
+          diasPorPeriodo: periodos.map((periodo) => {
+            const doPeriodo = aulasValidas.filter((a) =>
+              nomeDivisao.get(texto(a.divisao_id)) === periodo);
+            const idsPeriodo = new Set(doPeriodo.map((a) => String(a.id)));
+            const p = new Set<string>(); const f = new Set<string>();
+            for (const c of minhas) {
+              if (!idsPeriodo.has(String(c.aula_id))) continue;
+              const dia = dataDe(aulaPor.get(String(c.aula_id)));
+              if (!dia) continue;
+              if (c.presente === true) p.add(dia);
+              else if (c.presente === false && c.falta_abonada !== true) f.add(dia);
+            }
+            return {
+              periodo,
+              diasLetivos: new Set(doPeriodo.map(dataDe).filter(Boolean)).size,
+              diasPresenca: p.size, diasFalta: f.size,
+            };
+          }),
+        };
+      }),
+    });
+  }
+
   // Registra a emissão e gera o código de autenticidade de cada
   // documento. Um registro por aluno/documento; o histórico da
   // tela continua mostrando só documento, data e horário.
@@ -516,8 +604,10 @@ Deno.serve(async (req) => {
     for (const item of itens) {
       const documentoItem = texto(item?.documento) || texto(body.documento);
       const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO ||
-          documentoItem === DOCUMENTO_DADOS_GERAIS
+          documentoItem === DOCUMENTO_DADOS_GERAIS || documentoItem === DOCUMENTO_FREQUENCIA
         ? SITUACOES_BOLETIM
+        : documentoItem === DOCUMENTO_CERTIFICADO
+        ? ["Concluinte"]
         : documentoItem === DOCUMENTO_TRANSFERENCIA
         ? SITUACOES_TRANSFERENCIA
         : documentoItem === DOCUMENTO_UNIFICADO

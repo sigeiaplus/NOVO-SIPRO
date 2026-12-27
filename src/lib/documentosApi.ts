@@ -19,6 +19,8 @@ export const DOCUMENTO_UNIFICADO = 'Declaração de Matrícula e Escolaridade';
 export const DOCUMENTO_BOLETIM = 'Boletim Escolar';
 export const DOCUMENTO_TRANSFERENCIA = 'Declaração de Transferência';
 export const DOCUMENTO_DADOS_GERAIS = 'Dados Gerais';
+export const DOCUMENTO_CERTIFICADO = 'Certificado de Conclusão / Diploma';
+export const DOCUMENTO_FREQUENCIA = 'Declaração de Frequência';
 
 export interface EscolaDocumento {
   nome: string;
@@ -2178,3 +2180,125 @@ export function gerarPdfDadosGerais(documentos: DadosGeraisDados[]): Blob {
 export function gerarDocxDadosGerais(documentos: DadosGeraisDados[]): Blob {
   return gerarDocxBlocos(documentos.map(blocosDadosGerais));
 }
+
+// ------------------------------------------------------------------
+// Certificado de Conclusão / Diploma: só concluinte aprovado na
+// etapa final (9º ano EF, 3ª/4ª série EM), encerramento aprovado.
+// Filiação 1/2, diretor único com registro, autenticidade.
+// ------------------------------------------------------------------
+export interface CertificadoDados {
+  escola: EscolaDocumento; alunoId: string; alunoNome: string;
+  alunoNascimento: string; filiacao1: string; filiacao2: string;
+  anoSerie: string; etapaAgregada: string; turmaNome: string; turno: string;
+  anoLetivo: number; dataEmissao: string; diretorNome: string;
+  diretorRegistro: string; codigoVerificacao: string; urlValidacao: string;
+}
+export function pendenciaCertificado(aluno: AlunoDocumento, turma: TurmaDocumento): string {
+  if (!/aprovado/i.test(aluno.situacaoEncerramento)) {
+    return `certificado de ${aluno.nome}: exige encerramento aprovado como concluinte`;
+  }
+  if (!ehUltimoDaEtapa(turma.anoSerie, turma.etapa)) {
+    return `certificado de ${aluno.nome}: ${turma.anoSerie || 'ano/série'} não é a etapa final do ${turma.etapa || 'curso'}`;
+  }
+  return '';
+}
+export function blocosCertificado(d: CertificadoDados): BlocoDocumento[] {
+  const lacuna='________'; const blocos: BlocoDocumento[]=[];
+  if(d.escola.nome) blocos.push({tipo:'cabecalho-nome',texto:d.escola.nome});
+  if(d.escola.endereco) blocos.push({tipo:'cabecalho-linha',texto:d.escola.endereco});
+  const municipioUf=[d.escola.municipio,d.escola.uf].filter(Boolean).join(' - ');
+  if(municipioUf) blocos.push({tipo:'cabecalho-linha',texto:municipioUf});
+  if(d.escola.codigoInep) blocos.push({tipo:'cabecalho-linha',texto:`Código INEP: ${d.escola.codigoInep}`});
+  blocos.push({tipo:'titulo',texto:'CERTIFICADO DE CONCLUSÃO'});
+  const filiacao=d.filiacao2?`filho(a) de ${d.filiacao1} e ${d.filiacao2}`:`filho(a) de ${d.filiacao1}`;
+  blocos.push({tipo:'paragrafo',texto:`Certificamos que ${d.alunoNome}, nascido(a) em ${d.alunoNascimento||lacuna}, ${filiacao}, concluiu com aproveitamento o ${d.anoSerie||lacuna} do ${d.etapaAgregada||lacuna}, turma ${d.turmaNome||lacuna}, turno ${d.turno||lacuna}, no ano letivo de ${d.anoLetivo}, nesta instituição de ensino, estando apto(a) a prosseguir seus estudos na etapa seguinte.`});
+  blocos.push({tipo:'data',texto:`${municipioUf?`${municipioUf}, `:''}${dataExtenso(d.dataEmissao)}.`});
+  blocos.push({tipo:'assinatura',texto:d.alunoNome});
+  blocos.push({tipo:'cargo',texto:'Estudante'});
+  blocos.push({tipo:'assinatura',texto:d.diretorNome});
+  blocos.push({tipo:'cargo',texto:`Diretor(a) Escolar – Reg. nº ${d.diretorRegistro}`});
+  blocos.push({tipo:'autenticidade',texto:d.codigoVerificacao?`Autenticidade: ${d.codigoVerificacao} | ${d.urlValidacao}`:'Autenticidade: código gerado ao emitir o documento.'});
+  return blocos;
+}
+export function gerarPdfCertificados(documentos: CertificadoDados[]): Blob { return gerarPdfBlocos(documentos.map(blocosCertificado)); }
+export function gerarDocxCertificados(documentos: CertificadoDados[]): Blob { return gerarDocxBlocos(documentos.map(blocosCertificado)); }
+
+// ------------------------------------------------------------------
+// Declaração de Frequência: tabela por componente e período com
+// faltas e % de frequência (consolidação oficial, mesma do
+// boletim), total por componente e quantidade geral de dias:
+// dias com aula dada, dias com presença e dias com falta,
+// contados das chamadas reais no servidor. Recuperação final
+// não tem falta e fica fora da tabela.
+// ------------------------------------------------------------------
+export interface FrequenciaDados {
+  escola: EscolaDocumento; alunoId: string; alunoNome: string;
+  alunoNascimento: string; filiacao1: string; filiacao2: string;
+  turmaNome: string; anoLetivo: number; etapaAgregada: string; turno: string;
+  situacaoEmissao: string;
+  periodos: Array<{ nome: string }>;
+  linhas: Array<{ disciplina: string; celulas: Array<{ faltas: number|null; frequencia: number|null }>; faltasTotal: number|null; frequenciaTotal: number|null }>;
+  diasLetivos: number; diasPresenca: number; diasFalta: number;
+  percentualGeral: number|null;
+  diasPorPeriodo: Array<{ periodo: string; diasLetivos: number; diasPresenca: number; diasFalta: number }>;
+  dataEmissao: string; diretorNome: string; diretorRegistro: string;
+  codigoVerificacao: string; urlValidacao: string;
+}
+export async function fetchFrequencias(params:{
+  escola: EscolaDocumento; escolaId: string; turma: TurmaDocumento;
+  alunos: AlunoDocumento[]; anoLetivo: number;
+  decisoesReclassificacao: DecisaoReclassificacaoDocumento[];
+  diretor: DiretorDocumento; urlValidacao: string;
+}): Promise<{ data: FrequenciaDados[]; error: string|null }> {
+  const boletins = await fetchBoletins(params);
+  if (boletins.error) return { data: [], error: boletins.error };
+  const { data, error } = await chamarFuncao({ acao:'dados_frequencia', escolaId: params.escolaId, turmaId: params.turma.id, alunoIds: params.alunos.map(a=>a.id) });
+  if (error || !data) return { data: [], error: error || 'Erro ao carregar os dias de frequência.' };
+  const dias = new Map<string,any>((data.alunos??[]).map((a:any)=>[String(a.id),a]));
+  const alunoPor = new Map(params.alunos.map(a=>[a.id,a]));
+  return { data: boletins.data.map((b)=>{
+    const d = dias.get(b.alunoId) ?? {}; const aluno = alunoPor.get(b.alunoId);
+    const regulares = b.periodos.map((p,i)=>({p,i})).filter(({p})=>!p.recuperacaoFinal);
+    return {
+      escola: b.escola, alunoId: b.alunoId, alunoNome: b.alunoNome,
+      alunoNascimento: b.alunoNascimento, filiacao1: aluno?.filiacao1 ?? '', filiacao2: aluno?.filiacao2 ?? '',
+      turmaNome: b.turmaNome, anoLetivo: b.anoLetivo, etapaAgregada: b.etapaAgregada, turno: b.turno,
+      situacaoEmissao: b.situacaoEmissao,
+      periodos: regulares.map(({p})=>({nome:p.nome})),
+      linhas: b.linhas.map(l=>({ disciplina:l.disciplina, celulas: regulares.map(({i})=>({faltas:l.celulas[i]?.faltas ?? null, frequencia:l.celulas[i]?.frequencia ?? null})), faltasTotal:l.faltasTotal, frequenciaTotal:l.frequenciaTotal })),
+      diasLetivos: Number(d.diasLetivos)||0, diasPresenca: Number(d.diasPresenca)||0, diasFalta: Number(d.diasFalta)||0,
+      percentualGeral: d.diasLetivos ? Math.round((Number(d.diasPresenca)||0)/Number(d.diasLetivos)*1000)/10 : null,
+      diasPorPeriodo: (d.diasPorPeriodo??[]).map((x:any)=>({periodo:texto(x.periodo),diasLetivos:Number(x.diasLetivos)||0,diasPresenca:Number(x.diasPresenca)||0,diasFalta:Number(x.diasFalta)||0})),
+      dataEmissao: hojeBr(), diretorNome: params.diretor.nome, diretorRegistro: params.diretor.registro,
+      codigoVerificacao:'', urlValidacao: params.urlValidacao,
+    };
+  }), error: null };
+}
+export function blocosFrequencia(d: FrequenciaDados): BlocoDocumento[] {
+  const lacuna='________'; const blocos: BlocoDocumento[]=[];
+  if(d.escola.nome) blocos.push({tipo:'cabecalho-nome',texto:d.escola.nome});
+  if(d.escola.endereco) blocos.push({tipo:'cabecalho-linha',texto:d.escola.endereco});
+  const municipioUf=[d.escola.municipio,d.escola.uf].filter(Boolean).join(' - ');
+  if(municipioUf) blocos.push({tipo:'cabecalho-linha',texto:municipioUf});
+  if(d.escola.codigoInep) blocos.push({tipo:'cabecalho-linha',texto:`Código INEP: ${d.escola.codigoInep}`});
+  blocos.push({tipo:'titulo',texto:'DECLARAÇÃO DE FREQUÊNCIA'});
+  const filiacao=d.filiacao2?`filho(a) de ${d.filiacao1} e ${d.filiacao2}`:`filho(a) de ${d.filiacao1}`;
+  blocos.push({tipo:'paragrafo',texto:`Declaramos que ${d.alunoNome}, nascido(a) em ${d.alunoNascimento||lacuna}, ${filiacao}, turma ${d.turmaNome||lacuna}, turno ${d.turno||lacuna}, ano letivo de ${d.anoLetivo}, apresentou a frequência abaixo, por componente curricular e período.`});
+  blocos.push({tipo:'secao',texto:'Frequência por componente e período (faltas | % de frequência)'});
+  for(const l of d.linhas){
+    const celulas=d.periodos.map((p,i)=>`${p.nome}: ${l.celulas[i]?.faltas ?? '—'} | ${formatarFrequenciaBoletim(l.celulas[i]?.frequencia ?? null)}`).join(' · ');
+    blocos.push({tipo:'campo',texto:`${l.disciplina} — ${celulas} · Total: ${l.faltasTotal ?? '—'} faltas | ${formatarFrequenciaBoletim(l.frequenciaTotal)}`});
+  }
+  blocos.push({tipo:'secao',texto:'Quantidade geral de dias'});
+  blocos.push({tipo:'campo',texto:`Dias com aula dada: ${d.diasLetivos} · Dias com frequência (presença): ${d.diasPresenca} · Dias com falta: ${d.diasFalta} · Frequência geral: ${formatarFrequenciaBoletim(d.percentualGeral)}`});
+  for(const p of d.diasPorPeriodo){
+    blocos.push({tipo:'campo',texto:`${p.periodo}: ${p.diasLetivos} dias com aula dada · ${p.diasPresenca} dias com presença · ${p.diasFalta} dias com falta`});
+  }
+  blocos.push({tipo:'data',texto:`${municipioUf?`${municipioUf}, `:''}${dataExtenso(d.dataEmissao)}.`});
+  blocos.push({tipo:'assinatura',texto:d.diretorNome});
+  blocos.push({tipo:'cargo',texto:`Diretor(a) Escolar – Reg. nº ${d.diretorRegistro}`});
+  blocos.push({tipo:'autenticidade',texto:d.codigoVerificacao?`Autenticidade: ${d.codigoVerificacao} | ${d.urlValidacao}`:'Autenticidade: código gerado ao emitir o documento.'});
+  return blocos;
+}
+export function gerarPdfFrequencias(documentos: FrequenciaDados[]): Blob { return gerarPdfBlocos(documentos.map(blocosFrequencia)); }
+export function gerarDocxFrequencias(documentos: FrequenciaDados[]): Blob { return gerarDocxBlocos(documentos.map(blocosFrequencia)); }

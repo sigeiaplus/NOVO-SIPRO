@@ -8,18 +8,18 @@ import {
   fetchTurmasPedagogico, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import {
-  DOCUMENTO_BOLETIM, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_HISTORICO, DOCUMENTO_TRANSFERENCIA,
+  DOCUMENTO_BOLETIM, DOCUMENTO_CERTIFICADO, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_FREQUENCIA, DOCUMENTO_HISTORICO, DOCUMENTO_TRANSFERENCIA,
   DOCUMENTO_UNIFICADO,
-  ROTULO_SITUACAO_TRANSFERENCIA, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
-  fetchBoletins, fetchDadosGerais, fetchHistoricos,
+  ROTULO_SITUACAO_TRANSFERENCIA, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosFrequencia, blocosTransferencia, dataBr,
+  fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
-  gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxHistoricos, gerarDocxTransferencias,
-  gerarPdfBoletins, gerarPdfDadosGerais,
-  gerarPdfDeclaracoes, gerarPdfHistoricos, gerarPdfTransferencias, hojeBr,
-  pendenciaSituacaoTransferencia, registrarEmissoes, resolverSituacaoDeclaracao,
+  gerarDocxCertificados, gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxFrequencias, gerarDocxHistoricos, gerarDocxTransferencias,
+  gerarPdfBoletins, gerarPdfCertificados, gerarPdfDadosGerais,
+  gerarPdfDeclaracoes, gerarPdfFrequencias, gerarPdfHistoricos, gerarPdfTransferencias, hojeBr,
+  pendenciaCertificado, pendenciaSituacaoTransferencia, registrarEmissoes, resolverSituacaoDeclaracao,
   type AlunoDocumento, type BlocoDocumento, type BoletimDados, type CamposTransferencia,
-  type DadosGeraisDados, type DeclaracaoDados, type HistoricoDados,
+  type CertificadoDados, type DadosGeraisDados, type DeclaracaoDados, type FrequenciaDados, type HistoricoDados,
   type SituacaoTransferencia, type TransferenciaDados,
   type DecisaoReclassificacaoDocumento, type DiretorDocumento,
   type EmissaoDocumento, type EscolaDocumento, type TurmaDocumento,
@@ -74,16 +74,16 @@ const DOCUMENTOS = [
     funcional: true,
   },
   {
-    titulo: 'Certificado de Conclusão / Diploma',
-    descricao: 'Conclusão da etapa de ensino, aguardando planejamento próprio.',
+    titulo: DOCUMENTO_CERTIFICADO,
+    descricao: 'Conclusão da etapa final, só para concluinte aprovado.',
     icon: Award,
-    funcional: false,
+    funcional: true,
   },
   {
-    titulo: 'Declaração de Frequência',
-    descricao: 'Frequência do aluno, aguardando planejamento próprio.',
+    titulo: DOCUMENTO_FREQUENCIA,
+    descricao: 'Frequência por componente e período, com a quantidade geral de dias.',
     icon: CalendarCheck2,
-    funcional: false,
+    funcional: true,
   },
 ];
 
@@ -229,6 +229,60 @@ const PreviaTransferencia: React.FC<{ dados: TransferenciaDados }> = ({ dados })
 
 const PreviaDadosGerais: React.FC<{ dados: DadosGeraisDados }> = ({ dados }) => (
   <PreviaBlocos blocos={blocosDadosGerais(dados)} />
+);
+
+const PreviaCertificado: React.FC<{ dados: CertificadoDados }> = ({ dados }) => (
+  <PreviaBlocos blocos={blocosCertificado(dados)} />
+);
+
+/** Prévia da frequência: tabela componente x período + dias gerais. */
+const PreviaFrequencia: React.FC<{ dados: FrequenciaDados }> = ({ dados }) => (
+  <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+    <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+    <div className="px-4 py-6 text-slate-900 sm:px-8">
+      <p className="text-center text-base font-black">{dados.escola.nome}</p>
+      <h3 className="my-4 text-center text-lg font-black">DECLARAÇÃO DE FREQUÊNCIA</h3>
+      <p className="mb-4 text-[13px] font-semibold">
+        {dados.alunoNome} · Nascimento: {dados.alunoNascimento || 'Não informado'} ·
+        Filiação 1: {dados.filiacao1 || 'Não informado'}
+        {dados.filiacao2 ? ` · Filiação 2: ${dados.filiacao2}` : ''} ·
+        Turma {dados.turmaNome} · Turno {dados.turno || 'Não informado'} · Ano letivo {dados.anoLetivo}
+      </p>
+      <div className="overflow-x-auto"><table className="w-full min-w-[640px] border-collapse text-[13px]">
+        <thead><tr className="bg-[#0C326F] text-white">
+          <th className="border border-slate-400 px-2 py-1.5 text-left">Componente</th>
+          {dados.periodos.map((p) => (
+            <th key={p.nome} className="border border-slate-400 px-2 py-1.5">{p.nome}<br />F | % Freq</th>
+          ))}
+          <th className="border border-slate-400 px-2 py-1.5">Total<br />Faltas | % Freq</th>
+        </tr></thead>
+        <tbody>{dados.linhas.map((l) => (
+          <tr key={l.disciplina}>
+            <td className="border border-slate-300 px-2 py-1.5 font-semibold">{l.disciplina}</td>
+            {l.celulas.map((c, i) => (
+              <td key={i} className="border border-slate-300 px-2 py-1.5 text-center">
+                {c.faltas ?? '—'} | {formatarFrequenciaBoletim(c.frequencia)}
+              </td>
+            ))}
+            <td className="border border-slate-300 px-2 py-1.5 text-center font-black">
+              {l.faltasTotal ?? '—'} | {formatarFrequenciaBoletim(l.frequenciaTotal)}
+            </td>
+          </tr>))}
+        </tbody></table></div>
+      <p className="mt-4 text-sm font-black">
+        Dias com aula dada: {dados.diasLetivos} · Dias com frequência (presença): {dados.diasPresenca} ·
+        Dias com falta: {dados.diasFalta} · Frequência geral: {formatarFrequenciaBoletim(dados.percentualGeral)}
+      </p>
+      {dados.diasPorPeriodo.map((p) => (
+        <p key={p.periodo} className="text-[13px] font-semibold text-slate-600">
+          {p.periodo}: {p.diasLetivos} dias com aula dada · {p.diasPresenca} dias com presença · {p.diasFalta} dias com falta
+        </p>
+      ))}
+      <p className="mt-6 break-words text-center text-xs font-semibold text-slate-500">
+        {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
+      </p>
+    </div>
+  </div>
 );
 
 const CLASSE_SITUACAO_BOLETIM: Record<BoletimDados['linhas'][number]['situacao'], string> = {
@@ -463,6 +517,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [carregandoHistoricos, setCarregandoHistoricos] = useState(false);
   const [erroHistoricos, setErroHistoricos] = useState('');
   const [secretario, setSecretario] = useState<DiretorDocumento>({ nome: '', registro: '', gestores: 0 });
+  const [frequencias, setFrequencias] = useState<FrequenciaDados[]>([]);
+  const [carregandoFrequencias, setCarregandoFrequencias] = useState(false);
+  const [erroFrequencias, setErroFrequencias] = useState('');
   const [dadosGerais, setDadosGerais] = useState<DadosGeraisDados[]>([]);
   const [carregandoDadosGerais, setCarregandoDadosGerais] = useState(false);
   const [erroDadosGerais, setErroDadosGerais] = useState('');
@@ -627,17 +684,32 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const querBoletim = documentosSelecionados.has(DOCUMENTO_BOLETIM);
   const querHistorico = documentosSelecionados.has(DOCUMENTO_HISTORICO);
   const querDadosGerais = documentosSelecionados.has(DOCUMENTO_DADOS_GERAIS);
+  const querCertificado = documentosSelecionados.has(DOCUMENTO_CERTIFICADO);
+  const querFrequencia = documentosSelecionados.has(DOCUMENTO_FREQUENCIA);
+
+  const certificados = useMemo<CertificadoDados[]>(() => {
+    if (!escola || !turma || !anoLetivo || !querCertificado) return [];
+    return alunosSelecionados.map((aluno) => ({
+      escola, alunoId: aluno.id, alunoNome: aluno.nome,
+      alunoNascimento: aluno.dataNascimento, filiacao1: aluno.filiacao1, filiacao2: aluno.filiacao2,
+      anoSerie: turma.anoSerie, etapaAgregada: turma.etapa,
+      turmaNome: turma.nomeSimples || turma.nome, turno: turma.turno, anoLetivo,
+      dataEmissao: hojeBr(), diretorNome: diretor.nome, diretorRegistro: diretor.registro,
+      codigoVerificacao: codigos[`${DOCUMENTO_CERTIFICADO}|${aluno.id}`] ?? '', urlValidacao,
+    }));
+  }, [escola, turma, anoLetivo, querCertificado, alunosSelecionados, diretor, codigos, urlValidacao]);
 
   const pendencias = useMemo(() => {
     const lista: string[] = [];
     if (!anoLetivo) lista.push('ano letivo não selecionado no cabeçalho');
-    if ((querDeclaracao || querTransferencia || querDadosGerais) && turma && !turma.anoSerie) lista.push('ano/série da turma');
-    if ((querDeclaracao || querTransferencia || querDadosGerais) && turma && !turma.etapa) lista.push('etapa de ensino da turma');
+    if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado) && turma && !turma.anoSerie) lista.push('ano/série da turma');
+    if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado) && turma && !turma.etapa) lista.push('etapa de ensino da turma');
     if (turma && !turma.turno) lista.push('turno da turma');
     // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
     if (querHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
     if (querDadosGerais && erroDadosGerais) lista.push(`dados gerais: ${erroDadosGerais}`);
+    if (querFrequencia && erroFrequencias) lista.push(`frequência: ${erroFrequencias}`);
     if (querHistorico && !carregandoHistoricos && historicos.length > 0) {
       if (diretor.gestores !== 1) lista.push('diretor(a) único em Servidores para o histórico');
       else if (!diretor.registro) lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
@@ -649,9 +721,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
       }
     }
-    if ((querDeclaracao || querTransferencia || querDadosGerais) && diretor.gestores === 0) {
+    if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado || querFrequencia) && diretor.gestores === 0) {
       lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
-    } else if ((querDeclaracao || querTransferencia || querDadosGerais) && diretor.gestores > 1) {
+    } else if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado || querFrequencia) && diretor.gestores > 1) {
       lista.push(`diretor(a) único em Servidores (há ${diretor.gestores} gestores/diretores ativos)`);
     } else if ((querDeclaracao || querTransferencia || querDadosGerais) && !diretor.registro) {
       lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
@@ -686,6 +758,20 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         if (pendencia) lista.push(pendencia);
       }
     }
+    if (querCertificado && turma) {
+      for (const aluno of alunosSelecionados) {
+        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        const pendencia = pendenciaCertificado(aluno, turma);
+        if (pendencia) lista.push(pendencia);
+      }
+    }
+    if (querFrequencia) {
+      for (const aluno of alunosSelecionados) {
+        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+      }
+    }
     if (querDadosGerais && anoLetivo) {
       for (const aluno of alunosSelecionados) {
         if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
@@ -696,7 +782,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       }
     }
     return lista;
-  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querTransferencia, querDadosGerais, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, carregandoHistoricos, historicos.length]);
+  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos.length]);
 
   // Boletim carrega notas/frequência oficiais ao entrar na tela 3.
   useEffect(() => {
@@ -766,6 +852,34 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [etapa, querDadosGerais, escola, turma, anoLetivo, selecionados]);
 
+  useEffect(() => {
+    if (etapa !== 'emitir' || !querFrequencia || !escola || !turma || !anoLetivo
+      || alunosSelecionados.length === 0) {
+      setFrequencias([]);
+      return;
+    }
+    let ativo = true;
+    setCarregandoFrequencias(true);
+    setErroFrequencias('');
+    void fetchFrequencias({
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
+    }).then(({ data, error }) => {
+      if (!ativo) return;
+      setCarregandoFrequencias(false);
+      if (error) setErroFrequencias(error);
+      else setFrequencias(data);
+    });
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etapa, querFrequencia, escola, turma, anoLetivo, selecionados]);
+
+  const frequenciasComCodigo = useMemo(() => frequencias.map((f) => ({
+    ...f, escola: escola ?? f.escola,
+    diretorNome: diretor.nome, diretorRegistro: diretor.registro,
+    codigoVerificacao: codigos[`${DOCUMENTO_FREQUENCIA}|${f.alunoId}`] ?? '',
+  })), [frequencias, codigos, escola, diretor]);
+
   const dadosGeraisComCodigo = useMemo(() => dadosGerais.map((d) => ({
     ...d,
     escola: escola ?? d.escola,
@@ -788,13 +902,16 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   })), [boletins, codigos, escola]);
 
   const totalDocumentos = declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length
-    + transferencias.length + dadosGeraisComCodigo.length;
+    + transferencias.length + dadosGeraisComCodigo.length + certificados.length
+    + frequenciasComCodigo.length;
   const emitido = totalDocumentos > 0
     && declaracoes.every((d) => Boolean(d.codigoVerificacao))
     && boletinsComCodigo.every((b) => Boolean(b.codigoVerificacao))
     && historicosComCodigo.every((h) => Boolean(h.codigoVerificacao))
     && transferencias.every((t) => Boolean(t.codigoVerificacao))
-    && dadosGeraisComCodigo.every((d) => Boolean(d.codigoVerificacao));
+    && dadosGeraisComCodigo.every((d) => Boolean(d.codigoVerificacao))
+    && certificados.every((c) => Boolean(c.codigoVerificacao))
+    && frequenciasComCodigo.every((f) => Boolean(f.codigoVerificacao));
 
   // Arquivos de cada tipo emitido, já com o código de autenticidade,
   // para o visualizador em nova aba e para baixar PDF/DOCX.
@@ -859,6 +976,26 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         docx: gerarDocxDadosGerais(lista),
       });
     }
+    if (certificados.length > 0) {
+      const lista = comCodigo(certificados, DOCUMENTO_CERTIFICADO);
+      arquivos.push({
+        titulo: DOCUMENTO_CERTIFICADO,
+        nomePdf: `certificado-conclusao-${sufixo}.pdf`,
+        pdf: gerarPdfCertificados(lista),
+        nomeDocx: `certificado-conclusao-${sufixo}.docx`,
+        docx: gerarDocxCertificados(lista),
+      });
+    }
+    if (frequenciasComCodigo.length > 0) {
+      const lista = comCodigo(frequenciasComCodigo, DOCUMENTO_FREQUENCIA);
+      arquivos.push({
+        titulo: DOCUMENTO_FREQUENCIA,
+        nomePdf: `declaracao-frequencia-${sufixo}.pdf`,
+        pdf: gerarPdfFrequencias(lista),
+        nomeDocx: `declaracao-frequencia-${sufixo}.docx`,
+        docx: gerarDocxFrequencias(lista),
+      });
+    }
     return arquivos;
   };
 
@@ -873,7 +1010,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       }
       return;
     }
-    if (!anoLetivo || !totalDocumentos || pendencias.length || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais) return;
+    if (!anoLetivo || !totalDocumentos || pendencias.length || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais || carregandoFrequencias) return;
     const janela = window.open('', '_blank');
     if (janela) {
       escreverVisualizador(janela, '<div class="aviso">Processando…<br>Aguarde um momento.</div>');
@@ -894,6 +1031,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       })),
       ...dadosGeraisComCodigo.map((d) => ({
         alunoId: d.alunoId, documento: DOCUMENTO_DADOS_GERAIS, situacao: d.situacaoEmissao,
+      })),
+      ...certificados.map((c) => ({
+        alunoId: c.alunoId, documento: DOCUMENTO_CERTIFICADO, situacao: 'Concluinte',
+      })),
+      ...frequenciasComCodigo.map((f) => ({
+        alunoId: f.alunoId, documento: DOCUMENTO_FREQUENCIA, situacao: f.situacaoEmissao,
       })),
     ];
     setEmitindo(true);
@@ -955,6 +1098,18 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         formato === 'pdf' ? gerarPdfDadosGerais(dadosGeraisComCodigo) : gerarDocxDadosGerais(dadosGeraisComCodigo),
         `dados-gerais-${sufixo}.${formato}`,
       ), declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length + transferencias.length > 0 ? 2400 : 0);
+    }
+    if (certificados.length > 0) {
+      window.setTimeout(() => baixar(
+        formato === 'pdf' ? gerarPdfCertificados(certificados) : gerarDocxCertificados(certificados),
+        `certificado-conclusao-${sufixo}.${formato}`,
+      ), 3000);
+    }
+    if (frequenciasComCodigo.length > 0) {
+      window.setTimeout(() => baixar(
+        formato === 'pdf' ? gerarPdfFrequencias(frequenciasComCodigo) : gerarDocxFrequencias(frequenciasComCodigo),
+        `declaracao-frequencia-${sufixo}.${formato}`,
+      ), 3600);
     }
     if (boletinsComCodigo.length > 0) {
       window.setTimeout(() => baixar(
@@ -1167,7 +1322,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               <button
                 type="button"
                 className={botaoPrincipal}
-                disabled={emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais))}
+                disabled={emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais || carregandoFrequencias))}
                 onClick={() => void emitir()}
               >
                 <Stamp className="h-4 w-4" />
@@ -1353,7 +1508,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </div>
           )}
 
-          {carregandoBoletins || carregandoHistoricos || carregandoDadosGerais ? (
+          {carregandoBoletins || carregandoHistoricos || carregandoDadosGerais || carregandoFrequencias ? (
             <CarregandoPadrao tela="Documentos" className="my-6" />
           ) : totalDocumentos === 0 ? (
             <p className={`${cartao} text-sm font-semibold text-slate-500`}>
@@ -1375,6 +1530,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
               {dadosGeraisComCodigo.map((dados) => (
                 <PreviaDadosGerais key={`dados-gerais-${dados.alunoId}`} dados={dados} />
+              ))}
+              {certificados.map((dados) => (
+                <PreviaCertificado key={`certificado-${dados.alunoId}`} dados={dados} />
+              ))}
+              {frequenciasComCodigo.map((dados) => (
+                <PreviaFrequencia key={`frequencia-${dados.alunoId}`} dados={dados} />
               ))}
             </div>
           )}
