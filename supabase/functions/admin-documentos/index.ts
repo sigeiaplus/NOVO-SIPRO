@@ -374,8 +374,63 @@ Deno.serve(async (req) => {
       ? { nome: texto(secretarios[0].nome), registro: texto(secretarios[0].registro), gestores: 1 }
       : { nome: "", registro: "", gestores: secretarios.length };
     const municipioUf = [texto(escola?.municipio), texto(escola?.uf)].filter(Boolean).join(" - ");
+    // Minutos por aula para a carga horária em HH:MM: carga semanal
+    // da turma (horário de funcionamento sem intervalo) dividida
+    // pelas aulas semanais do Programa Curricular. Sem cadastro,
+    // volta 0 e a tela mostra observação, sem inventar duração.
+    let minutosPorAula = 0;
+    const turmaIdHist = texto(body.turmaId);
+    if (uuid(turmaIdHist)) {
+      const { data: turmaHist } = await admin.from("turmas")
+        .select("carga_horaria_semanal_minutos,horarios_funcionamento,hora_inicial,hora_final,dias_semana,programa_curricular_id")
+        .eq("id", turmaIdHist).eq("escola_id", escolaId).maybeSingle();
+      if (turmaHist) {
+        const minutosHora = (v: unknown) => {
+          const m = texto(v).match(/^(\d{1,2}):(\d{2})/);
+          return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+        };
+        let minutosSemana = Number(turmaHist.carga_horaria_semanal_minutos) || 0;
+        if (!minutosSemana && Array.isArray(turmaHist.horarios_funcionamento)) {
+          for (const h of turmaHist.horarios_funcionamento) {
+            const ini = minutosHora(h?.inicio); const fim = minutosHora(h?.fim);
+            if (ini === null || fim === null || fim <= ini) continue;
+            const iIni = minutosHora(h?.intervaloInicio);
+            const iFim = minutosHora(h?.intervaloFim);
+            minutosSemana += (fim - ini) -
+              (iIni !== null && iFim !== null && iFim > iIni ? iFim - iIni : 0);
+          }
+        }
+        if (!minutosSemana) {
+          const ini = minutosHora(turmaHist.hora_inicial);
+          const fim = minutosHora(turmaHist.hora_final);
+          const dias = Array.isArray(turmaHist.dias_semana) ? turmaHist.dias_semana.length : 0;
+          if (ini !== null && fim !== null && fim > ini && dias) minutosSemana = (fim - ini) * dias;
+        }
+        let aulasSemanais = 0;
+        if (uuid(turmaHist.programa_curricular_id)) {
+          const { data: comps } = await admin.from("componentes_curriculares")
+            .select("disciplina_id,disciplina_nome,carga_horaria_semanal")
+            .eq("matriz_id", turmaHist.programa_curricular_id);
+          const porComponente = new Map<string, number>();
+          for (const c of comps ?? []) {
+            const chave = texto(c.disciplina_id) ||
+              texto(c.disciplina_nome).toLocaleUpperCase("pt-BR");
+            const carga = Number(c.carga_horaria_semanal) || 0;
+            if (!porComponente.has(chave) || porComponente.get(chave) !== carga) {
+              porComponente.set(chave, (porComponente.get(chave) ?? 0) + carga);
+            }
+          }
+          aulasSemanais = [...porComponente.values()].reduce((a, b) => a + b, 0);
+        }
+        if (minutosSemana > 0 && aulasSemanais > 0) {
+          const calculado = Math.round(minutosSemana / aulasSemanais);
+          if (calculado >= 20 && calculado <= 120) minutosPorAula = calculado;
+        }
+      }
+    }
     return json({
       secretario,
+      minutosPorAula,
       alunos: (alunos ?? []).map((a: any) => ({
         id: String(a.id),
         cpf: texto(a.cpf),

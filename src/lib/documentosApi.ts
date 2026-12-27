@@ -782,6 +782,7 @@ export interface CelulaBoletim {
 export interface LinhaBoletim {
   disciplina: string;
   cargaHoraria: number | null; // aulas dadas do ano no componente
+  cargaHorariaMinutos?: number | null; // aulas dadas x minutos por aula da turma
   celulas: CelulaBoletim[];
   total: number | null; // maior entre soma dos períodos e recuperação final
   faltasTotal: number | null;
@@ -995,6 +996,13 @@ export const formatarNotaBoletim = (nota: number | null): string =>
 
 export const formatarFrequenciaBoletim = (freq: number | null): string =>
   freq === null || !Number.isFinite(freq) ? '—' : `${Math.round(freq)}%`;
+
+/** Carga horária em HH:MM (ex.: 120 aulas de 50 min = 100:00). */
+export const formatarCargaHorariaHHMM = (minutos: number | null | undefined): string => {
+  if (minutos === null || minutos === undefined || !Number.isFinite(minutos) || minutos <= 0) return '—';
+  const total = Math.round(minutos);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
 
 // ---- Imagem do brasão (JPEG real cadastrado) para PDF/DOCX ----
 
@@ -1496,6 +1504,8 @@ export interface HistoricoDados {
   anoLetivo: number;
   linhas: LinhaBoletim[];
   totalCargaHoraria: number | null;
+  totalCargaHorariaMinutos: number | null;
+  minutosPorAula: number;
   diasLetivos: number;
   diasPresenca: number;
   diasFalta: number;
@@ -1533,7 +1543,7 @@ export async function fetchHistoricos(params: {
       urlValidacao: params.urlValidacao,
     }),
     chamarFuncao({
-      acao: 'dados_historico', escolaId: params.escolaId,
+      acao: 'dados_historico', escolaId: params.escolaId, turmaId: params.turma.id,
       alunoIds: params.alunos.map((a) => a.id),
     }),
     chamarFuncao({
@@ -1556,6 +1566,7 @@ export async function fetchHistoricos(params: {
   const extras = new Map<string, any>(
     (extra.data.alunos ?? []).map((a: any) => [String(a.id), a]),
   );
+  const minutosPorAula = Number(extra.data.minutosPorAula) || 0;
   const historicos = boletinsRes.data.map((boletim) => {
     const aluno = params.alunos.find((a) => a.id === boletim.alunoId);
     const ex = extras.get(boletim.alunoId) ?? {};
@@ -1574,6 +1585,9 @@ export async function fetchHistoricos(params: {
     const observacoes: string[] = [];
     if (boletim.linhas.some((l) => l.situacao === 'INC')) {
       observacoes.push('Componente com INC: período sem nota oficial lançada no sistema.');
+    }
+    if (!minutosPorAula) {
+      observacoes.push('Carga horária em HH:MM não calculada: horário da turma ou aulas semanais do Programa Curricular não cadastrados.');
     }
     if (trajetoria.some((t) => t.anoLetivo !== params.anoLetivo)) {
       observacoes.push('Detalhamento de pontos e faltas refere-se ao ano letivo da emissão; anos anteriores constam na trajetória escolar.');
@@ -1595,9 +1609,17 @@ export async function fetchHistoricos(params: {
       turmaNome: boletim.turmaNome,
       turno: boletim.turno,
       anoLetivo: params.anoLetivo,
-      linhas: boletim.linhas,
+      linhas: boletim.linhas.map((l) => ({
+        ...l,
+        cargaHorariaMinutos: l.cargaHoraria !== null && minutosPorAula
+          ? Math.round(l.cargaHoraria * minutosPorAula) : null,
+      })),
       totalCargaHoraria: boletim.linhas.some((l) => l.cargaHoraria !== null)
         ? boletim.linhas.reduce((soma, l) => soma + (l.cargaHoraria ?? 0), 0) : null,
+      totalCargaHorariaMinutos: minutosPorAula && boletim.linhas.some((l) => l.cargaHoraria !== null)
+        ? Math.round(boletim.linhas.reduce((soma, l) => soma + (l.cargaHoraria ?? 0), 0) * minutosPorAula)
+        : null,
+      minutosPorAula,
       diasLetivos: Number(diasPorAluno.get(boletim.alunoId)?.diasLetivos) || 0,
       diasPresenca: Number(diasPorAluno.get(boletim.alunoId)?.diasPresenca) || 0,
       diasFalta: Number(diasPorAluno.get(boletim.alunoId)?.diasFalta) || 0,
@@ -1662,7 +1684,19 @@ export function agruparLinhasHistorico(h: HistoricoDados): Array<{ area: string;
     const area = areaDoComponente(l.disciplina);
     grupos.set(area, [...(grupos.get(area) ?? []), l]);
   }
-  return ordem.filter((a) => grupos.has(a)).map((area) => ({ area, linhas: grupos.get(area)! }));
+  const ordemComponente = (nome: string) => {
+    const padroes = [/portugu/i, /ingl/i, /arte/i, /educa..o f.sica/i, /matem/i,
+      /ci.ncias/i, /f.sica/i, /qu.mica/i, /biologia/i, /hist.ria/i, /geografia/i,
+      /filosofia/i, /sociologia/i, /religioso/i];
+    const i = padroes.findIndex((re) => re.test(nome));
+    return i === -1 ? padroes.length : i;
+  };
+  return ordem.filter((a) => grupos.has(a)).map((area) => ({
+    area,
+    linhas: [...grupos.get(area)!].sort((a, b) =>
+      ordemComponente(a.disciplina) - ordemComponente(b.disciplina)
+      || a.disciplina.localeCompare(b.disciplina, 'pt-BR')),
+  }));
 }
 
 interface CelulaForm {
@@ -1758,35 +1792,45 @@ const faixaPdf = (comandos: string[], largura: number, altura: number) => {
 
 const ni = (v: string) => v || 'Não informado';
 
-/** Linhas do detalhamento: área, componente e, por ano, Pontos/CH/Faltas. */
+/** Linhas do detalhamento: área, componente e, por ano, Pontos,
+ * Carga Horária em HH:MM, Nº de Faltas e % de Frequência. */
 function linhasDetalhamento(h: HistoricoDados, anos: AnoHistorico[]): CelulaForm[][] {
   const linhas: CelulaForm[][] = [];
-  linhas.push([cab('Área de Conhecimento'), cab('Componente Curricular'),
-    ...anos.map((a) => cab(`${a.etapaEnsino || 'Etapa'} · ${a.anoLetivo}${a.turno ? ` · ${a.turno}` : ''}`, 3))]);
-  linhas.push([cab(''), cab(''),
-    ...anos.flatMap(() => [cab('Pontos', 1, 7), cab('Carga Horária', 1, 7), cab('Nº de Faltas', 1, 7)])]);
+  const pontos = (v: number | null) => formatarNotaBoletim(v).replace(/,00$/, '');
+  linhas.push([cab('Área de Conhecimento', 1, 7.5), cab('Componente Curricular', 1, 7.5),
+    ...anos.map((a) => cab(`${a.etapaEnsino || 'Etapa'} · ${a.anoLetivo}${a.turno ? ` · ${a.turno}` : ''}`, 4, 7.5))]);
+  linhas.push([cab('', 1, 7), cab('', 1, 7),
+    ...anos.flatMap(() => [cab('Pontos', 1, 7), cab('Carga Horária (HH:MM)', 1, 6.5),
+      cab('Nº de Faltas', 1, 7), cab('% Freq.', 1, 7)])]);
+  let indiceLinha = 0;
   for (const grupo of agruparLinhasHistorico(h)) {
     grupo.linhas.forEach((l, i) => {
+      const fundoLinha = indiceLinha % 2 === 1 ? 'F4F7FB' : undefined;
+      indiceLinha += 1;
       linhas.push([
-        cel(i === 0 ? grupo.area : '', { neg: true, fundo: 'E8EEF6' }),
-        cel(l.disciplina),
+        cel(i === 0 ? grupo.area : '', { neg: true, fundo: 'E8EEF6', tamanho: 7.5 }),
+        cel(l.disciplina, { neg: true, fundo: fundoLinha, tamanho: 8.5 }),
         ...anos.flatMap((a) => (a.anoLetivo === h.anoLetivo
-          ? [cel(formatarNotaBoletim(l.total), { neg: true, alinhamento: 'centro' }),
-             cel(l.cargaHoraria === null ? '—' : String(l.cargaHoraria), { alinhamento: 'centro' }),
-             cel(l.faltasTotal === null ? '—' : String(l.faltasTotal), { alinhamento: 'centro' })]
-          : [cel('—', { alinhamento: 'centro' }), cel('—', { alinhamento: 'centro' }), cel('—', { alinhamento: 'centro' })])),
+          ? [cel(pontos(l.total), { neg: true, alinhamento: 'centro', fundo: fundoLinha, tamanho: 9 }),
+             cel(formatarCargaHorariaHHMM(l.cargaHorariaMinutos), { alinhamento: 'centro', fundo: fundoLinha }),
+             cel(l.faltasTotal === null ? '—' : String(l.faltasTotal), { alinhamento: 'centro', fundo: fundoLinha }),
+             cel(formatarFrequenciaBoletim(l.frequenciaTotal), { alinhamento: 'centro', fundo: fundoLinha })]
+          : [cel('—', { alinhamento: 'centro', fundo: fundoLinha }), cel('—', { alinhamento: 'centro', fundo: fundoLinha }),
+             cel('—', { alinhamento: 'centro', fundo: fundoLinha }), cel('—', { alinhamento: 'centro', fundo: fundoLinha })])),
       ]);
     });
   }
   const total = (rotuloLinha: string, valorAtual: string, resultadoPorAno = false) => [
-    cel(rotuloLinha, { neg: true, fundo: 'E8EEF6', span: 2 }),
+    cel(rotuloLinha, { neg: true, fundo: 'E8EEF6', span: 2, tamanho: 8.5 }),
     ...anos.map((a) => cel(
       a.anoLetivo === h.anoLetivo ? valorAtual : (resultadoPorAno ? (a.resultado || '—') : '—'),
-      { neg: true, alinhamento: 'centro', span: 3 })),
+      { neg: true, alinhamento: 'centro', span: 4, fundo: 'F4F7FB' })),
   ];
-  linhas.push(total('Total de Carga Horária Anual',
-    h.totalCargaHoraria === null ? '—' : String(h.totalCargaHoraria)));
+  linhas.push(total('Total de Carga Horária Anual (HH:MM)',
+    formatarCargaHorariaHHMM(h.totalCargaHorariaMinutos)));
   linhas.push(total('Total de Dias Letivos', h.diasLetivos ? String(h.diasLetivos) : '—'));
+  linhas.push(total('Dias com Frequência', h.diasPresenca ? String(h.diasPresenca) : '—'));
+  linhas.push(total('Dias com Falta', h.diasFalta ? String(h.diasFalta) : '—'));
   linhas.push(total('Total de Faltas', h.totalFaltas === null ? '—' : String(h.totalFaltas)));
   linhas.push(total('% de Frequência', formatarFrequenciaBoletim(h.frequenciaTotal)));
   linhas.push(total('Resultado Final', h.resultadoFinal || '—', true));
@@ -1828,12 +1872,13 @@ export function gerarPdfHistoricos(historicos: HistoricoDados[]): Blob {
     ], 12.5);
     y -= 11;
     textoPdf(comandos, 'DETALHAMENTO DO CURSO', MARGEM, y, 10, true, 'centro', util); y -= 6;
-    const sub = Math.min(64, (util - 300) / Math.max(anos.length * 3, 3));
-    const resto = util - sub * anos.length * 3;
-    const largDet = [resto * 0.46, resto * 0.54, ...anos.flatMap(() => [sub, sub, sub])];
-    y = tabelaPdf(comandos, MARGEM, y, largDet, linhasDetalhamento(h, anos), 12.5);
+    const larguraAno = Math.min(292, (util - 400) / Math.max(anos.length, 1));
+    const resto = util - larguraAno * anos.length;
+    const largDet = [resto * 0.45, resto * 0.55,
+      ...anos.flatMap(() => [larguraAno * 0.22, larguraAno * 0.32, larguraAno * 0.25, larguraAno * 0.21])];
+    y = tabelaPdf(comandos, MARGEM, y, largDet, linhasDetalhamento(h, anos), 11.8);
     // Trajetória, critérios e assinaturas: página seguinte se não couber.
-    if (y < 165) { paginas.push(comandos); comandos = []; faixaPdf(comandos, LARGURA, ALTURA); y = ALTURA - 40; }
+    if (y < 148) { paginas.push(comandos); comandos = []; faixaPdf(comandos, LARGURA, ALTURA); y = ALTURA - 40; }
     y -= 12;
     textoPdf(comandos, 'TRAJETÓRIA ESCOLAR', MARGEM, y, 10, true, 'centro', util); y -= 6;
     const largTraj = [0.16, 0.12, 0.12, 0.12, 0.14, 0.14, 0.20].map((f) => util * f);

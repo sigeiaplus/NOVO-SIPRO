@@ -13,7 +13,7 @@ import {
   ROTULO_SITUACAO_TRANSFERENCIA, agruparLinhasHistorico, anosDoHistorico, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
   fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
-  formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
+  formatarCargaHorariaHHMM, formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
   gerarDocxCertificados, gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxFrequencias, gerarDocxHistoricos, gerarDocxTransferencias,
   gerarPdfBoletins, gerarPdfCertificados, gerarPdfDadosGerais,
   gerarPdfDeclaracoes, gerarPdfFrequencias, gerarPdfHistoricos, gerarPdfTransferencias, hojeBr,
@@ -491,7 +491,7 @@ const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
     <tr key={rotulo}>
       <td colSpan={2} className="border border-slate-400 bg-[#E8EEF6] px-2 py-1.5 font-black">{rotulo}</td>
       {anos.map((a) => (
-        <td key={a.anoLetivo} colSpan={3}
+        <td key={a.anoLetivo} colSpan={4}
           className="border border-slate-400 px-2 py-1.5 text-center font-black">
           {a.anoLetivo === dados.anoLetivo ? valorAtual : (resultadoPorAno ? (a.resultado || '—') : '—')}
         </td>
@@ -541,37 +541,52 @@ const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
             <tr><CabecalhoTabela>Área de Conhecimento</CabecalhoTabela>
               <CabecalhoTabela>Componente Curricular</CabecalhoTabela>
               {anos.map((a) => (
-                <CabecalhoTabela key={a.anoLetivo} colSpan={3}>
+                <CabecalhoTabela key={a.anoLetivo} colSpan={4}>
                   {a.etapaEnsino || 'Etapa'} · {a.anoLetivo}{a.turno ? ` · ${a.turno}` : ''}
                 </CabecalhoTabela>
               ))}</tr>
             <tr><CabecalhoTabela>{''}</CabecalhoTabela><CabecalhoTabela>{''}</CabecalhoTabela>
               {anos.flatMap((a) => [
                 <CabecalhoTabela key={`${a.anoLetivo}-p`}>Pontos</CabecalhoTabela>,
-                <CabecalhoTabela key={`${a.anoLetivo}-c`}>Carga Horária</CabecalhoTabela>,
+                <CabecalhoTabela key={`${a.anoLetivo}-c`}>Carga Horária (HH:MM)</CabecalhoTabela>,
                 <CabecalhoTabela key={`${a.anoLetivo}-f`}>Nº de Faltas</CabecalhoTabela>,
+                <CabecalhoTabela key={`${a.anoLetivo}-q`}>% Freq.</CabecalhoTabela>,
               ])}</tr>
           </thead>
           <tbody>
             {agruparLinhasHistorico(dados).flatMap((grupo) => grupo.linhas.map((l, i) => (
-              <tr key={l.disciplina}>
-                <td className="border border-slate-400 bg-[#E8EEF6] px-2 py-1.5 font-black">
-                  {i === 0 ? grupo.area : ''}
-                </td>
-                <CelulaValor>{l.disciplina}</CelulaValor>
+              <tr key={l.disciplina} className={i % 2 === 1 ? 'bg-[#F4F7FB]' : 'bg-white'}>
+                {i === 0 && (
+                  <td rowSpan={grupo.linhas.length}
+                    className="border border-slate-400 bg-[#E8EEF6] px-2 py-1.5 align-middle font-black">
+                    {grupo.area}
+                  </td>
+                )}
+                <CelulaValor forte>{l.disciplina}</CelulaValor>
                 {anos.flatMap((a) => (a.anoLetivo === dados.anoLetivo ? [
-                  <CelulaValor key={`${a.anoLetivo}-p`} centro forte>{formatarNotaBoletim(l.total)}</CelulaValor>,
-                  <CelulaValor key={`${a.anoLetivo}-c`} centro>{l.cargaHoraria ?? '—'}</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-p`} centro forte>
+                    {formatarNotaBoletim(l.total).replace(/,00$/, '')}
+                  </CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-c`} centro>
+                    {formatarCargaHorariaHHMM(l.cargaHorariaMinutos)}
+                  </CelulaValor>,
                   <CelulaValor key={`${a.anoLetivo}-f`} centro>{l.faltasTotal ?? '—'}</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-q`} centro>
+                    {formatarFrequenciaBoletim(l.frequenciaTotal)}
+                  </CelulaValor>,
                 ] : [
                   <CelulaValor key={`${a.anoLetivo}-p`} centro>—</CelulaValor>,
                   <CelulaValor key={`${a.anoLetivo}-c`} centro>—</CelulaValor>,
                   <CelulaValor key={`${a.anoLetivo}-f`} centro>—</CelulaValor>,
+                  <CelulaValor key={`${a.anoLetivo}-q`} centro>—</CelulaValor>,
                 ]))}
               </tr>
             )))}
-            {totalLinha('Total de Carga Horária Anual', dados.totalCargaHoraria ?? '—')}
+            {totalLinha('Total de Carga Horária Anual (HH:MM)',
+              formatarCargaHorariaHHMM(dados.totalCargaHorariaMinutos))}
             {totalLinha('Total de Dias Letivos', dados.diasLetivos || '—')}
+            {totalLinha('Dias com Frequência', dados.diasPresenca || '—')}
+            {totalLinha('Dias com Falta', dados.diasFalta || '—')}
             {totalLinha('Total de Faltas', dados.totalFaltas ?? '—')}
             {totalLinha('% de Frequência', formatarFrequenciaBoletim(dados.frequenciaTotal))}
             {totalLinha('Resultado Final', dados.resultadoFinal || '—', true)}
