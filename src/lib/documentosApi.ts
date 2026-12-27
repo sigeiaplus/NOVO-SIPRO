@@ -18,6 +18,7 @@ import { rotuloDAnoTodo } from './resultadosApi';
 export const DOCUMENTO_UNIFICADO = 'Declaração de Matrícula e Escolaridade';
 export const DOCUMENTO_BOLETIM = 'Boletim Escolar';
 export const DOCUMENTO_TRANSFERENCIA = 'Declaração de Transferência';
+export const DOCUMENTO_DADOS_GERAIS = 'Dados Gerais';
 
 export interface EscolaDocumento {
   nome: string;
@@ -427,7 +428,7 @@ export function resolverSituacaoDeclaracao(
 // ------------------------------------------------------------------
 
 export interface BlocoDocumento {
-  tipo: 'cabecalho-nome' | 'cabecalho-linha' | 'titulo' | 'paragrafo' | 'data'
+  tipo: 'cabecalho-nome' | 'cabecalho-linha' | 'titulo' | 'secao' | 'campo' | 'paragrafo' | 'data'
     | 'assinatura' | 'cargo' | 'autenticidade';
   texto: string;
 }
@@ -517,14 +518,24 @@ function gerarPdfBlocos(documentos: BlocoDocumento[][]): Blob {
   const paginas: string[] = [];
 
   for (const blocos of documentos) {
-    const comandos: string[] = [];
-    // Faixa da identidade da instituição: azul com filete verde.
-    comandos.push('0.047 0.196 0.435 rg');
-    comandos.push(`0 ${ALTURA - 14} ${LARGURA} 14 re f`);
-    comandos.push('0.071 0.643 0.216 rg');
-    comandos.push(`0 ${ALTURA - 18} ${LARGURA} 4 re f`);
-
+    let comandos: string[] = [];
     let y = ALTURA - 72;
+    // Faixa da identidade da instituição: azul com filete verde.
+    const faixa = () => {
+      comandos.push('0.047 0.196 0.435 rg');
+      comandos.push(`0 ${ALTURA - 14} ${LARGURA} 14 re f`);
+      comandos.push('0.071 0.643 0.216 rg');
+      comandos.push(`0 ${ALTURA - 18} ${LARGURA} 4 re f`);
+    };
+    faixa();
+    // Documento longo (Dados Gerais) continua na página seguinte,
+    // sem cortar campo nem assinatura.
+    const novaPagina = () => {
+      paginas.push(comandos.join('\n'));
+      comandos = [];
+      faixa();
+      y = ALTURA - 72;
+    };
     const escrever = (
       textoLinha: string, tamanho: number, negrito: boolean,
       alinhamento: 'centro' | 'esquerda' | 'direita', espacoDepois: number,
@@ -542,6 +553,10 @@ function gerarPdfBlocos(documentos: BlocoDocumento[][]): Blob {
     };
 
     for (const bloco of blocos) {
+      if ((bloco.tipo === 'secao' || bloco.tipo === 'campo' || bloco.tipo === 'paragrafo') && y < 110) {
+        novaPagina();
+      }
+      if (bloco.tipo === 'data' && y < 250) novaPagina();
       if (bloco.tipo === 'cabecalho-nome') {
         for (const linha of quebrarLinhas(bloco.texto, 15, util)) escrever(linha, 15, true, 'centro', 20);
       } else if (bloco.tipo === 'cabecalho-linha') {
@@ -549,6 +564,12 @@ function gerarPdfBlocos(documentos: BlocoDocumento[][]): Blob {
       } else if (bloco.tipo === 'titulo') {
         y -= 42;
         escrever(bloco.texto, 16, true, 'centro', 44);
+      } else if (bloco.tipo === 'secao') {
+        y -= 18;
+        escrever(bloco.texto, 13, true, 'esquerda', 24);
+      } else if (bloco.tipo === 'campo') {
+        for (const linha of quebrarLinhas(bloco.texto, 11.5, util)) escrever(linha, 11.5, false, 'esquerda', 17);
+        y -= 3;
       } else if (bloco.tipo === 'paragrafo') {
         for (const linha of quebrarLinhas(bloco.texto, 12.5, util)) escrever(linha, 12.5, false, 'esquerda', 21);
         y -= 14;
@@ -697,6 +718,8 @@ function gerarDocxBlocos(documentos: BlocoDocumento[][]): Blob {
       if (bloco.tipo === 'cabecalho-nome') corpo.push(paragrafo(bloco.texto, { tamanho: 15, negrito: true, depois: 60 }));
       else if (bloco.tipo === 'cabecalho-linha') corpo.push(paragrafo(bloco.texto, { tamanho: 11, depois: 40 }));
       else if (bloco.tipo === 'titulo') corpo.push(paragrafo(bloco.texto, { tamanho: 16, negrito: true, antes: 720, depois: 560 }));
+      else if (bloco.tipo === 'secao') corpo.push(paragrafo(bloco.texto, { tamanho: 13, negrito: true, alinhamento: 'left', antes: 360, depois: 160 }));
+      else if (bloco.tipo === 'campo') corpo.push(paragrafo(bloco.texto, { tamanho: 12, alinhamento: 'left', depois: 80 }));
       else if (bloco.tipo === 'paragrafo') corpo.push(paragrafo(bloco.texto, { tamanho: 13, alinhamento: 'both', depois: 240 }));
       else if (bloco.tipo === 'data') corpo.push(paragrafo(bloco.texto, { tamanho: 13, alinhamento: 'right', antes: 480, depois: 1440 }));
       else if (bloco.tipo === 'assinatura') {
@@ -1937,4 +1960,225 @@ export function gerarPdfTransferencias(documentos: TransferenciaDados[]): Blob {
 
 export function gerarDocxTransferencias(documentos: TransferenciaDados[]): Blob {
   return gerarDocxBlocos(documentos.map(blocosTransferencia));
+}
+
+// ------------------------------------------------------------------
+// Dados Gerais (pedido do Henrique): dados pessoais da ficha,
+// matrículas de todos os anos nesta escola e dados da turma do
+// ano letivo. Tudo real do cadastro, conferido no servidor pela
+// Edge Function; campo vazio sai "Não informado", nada inventado.
+// Filiação 1/2, sem rótulo de mãe/pai. Assinatura do diretor
+// único com registro, igual à declaração e à transferência.
+// ------------------------------------------------------------------
+
+export interface MatriculaDadosGerais {
+  anoLetivo: number;
+  situacao: string;
+  tipoMatricula: string;
+  dataMatricula: string; // DD/MM/AAAA
+  dataEncerramento: string; // DD/MM/AAAA
+  motivoEncerramento: string;
+  tipoEnsino: string;
+  etapaAgregada: string;
+  etapaEnsino: string;
+  turno: string;
+  turma: string;
+  escolaOrigem: string;
+  resultado: string;
+}
+
+export interface DadosGeraisDados {
+  escola: EscolaDocumento;
+  alunoId: string;
+  alunoNome: string;
+  pessoais: Array<[string, string]>;
+  matriculas: MatriculaDadosGerais[];
+  turmaAtual: Array<[string, string]>;
+  situacaoEmissao: string; // texto da validação pública
+  anoLetivo: number;
+  dataEmissao: string;
+  diretorNome: string;
+  diretorRegistro: string;
+  codigoVerificacao: string;
+  urlValidacao: string;
+}
+
+/** Endereço da ficha pode vir texto ou JSON estruturado. */
+const valorEndereco = (valor: unknown): string => {
+  const bruto = texto(valor);
+  if (!bruto.startsWith('{')) return bruto;
+  try {
+    const obj = JSON.parse(bruto) as Record<string, unknown>;
+    return [obj.logradouro ?? obj.endereco ?? obj.rua, obj.numero, obj.bairro,
+      obj.municipio ?? obj.cidade, obj.uf, obj.cep ? `CEP ${texto(obj.cep)}` : '']
+      .map(texto).filter(Boolean).join(', ');
+  } catch { return ''; }
+};
+
+export async function fetchDadosGerais(params: {
+  escola: EscolaDocumento;
+  escolaId: string;
+  turma: TurmaDocumento;
+  alunos: AlunoDocumento[];
+  anoLetivo: number;
+  diretor: DiretorDocumento;
+  urlValidacao: string;
+}): Promise<{ data: DadosGeraisDados[]; error: string | null }> {
+  const { data, error } = await chamarFuncao({
+    acao: 'dados_gerais', escolaId: params.escolaId,
+    turmaId: params.turma.id, anoLetivo: params.anoLetivo,
+    alunoIds: params.alunos.map((a) => a.id),
+  });
+  if (error || !data) {
+    return { data: [], error: error || 'Erro ao carregar os dados gerais.' };
+  }
+  const extras = new Map<string, any>(
+    (data.alunos ?? []).map((a: any) => [String(a.id), a]),
+  );
+  const td = data.turmaDetalhes ?? {};
+  const turmaAtual: Array<[string, string]> = ([
+    ['Turma', params.turma.nomeSimples || params.turma.nome],
+    ['Nome oficial', params.turma.nome],
+    ['Código da turma', texto(td.codigo)],
+    ['Tipo de turma', texto(td.tipoTurma)],
+    ['Mediação didático-pedagógica', texto(td.mediacao)],
+    ['Etapa agregada', params.turma.etapa],
+    ['Etapa de ensino', params.turma.anoSerie],
+    ['Turno', params.turma.turno],
+    ['Dias de funcionamento', texto(td.diasSemana)],
+    ['Horário', texto(td.horario)],
+    ['Carga horária semanal', texto(td.cargaSemanal)],
+    ['Número máximo de alunos', texto(td.numeroMaximo)],
+    ['Local de funcionamento', texto(td.localFuncionamento)],
+    ['Coordenador(a)/Supervisor(a)', texto(td.coordenador)],
+    ['Ano letivo', String(params.anoLetivo)],
+  ] as Array<[string, string]>)
+    .map(([rotulo, valor]): [string, string] => [rotulo, valor || 'Não informado']);
+  const documentos = params.alunos.map((aluno) => {
+    const ex = extras.get(aluno.id) ?? {};
+    const pessoais: Array<[string, string]> = ([
+      ['Nome completo', aluno.nome],
+      ['Data de nascimento', aluno.dataNascimento],
+      ['Filiação 1', aluno.filiacao1],
+      ['Filiação 2', aluno.filiacao2],
+      ['CPF', texto(ex.cpf)],
+      ['Código INEP', texto(ex.codigoInep)],
+      ['ID matrícula', aluno.idMatricula],
+      ['Sexo', texto(ex.sexo)],
+      ['Cor/raça', texto(ex.corRaca)],
+      ['Nacionalidade', texto(ex.nacionalidade)],
+      ['País de origem', texto(ex.paisOrigem)],
+      ['Naturalidade', texto(ex.naturalidade)],
+      ['Endereço', valorEndereco(ex.endereco)],
+      ['Telefone', texto(ex.telefone)],
+      ['E-mail do responsável', texto(ex.emailResponsavel)],
+      ['Escola anterior', texto(ex.escolaAnterior)],
+      ['Transporte escolar', texto(ex.transporteEscolar)],
+      ['Recebe benefícios de programas sociais',
+        ex.beneficios === true ? 'Sim' : ex.beneficios === false ? 'Não' : ''],
+      ['Necessidade especial', texto(ex.necessidadeEspecial)],
+    ] as Array<[string, string]>)
+      .map(([rotulo, valor]): [string, string] => [rotulo, valor || 'Não informado']);
+    const matriculas: MatriculaDadosGerais[] = (ex.matriculas ?? []).map((m: any) => ({
+      anoLetivo: Number(m.anoLetivo) || 0,
+      situacao: texto(m.situacao),
+      tipoMatricula: texto(m.tipoMatricula),
+      dataMatricula: dataBr(m.dataMatricula),
+      dataEncerramento: dataBr(m.dataEncerramento),
+      motivoEncerramento: texto(m.motivoEncerramento),
+      tipoEnsino: tituloEtapa(texto(m.tipoEnsino)),
+      etapaAgregada: tituloEtapa(texto(m.etapaAgregada)),
+      etapaEnsino: normalizarAnoSerie(texto(m.etapaEnsino), texto(m.turmaNome))
+        || texto(m.etapaEnsino),
+      turno: texto(m.turno),
+      turma: texto(m.turma),
+      escolaOrigem: texto(m.escolaOrigem),
+      resultado: texto(m.resultado),
+    })).sort((a, b) => a.anoLetivo - b.anoLetivo);
+    return {
+      escola: params.escola,
+      alunoId: aluno.id,
+      alunoNome: aluno.nome,
+      pessoais,
+      matriculas,
+      turmaAtual,
+      situacaoEmissao: situacaoLetivaFinal(aluno).emissao,
+      anoLetivo: params.anoLetivo,
+      dataEmissao: hojeBr(),
+      diretorNome: params.diretor.nome,
+      diretorRegistro: params.diretor.registro,
+      codigoVerificacao: '',
+      urlValidacao: params.urlValidacao,
+    } as DadosGeraisDados;
+  });
+  return { data: ordenarAlunos(documentos), error: null };
+}
+
+export function blocosDadosGerais(d: DadosGeraisDados): BlocoDocumento[] {
+  const blocos: BlocoDocumento[] = [];
+  if (d.escola.nome) blocos.push({ tipo: 'cabecalho-nome', texto: d.escola.nome });
+  if (d.escola.endereco) blocos.push({ tipo: 'cabecalho-linha', texto: d.escola.endereco });
+  const municipioUf = [d.escola.municipio, d.escola.uf].filter(Boolean).join(' - ');
+  if (municipioUf) blocos.push({ tipo: 'cabecalho-linha', texto: municipioUf });
+  if (d.escola.codigoInep) {
+    blocos.push({ tipo: 'cabecalho-linha', texto: `Código INEP: ${d.escola.codigoInep}` });
+  }
+  blocos.push({ tipo: 'titulo', texto: 'DADOS GERAIS' });
+  blocos.push({ tipo: 'secao', texto: 'Dados pessoais' });
+  for (const [rotulo, valor] of d.pessoais) {
+    blocos.push({ tipo: 'campo', texto: `${rotulo}: ${valor}` });
+  }
+  blocos.push({ tipo: 'secao', texto: 'Matrículas' });
+  if (!d.matriculas.length) {
+    blocos.push({ tipo: 'campo', texto: 'Nenhuma matrícula encontrada nesta escola.' });
+  }
+  for (const m of d.matriculas) {
+    blocos.push({
+      tipo: 'campo',
+      texto: [
+        `Ano letivo ${m.anoLetivo}`,
+        m.situacao ? `Situação: ${m.situacao}` : '',
+        m.tipoMatricula ? `Tipo: ${m.tipoMatricula}` : '',
+        m.etapaEnsino ? `Etapa de ensino: ${m.etapaEnsino}` : '',
+        m.turma ? `Turma: ${m.turma}` : '',
+        m.turno ? `Turno: ${m.turno}` : '',
+      ].filter(Boolean).join(' · '),
+    });
+    const detalhes = [
+      m.tipoEnsino ? `Tipo de ensino: ${m.tipoEnsino}` : '',
+      m.etapaAgregada ? `Etapa agregada: ${m.etapaAgregada}` : '',
+      m.dataMatricula ? `Data da matrícula: ${m.dataMatricula}` : '',
+      m.dataEncerramento ? `Data de encerramento: ${m.dataEncerramento}` : '',
+      m.motivoEncerramento ? `Motivo do encerramento: ${m.motivoEncerramento}` : '',
+      m.resultado ? `Resultado final: ${m.resultado}` : '',
+      m.escolaOrigem ? `Escola de origem: ${m.escolaOrigem}` : '',
+    ].filter(Boolean).join(' · ');
+    if (detalhes) blocos.push({ tipo: 'campo', texto: detalhes });
+  }
+  blocos.push({ tipo: 'secao', texto: 'Turma' });
+  for (const [rotulo, valor] of d.turmaAtual) {
+    blocos.push({ tipo: 'campo', texto: `${rotulo}: ${valor}` });
+  }
+  const local = municipioUf ? `${municipioUf}, ` : '';
+  blocos.push({ tipo: 'data', texto: `${local}${dataExtenso(d.dataEmissao)}.` });
+  blocos.push({ tipo: 'assinatura', texto: d.diretorNome });
+  blocos.push({
+    tipo: 'cargo',
+    texto: `Diretor(a) Escolar – Reg. nº ${d.diretorRegistro}`,
+  });
+  blocos.push({
+    tipo: 'autenticidade',
+    texto: d.codigoVerificacao
+      ? `Autenticidade: ${d.codigoVerificacao} | ${d.urlValidacao}`
+      : 'Autenticidade: código gerado ao emitir o documento.',
+  });
+  return blocos;
+}
+
+export function gerarPdfDadosGerais(documentos: DadosGeraisDados[]): Blob {
+  return gerarPdfBlocos(documentos.map(blocosDadosGerais));
+}
+
+export function gerarDocxDadosGerais(documentos: DadosGeraisDados[]): Blob {
+  return gerarDocxBlocos(documentos.map(blocosDadosGerais));
 }

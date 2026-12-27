@@ -31,6 +31,7 @@ const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
 const DOCUMENTO_BOLETIM = "Boletim Escolar";
 const DOCUMENTO_HISTORICO = "Histórico Escolar";
 const DOCUMENTO_TRANSFERENCIA = "Declaração de Transferência";
+const DOCUMENTO_DADOS_GERAIS = "Dados Gerais";
 const SITUACOES_TRANSFERENCIA = [
   "Cursando", "Aprovado(a)", "Reprovado(a)", "Resultado final pendente",
 ];
@@ -399,6 +400,109 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Dados Gerais: dados pessoais da ficha, matrículas de todos os
+  // anos nesta escola e dados da turma do ano letivo. Só campos da
+  // ficha do aluno, nada inventado; vazio volta vazio e a tela
+  // mostra "Não informado".
+  if (acao === "dados_gerais") {
+    const alunoIds = Array.isArray(body.alunoIds)
+      ? body.alunoIds.map(texto).filter(uuid).slice(0, 500) : [];
+    const turmaId = texto(body.turmaId);
+    if (!alunoIds.length || !uuid(turmaId)) {
+      return json({ erro: "Aluno ou turma não informado." }, 400);
+    }
+    const { data: turma, error: erroTurma } = await admin.from("turmas")
+      .select("*").eq("id", turmaId).eq("escola_id", escolaId).maybeSingle();
+    if (erroTurma) return json({ erro: "Erro ao carregar a turma." }, 500);
+    if (!turma) return json({ erro: "Turma não encontrada nesta escola." }, 404);
+    const { data: alunos, error: erroAlunos } = await admin.from("alunos")
+      .select("*").eq("escola_id", escolaId).in("id", alunoIds);
+    if (erroAlunos) return json({ erro: "Erro ao carregar os dados pessoais." }, 500);
+    if ((alunos ?? []).length !== alunoIds.length) {
+      return json({ erro: "Aluno não encontrado nesta escola." }, 404);
+    }
+    const { data: mats, error: erroMats } = await admin.from("matriculas")
+      .select("*").eq("escola_id", escolaId).in("aluno_id", alunoIds)
+      .order("ano_letivo", { ascending: true });
+    if (erroMats) return json({ erro: "Erro ao carregar as matrículas." }, 500);
+    const turmaIds = [...new Set((mats ?? []).map((m: any) => texto(m.turma_id)).filter(uuid))];
+    const turmas = new Map<string, any>();
+    if (turmaIds.length) {
+      const { data: linhas } = await admin.from("turmas").select("id,nome,sigla").in("id", turmaIds);
+      for (const t of linhas ?? []) turmas.set(String(t.id), t);
+    }
+    const { data: encs } = await admin.from("encerramentos_ano_letivo")
+      .select("aluno_id,ano_letivo,situacao_final,resultado_final_alterado")
+      .eq("escola_id", escolaId).in("aluno_id", alunoIds);
+    const resultadoPor = new Map<string, string>();
+    for (const e of encs ?? []) {
+      const alterado = texto(e.resultado_final_alterado);
+      resultadoPor.set(`${e.aluno_id}|${e.ano_letivo}`,
+        /aprovado/i.test(alterado) ? "Aprovado"
+        : /reprovado/i.test(alterado) ? "Reprovado" : texto(e.situacao_final));
+    }
+    const dias = Array.isArray(turma.dias_semana)
+      ? turma.dias_semana.map(texto).filter(Boolean).join(", ")
+      : texto(turma.dias_semana);
+    const horario = [texto(turma.hora_inicial).slice(0, 5), texto(turma.hora_final).slice(0, 5)]
+      .filter(Boolean).join(" às ");
+    const minutos = Number(turma.carga_horaria_semanal_minutos) || 0;
+    const cargaSemanal = minutos
+      ? `${Math.floor(minutos / 60)}h${minutos % 60 ? ` ${minutos % 60}min` : ""}` : "";
+    return json({
+      turmaDetalhes: {
+        codigo: texto(turma.codigo),
+        tipoTurma: texto(turma.tipo_turma_inep) || texto(turma.tipo_turma),
+        mediacao: texto(turma.mediacao_didatico_pedagogica) || texto(turma.mediacao),
+        diasSemana: dias,
+        horario,
+        cargaSemanal,
+        numeroMaximo: texto(turma.numero_maximo_alunos ?? turma.limite_vagas),
+        localFuncionamento: texto(turma.local_funcionamento_diferenciado),
+        coordenador: texto(turma.coordenador_nome),
+      },
+      alunos: (alunos ?? []).map((a: any) => ({
+        id: String(a.id),
+        cpf: texto(a.cpf),
+        codigoInep: texto(a.codigo_inep),
+        sexo: texto(a.sexo),
+        corRaca: texto(a.cor_raca),
+        nacionalidade: texto(a.nacionalidade),
+        paisOrigem: texto(a.pais_origem),
+        naturalidade: [texto(a.municipio_nascimento ?? a.naturalidade),
+          texto(a.uf_nascimento ?? a.uf_naturalidade)].filter(Boolean).join(" - "),
+        endereco: texto(a.endereco),
+        telefone: texto(a.telefone),
+        emailResponsavel: texto(a.email_responsavel),
+        escolaAnterior: texto(a.escola_anterior),
+        transporteEscolar: texto(a.transporte_escolar) || texto(a.opcao_transporte),
+        beneficios: typeof a.recebe_beneficios_programas_sociais === "boolean"
+          ? a.recebe_beneficios_programas_sociais : null,
+        necessidadeEspecial: [texto(a.necessidade_especial_opcao),
+          texto(a.observacoes_necessidades)].filter(Boolean).join(" - "),
+        matriculas: (mats ?? []).filter((m: any) => m.aluno_id === a.id).map((m: any) => {
+          const t = turmas.get(texto(m.turma_id)) ?? {};
+          return {
+            anoLetivo: Number(m.ano_letivo) || 0,
+            situacao: texto(m.situacao),
+            tipoMatricula: texto(m.tipo_matricula),
+            dataMatricula: texto(m.data_matricula),
+            dataEncerramento: texto(m.data_encerramento),
+            motivoEncerramento: texto(m.motivo_encerramento),
+            tipoEnsino: texto(m.tipo_ensino),
+            etapaAgregada: texto(m.etapa_agregada),
+            etapaEnsino: texto(m.etapa_ensino) || texto(m.serie),
+            turno: texto(m.turno),
+            turma: texto(t.sigla) || texto(t.nome),
+            turmaNome: texto(t.nome),
+            escolaOrigem: texto(m.escola_origem),
+            resultado: resultadoPor.get(`${a.id}|${m.ano_letivo}`) ?? "",
+          };
+        }),
+      })),
+    });
+  }
+
   // Registra a emissão e gera o código de autenticidade de cada
   // documento. Um registro por aluno/documento; o histórico da
   // tela continua mostrando só documento, data e horário.
@@ -411,7 +515,8 @@ Deno.serve(async (req) => {
     if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
     for (const item of itens) {
       const documentoItem = texto(item?.documento) || texto(body.documento);
-      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO
+      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO ||
+          documentoItem === DOCUMENTO_DADOS_GERAIS
         ? SITUACOES_BOLETIM
         : documentoItem === DOCUMENTO_TRANSFERENCIA
         ? SITUACOES_TRANSFERENCIA

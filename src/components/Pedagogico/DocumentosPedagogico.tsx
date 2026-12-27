@@ -8,16 +8,19 @@ import {
   fetchTurmasPedagogico, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import {
-  DOCUMENTO_BOLETIM, DOCUMENTO_HISTORICO, DOCUMENTO_TRANSFERENCIA, DOCUMENTO_UNIFICADO,
-  ROTULO_SITUACAO_TRANSFERENCIA, blocosDeclaracao, blocosTransferencia, dataBr,
-  fetchBoletins, fetchHistoricos,
+  DOCUMENTO_BOLETIM, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_HISTORICO, DOCUMENTO_TRANSFERENCIA,
+  DOCUMENTO_UNIFICADO,
+  ROTULO_SITUACAO_TRANSFERENCIA, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
+  fetchBoletins, fetchDadosGerais, fetchHistoricos,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
-  gerarDocxDeclaracoes, gerarDocxHistoricos, gerarDocxTransferencias, gerarPdfBoletins,
+  gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxHistoricos, gerarDocxTransferencias,
+  gerarPdfBoletins, gerarPdfDadosGerais,
   gerarPdfDeclaracoes, gerarPdfHistoricos, gerarPdfTransferencias, hojeBr,
   pendenciaSituacaoTransferencia, registrarEmissoes, resolverSituacaoDeclaracao,
   type AlunoDocumento, type BlocoDocumento, type BoletimDados, type CamposTransferencia,
-  type DeclaracaoDados, type HistoricoDados, type SituacaoTransferencia, type TransferenciaDados,
+  type DadosGeraisDados, type DeclaracaoDados, type HistoricoDados,
+  type SituacaoTransferencia, type TransferenciaDados,
   type DecisaoReclassificacaoDocumento, type DiretorDocumento,
   type EmissaoDocumento, type EscolaDocumento, type TurmaDocumento,
 } from '../../lib/documentosApi';
@@ -36,7 +39,8 @@ interface Props {
 }
 
 // Tela 3 (Emitir): seleção múltipla de documentos. Declaração
-// unificada, Boletim, Histórico e Transferência funcionais; os
+// unificada, Boletim, Histórico, Transferência e Dados Gerais
+// funcionais; os
 // demais ficam Em breve, desabilitados, sem simular função.
 const DOCUMENTOS = [
   {
@@ -64,10 +68,10 @@ const DOCUMENTOS = [
     funcional: true,
   },
   {
-    titulo: 'Dados Gerais',
-    descricao: 'Dados gerais do aluno, aguardando planejamento próprio.',
+    titulo: DOCUMENTO_DADOS_GERAIS,
+    descricao: 'Dados pessoais, matrículas e turma do aluno, direto do cadastro.',
     icon: Users,
-    funcional: false,
+    funcional: true,
   },
   {
     titulo: 'Certificado de Conclusão / Diploma',
@@ -131,6 +135,12 @@ const PreviaBlocos: React.FC<{ blocos: BlocoDocumento[] }> = ({ blocos }) => (
         if (bloco.tipo === 'titulo') {
           return <h3 key={indice} className="my-10 text-center text-xl font-bold tracking-wide">{bloco.texto}</h3>;
         }
+        if (bloco.tipo === 'secao') {
+          return <h4 key={indice} className="mb-2 mt-7 text-[15px] font-bold uppercase tracking-wide">{bloco.texto}</h4>;
+        }
+        if (bloco.tipo === 'campo') {
+          return <p key={indice} className="mb-1.5 text-[14px] leading-6">{bloco.texto}</p>;
+        }
         if (bloco.tipo === 'paragrafo') {
           return <p key={indice} className="mb-5 text-justify text-[15px] leading-7">{bloco.texto}</p>;
         }
@@ -160,6 +170,10 @@ const PreviaDeclaracao: React.FC<{ dados: DeclaracaoDados }> = ({ dados }) => (
 
 const PreviaTransferencia: React.FC<{ dados: TransferenciaDados }> = ({ dados }) => (
   <PreviaBlocos blocos={blocosTransferencia(dados)} />
+);
+
+const PreviaDadosGerais: React.FC<{ dados: DadosGeraisDados }> = ({ dados }) => (
+  <PreviaBlocos blocos={blocosDadosGerais(dados)} />
 );
 
 const CLASSE_SITUACAO_BOLETIM: Record<BoletimDados['linhas'][number]['situacao'], string> = {
@@ -394,6 +408,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [carregandoHistoricos, setCarregandoHistoricos] = useState(false);
   const [erroHistoricos, setErroHistoricos] = useState('');
   const [secretario, setSecretario] = useState<DiretorDocumento>({ nome: '', registro: '', gestores: 0 });
+  const [dadosGerais, setDadosGerais] = useState<DadosGeraisDados[]>([]);
+  const [carregandoDadosGerais, setCarregandoDadosGerais] = useState(false);
+  const [erroDadosGerais, setErroDadosGerais] = useState('');
   const hojeIso = (() => { const a = new Date(); return `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, '0')}-${String(a.getDate()).padStart(2, '0')}`; })();
   const [camposTransf, setCamposTransf] = useState({
     requerenteNome: '', requerenteParentesco: '', dataPedido: hojeIso,
@@ -554,16 +571,18 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const querDeclaracao = documentosSelecionados.has(DOCUMENTO_UNIFICADO);
   const querBoletim = documentosSelecionados.has(DOCUMENTO_BOLETIM);
   const querHistorico = documentosSelecionados.has(DOCUMENTO_HISTORICO);
+  const querDadosGerais = documentosSelecionados.has(DOCUMENTO_DADOS_GERAIS);
 
   const pendencias = useMemo(() => {
     const lista: string[] = [];
     if (!anoLetivo) lista.push('ano letivo não selecionado no cabeçalho');
-    if ((querDeclaracao || querTransferencia) && turma && !turma.anoSerie) lista.push('ano/série da turma');
-    if ((querDeclaracao || querTransferencia) && turma && !turma.etapa) lista.push('etapa de ensino da turma');
+    if ((querDeclaracao || querTransferencia || querDadosGerais) && turma && !turma.anoSerie) lista.push('ano/série da turma');
+    if ((querDeclaracao || querTransferencia || querDadosGerais) && turma && !turma.etapa) lista.push('etapa de ensino da turma');
     if (turma && !turma.turno) lista.push('turno da turma');
     // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
     if (querHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
+    if (querDadosGerais && erroDadosGerais) lista.push(`dados gerais: ${erroDadosGerais}`);
     if (querHistorico && !carregandoHistoricos && historicos.length > 0) {
       if (diretor.gestores !== 1) lista.push('diretor(a) único em Servidores para o histórico');
       else if (!diretor.registro) lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
@@ -575,11 +594,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
       }
     }
-    if ((querDeclaracao || querTransferencia) && diretor.gestores === 0) {
+    if ((querDeclaracao || querTransferencia || querDadosGerais) && diretor.gestores === 0) {
       lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
-    } else if ((querDeclaracao || querTransferencia) && diretor.gestores > 1) {
+    } else if ((querDeclaracao || querTransferencia || querDadosGerais) && diretor.gestores > 1) {
       lista.push(`diretor(a) único em Servidores (há ${diretor.gestores} gestores/diretores ativos)`);
-    } else if ((querDeclaracao || querTransferencia) && !diretor.registro) {
+    } else if ((querDeclaracao || querTransferencia || querDadosGerais) && !diretor.registro) {
       lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
     }
     if (querDeclaracao && turma && anoLetivo) {
@@ -611,8 +630,17 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         if (pendencia) lista.push(pendencia);
       }
     }
+    if (querDadosGerais && anoLetivo) {
+      for (const aluno of alunosSelecionados) {
+        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!aluno.situacaoMatricula && !aluno.situacaoEncerramento) {
+          lista.push(`matrícula de ${aluno.nome} no ano letivo de ${anoLetivo} não encontrada`);
+        }
+      }
+    }
     return lista;
-  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querTransferencia, camposTransf, escola, erroBoletins, erroHistoricos, carregandoHistoricos, historicos.length]);
+  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querTransferencia, querDadosGerais, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, carregandoHistoricos, historicos.length]);
 
   // Boletim carrega notas/frequência oficiais ao entrar na tela 3.
   useEffect(() => {
@@ -660,6 +688,35 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [etapa, querHistorico, escola, turma, anoLetivo, selecionados]);
 
+  useEffect(() => {
+    if (etapa !== 'emitir' || !querDadosGerais || !escola || !turma || !anoLetivo
+      || alunosSelecionados.length === 0) {
+      setDadosGerais([]);
+      return;
+    }
+    let ativo = true;
+    setCarregandoDadosGerais(true);
+    setErroDadosGerais('');
+    void fetchDadosGerais({
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      anoLetivo, diretor, urlValidacao,
+    }).then(({ data, error }) => {
+      if (!ativo) return;
+      setCarregandoDadosGerais(false);
+      if (error) setErroDadosGerais(error);
+      else setDadosGerais(data);
+    });
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etapa, querDadosGerais, escola, turma, anoLetivo, selecionados]);
+
+  const dadosGeraisComCodigo = useMemo(() => dadosGerais.map((d) => ({
+    ...d,
+    escola: escola ?? d.escola,
+    diretorNome: diretor.nome, diretorRegistro: diretor.registro,
+    codigoVerificacao: codigos[`${DOCUMENTO_DADOS_GERAIS}|${d.alunoId}`] ?? '',
+  })), [dadosGerais, codigos, escola, diretor]);
+
   const historicosComCodigo = useMemo(() => historicos.map((h) => ({
     ...h,
     escola: escola ?? h.escola,
@@ -674,17 +731,19 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     codigoVerificacao: codigos[`${DOCUMENTO_BOLETIM}|${boletim.alunoId}`] ?? '',
   })), [boletins, codigos, escola]);
 
-  const totalDocumentos = declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length + transferencias.length;
+  const totalDocumentos = declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length
+    + transferencias.length + dadosGeraisComCodigo.length;
   const emitido = totalDocumentos > 0
     && declaracoes.every((d) => Boolean(d.codigoVerificacao))
     && boletinsComCodigo.every((b) => Boolean(b.codigoVerificacao))
     && historicosComCodigo.every((h) => Boolean(h.codigoVerificacao))
-    && transferencias.every((t) => Boolean(t.codigoVerificacao));
+    && transferencias.every((t) => Boolean(t.codigoVerificacao))
+    && dadosGeraisComCodigo.every((d) => Boolean(d.codigoVerificacao));
 
   // Emitir registra no servidor e gera o código de cada documento;
   // depois disso PDF e DOCX baixam o mesmo documento emitido.
   const emitir = async () => {
-    if (!anoLetivo || !totalDocumentos || pendencias.length || emitido || carregandoBoletins || carregandoHistoricos) return;
+    if (!anoLetivo || !totalDocumentos || pendencias.length || emitido || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais) return;
     const itens = [
       ...declaracoes.map((d) => ({
         alunoId: d.alunoId, documento: DOCUMENTO_UNIFICADO, situacao: d.situacao as string,
@@ -698,6 +757,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       ...transferencias.map((t) => ({
         alunoId: t.alunoId, documento: DOCUMENTO_TRANSFERENCIA,
         situacao: t.campos.situacao ? ROTULO_SITUACAO_TRANSFERENCIA[t.campos.situacao] : '',
+      })),
+      ...dadosGeraisComCodigo.map((d) => ({
+        alunoId: d.alunoId, documento: DOCUMENTO_DADOS_GERAIS, situacao: d.situacaoEmissao,
       })),
     ];
     setEmitindo(true);
@@ -746,6 +808,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         formato === 'pdf' ? gerarPdfTransferencias(transferencias) : gerarDocxTransferencias(transferencias),
         `declaracao-transferencia-${sufixo}.${formato}`,
       ), declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length > 0 ? 1800 : 0);
+    }
+    if (dadosGeraisComCodigo.length > 0) {
+      window.setTimeout(() => baixar(
+        formato === 'pdf' ? gerarPdfDadosGerais(dadosGeraisComCodigo) : gerarDocxDadosGerais(dadosGeraisComCodigo),
+        `dados-gerais-${sufixo}.${formato}`,
+      ), declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length + transferencias.length > 0 ? 2400 : 0);
     }
     if (boletinsComCodigo.length > 0) {
       window.setTimeout(() => baixar(
@@ -958,7 +1026,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               <button
                 type="button"
                 className={botaoPrincipal}
-                disabled={emitindo || emitido || pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos}
+                disabled={emitindo || emitido || pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais}
                 onClick={() => void emitir()}
               >
                 <Stamp className="h-4 w-4" />
@@ -1144,7 +1212,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </div>
           )}
 
-          {carregandoBoletins || carregandoHistoricos ? (
+          {carregandoBoletins || carregandoHistoricos || carregandoDadosGerais ? (
             <CarregandoPadrao tela="Documentos" className="my-6" />
           ) : totalDocumentos === 0 ? (
             <p className={`${cartao} text-sm font-semibold text-slate-500`}>
@@ -1163,6 +1231,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
               {transferencias.map((dados) => (
                 <PreviaTransferencia key={`transferencia-${dados.alunoId}`} dados={dados} />
+              ))}
+              {dadosGeraisComCodigo.map((dados) => (
+                <PreviaDadosGerais key={`dados-gerais-${dados.alunoId}`} dados={dados} />
               ))}
             </div>
           )}
