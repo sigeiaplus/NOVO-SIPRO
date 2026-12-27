@@ -1791,7 +1791,7 @@ export function gerarDocxHistoricos(historicos: HistoricoDados[]): Blob {
 
 // ------------------------------------------------------------------
 // Declaração de Transferência (texto especificado pelo Henrique):
-// requerente e parentesco, escola de destino (ou não informada),
+// requerente, parentesco e escola de destino obrigatórios,
 // situação escolhida entre cursando/aprovado/reprovado/resultado
 // pendente, documentos que seguem, data do histórico e fundamento.
 // Filiação 1/2 no corpo; mãe/pai só como parentesco escolhido do
@@ -1812,7 +1812,7 @@ export interface CamposTransferencia {
   requerenteNome: string;
   requerenteParentesco: string; // Filiação 1/2, mãe, pai, responsável legal, próprio(a) estudante
   dataPedido: string; // DD/MM/AAAA
-  escolaDestino: string; // vazio = escola de destino não informada
+  escolaDestino: string; // obrigatório, pedido na tela 3
   situacao: SituacaoTransferencia | '';
   dataFrequencia: string; // DD/MM/AAAA, situação cursando
   pendenciaTipo: string; // conselho de classe | recuperação, situação pendente
@@ -1894,17 +1894,15 @@ export function blocosTransferencia(d: TransferenciaDados): BlocoDocumento[] {
       + `do ${d.etapaAgregada || lacuna}, turma ${d.turmaNome || lacuna}, `
       + `turno ${d.turno || lacuna}, no ano letivo de ${d.anoLetivo}, e que em `
       + `${c.dataPedido || lacuna} ${c.requerenteNome || lacuna}, `
-      + `${c.requerenteParentesco || lacuna}, requereu a transferência para `
-      + `${c.escolaDestino || 'escola de destino não informada'}.`,
+      + `${c.requerenteParentesco || lacuna}, solicitou a transferência para `
+      + `${c.escolaDestino || lacuna}.`,
   });
   blocos.push({ tipo: 'paragrafo', texto: 'Situação do(a) estudante na data do pedido:' });
   const marca = (opcao: SituacaoTransferencia) => (c.situacao === opcao ? '(X)' : '( )');
   blocos.push({
     tipo: 'paragrafo',
-    texto: c.situacao === 'cursando'
-      ? `${marca('cursando')} cursando o ano letivo, com frequência registrada até `
-        + `${c.dataFrequencia || lacuna};`
-      : `${marca('cursando')} cursando o ano letivo, com frequência registrada;`,
+    texto: `${marca('cursando')} cursando o ano letivo, com frequência registrada até `
+      + `${c.dataFrequencia || lacuna};`,
   });
   blocos.push({
     tipo: 'paragrafo',
@@ -1918,10 +1916,8 @@ export function blocosTransferencia(d: TransferenciaDados): BlocoDocumento[] {
   });
   blocos.push({
     tipo: 'paragrafo',
-    texto: c.situacao === 'pendente'
-      ? `${marca('pendente')} ano letivo encerrado, resultado final pendente de `
-        + `${c.pendenciaTipo || lacuna}.`
-      : `${marca('pendente')} ano letivo encerrado, resultado final pendente.`,
+    texto: `${marca('pendente')} ano letivo encerrado, resultado final pendente de `
+      + `${c.pendenciaTipo || 'conselho de classe ou recuperação'}.`,
   });
   blocos.push({
     tipo: 'paragrafo',

@@ -95,6 +95,61 @@ const botaoPrincipal =
 const botaoSecundario =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-extrabold text-slate-800 cursor-pointer hover:border-[#0C326F] disabled:cursor-not-allowed disabled:opacity-50';
 
+interface ArquivoEmitido {
+  titulo: string;
+  nomePdf: string;
+  pdf: Blob;
+  nomeDocx: string;
+  docx: Blob;
+}
+
+const escaparHtml = (texto: string) => texto
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+/**
+ * Visualizador próprio do SIREDE em nova aba, como abrir um PDF por
+ * link: cada documento emitido aparece na tela, com baixar PDF/DOCX
+ * dentro do visualizador. Emitir não baixa direto.
+ */
+const escreverVisualizador = (janela: Window, corpo: string) => {
+  janela.document.open();
+  janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">`
+    + `<meta name="viewport" content="width=device-width, initial-scale=1">`
+    + `<title>Documentos emitidos · SIREDE</title><style>`
+    + `*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#e8edf3;color:#0f172a}`
+    + `header{background:#0C326F;color:#fff;padding:14px 20px;border-bottom:4px solid #12A437}`
+    + `header h1{margin:0;font-size:18px}header p{margin:2px 0 0;font-size:13px;opacity:.85}`
+    + `main{max-width:1100px;margin:0 auto;padding:18px 14px 32px}`
+    + `section{background:#fff;border-radius:14px;padding:16px;margin-bottom:22px;box-shadow:0 1px 4px rgba(15,23,42,.12)}`
+    + `h2{margin:0 0 10px;font-size:16px;color:#0C326F}`
+    + `.acoes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}`
+    + `.acoes a{display:inline-flex;align-items:center;min-height:40px;padding:8px 16px;border-radius:10px;background:#0C326F;color:#fff;font-weight:700;font-size:14px;text-decoration:none}`
+    + `.acoes a:hover{background:#12A437}`
+    + `iframe{width:100%;height:82vh;border:1px solid #cbd5e1;border-radius:10px;background:#fff}`
+    + `.aviso{background:#fff;border-radius:14px;padding:28px 20px;text-align:center;font-weight:700}`
+    + `</style></head><body><header><h1>SIREDE · Documentos emitidos</h1>`
+    + `<p>Visualizador de documentos. Confira na tela e baixe PDF ou DOCX quando precisar.</p></header>`
+    + `<main>${corpo}</main></body></html>`);
+  janela.document.close();
+};
+
+const abrirVisualizador = (arquivos: ArquivoEmitido[], janela?: Window | null): boolean => {
+  const aba = janela ?? window.open('', '_blank');
+  if (!aba) return false;
+  const corpo = arquivos.map((arquivo) => {
+    const urlPdf = URL.createObjectURL(arquivo.pdf);
+    const urlDocx = URL.createObjectURL(arquivo.docx);
+    return `<section><h2>${escaparHtml(arquivo.titulo)}</h2>`
+      + `<div class="acoes"><a href="${urlPdf}" download="${escaparHtml(arquivo.nomePdf)}">Baixar PDF</a>`
+      + `<a href="${urlDocx}" download="${escaparHtml(arquivo.nomeDocx)}">Baixar DOCX</a></div>`
+      + `<iframe src="${urlPdf}" title="${escaparHtml(arquivo.titulo)}"></iframe></section>`;
+  }).join('');
+  escreverVisualizador(aba, corpo);
+  aba.focus();
+  return true;
+};
+
 const baixar = (blob: Blob, nomeArquivo: string) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -611,6 +666,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     }
     if (querTransferencia) {
       if (!camposTransf.requerenteNome.trim()) lista.push('nome do requerente da transferência');
+      if (!camposTransf.escolaDestino.trim()) lista.push('escola de destino da transferência');
       if (!camposTransf.requerenteParentesco) lista.push('parentesco do requerente da transferência');
       if (!camposTransf.dataPedido) lista.push('data do pedido de transferência');
       if (!camposTransf.situacao) lista.push('situação do aluno na transferência (escolha uma)');
@@ -740,10 +796,88 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     && transferencias.every((t) => Boolean(t.codigoVerificacao))
     && dadosGeraisComCodigo.every((d) => Boolean(d.codigoVerificacao));
 
-  // Emitir registra no servidor e gera o código de cada documento;
-  // depois disso PDF e DOCX baixam o mesmo documento emitido.
+  // Arquivos de cada tipo emitido, já com o código de autenticidade,
+  // para o visualizador em nova aba e para baixar PDF/DOCX.
+  const arquivosEmitidos = (mapa?: Record<string, string>): ArquivoEmitido[] => {
+    const sufixo = alunosSelecionados.length === 1
+      ? nomeArquivoAluno(alunosSelecionados[0].nome)
+      : nomeArquivoAluno(turma?.nomeSimples || turma?.nome || 'turma');
+    const comCodigo = <T extends { alunoId: string; codigoVerificacao: string }>(
+      lista: T[], documento: string,
+    ): T[] => lista.map((item) => ({
+      ...item,
+      codigoVerificacao: mapa?.[`${documento}|${item.alunoId}`] ?? item.codigoVerificacao,
+    }));
+    const arquivos: ArquivoEmitido[] = [];
+    if (declaracoes.length > 0) {
+      const lista = comCodigo(declaracoes, DOCUMENTO_UNIFICADO);
+      arquivos.push({
+        titulo: DOCUMENTO_UNIFICADO,
+        nomePdf: `declaracao-matricula-escolaridade-${sufixo}.pdf`,
+        pdf: gerarPdfDeclaracoes(lista),
+        nomeDocx: `declaracao-matricula-escolaridade-${sufixo}.docx`,
+        docx: gerarDocxDeclaracoes(lista),
+      });
+    }
+    if (boletinsComCodigo.length > 0) {
+      const lista = comCodigo(boletinsComCodigo, DOCUMENTO_BOLETIM);
+      arquivos.push({
+        titulo: DOCUMENTO_BOLETIM,
+        nomePdf: `boletim-escolar-${sufixo}.pdf`,
+        pdf: gerarPdfBoletins(lista),
+        nomeDocx: `boletim-escolar-${sufixo}.docx`,
+        docx: gerarDocxBoletins(lista),
+      });
+    }
+    if (historicosComCodigo.length > 0) {
+      const lista = comCodigo(historicosComCodigo, DOCUMENTO_HISTORICO);
+      arquivos.push({
+        titulo: DOCUMENTO_HISTORICO,
+        nomePdf: `historico-escolar-${sufixo}.pdf`,
+        pdf: gerarPdfHistoricos(lista),
+        nomeDocx: `historico-escolar-${sufixo}.docx`,
+        docx: gerarDocxHistoricos(lista),
+      });
+    }
+    if (transferencias.length > 0) {
+      const lista = comCodigo(transferencias, DOCUMENTO_TRANSFERENCIA);
+      arquivos.push({
+        titulo: DOCUMENTO_TRANSFERENCIA,
+        nomePdf: `declaracao-transferencia-${sufixo}.pdf`,
+        pdf: gerarPdfTransferencias(lista),
+        nomeDocx: `declaracao-transferencia-${sufixo}.docx`,
+        docx: gerarDocxTransferencias(lista),
+      });
+    }
+    if (dadosGeraisComCodigo.length > 0) {
+      const lista = comCodigo(dadosGeraisComCodigo, DOCUMENTO_DADOS_GERAIS);
+      arquivos.push({
+        titulo: DOCUMENTO_DADOS_GERAIS,
+        nomePdf: `dados-gerais-${sufixo}.pdf`,
+        pdf: gerarPdfDadosGerais(lista),
+        nomeDocx: `dados-gerais-${sufixo}.docx`,
+        docx: gerarDocxDadosGerais(lista),
+      });
+    }
+    return arquivos;
+  };
+
+  // Emitir registra no servidor, gera o código de cada documento e
+  // abre o visualizador próprio em nova aba, sem baixar direto.
+  // A aba abre no clique, antes de falar com o servidor, para o
+  // navegador não bloquear a nova aba.
   const emitir = async () => {
-    if (!anoLetivo || !totalDocumentos || pendencias.length || emitido || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais) return;
+    if (emitido) {
+      if (!abrirVisualizador(arquivosEmitidos())) {
+        onShowToast?.('O navegador bloqueou a nova aba. Libere as janelas para este site e clique em Abrir visualizador.', 'error');
+      }
+      return;
+    }
+    if (!anoLetivo || !totalDocumentos || pendencias.length || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais) return;
+    const janela = window.open('', '_blank');
+    if (janela) {
+      escreverVisualizador(janela, '<div class="aviso">Processando…<br>Aguarde um momento.</div>');
+    }
     const itens = [
       ...declaracoes.map((d) => ({
         alunoId: d.alunoId, documento: DOCUMENTO_UNIFICADO, situacao: d.situacao as string,
@@ -766,7 +900,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     try {
       const { codigos: gerados, error } = await registrarEmissoes(activeSchool.id, anoLetivo, itens);
       if (error || gerados.length !== itens.length) {
-        onShowToast?.(`Não foi possível emitir: ${error || 'resposta incompleta do servidor.'}`, 'error');
+        const motivo = error || 'resposta incompleta do servidor.';
+        if (janela) {
+          escreverVisualizador(janela, `<div class="aviso">Não foi possível emitir: ${escaparHtml(motivo)}<br>Volte à aba do SIREDE e tente novamente.</div>`);
+        }
+        onShowToast?.(`Não foi possível emitir: ${motivo}`, 'error');
         return;
       }
       const mapa: Record<string, string> = {};
@@ -774,11 +912,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         mapa[`${item.documento}|${item.alunoId}`] = gerados[indice];
       });
       setCodigos(mapa);
+      const abriu = abrirVisualizador(arquivosEmitidos(mapa), janela);
       onShowToast?.(
-        itens.length === 1
-          ? 'Documento emitido, com código de autenticidade.'
-          : `${itens.length} documentos emitidos, um de cada tipo para cada aluno.`,
-        'success',
+        abriu
+          ? (itens.length === 1
+            ? 'Documento emitido e aberto no visualizador, com código de autenticidade.'
+            : `${itens.length} documentos emitidos e abertos no visualizador, um de cada tipo para cada aluno.`)
+          : 'Documento emitido, mas o navegador bloqueou a nova aba. Clique em Abrir visualizador.',
+        abriu ? 'success' : 'error',
       );
       void carregarHistorico();
     } finally {
@@ -1026,11 +1167,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               <button
                 type="button"
                 className={botaoPrincipal}
-                disabled={emitindo || emitido || pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais}
+                disabled={emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais))}
                 onClick={() => void emitir()}
               >
                 <Stamp className="h-4 w-4" />
-                {emitido ? 'Emitido' : 'Emitir documentos'}
+                {emitido ? 'Abrir visualizador' : 'Emitir documentos'}
               </button>
               <button
                 type="button"
@@ -1101,14 +1242,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               </h2>
               <p className="mb-4 text-xs font-semibold text-slate-500">
                 Vale para o(s) aluno(s) selecionado(s), um documento para cada um.
-                Escola de destino pode ficar vazia: sai "escola de destino não informada".
+                Nome do requerente e escola de destino são obrigatórios.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Nome do requerente
-                  <input type="text" value={camposTransf.requerenteNome}
+                  Nome do requerente *
+                  <input type="text" required aria-required="true" value={camposTransf.requerenteNome}
                     onChange={(e) => mudarCampoTransf('requerenteNome', e.target.value)}
-                    placeholder="Quem requereu a transferência"
+                    placeholder="Nome de quem solicitou a transferência"
                     className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
                 </label>
                 <label className="space-y-1 text-sm font-extrabold text-slate-800">
@@ -1132,10 +1273,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                     className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
                 </label>
                 <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Escola de destino
-                  <input type="text" value={camposTransf.escolaDestino}
+                  Escola de destino *
+                  <input type="text" required aria-required="true" value={camposTransf.escolaDestino}
                     onChange={(e) => mudarCampoTransf('escolaDestino', e.target.value)}
-                    placeholder="Vazio = não informada"
+                    placeholder="Nome da escola de destino"
                     className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
                 </label>
               </div>
