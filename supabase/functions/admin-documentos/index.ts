@@ -30,6 +30,10 @@ const uuid = (v: unknown) =>
 const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
 const DOCUMENTO_BOLETIM = "Boletim Escolar";
 const DOCUMENTO_HISTORICO = "Histórico Escolar";
+const DOCUMENTO_TRANSFERENCIA = "Declaração de Transferência";
+const SITUACOES_TRANSFERENCIA = [
+  "Cursando", "Aprovado(a)", "Reprovado(a)", "Resultado final pendente",
+];
 const SITUACOES = ["Cursando", "Aprovado/Transferido", "Concluinte"];
 // Situação que sai na validação pública do boletim: situação letiva
 // e final do aluno no ano, sem dado de nota ou frequência.
@@ -409,6 +413,8 @@ Deno.serve(async (req) => {
       const documentoItem = texto(item?.documento) || texto(body.documento);
       const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO
         ? SITUACOES_BOLETIM
+        : documentoItem === DOCUMENTO_TRANSFERENCIA
+        ? SITUACOES_TRANSFERENCIA
         : documentoItem === DOCUMENTO_UNIFICADO
         ? SITUACOES
         : null;

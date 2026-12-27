@@ -17,6 +17,7 @@ import { rotuloDAnoTodo } from './resultadosApi';
 
 export const DOCUMENTO_UNIFICADO = 'Declaração de Matrícula e Escolaridade';
 export const DOCUMENTO_BOLETIM = 'Boletim Escolar';
+export const DOCUMENTO_TRANSFERENCIA = 'Declaração de Transferência';
 
 export interface EscolaDocumento {
   nome: string;
@@ -508,14 +509,14 @@ function quebrarLinhas(textoParagrafo: string, tamanho: number, larguraMax: numb
   return linhas;
 }
 
-export function gerarPdfDeclaracoes(documentos: DeclaracaoDados[]): Blob {
+function gerarPdfBlocos(documentos: BlocoDocumento[][]): Blob {
   const LARGURA = 595.28; // A4
   const ALTURA = 841.89;
   const MARGEM = 70;
   const util = LARGURA - MARGEM * 2;
   const paginas: string[] = [];
 
-  for (const doc of documentos) {
+  for (const blocos of documentos) {
     const comandos: string[] = [];
     // Faixa da identidade da instituição: azul com filete verde.
     comandos.push('0.047 0.196 0.435 rg');
@@ -540,7 +541,7 @@ export function gerarPdfDeclaracoes(documentos: DeclaracaoDados[]): Blob {
       y -= espacoDepois;
     };
 
-    for (const bloco of blocosDeclaracao(doc)) {
+    for (const bloco of blocos) {
       if (bloco.tipo === 'cabecalho-nome') {
         for (const linha of quebrarLinhas(bloco.texto, 15, util)) escrever(linha, 15, true, 'centro', 20);
       } else if (bloco.tipo === 'cabecalho-linha') {
@@ -671,7 +672,7 @@ function zipArmazenado(arquivos: Array<{ nome: string; conteudo: string | Uint8A
   );
 }
 
-export function gerarDocxDeclaracoes(documentos: DeclaracaoDados[]): Blob {
+function gerarDocxBlocos(documentos: BlocoDocumento[][]): Blob {
   const paragrafo = (
     textoParagrafo: string,
     opcoes: { tamanho: number; negrito?: boolean; alinhamento?: string; antes?: number; depois?: number },
@@ -690,9 +691,9 @@ export function gerarDocxDeclaracoes(documentos: DeclaracaoDados[]): Blob {
   };
 
   const corpo: string[] = [];
-  documentos.forEach((doc, indice) => {
+  documentos.forEach((blocos, indice) => {
     if (indice > 0) corpo.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-    for (const bloco of blocosDeclaracao(doc)) {
+    for (const bloco of blocos) {
       if (bloco.tipo === 'cabecalho-nome') corpo.push(paragrafo(bloco.texto, { tamanho: 15, negrito: true, depois: 60 }));
       else if (bloco.tipo === 'cabecalho-linha') corpo.push(paragrafo(bloco.texto, { tamanho: 11, depois: 40 }));
       else if (bloco.tipo === 'titulo') corpo.push(paragrafo(bloco.texto, { tamanho: 16, negrito: true, antes: 720, depois: 560 }));
@@ -1763,4 +1764,177 @@ export function gerarDocxHistoricos(historicos: HistoricoDados[]): Blob {
     { nome: 'word/document.xml', conteudo: documentoXml },
     { nome: 'word/_rels/document.xml.rels', conteudo: relsDocumentoXml },
   ]);
+}
+
+// ------------------------------------------------------------------
+// Declaração de Transferência (texto especificado pelo Henrique):
+// requerente e parentesco, escola de destino (ou não informada),
+// situação escolhida entre cursando/aprovado/reprovado/resultado
+// pendente, documentos que seguem, data do histórico e fundamento.
+// Filiação 1/2 no corpo; mãe/pai só como parentesco escolhido do
+// requerente. Situação incompatível com matrícula/encerramento
+// real vira pendência na tela, sem forçar o documento.
+// ------------------------------------------------------------------
+
+export type SituacaoTransferencia = 'cursando' | 'aprovado' | 'reprovado' | 'pendente';
+
+export const ROTULO_SITUACAO_TRANSFERENCIA: Record<SituacaoTransferencia, string> = {
+  cursando: 'Cursando',
+  aprovado: 'Aprovado(a)',
+  reprovado: 'Reprovado(a)',
+  pendente: 'Resultado final pendente',
+};
+
+export interface CamposTransferencia {
+  requerenteNome: string;
+  requerenteParentesco: string; // Filiação 1/2, mãe, pai, responsável legal, próprio(a) estudante
+  dataPedido: string; // DD/MM/AAAA
+  escolaDestino: string; // vazio = escola de destino não informada
+  situacao: SituacaoTransferencia | '';
+  dataFrequencia: string; // DD/MM/AAAA, situação cursando
+  pendenciaTipo: string; // conselho de classe | recuperação, situação pendente
+  documentosAnexos: string;
+  dataHistorico: string; // DD/MM/AAAA
+  fundamento: string; // regimento escolar | norma do sistema de ensino
+}
+
+export interface TransferenciaDados {
+  escola: EscolaDocumento;
+  alunoId: string;
+  alunoNome: string;
+  alunoNascimento: string;
+  filiacao1: string;
+  filiacao2: string;
+  anoSerie: string;
+  etapaAgregada: string;
+  turmaNome: string;
+  turno: string;
+  anoLetivo: number;
+  campos: CamposTransferencia;
+  dataEmissao: string;
+  diretorNome: string;
+  diretorRegistro: string;
+  codigoVerificacao: string;
+  urlValidacao: string;
+}
+
+/** Situação escolhida confere com a matrícula/encerramento real? */
+export function pendenciaSituacaoTransferencia(
+  aluno: AlunoDocumento,
+  situacao: SituacaoTransferencia | '',
+): string {
+  if (!situacao) return '';
+  const aprovado = /aprovado/i.test(aluno.situacaoEncerramento);
+  const reprovado = /reprovado/i.test(aluno.situacaoEncerramento);
+  const ativa = /^ativa$/i.test(aluno.situacaoMatricula);
+  if (situacao === 'cursando' && !ativa) {
+    return `situação de ${aluno.nome}: cursando exige matrícula ativa no ano`;
+  }
+  if (situacao === 'aprovado' && !aprovado) {
+    return `situação de ${aluno.nome}: aprovado(a) exige encerramento aprovado no ano`;
+  }
+  if (situacao === 'reprovado' && !reprovado) {
+    return `situação de ${aluno.nome}: reprovado(a) exige encerramento reprovado no ano`;
+  }
+  if (situacao === 'pendente' && (aprovado || reprovado)) {
+    return `situação de ${aluno.nome}: já há resultado final no encerramento`;
+  }
+  return '';
+}
+
+const proximaEtapaTransferencia = (anoSerie: string, etapa: string): string => {
+  if (ehUltimoDaEtapa(anoSerie, etapa)) {
+    return /fundamental/i.test(etapa) ? '1ª série do Ensino Médio' : 'etapa seguinte';
+  }
+  return proximaSerie(anoSerie);
+};
+
+export function blocosTransferencia(d: TransferenciaDados): BlocoDocumento[] {
+  const c = d.campos;
+  const lacuna = '________';
+  const blocos: BlocoDocumento[] = [];
+  if (d.escola.nome) blocos.push({ tipo: 'cabecalho-nome', texto: d.escola.nome });
+  if (d.escola.endereco) blocos.push({ tipo: 'cabecalho-linha', texto: d.escola.endereco });
+  const municipioUf = [d.escola.municipio, d.escola.uf].filter(Boolean).join(' - ');
+  if (municipioUf) blocos.push({ tipo: 'cabecalho-linha', texto: municipioUf });
+  if (d.escola.codigoInep) {
+    blocos.push({ tipo: 'cabecalho-linha', texto: `Código INEP: ${d.escola.codigoInep}` });
+  }
+  blocos.push({ tipo: 'titulo', texto: 'DECLARAÇÃO DE TRANSFERÊNCIA' });
+  const filiacao = d.filiacao2
+    ? `filho(a) de ${d.filiacao1} e ${d.filiacao2}`
+    : `filho(a) de ${d.filiacao1}`;
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: `Declaramos que ${d.alunoNome}, nascido(a) em ${d.alunoNascimento || lacuna}, `
+      + `${filiacao}, esteve matriculado(a) nesta escola no ${d.anoSerie || lacuna} `
+      + `do ${d.etapaAgregada || lacuna}, turma ${d.turmaNome || lacuna}, `
+      + `turno ${d.turno || lacuna}, no ano letivo de ${d.anoLetivo}, e que em `
+      + `${c.dataPedido || lacuna} ${c.requerenteNome || lacuna}, `
+      + `${c.requerenteParentesco || lacuna}, requereu a transferência para `
+      + `${c.escolaDestino || 'escola de destino não informada'}.`,
+  });
+  blocos.push({ tipo: 'paragrafo', texto: 'Situação do(a) estudante na data do pedido:' });
+  const marca = (opcao: SituacaoTransferencia) => (c.situacao === opcao ? '(X)' : '( )');
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: c.situacao === 'cursando'
+      ? `${marca('cursando')} cursando o ano letivo, com frequência registrada até `
+        + `${c.dataFrequencia || lacuna};`
+      : `${marca('cursando')} cursando o ano letivo, com frequência registrada;`,
+  });
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: `${marca('aprovado')} aprovado(a) no ${d.anoSerie || lacuna}, apto(a) a cursar o `
+      + `${proximaEtapaTransferencia(d.anoSerie, d.etapaAgregada) || lacuna};`,
+  });
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: `${marca('reprovado')} reprovado(a) no ${d.anoSerie || lacuna}, `
+      + 'devendo cursá-lo novamente;',
+  });
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: c.situacao === 'pendente'
+      ? `${marca('pendente')} ano letivo encerrado, resultado final pendente de `
+        + `${c.pendenciaTipo || lacuna}.`
+      : `${marca('pendente')} ano letivo encerrado, resultado final pendente.`,
+  });
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: `Seguem com esta declaração: ${c.documentosAnexos || lacuna}.`,
+  });
+  blocos.push({
+    tipo: 'paragrafo',
+    texto: `O histórico escolar será entregue em ${c.dataHistorico || lacuna}, conforme `
+      + `${c.fundamento || lacuna}. Esta declaração tem caráter provisório e será `
+      + 'substituída pelo histórico escolar.',
+  });
+  const local = municipioUf ? `${municipioUf}, ` : '';
+  blocos.push({ tipo: 'data', texto: `${local}${dataExtenso(d.dataEmissao)}.` });
+  blocos.push({ tipo: 'assinatura', texto: d.diretorNome });
+  blocos.push({ tipo: 'cargo', texto: `Diretor(a) Escolar – Reg. nº ${d.diretorRegistro}` });
+  blocos.push({
+    tipo: 'autenticidade',
+    texto: d.codigoVerificacao
+      ? `Autenticidade: ${d.codigoVerificacao} | ${d.urlValidacao}`
+      : 'Autenticidade: código gerado ao emitir o documento.',
+  });
+  return blocos;
+}
+
+export function gerarPdfDeclaracoes(documentos: DeclaracaoDados[]): Blob {
+  return gerarPdfBlocos(documentos.map(blocosDeclaracao));
+}
+
+export function gerarDocxDeclaracoes(documentos: DeclaracaoDados[]): Blob {
+  return gerarDocxBlocos(documentos.map(blocosDeclaracao));
+}
+
+export function gerarPdfTransferencias(documentos: TransferenciaDados[]): Blob {
+  return gerarPdfBlocos(documentos.map(blocosTransferencia));
+}
+
+export function gerarDocxTransferencias(documentos: TransferenciaDados[]): Blob {
+  return gerarDocxBlocos(documentos.map(blocosTransferencia));
 }
