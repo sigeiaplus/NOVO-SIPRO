@@ -1425,3 +1425,342 @@ export function gerarDocxBoletins(boletins: BoletimDados[]): Blob {
     ...midias.map((m) => ({ nome: m.nome, conteudo: m.bytes })),
   ]);
 }
+
+// ------------------------------------------------------------------
+// Histórico Escolar (modelo Guia SEDU-ES, Anexo I, adaptado):
+// dados da escola, do estudante (Filiação 1/2), do curso
+// (tipo de ensino/etapa agregada/etapa de ensino), detalhamento
+// por componente com pontos/faltas/resultado do ano, trajetória
+// escolar de todos os anos com matrícula no sistema, critérios,
+// observações e assinaturas de secretário(a) e diretor(a) com
+// registro. Ano sem nota oficial sai INC, nunca zero inventado.
+// ------------------------------------------------------------------
+
+export const DOCUMENTO_HISTORICO = 'Histórico Escolar';
+
+export interface TrajetoriaHistorico {
+  etapaEnsino: string;
+  anoLetivo: number;
+  turma: string;
+  turno: string;
+  situacao: string;
+  resultado: string;
+  escola: string;
+  municipioUf: string;
+}
+
+export interface HistoricoDados {
+  escola: EscolaDocumento;
+  alunoId: string;
+  alunoNome: string;
+  alunoNascimento: string;
+  filiacao1: string;
+  filiacao2: string;
+  cpf: string;
+  naturalidade: string;
+  nacionalidade: string;
+  idMatricula: string;
+  tipoEnsino: string;
+  etapaAgregada: string;
+  etapaEnsino: string;
+  turmaNome: string;
+  turno: string;
+  anoLetivo: number;
+  linhas: LinhaBoletim[];
+  totalFaltas: number | null;
+  frequenciaTotal: number | null;
+  resultadoFinal: string;
+  situacaoEmissao: string;
+  trajetoria: TrajetoriaHistorico[];
+  observacoes: string[];
+  diretorNome: string;
+  diretorRegistro: string;
+  secretarioNome: string;
+  secretarioRegistro: string;
+  dataEmissao: string;
+  codigoVerificacao: string;
+  urlValidacao: string;
+}
+
+export async function fetchHistoricos(params: {
+  escola: EscolaDocumento;
+  escolaId: string;
+  turma: TurmaDocumento;
+  alunos: AlunoDocumento[];
+  anoLetivo: number;
+  decisoesReclassificacao: DecisaoReclassificacaoDocumento[];
+  diretor: DiretorDocumento;
+  urlValidacao: string;
+}): Promise<{ data: HistoricoDados[]; error: string | null; secretario: DiretorDocumento }> {
+  const vazio: DiretorDocumento = { nome: '', registro: '', gestores: 0 };
+  const [boletinsRes, extra] = await Promise.all([
+    fetchBoletins({
+      escola: params.escola, escolaId: params.escolaId, turma: params.turma,
+      alunos: params.alunos, anoLetivo: params.anoLetivo,
+      decisoesReclassificacao: params.decisoesReclassificacao,
+      urlValidacao: params.urlValidacao,
+    }),
+    chamarFuncao({
+      acao: 'dados_historico', escolaId: params.escolaId,
+      alunoIds: params.alunos.map((a) => a.id),
+    }),
+  ]);
+  if (boletinsRes.error) return { data: [], error: boletinsRes.error, secretario: vazio };
+  if (extra.error || !extra.data) {
+    return { data: [], error: extra.error || 'Erro ao carregar a trajetória escolar.', secretario: vazio };
+  }
+  const secretario: DiretorDocumento = {
+    nome: texto(extra.data.secretario?.nome),
+    registro: texto(extra.data.secretario?.registro),
+    gestores: Number(extra.data.secretario?.gestores) || 0,
+  };
+  const extras = new Map<string, any>(
+    (extra.data.alunos ?? []).map((a: any) => [String(a.id), a]),
+  );
+  const historicos = boletinsRes.data.map((boletim) => {
+    const aluno = params.alunos.find((a) => a.id === boletim.alunoId);
+    const ex = extras.get(boletim.alunoId) ?? {};
+    const faltas = boletim.linhas.map((l) => l.faltasTotal).filter((v): v is number => v !== null);
+    const freqs = boletim.linhas.map((l) => l.frequenciaTotal).filter((v): v is number => v !== null);
+    const trajetoria: TrajetoriaHistorico[] = (ex.trajetoria ?? []).map((t: any) => ({
+      etapaEnsino: normalizarAnoSerie(texto(t.etapaEnsino), texto(t.turmaNome)) || texto(t.etapaEnsino),
+      anoLetivo: Number(t.anoLetivo) || 0,
+      turma: texto(t.turma),
+      turno: texto(t.turno),
+      situacao: texto(t.situacao),
+      resultado: texto(t.resultado),
+      escola: texto(t.escola),
+      municipioUf: texto(t.municipioUf),
+    })).sort((a, b) => a.anoLetivo - b.anoLetivo);
+    const observacoes: string[] = [];
+    if (boletim.linhas.some((l) => l.situacao === 'INC')) {
+      observacoes.push('Componente com INC: período sem nota oficial lançada no sistema.');
+    }
+    if (trajetoria.some((t) => t.anoLetivo !== params.anoLetivo)) {
+      observacoes.push('Detalhamento de pontos e faltas refere-se ao ano letivo da emissão; anos anteriores constam na trajetória escolar.');
+    }
+    return {
+      escola: params.escola,
+      alunoId: boletim.alunoId,
+      alunoNome: boletim.alunoNome,
+      alunoNascimento: boletim.alunoNascimento,
+      filiacao1: aluno?.filiacao1 ?? '',
+      filiacao2: aluno?.filiacao2 ?? '',
+      cpf: texto(ex.cpf),
+      naturalidade: texto(ex.naturalidade),
+      nacionalidade: texto(ex.nacionalidade),
+      idMatricula: boletim.idMatricula,
+      tipoEnsino: texto(ex.tipoEnsino) || 'Regular',
+      etapaAgregada: boletim.etapaAgregada,
+      etapaEnsino: params.turma.anoSerie,
+      turmaNome: boletim.turmaNome,
+      turno: boletim.turno,
+      anoLetivo: params.anoLetivo,
+      linhas: boletim.linhas,
+      totalFaltas: faltas.length ? Math.max(...faltas) : null,
+      frequenciaTotal: freqs.length ? Math.min(...freqs) : null,
+      resultadoFinal: boletim.situacaoFinal,
+      situacaoEmissao: boletim.situacaoEmissao,
+      trajetoria,
+      observacoes,
+      diretorNome: params.diretor.nome,
+      diretorRegistro: params.diretor.registro,
+      secretarioNome: secretario.nome,
+      secretarioRegistro: secretario.registro,
+      dataEmissao: hojeBr(),
+      codigoVerificacao: '',
+      urlValidacao: params.urlValidacao,
+    } as HistoricoDados;
+  });
+  return { data: ordenarAlunos(historicos), error: null, secretario };
+}
+
+const linhasTextoHistorico = (h: HistoricoDados): string[] => [
+  h.escola.nome,
+  [h.escola.endereco, [h.escola.municipio, h.escola.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · '),
+  h.escola.codigoInep ? `Código INEP: ${h.escola.codigoInep}` : '',
+  `HISTÓRICO ESCOLAR${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
+  `Estudante: ${h.alunoNome}`,
+  `Filiação 1: ${h.filiacao1 || 'Não informado'}${h.filiacao2 ? ` · Filiação 2: ${h.filiacao2}` : ''}`,
+  `CPF: ${h.cpf || 'Não informado'} · Nascimento: ${h.alunoNascimento || 'Não informado'} · Naturalidade: ${h.naturalidade || 'Não informado'} · Nacionalidade: ${h.nacionalidade || 'Não informado'}`,
+  `ID matrícula: ${h.idMatricula || 'Não informado'}`,
+  `Tipo de ensino: ${h.tipoEnsino} · Etapa agregada: ${h.etapaAgregada || 'Não informado'} · Etapa de ensino: ${h.etapaEnsino || 'Não informado'}`,
+  `Turma: ${h.turmaNome} · Turno: ${h.turno || 'Não informado'} · Ano letivo: ${h.anoLetivo}`,
+].filter(Boolean);
+
+export function gerarPdfHistoricos(historicos: HistoricoDados[]): Blob {
+  // Reaproveita o motor de PDF do boletim montando páginas de texto
+  // e tabelas simples em A4 retrato, um aluno por página.
+  const LARGURA = 595.28; const ALTURA = 841.89; const MARGEM = 36;
+  const util = LARGURA - MARGEM * 2;
+  const paginas: string[] = [];
+  for (const h of historicos) {
+    const comandos: string[] = [];
+    comandos.push('0.047 0.196 0.435 rg', `0 ${ALTURA - 12} ${LARGURA} 12 re f`);
+    comandos.push('0.071 0.643 0.216 rg', `0 ${ALTURA - 15} ${LARGURA} 3 re f`);
+    let y = ALTURA - 44;
+    const escrever = (t: string, x: number, tam: number, neg: boolean, centro = false, larg = 0, cor = '0.08 0.1 0.16') => {
+      const w = larguraTexto(t, tam, neg);
+      const px = centro ? x + (larg - w) / 2 : x;
+      const esc = winAnsi(t).map((b) => (b === 40 || b === 41 || b === 92 ? `\\${String.fromCharCode(b)}` : String.fromCharCode(b))).join('');
+      comandos.push(`BT ${neg ? '/F2' : '/F1'} ${tam} Tf ${cor} rg ${px.toFixed(1)} ${y.toFixed(1)} Td (${esc}) Tj ET`);
+    };
+    const linha = (t: string, tam = 9.5, neg = false, espaco = 14, centro = false) => {
+      // Quebra simples por largura útil.
+      const palavras = t.split(' '); let atual = '';
+      const partes: string[] = [];
+      for (const p of palavras) {
+        if (larguraTexto(`${atual} ${p}`.trim(), tam, neg) > util && atual) { partes.push(atual); atual = p; }
+        else atual = `${atual} ${p}`.trim();
+      }
+      if (atual) partes.push(atual);
+      for (const parte of partes) { escrever(parte, MARGEM, tam, neg, centro, util); y -= espaco; }
+    };
+    linhasTextoHistorico(h).forEach((t, i) => linha(t, i === 3 ? 14 : 9.5, i === 0 || i === 3, i === 3 ? 20 : 14, i < 4));
+    y -= 6;
+    linha(`DETALHAMENTO DO CURSO - ${h.etapaEnsino || ''} · ${h.anoLetivo}`, 10, true, 16, true);
+    const cols = [util * 0.42, util * 0.16, util * 0.14, util * 0.14, util * 0.14];
+    const cab = ['Componente Curricular', 'Pontos', 'Nº de Faltas', '% Freq', 'Situação'];
+    comandos.push(`0.047 0.196 0.435 rg ${MARGEM} ${y - 4} ${util} 18 re f`);
+    let x = MARGEM;
+    cab.forEach((c, i) => { escrever(c, x + 3, 8.5, true, i > 0, cols[i] - 6, '1 1 1'); x += cols[i]; });
+    y -= 22;
+    for (const l of h.linhas) {
+      const vals = [l.disciplina, formatarNotaBoletim(l.total), l.faltasTotal === null ? '—' : String(l.faltasTotal), formatarFrequenciaBoletim(l.frequenciaTotal), l.situacaoTexto];
+      x = MARGEM;
+      vals.forEach((v, i) => { escrever(v, x + 3, 8.5, i === 1, i > 0, cols[i] - 6); x += cols[i]; });
+      comandos.push(`0.62 0.68 0.76 RG 0.6 w ${MARGEM} ${y - 5} ${util} 16 re S`);
+      y -= 16;
+    }
+    y -= 8;
+    linha(`Total de faltas (maior por componente): ${h.totalFaltas ?? '—'} · Frequência mínima: ${formatarFrequenciaBoletim(h.frequenciaTotal)} · Resultado final: ${h.resultadoFinal}`, 9.5, true);
+    y -= 4;
+    linha('TRAJETÓRIA ESCOLAR', 10, true, 16, true);
+    for (const t of h.trajetoria) {
+      linha(`${t.etapaEnsino || '—'} · ${t.anoLetivo} · Turma ${t.turma || '—'} · ${t.turno || '—'} · ${t.situacao || '—'}${t.resultado ? ` · ${t.resultado}` : ''} · ${t.escola}${t.municipioUf ? ` · ${t.municipioUf}` : ''}`, 8.5, false, 12);
+    }
+    y -= 4;
+    linha('CRITÉRIOS DE AVALIAÇÃO: pontos de 0 a 100; mínimo de 60 pontos por componente e 75% de frequência para aprovação.', 8.5);
+    linha('Legenda: AP = Aprovado · RC = Recuperação · RF = Reclassificação (frequência) · RP = Reprovado · INC = Incompleto.', 8.5);
+    for (const obs of h.observacoes) linha(`Observação: ${obs}`, 8.5);
+    y -= 10;
+    const localData = [[h.escola.municipio, h.escola.uf].filter(Boolean).join(' - '), dataExtenso(h.dataEmissao)].filter(Boolean).join(', ');
+    linha(`${localData}.`, 9.5, false, 14, true);
+    y -= 26;
+    const metade = util / 2;
+    escrever('___________________________', MARGEM, 10, false, true, metade);
+    escrever('___________________________', MARGEM + metade, 10, false, true, metade);
+    y -= 14;
+    escrever(h.secretarioNome || 'Secretário(a) Escolar', MARGEM, 9, true, true, metade);
+    escrever(h.diretorNome || 'Diretor(a) Escolar', MARGEM + metade, 9, true, true, metade);
+    y -= 12;
+    escrever(`Secretário(a) Escolar${h.secretarioRegistro ? ` - Reg. nº ${h.secretarioRegistro}` : ''}`, MARGEM, 8.5, false, true, metade);
+    escrever(`Diretor(a) Escolar${h.diretorRegistro ? ` - Reg. nº ${h.diretorRegistro}` : ''}`, MARGEM + metade, 8.5, false, true, metade);
+    y -= 22;
+    linha(h.codigoVerificacao ? `Autenticidade: ${h.codigoVerificacao} | ${h.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.', 8.5, false, 12, true);
+    paginas.push(comandos.join('\n'));
+  }
+  const objetos: Array<string | Uint8Array> = [];
+  const adicionar = (c: string | Uint8Array) => { objetos.push(c); return objetos.length; };
+  const f1 = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const f2 = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const ids: number[] = [];
+  for (const pagina of paginas) {
+    const bytes = winAnsi(pagina);
+    const fluxo = bytes.map((b) => String.fromCharCode(b)).join('');
+    const conteudo = adicionar(`<< /Length ${bytes.length} >>\nstream\n${fluxo}\nendstream`);
+    ids.push(adicionar(`<< /Type /Page /Parent PAGINAS 0 R /MediaBox [0 0 ${LARGURA} ${ALTURA}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${conteudo} 0 R >>`));
+  }
+  const idPaginas = adicionar(`<< /Type /Pages /Kids [${ids.map((id) => `${id} 0 R`).join(' ')}] /Count ${ids.length} >>`);
+  const idCatalogo = adicionar(`<< /Type /Catalog /Pages ${idPaginas} 0 R >>`);
+  const partes: Uint8Array[] = []; const offsets: number[] = []; let tamanho = 0;
+  const empurrar = (b: Uint8Array) => { partes.push(b); tamanho += b.length; };
+  empurrar(winAnsiBytes('%PDF-1.4\n'));
+  objetos.forEach((obj, i) => {
+    offsets.push(tamanho);
+    const corpo = typeof obj === 'string' ? obj.replace('PAGINAS', String(idPaginas)) : obj;
+    empurrar(winAnsiBytes(`${i + 1} 0 obj\n`));
+    empurrar(typeof corpo === 'string' ? winAnsiBytes(corpo) : corpo);
+    empurrar(winAnsiBytes('\nendobj\n'));
+  });
+  const xref = tamanho;
+  let tabela = `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+  for (const off of offsets) tabela += `${String(off).padStart(10, '0')} 00000 n \n`;
+  tabela += `trailer\n<< /Size ${objetos.length + 1} /Root ${idCatalogo} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  empurrar(winAnsiBytes(tabela));
+  return new Blob(partes as BlobPart[], { type: 'application/pdf' });
+}
+
+const winAnsiBytes = (s: string) => new Uint8Array(winAnsi(s));
+
+export function gerarDocxHistoricos(historicos: HistoricoDados[]): Blob {
+  const paragrafo = (t: string, tam = 10, neg = false, centro = false) =>
+    '<w:p><w:pPr>' + `<w:jc w:val="${centro ? 'center' : 'left'}"/>`
+    + '<w:spacing w:after="60" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'
+    + '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>' + (neg ? '<w:b/>' : '')
+    + `<w:sz w:val="${tam * 2}"/></w:rPr><w:t xml:space="preserve">${escaparXml(t)}</w:t></w:r></w:p>`;
+  const celula = (t: string, neg = false, fundo = '') => '<w:tc><w:tcPr>'
+    + (fundo ? `<w:shd w:fill="${fundo}"/>` : '')
+    + '<w:tcBorders>' + ['top', 'left', 'bottom', 'right'].map((l) => `<w:${l} w:val="single" w:sz="4" w:color="9EADBF"/>`).join('')
+    + '</w:tcBorders></w:tcPr>' + paragrafo(t, 9, neg, true) + '</w:tc>';
+  const corpo: string[] = [];
+  historicos.forEach((h, indice) => {
+    if (indice > 0) corpo.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    linhasTextoHistorico(h).forEach((t, i) => corpo.push(paragrafo(t, i === 3 ? 14 : 10, i === 0 || i === 3, i < 4)));
+    corpo.push(paragrafo(`DETALHAMENTO DO CURSO - ${h.etapaEnsino} · ${h.anoLetivo}`, 11, true, true));
+    corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>');
+    corpo.push('<w:tr>' + ['Componente Curricular', 'Pontos', 'Nº de Faltas', '% Freq', 'Situação']
+      .map((c) => celula(c, true, '0C326F')).join('') + '</w:tr>');
+    for (const l of h.linhas) {
+      corpo.push('<w:tr>' + [l.disciplina, formatarNotaBoletim(l.total),
+        l.faltasTotal === null ? '—' : String(l.faltasTotal),
+        formatarFrequenciaBoletim(l.frequenciaTotal), l.situacaoTexto]
+        .map((v) => celula(v)).join('') + '</w:tr>');
+    }
+    corpo.push('</w:tbl>');
+    corpo.push(paragrafo(`Total de faltas (maior por componente): ${h.totalFaltas ?? '—'} · Frequência mínima: ${formatarFrequenciaBoletim(h.frequenciaTotal)} · Resultado final: ${h.resultadoFinal}`, 10, true));
+    corpo.push(paragrafo('TRAJETÓRIA ESCOLAR', 11, true, true));
+    corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>');
+    corpo.push('<w:tr>' + ['Etapa de ensino', 'Ano letivo', 'Turma', 'Turno', 'Situação', 'Resultado', 'Unidade Escolar', 'Município/UF']
+      .map((c) => celula(c, true, '0C326F')).join('') + '</w:tr>');
+    for (const t of h.trajetoria) {
+      corpo.push('<w:tr>' + [t.etapaEnsino, String(t.anoLetivo), t.turma, t.turno, t.situacao, t.resultado, t.escola, t.municipioUf]
+        .map((v) => celula(v || '—')).join('') + '</w:tr>');
+    }
+    corpo.push('</w:tbl>');
+    corpo.push(paragrafo('CRITÉRIOS DE AVALIAÇÃO: pontos de 0 a 100; mínimo de 60 pontos por componente e 75% de frequência para aprovação.', 9));
+    corpo.push(paragrafo('Legenda: AP = Aprovado · RC = Recuperação · RF = Reclassificação (frequência) · RP = Reprovado · INC = Incompleto.', 9));
+    for (const obs of h.observacoes) corpo.push(paragrafo(`Observação: ${obs}`, 9));
+    const localData = [[h.escola.municipio, h.escola.uf].filter(Boolean).join(' - '), dataExtenso(h.dataEmissao)].filter(Boolean).join(', ');
+    corpo.push(paragrafo(`${localData}.`, 10, false, true));
+    corpo.push('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tr>'
+      + celula(`${h.secretarioNome}\nSecretário(a) Escolar${h.secretarioRegistro ? ` - Reg. nº ${h.secretarioRegistro}` : ''}`)
+      + celula(`${h.diretorNome}\nDiretor(a) Escolar${h.diretorRegistro ? ` - Reg. nº ${h.diretorRegistro}` : ''}`)
+      + '</w:tr></w:tbl>');
+    corpo.push(paragrafo(h.codigoVerificacao ? `Autenticidade: ${h.codigoVerificacao} | ${h.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.', 9, false, true));
+  });
+  const documentoXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    + corpo.join('')
+    + '<w:sectPr><w:pgSz w:w="11906" w:h="16838" w:orient="portrait"/>'
+    + '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720"/></w:sectPr>'
+    + '</w:body></w:document>';
+  const tiposXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    + '</Types>';
+  const relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+    + '</Relationships>';
+  const relsDocumentoXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  return zipArmazenado([
+    { nome: '[Content_Types].xml', conteudo: tiposXml },
+    { nome: '_rels/.rels', conteudo: relsXml },
+    { nome: 'word/document.xml', conteudo: documentoXml },
+    { nome: 'word/_rels/document.xml.rels', conteudo: relsDocumentoXml },
+  ]);
+}

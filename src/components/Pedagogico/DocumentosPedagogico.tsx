@@ -8,12 +8,12 @@ import {
   fetchTurmasPedagogico, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import {
-  DOCUMENTO_BOLETIM, DOCUMENTO_UNIFICADO, blocosDeclaracao, fetchBoletins,
+  DOCUMENTO_BOLETIM, DOCUMENTO_HISTORICO, DOCUMENTO_UNIFICADO, blocosDeclaracao, fetchBoletins, fetchHistoricos,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
-  gerarDocxDeclaracoes, gerarPdfBoletins, gerarPdfDeclaracoes, hojeBr,
+  gerarDocxDeclaracoes, gerarDocxHistoricos, gerarPdfBoletins, gerarPdfDeclaracoes, gerarPdfHistoricos, hojeBr,
   registrarEmissoes, resolverSituacaoDeclaracao,
-  type AlunoDocumento, type BoletimDados, type DeclaracaoDados,
+  type AlunoDocumento, type BoletimDados, type DeclaracaoDados, type HistoricoDados,
   type DecisaoReclassificacaoDocumento, type DiretorDocumento,
   type EmissaoDocumento, type EscolaDocumento, type TurmaDocumento,
 } from '../../lib/documentosApi';
@@ -48,10 +48,10 @@ const DOCUMENTOS = [
     funcional: true,
   },
   {
-    titulo: 'Histórico Escolar',
-    descricao: 'Trajetória escolar completa, aguardando planejamento próprio.',
+    titulo: DOCUMENTO_HISTORICO,
+    descricao: 'Trajetória escolar, componentes, pontos, faltas, resultado e assinaturas.',
     icon: History,
-    funcional: false,
+    funcional: true,
   },
   {
     titulo: 'Declaração de Transferência',
@@ -278,6 +278,82 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
   </div>
 );
 
+
+/** Prévia do Histórico Escolar A4 retrato, modelo SEDU-ES adaptado. */
+const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => (
+  <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+    <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+    <div className="px-4 py-6 text-slate-900 sm:px-8">
+      <p className="text-center text-base font-black">{dados.escola.nome}</p>
+      <p className="text-center text-xs font-semibold text-slate-600">
+        {[dados.escola.endereco, [dados.escola.municipio, dados.escola.uf].filter(Boolean).join(' - ')].filter(Boolean).join(' · ')}
+      </p>
+      {dados.escola.codigoInep && <p className="text-center text-xs font-semibold text-slate-600">Código INEP: {dados.escola.codigoInep}</p>}
+      <h3 className="my-4 text-center text-lg font-black">HISTÓRICO ESCOLAR{dados.etapaAgregada ? ` - ${dados.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}</h3>
+      <dl className="mb-4 grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
+        {([
+          ['Estudante', dados.alunoNome],
+          ['Filiação 1', dados.filiacao1 || 'Não informado'],
+          ['Filiação 2', dados.filiacao2 || 'Não informado'],
+          ['CPF', dados.cpf || 'Não informado'],
+          ['Data de nascimento', dados.alunoNascimento || 'Não informado'],
+          ['Naturalidade', dados.naturalidade || 'Não informado'],
+          ['Nacionalidade', dados.nacionalidade || 'Não informado'],
+          ['ID matrícula', dados.idMatricula || 'Não informado'],
+          ['Tipo de ensino', dados.tipoEnsino],
+          ['Etapa agregada', dados.etapaAgregada || 'Não informado'],
+          ['Etapa de ensino', dados.etapaEnsino || 'Não informado'],
+          ['Turma', dados.turmaNome], ['Turno', dados.turno || 'Não informado'],
+          ['Ano letivo', String(dados.anoLetivo)],
+        ] as Array<[string, string]>).map(([r, v]) => (
+          <div key={r} className="flex gap-1.5"><dt className="shrink-0 font-black">{r}:</dt><dd className="font-semibold">{v}</dd></div>
+        ))}
+      </dl>
+      <h4 className="mb-2 text-center text-sm font-black">DETALHAMENTO DO CURSO</h4>
+      <div className="overflow-x-auto"><table className="w-full min-w-[560px] border-collapse text-[13px]">
+        <thead><tr className="bg-[#0C326F] text-white">
+          {['Componente Curricular', 'Pontos', 'Nº de Faltas', '% Freq', 'Situação'].map((c) => (
+            <th key={c} className="border border-slate-400 px-2 py-1.5">{c}</th>))}
+        </tr></thead>
+        <tbody>{dados.linhas.map((l) => (
+          <tr key={l.disciplina}>
+            <td className="border border-slate-300 px-2 py-1.5 font-semibold">{l.disciplina}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-center font-black">{formatarNotaBoletim(l.total)}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{l.faltasTotal ?? '—'}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{formatarFrequenciaBoletim(l.frequenciaTotal)}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-center font-black">{l.situacaoTexto}</td>
+          </tr>))}
+        </tbody></table></div>
+      <p className="mt-2 text-[13px] font-bold">Total de faltas: {dados.totalFaltas ?? '—'} · Frequência mínima: {formatarFrequenciaBoletim(dados.frequenciaTotal)} · Resultado final: {dados.resultadoFinal}</p>
+      <h4 className="mb-2 mt-5 text-center text-sm font-black">TRAJETÓRIA ESCOLAR</h4>
+      <div className="overflow-x-auto"><table className="w-full min-w-[640px] border-collapse text-[12px]">
+        <thead><tr className="bg-[#0C326F] text-white">
+          {['Etapa de ensino', 'Ano letivo', 'Turma', 'Turno', 'Situação', 'Resultado', 'Unidade Escolar', 'Município/UF'].map((c) => (
+            <th key={c} className="border border-slate-400 px-2 py-1.5">{c}</th>))}
+        </tr></thead>
+        <tbody>{dados.trajetoria.map((t, i) => (
+          <tr key={i}>{[t.etapaEnsino, String(t.anoLetivo), t.turma, t.turno, t.situacao, t.resultado, t.escola, t.municipioUf].map((v, j) => (
+            <td key={j} className="border border-slate-300 px-2 py-1.5 text-center">{v || '—'}</td>))}
+          </tr>))}
+        </tbody></table></div>
+      <p className="mt-4 text-xs font-semibold text-slate-600">Critérios de avaliação: pontos de 0 a 100; mínimo de 60 pontos por componente e 75% de frequência para aprovação.</p>
+      <p className="text-xs font-semibold text-slate-600">Legenda: AP = Aprovado · RC = Recuperação · RF = Reclassificação (frequência) · RP = Reprovado · INC = Incompleto.</p>
+      {dados.observacoes.map((o) => <p key={o} className="text-xs font-semibold text-slate-600">Observação: {o}</p>)}
+      <div className="mt-8 grid grid-cols-2 gap-6 text-center text-[13px]">
+        <div><div className="mx-auto w-52 max-w-full border-t border-slate-900" />
+          <p className="mt-1 font-bold">{dados.secretarioNome}</p>
+          <p>Secretário(a) Escolar{dados.secretarioRegistro ? ` - Reg. nº ${dados.secretarioRegistro}` : ''}</p></div>
+        <div><div className="mx-auto w-52 max-w-full border-t border-slate-900" />
+          <p className="mt-1 font-bold">{dados.diretorNome}</p>
+          <p>Diretor(a) Escolar{dados.diretorRegistro ? ` - Reg. nº ${dados.diretorRegistro}` : ''}</p></div>
+      </div>
+      <p className="mt-6 break-words text-center text-xs font-semibold text-slate-500">
+        {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
+      </p>
+    </div>
+  </div>
+);
+
 export const DocumentosPedagogico: React.FC<Props> = ({
   activeSchool, anoLetivoPeriodoId, anoLetivo, onShowToast,
 }) => {
@@ -302,6 +378,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [boletins, setBoletins] = useState<BoletimDados[]>([]);
   const [carregandoBoletins, setCarregandoBoletins] = useState(false);
   const [erroBoletins, setErroBoletins] = useState('');
+  const [historicos, setHistoricos] = useState<HistoricoDados[]>([]);
+  const [carregandoHistoricos, setCarregandoHistoricos] = useState(false);
+  const [erroHistoricos, setErroHistoricos] = useState('');
+  const [secretario, setSecretario] = useState<DiretorDocumento>({ nome: '', registro: '', gestores: 0 });
   const [layout, setLayout] = useLayoutTurmas();
 
   const turmasFiltraveis = useMemo(() => turmas.map((t) => ({
@@ -402,6 +482,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
   const querDeclaracao = documentosSelecionados.has(DOCUMENTO_UNIFICADO);
   const querBoletim = documentosSelecionados.has(DOCUMENTO_BOLETIM);
+  const querHistorico = documentosSelecionados.has(DOCUMENTO_HISTORICO);
 
   const pendencias = useMemo(() => {
     const lista: string[] = [];
@@ -411,6 +492,18 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     if (turma && !turma.turno) lista.push('turno da turma');
     // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
+    if (querHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
+    if (querHistorico && !carregandoHistoricos && historicos.length > 0) {
+      if (diretor.gestores !== 1) lista.push('diretor(a) único em Servidores para o histórico');
+      else if (!diretor.registro) lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
+      if (secretario.gestores === 0) lista.push('secretário(a) em Servidores (nenhum ativo cadastrado)');
+      else if (secretario.gestores > 1) lista.push(`secretário(a) único em Servidores (há ${secretario.gestores} ativos)`);
+      else if (!secretario.registro) lista.push(`registro do(a) secretário(a) ${secretario.nome} em Servidores`);
+      for (const aluno of alunosSelecionados) {
+        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+      }
+    }
     if (querDeclaracao && diretor.gestores === 0) {
       lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
     } else if (querDeclaracao && diretor.gestores > 1) {
@@ -427,7 +520,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       }
     }
     return lista;
-  }, [anoLetivo, turma, diretor, alunosSelecionados, querDeclaracao, querBoletim, escola, erroBoletins]);
+  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, escola, erroBoletins, erroHistoricos, carregandoHistoricos, historicos.length]);
 
   // Boletim carrega notas/frequência oficiais ao entrar na tela 3.
   useEffect(() => {
@@ -452,27 +545,62 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [etapa, querBoletim, escola, turma, anoLetivo, selecionados]);
 
+  useEffect(() => {
+    if (etapa !== 'emitir' || !querHistorico || !escola || !turma || !anoLetivo
+      || alunosSelecionados.length === 0) {
+      setHistoricos([]);
+      return;
+    }
+    let ativo = true;
+    setCarregandoHistoricos(true);
+    setErroHistoricos('');
+    void fetchHistoricos({
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
+    }).then(({ data, error, secretario: sec }) => {
+      if (!ativo) return;
+      setCarregandoHistoricos(false);
+      setSecretario(sec);
+      if (error) setErroHistoricos(error);
+      else setHistoricos(data);
+    });
+    return () => { ativo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etapa, querHistorico, escola, turma, anoLetivo, selecionados]);
+
+  const historicosComCodigo = useMemo(() => historicos.map((h) => ({
+    ...h,
+    escola: escola ?? h.escola,
+    diretorNome: diretor.nome, diretorRegistro: diretor.registro,
+    secretarioNome: secretario.nome, secretarioRegistro: secretario.registro,
+    codigoVerificacao: codigos[`${DOCUMENTO_HISTORICO}|${h.alunoId}`] ?? '',
+  })), [historicos, codigos, escola, diretor, secretario]);
+
   const boletinsComCodigo = useMemo(() => boletins.map((boletim) => ({
     ...boletim,
     escola: escola ?? boletim.escola,
     codigoVerificacao: codigos[`${DOCUMENTO_BOLETIM}|${boletim.alunoId}`] ?? '',
   })), [boletins, codigos, escola]);
 
-  const totalDocumentos = declaracoes.length + boletinsComCodigo.length;
+  const totalDocumentos = declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length;
   const emitido = totalDocumentos > 0
     && declaracoes.every((d) => Boolean(d.codigoVerificacao))
-    && boletinsComCodigo.every((b) => Boolean(b.codigoVerificacao));
+    && boletinsComCodigo.every((b) => Boolean(b.codigoVerificacao))
+    && historicosComCodigo.every((h) => Boolean(h.codigoVerificacao));
 
   // Emitir registra no servidor e gera o código de cada documento;
   // depois disso PDF e DOCX baixam o mesmo documento emitido.
   const emitir = async () => {
-    if (!anoLetivo || !totalDocumentos || pendencias.length || emitido || carregandoBoletins) return;
+    if (!anoLetivo || !totalDocumentos || pendencias.length || emitido || carregandoBoletins || carregandoHistoricos) return;
     const itens = [
       ...declaracoes.map((d) => ({
         alunoId: d.alunoId, documento: DOCUMENTO_UNIFICADO, situacao: d.situacao as string,
       })),
       ...boletinsComCodigo.map((b) => ({
         alunoId: b.alunoId, documento: DOCUMENTO_BOLETIM, situacao: b.situacaoEmissao,
+      })),
+      ...historicosComCodigo.map((h) => ({
+        alunoId: h.alunoId, documento: DOCUMENTO_HISTORICO, situacao: h.situacaoEmissao,
       })),
     ];
     setEmitindo(true);
@@ -509,6 +637,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         formato === 'pdf' ? gerarPdfDeclaracoes(declaracoes) : gerarDocxDeclaracoes(declaracoes),
         `declaracao-matricula-escolaridade-${sufixo}.${formato}`,
       );
+    }
+    if (historicosComCodigo.length > 0) {
+      window.setTimeout(() => baixar(
+        formato === 'pdf' ? gerarPdfHistoricos(historicosComCodigo) : gerarDocxHistoricos(historicosComCodigo),
+        `historico-escolar-${sufixo}.${formato}`,
+      ), declaracoes.length + boletinsComCodigo.length > 0 ? 1200 : 0);
     }
     if (boletinsComCodigo.length > 0) {
       window.setTimeout(() => baixar(
@@ -721,7 +855,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               <button
                 type="button"
                 className={botaoPrincipal}
-                disabled={emitindo || emitido || pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins}
+                disabled={emitindo || emitido || pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos}
                 onClick={() => void emitir()}
               >
                 <Stamp className="h-4 w-4" />
@@ -794,8 +928,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </div>
           )}
 
-          {carregandoBoletins ? (
-            <CarregandoPadrao tela="Boletim" className="my-6" />
+          {carregandoBoletins || carregandoHistoricos ? (
+            <CarregandoPadrao tela="Documentos" className="my-6" />
           ) : totalDocumentos === 0 ? (
             <p className={`${cartao} text-sm font-semibold text-slate-500`}>
               Selecione um documento funcional para ver a pré-visualização.
@@ -807,6 +941,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
               {boletinsComCodigo.map((dados) => (
                 <PreviaBoletim key={`boletim-${dados.alunoId}`} dados={dados} />
+              ))}
+              {historicosComCodigo.map((dados) => (
+                <PreviaHistorico key={`historico-${dados.alunoId}`} dados={dados} />
               ))}
             </div>
           )}

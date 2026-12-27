@@ -29,6 +29,7 @@ const uuid = (v: unknown) =>
 
 const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
 const DOCUMENTO_BOLETIM = "Boletim Escolar";
+const DOCUMENTO_HISTORICO = "Histórico Escolar";
 const SITUACOES = ["Cursando", "Aprovado/Transferido", "Concluinte"];
 // Situação que sai na validação pública do boletim: situação letiva
 // e final do aluno no ano, sem dado de nota ou frequência.
@@ -319,6 +320,81 @@ Deno.serve(async (req) => {
     });
   }
 
+
+  // Trajetória do Histórico Escolar: matrículas de todos os anos do
+  // aluno nesta escola, turma/turno/etapa, encerramento, dados da
+  // ficha (CPF, naturalidade, nacionalidade) e secretário(a) único.
+  if (acao === "dados_historico") {
+    const alunoIds = Array.isArray(body.alunoIds)
+      ? body.alunoIds.map(texto).filter(uuid).slice(0, 500) : [];
+    if (!alunoIds.length) return json({ erro: "Nenhum aluno informado." }, 400);
+    const { data: escola } = await admin.from("escolas")
+      .select("nome,municipio,uf").eq("id", escolaId).maybeSingle();
+    const { data: alunos, error: erroAlunos } = await admin.from("alunos")
+      .select("*").eq("escola_id", escolaId).in("id", alunoIds);
+    if (erroAlunos) return json({ erro: "Erro ao carregar os alunos do histórico." }, 500);
+    if ((alunos ?? []).length !== alunoIds.length) {
+      return json({ erro: "Aluno não encontrado nesta escola." }, 404);
+    }
+    const { data: mats, error: erroMats } = await admin.from("matriculas")
+      .select("*").eq("escola_id", escolaId).in("aluno_id", alunoIds)
+      .order("ano_letivo", { ascending: true });
+    if (erroMats) return json({ erro: "Erro ao carregar as matrículas do histórico." }, 500);
+    const turmaIds = [...new Set((mats ?? []).map((m: any) => texto(m.turma_id)).filter(uuid))];
+    const turmas = new Map<string, any>();
+    if (turmaIds.length) {
+      const { data: linhas } = await admin.from("turmas").select("*").in("id", turmaIds);
+      for (const t of linhas ?? []) turmas.set(String(t.id), t);
+    }
+    const { data: encs } = await admin.from("encerramentos_ano_letivo")
+      .select("aluno_id,ano_letivo,situacao_final,resultado_final_alterado")
+      .eq("escola_id", escolaId).in("aluno_id", alunoIds);
+    const resultadoPor = new Map<string, string>();
+    for (const e of encs ?? []) {
+      const alterado = texto(e.resultado_final_alterado);
+      resultadoPor.set(`${e.aluno_id}|${e.ano_letivo}`,
+        /aprovado/i.test(alterado) ? "Aprovado"
+        : /reprovado/i.test(alterado) ? "Reprovado" : texto(e.situacao_final));
+    }
+    const { data: servidores } = await admin.from("servidores")
+      .select("nome,registro,cargos,situacao")
+      .eq("escola_id", escolaId).eq("situacao", "Ativo");
+    const secretarios = (servidores ?? []).filter((sv: any) =>
+      Array.isArray(sv.cargos) &&
+      sv.cargos.some((c: string) => /secret[aá]ri/i.test(c) && !/diretor|gestor/i.test(c)) &&
+      texto(sv.nome));
+    const secretario = secretarios.length === 1
+      ? { nome: texto(secretarios[0].nome), registro: texto(secretarios[0].registro), gestores: 1 }
+      : { nome: "", registro: "", gestores: secretarios.length };
+    const municipioUf = [texto(escola?.municipio), texto(escola?.uf)].filter(Boolean).join(" - ");
+    return json({
+      secretario,
+      alunos: (alunos ?? []).map((a: any) => ({
+        id: String(a.id),
+        cpf: texto(a.cpf),
+        naturalidade: [texto(a.municipio_nascimento ?? a.naturalidade_cidade ?? a.naturalidade),
+          texto(a.uf_nascimento ?? a.naturalidade_uf)].filter(Boolean).join(" - "),
+        nacionalidade: texto(a.nacionalidade),
+        tipoEnsino: texto(a.tipo_ensino) || "Regular",
+        trajetoria: (mats ?? []).filter((m: any) => m.aluno_id === a.id).map((m: any) => {
+          const turma = turmas.get(texto(m.turma_id)) ?? {};
+          return {
+            etapaEnsino: texto(m.etapa_ensino) || texto(m.ano_serie) || texto(m.serie) ||
+              texto(turma.ano_serie) || texto(turma.etapa_ensino_inep) || texto(turma.etapa_ensino),
+            anoLetivo: Number(m.ano_letivo) || 0,
+            turma: texto(turma.sigla) || texto(turma.nome),
+            turmaNome: texto(turma.nome),
+            turno: texto(m.turno) || texto(turma.turno),
+            situacao: texto(m.situacao),
+            resultado: resultadoPor.get(`${a.id}|${m.ano_letivo}`) ?? "",
+            escola: texto(escola?.nome),
+            municipioUf,
+          };
+        }),
+      })),
+    });
+  }
+
   // Registra a emissão e gera o código de autenticidade de cada
   // documento. Um registro por aluno/documento; o histórico da
   // tela continua mostrando só documento, data e horário.
@@ -331,7 +407,7 @@ Deno.serve(async (req) => {
     if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
     for (const item of itens) {
       const documentoItem = texto(item?.documento) || texto(body.documento);
-      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM
+      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO
         ? SITUACOES_BOLETIM
         : documentoItem === DOCUMENTO_UNIFICADO
         ? SITUACOES
