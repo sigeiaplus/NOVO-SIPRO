@@ -265,14 +265,20 @@ async function vincularPerfilPessoa(
   const { data: perfis } = await admin
     .from("perfil").select("id,codigo").in("codigo", codigos).eq("ativo", true);
   for (const perfil of perfis ?? []) {
-    const { error } = await admin.from("perfil_usuario").upsert(
-      {
+    const vinculo: Record<string, unknown> = {
         user_id: userId,
         perfil_id: perfil.id,
         escola_id: escolaId,
         ativo: situacao === "Ativo",
         criado_por: "sirede-usuarios",
-      },
+      };
+    // SIDEGE identifica o professor pelo cadastro legado: sem
+    // professor_id o login por CPF não encontra o professor.
+    if (perfil.codigo === "professor" && servidor.professor_legado_id) {
+      vinculo.professor_id = servidor.professor_legado_id;
+    }
+    const { error } = await admin.from("perfil_usuario").upsert(
+      vinculo,
       { onConflict: "user_id,perfil_id,escola_id" },
     );
     if (error) return { userId: null, erro: String(error.message || error) };
