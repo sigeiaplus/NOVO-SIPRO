@@ -158,6 +158,47 @@ Deno.serve(async (req) => {
   }
   if (!autorizado) return json({ erro: "Sem permissão para Documentos nesta escola." }, 403);
 
+
+  // Processo do Histórico Escolar: iniciar marca o aluno como
+  // pendente (um processo por escola/aluno/ano); a tela de
+  // preenchimento dos anos em branco só existe dentro dele.
+  if (acao === "iniciar_historico" || acao === "cancelar_historico" ||
+      acao === "listar_processos_historico") {
+    const anoLetivo = Number(body.anoLetivo) || 0;
+    if (!Number.isInteger(anoLetivo) || anoLetivo < 2000 || anoLetivo > 2100) {
+      return json({ erro: "Ano letivo não informado." }, 400);
+    }
+    if (acao === "listar_processos_historico") {
+      const { data, error } = await admin.from("historico_escolar_processos")
+        .select("aluno_id").eq("escola_id", escolaId)
+        .eq("ano_letivo", anoLetivo).eq("situacao", "Pendente");
+      if (error) return json({ erro: "Erro ao listar históricos pendentes." }, 500);
+      return json({ alunoIds: (data ?? []).map((x: any) => x.aluno_id) });
+    }
+    const alunoId = texto(body.alunoId);
+    if (!uuid(alunoId)) return json({ erro: "Aluno não informado." }, 400);
+    const { data: aluno } = await admin.from("alunos")
+      .select("id").eq("id", alunoId).eq("escola_id", escolaId).maybeSingle();
+    if (!aluno) return json({ erro: "Aluno não encontrado nesta escola." }, 404);
+    if (acao === "cancelar_historico") {
+      const { error } = await admin.from("historico_escolar_processos")
+        .update({ situacao: "Cancelado", atualizado_em: new Date().toISOString() })
+        .eq("escola_id", escolaId).eq("aluno_id", alunoId)
+        .eq("ano_letivo", anoLetivo).eq("situacao", "Pendente");
+      if (error) return json({ erro: "Erro ao cancelar o processo do histórico." }, 500);
+      return json({ ok: true });
+    }
+    const { data: existente } = await admin.from("historico_escolar_processos")
+      .select("id").eq("escola_id", escolaId).eq("aluno_id", alunoId)
+      .eq("ano_letivo", anoLetivo).eq("situacao", "Pendente").maybeSingle();
+    if (existente) return json({ ok: true, id: existente.id, retomado: true });
+    const { data: criado, error } = await admin.from("historico_escolar_processos")
+      .insert({ escola_id: escolaId, aluno_id: alunoId, ano_letivo: anoLetivo,
+        iniciado_por_auth_uid: user.id }).select("id").maybeSingle();
+    if (error) return json({ erro: "Erro ao iniciar o processo do histórico." }, 500);
+    return json({ ok: true, id: criado?.id ?? null });
+  }
+
   if (acao === "listar_historico") {
     const { data, error } = await admin
       .from("documentos_emissoes")
@@ -218,6 +259,12 @@ Deno.serve(async (req) => {
     const { data: aluno } = await admin.from("alunos")
       .select("id").eq("id", alunoId).eq("escola_id", escolaId).maybeSingle();
     if (!aluno) return json({ erro: "Aluno não encontrado nesta escola." }, 404);
+    const { data: processo } = await admin.from("historico_escolar_processos")
+      .select("id").eq("escola_id", escolaId).eq("aluno_id", alunoId)
+      .eq("situacao", "Pendente").maybeSingle();
+    if (!processo) {
+      return json({ erro: "Inicie a emissão do Histórico Escolar para preencher os anos em branco." }, 400);
+    }
     const anoAdministrativo = Number(body.anoAdministrativo) || 0;
     const organizacao = texto(body.organizacao);
     const quantidade = Math.min(12, Math.max(1, Number(body.quantidadePeriodos) || 0));
@@ -1142,6 +1189,10 @@ Deno.serve(async (req) => {
     }
     const itens = Array.isArray(body.itens) ? body.itens.slice(0, 500) : [];
     if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
+    if (itens.some((i: any) => texto(i?.documento) === DOCUMENTO_HISTORICO_ESCOLAR) &&
+        itens.length !== 1) {
+      return json({ erro: "Histórico Escolar é um documento por emissão, um aluno só." }, 400);
+    }
     for (const item of itens) {
       const documentoItem = texto(item?.documento) || texto(body.documento);
       const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO || documentoItem === DOCUMENTO_HISTORICO_ESCOLAR ||
@@ -1192,6 +1243,14 @@ Deno.serve(async (req) => {
         }
       }
       if (!gravado) return json({ erro: "Erro ao gerar o código de autenticidade." }, 500);
+    }
+    if (itens.length === 1 &&
+        texto(itens[0].documento) === DOCUMENTO_HISTORICO_ESCOLAR) {
+      await admin.from("historico_escolar_processos")
+        .update({ situacao: "Concluído", concluido_em: new Date().toISOString(),
+          atualizado_em: new Date().toISOString() })
+        .eq("escola_id", escolaId).eq("aluno_id", texto(itens[0].alunoId))
+        .eq("ano_letivo", anoLetivo).eq("situacao", "Pendente");
     }
     return json({ ok: true, quantidade: codigos.length, codigos });
   }

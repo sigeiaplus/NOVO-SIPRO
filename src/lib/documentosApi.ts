@@ -239,6 +239,18 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
  * Registra a emissão no servidor e recebe o código de
  * autenticidade de cada documento, na mesma ordem dos itens.
  */
+export async function iniciarProcessoHistorico(escolaId: string, alunoId: string, anoLetivo: number) {
+  const { data, error } = await chamarFuncao({ acao: 'iniciar_historico', escolaId, alunoId, anoLetivo });
+  return { data, error };
+}
+export async function cancelarProcessoHistorico(escolaId: string, alunoId: string, anoLetivo: number) {
+  const { data, error } = await chamarFuncao({ acao: 'cancelar_historico', escolaId, alunoId, anoLetivo });
+  return { data, error };
+}
+export async function fetchProcessosHistoricoPendentes(escolaId: string, anoLetivo: number) {
+  const { data, error } = await chamarFuncao({ acao: 'listar_processos_historico', escolaId, anoLetivo });
+  return { data: (data?.alunoIds ?? []) as string[], error };
+}
 export async function registrarEmissoes(
   escolaId: string,
   anoLetivo: number,
@@ -2226,7 +2238,7 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       MARGEM, y, 15, true, 'centro', util); y -= 11;
     const largId = [util * 0.16, util * 0.34, util * 0.16, util * 0.34];
     y = tabelaPdf(comandos, MARGEM, y, largId, [
-      [rot('Estabelecimento'), cel(ni(h.escola.nome), { span: 3, tamanho: 10 })],
+      [rot('Escola emitente'), cel(ni(h.escola.nome), { span: 3, tamanho: 10 })],
       [rot('Endereço'), cel(ni(h.escola.endereco), { span: 3, tamanho: 10 })],
       [rot('Município/UF'), cel(ni([h.escola.municipio, h.escola.uf].filter(Boolean).join(' - ')), { tamanho: 10 }),
        rot('Código INEP'), cel(ni(h.escola.codigoInep), { tamanho: 10 })],
@@ -2314,7 +2326,7 @@ export function gerarDocxHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       `HISTÓRICO ESCOLAR${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
       15, true, true));
     corpo.push(tabelaDocx([
-      [rot('Estabelecimento'), cel(ni(h.escola.nome), { span: 3, tamanho: 10 })],
+      [rot('Escola emitente'), cel(ni(h.escola.nome), { span: 3, tamanho: 10 })],
       [rot('Endereço'), cel(ni(h.escola.endereco), { span: 3, tamanho: 10 })],
       [rot('Município/UF'), cel(ni([h.escola.municipio, h.escola.uf].filter(Boolean).join(' - ')), { tamanho: 10 }),
        rot('Código INEP'), cel(ni(h.escola.codigoInep), { tamanho: 10 })],

@@ -11,7 +11,7 @@ import {
   DOCUMENTO_BOLETIM, DOCUMENTO_CERTIFICADO, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_FREQUENCIA, DOCUMENTO_HISTORICO, DOCUMENTO_HISTORICO_ESCOLAR, DOCUMENTO_TRANSFERENCIA,
   DOCUMENTO_UNIFICADO,
   ROTULO_SITUACAO_TRANSFERENCIA, agruparLinhasHistorico, anosDoHistorico, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
-  consultarEscolaInep, fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos, lancarAnoHistorico,
+  consultarEscolaInep, fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos, lancarAnoHistorico, iniciarProcessoHistorico, cancelarProcessoHistorico, fetchProcessosHistoricoPendentes,
   TEXTO_FALTA_ANOS_ANTERIORES_MESMA, TEXTO_FALTA_ANOS_ANTERIORES_OUTRAS,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarCargaHorariaHHMM, formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
@@ -64,7 +64,7 @@ const DOCUMENTOS = [
   },
   {
     titulo: DOCUMENTO_HISTORICO_ESCOLAR,
-    descricao: 'Ano a ano letivo e etapa, com notas por período, carga horária, faltas e observação de cada ano.',
+    descricao: 'Processo próprio, um aluno e um documento por emissão, com tela de preenchimento dos anos em branco.',
     icon: History,
     funcional: true,
   },
@@ -94,7 +94,7 @@ const DOCUMENTOS = [
   },
 ];
 
-type Etapa = 'turmas' | 'alunos' | 'emitir';
+type Etapa = 'turmas' | 'alunos' | 'emitir' | 'historico';
 
 const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
 const botaoPrincipal =
@@ -658,7 +658,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
         </h3>
         <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
           <tbody>
-            <tr><CelulaRotulo>Estabelecimento</CelulaRotulo>
+            <tr><CelulaRotulo>Escola emitente</CelulaRotulo>
               <CelulaValor colSpan={3}>{dados.escola.nome || 'Não informado'}</CelulaValor></tr>
             <tr><CelulaRotulo>Endereço</CelulaRotulo>
               <CelulaValor colSpan={3}>{dados.escola.endereco || 'Não informado'}</CelulaValor></tr>
@@ -827,6 +827,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     disciplinas: '',
   });
   const [salvandoLancamento, setSalvandoLancamento] = useState(false);
+  const [processosPendentes, setProcessosPendentes] = useState<Set<string>>(new Set());
+  const [iniciandoHistorico, setIniciandoHistorico] = useState(false);
   const [avisoInep, setAvisoInep] = useState('');
   const [catalogoInepUrl, setCatalogoInepUrl] = useState('');
   const [frequencias, setFrequencias] = useState<FrequenciaDados[]>([]);
@@ -900,6 +902,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setAlunos(data.alunos);
     setDiretor(data.diretor);
     setDecisoesReclassificacao(data.decisoesReclassificacao);
+    const proc = await fetchProcessosHistoricoPendentes(activeSchool.id, anoLetivo);
+    if (!proc.error) setProcessosPendentes(new Set(proc.data));
   };
 
   const alunosVisiveis = useMemo(() => {
@@ -1022,6 +1026,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
     if (querDadosHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
+    if (querHistoricoEscolar && alunosSelecionados.length !== 1) lista.push('Histórico Escolar é um aluno por emissão');
+    if (querHistoricoEscolar && documentosSelecionados.size !== 1) lista.push('Histórico Escolar não combina com outro documento na mesma emissão');
     if (querDadosGerais && erroDadosGerais) lista.push(`dados gerais: ${erroDadosGerais}`);
     if (querFrequencia && erroFrequencias) lista.push(`frequência: ${erroFrequencias}`);
     if (querDadosHistorico && !carregandoHistoricos && historicos.length > 0) {
@@ -1129,7 +1135,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   }, [etapa, querBoletim, escola, turma, anoLetivo, selecionados]);
 
   useEffect(() => {
-    if (etapa !== 'emitir' || !querDadosHistorico || !escola || !turma || !anoLetivo
+    if ((etapa !== 'emitir' && etapa !== 'historico') || !querDadosHistorico || !escola || !turma || !anoLetivo
       || alunosSelecionados.length === 0) {
       setHistoricos([]);
       return;
@@ -1481,6 +1487,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         mapa[`${item.documento}|${item.alunoId}`] = gerados[indice];
       });
       setCodigos(mapa);
+      if (itens.some((i) => i.documento === DOCUMENTO_HISTORICO_ESCOLAR)) {
+        setProcessosPendentes((atual) => {
+          const proximo = new Set(atual);
+          itens.forEach((i) => proximo.delete(i.alunoId));
+          return proximo;
+        });
+      }
       const abriu = abrirVisualizador(arquivosEmitidos(mapa), janela);
       onShowToast?.(
         abriu
@@ -1564,11 +1577,45 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const alternarDocumento = (titulo: string) => {
     setCodigos({});
     setDocumentosSelecionados((atual) => {
+      // Histórico Escolar é processo complexo: um documento só na
+      // emissão, nunca junto de outro. Marcar outro documento
+      // desmarca o Histórico, e vice-versa.
+      if (titulo === DOCUMENTO_HISTORICO_ESCOLAR) {
+        return atual.has(titulo) ? new Set<string>() : new Set([titulo]);
+      }
       const proximo = new Set(atual);
+      proximo.delete(DOCUMENTO_HISTORICO_ESCOLAR);
       if (proximo.has(titulo)) proximo.delete(titulo);
       else proximo.add(titulo);
       return proximo;
     });
+  };
+
+  // Iniciar a emissão do Histórico cria (ou retoma) o processo
+  // pendente do aluno e abre a tela própria de preenchimento dos
+  // anos em branco. Essa tela só existe dentro deste fluxo.
+  const iniciarHistorico = async () => {
+    if (!anoLetivo || alunosSelecionados.length !== 1) {
+      onShowToast?.('Histórico Escolar é um aluno por emissão. Selecione um aluno só.', 'erro');
+      return;
+    }
+    setIniciandoHistorico(true);
+    const { error } = await iniciarProcessoHistorico(
+      activeSchool.id, alunosSelecionados[0].id, anoLetivo);
+    setIniciandoHistorico(false);
+    if (error) { onShowToast?.(error, 'erro'); return; }
+    setProcessosPendentes((atual) => new Set(atual).add(alunosSelecionados[0].id));
+    setEtapa('historico');
+  };
+  const cancelarHistorico = async () => {
+    if (!anoLetivo || alunosSelecionados.length !== 1) return;
+    const { error } = await cancelarProcessoHistorico(
+      activeSchool.id, alunosSelecionados[0].id, anoLetivo);
+    if (error) { onShowToast?.(error, 'erro'); return; }
+    setProcessosPendentes((atual) => {
+      const proximo = new Set(atual); proximo.delete(alunosSelecionados[0].id); return proximo;
+    });
+    setEtapa('emitir');
   };
 
   return (
@@ -1582,6 +1629,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           {etapa === 'turmas' && '1. Selecione a turma.'}
           {etapa === 'alunos' && `2. Selecione o(s) aluno(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
           {etapa === 'emitir' && '3. Emitir: escolha o(s) documento(s), confira e emita.'}
+          {etapa === 'historico' && 'Histórico Escolar: preencha os anos em branco, confira e emita.'}
         </p>
       </div>
 
@@ -1725,6 +1773,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                             || aluno.situacaoMatricula
                             || 'Sem matrícula neste ano'}
                           {aluno.dataNascimento ? ` · Nascimento: ${aluno.dataNascimento}` : ' · Sem data de nascimento'}
+                          {processosPendentes.has(aluno.id) ? ' · Histórico pendente' : ''}
                         </span>
                       </span>
                       {selecionados.has(aluno.id) && (
@@ -1739,203 +1788,32 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         </>
       )}
 
-      {etapa === 'emitir' && turma && (
+      {etapa === 'historico' && turma && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={botaoSecundario} onClick={() => setEtapa('alunos')}>
-              <ArrowLeft className="h-4 w-4" /> Alunos
+            <button type="button" className={botaoSecundario} onClick={() => setEtapa('emitir')}>
+              <ArrowLeft className="h-4 w-4" /> Documentos
             </button>
             <span className="text-sm font-black text-slate-800">
-              {alunosSelecionados.length === 1
-                ? '1 aluno selecionado'
-                : `${alunosSelecionados.length} alunos, um documento para cada um`}
+              Histórico Escolar · {alunosSelecionados[0]?.nome} · pendente
             </span>
             <div className="ml-auto flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={botaoPrincipal}
-                disabled={emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais || carregandoFrequencias))}
-                onClick={() => void emitir()}
-              >
+              <button type="button" className={botaoSecundario} onClick={() => void cancelarHistorico()}>
+                Cancelar processo
+              </button>
+              <button type="button" className={botaoPrincipal}
+                disabled={emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoHistoricos))}
+                onClick={() => void emitir()}>
                 <Stamp className="h-4 w-4" />
-                {emitido ? 'Abrir visualizador' : 'Emitir documentos'}
-              </button>
-              <button
-                type="button"
-                className={botaoSecundario}
-                disabled={!emitido}
-                onClick={() => exportar('pdf')}
-              >
-                <FileDown className="h-4 w-4" /> PDF
-              </button>
-              <button
-                type="button"
-                className={botaoSecundario}
-                disabled={!emitido}
-                onClick={() => exportar('docx')}
-              >
-                <FileDown className="h-4 w-4" /> DOCX
+                {emitido ? 'Abrir visualizador' : 'Emitir Histórico Escolar'}
               </button>
             </div>
           </div>
-
-          <section className={cartao}>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
-              <Eye className="h-4 w-4 text-[#0C326F]" />
-              Documento(s) para emitir
-            </h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {DOCUMENTOS.map((documento) => {
-                const Icon = documento.icon;
-                const marcado = documentosSelecionados.has(documento.titulo);
-                return (
-                  <label
-                    key={documento.titulo}
-                    className={`space-y-3 rounded-2xl border bg-white p-4 ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437]' : 'border-slate-200'}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="sirede-servico-icone p-3">
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      {documento.funcional ? (
-                        <input
-                          type="checkbox"
-                          className="mt-1 h-5 w-5 accent-[#12A437]"
-                          checked={marcado}
-                          onChange={() => alternarDocumento(documento.titulo)}
-                          aria-label={documento.titulo}
-                        />
-                      ) : (
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                          Em breve
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-black text-slate-900">{documento.titulo}</p>
-                      <p className="text-xs font-medium leading-relaxed text-slate-500">{documento.descricao}</p>
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-
-          {querTransferencia && (
-            <section className={cartao}>
-              <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900">
-                <FileText className="h-4 w-4 text-[#0C326F]" />
-                Dados da transferência
-              </h2>
-              <p className="mb-4 text-xs font-semibold text-slate-500">
-                Vale para o(s) aluno(s) selecionado(s), um documento para cada um.
-                Nome do requerente e escola de destino são obrigatórios.
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Nome do requerente *
-                  <input type="text" required aria-required="true" value={camposTransf.requerenteNome}
-                    onChange={(e) => mudarCampoTransf('requerenteNome', e.target.value)}
-                    placeholder="Nome de quem solicitou a transferência"
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
-                </label>
-                <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Parentesco do requerente
-                  <select value={camposTransf.requerenteParentesco}
-                    onChange={(e) => mudarCampoTransf('requerenteParentesco', e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]">
-                    <option value="">Selecione</option>
-                    <option value="Filiação 1">Filiação 1</option>
-                    <option value="Filiação 2">Filiação 2</option>
-                    <option value="mãe">mãe</option>
-                    <option value="pai">pai</option>
-                    <option value="responsável legal">responsável legal</option>
-                    <option value="próprio(a) estudante">próprio(a) estudante</option>
-                  </select>
-                </label>
-                <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Data do pedido
-                  <input type="date" value={camposTransf.dataPedido}
-                    onChange={(e) => mudarCampoTransf('dataPedido', e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
-                </label>
-                <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Escola de destino *
-                  <input type="text" required aria-required="true" value={camposTransf.escolaDestino}
-                    onChange={(e) => mudarCampoTransf('escolaDestino', e.target.value)}
-                    placeholder="Nome da escola de destino"
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
-                </label>
-              </div>
-              <fieldset className="mt-4 space-y-2">
-                <legend className="text-sm font-extrabold text-slate-800">
-                  Situação do(a) estudante na data do pedido
-                </legend>
-                {([
-                  ['cursando', 'Cursando o ano letivo, com frequência registrada'],
-                  ['aprovado', 'Aprovado(a), apto(a) a cursar o ano seguinte'],
-                  ['reprovado', 'Reprovado(a), devendo cursar novamente'],
-                  ['pendente', 'Ano letivo encerrado, resultado final pendente'],
-                ] as Array<[SituacaoTransferencia, string]>).map(([valor, rotulo]) => (
-                  <label key={valor} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
-                    <input type="radio" name="situacao-transferencia" value={valor}
-                      checked={camposTransf.situacao === valor}
-                      onChange={() => mudarCampoTransf('situacao', valor)}
-                      className="h-4 w-4 accent-[#12A437]" />
-                    {rotulo}
-                  </label>
-                ))}
-              </fieldset>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {camposTransf.situacao === 'cursando' && (
-                  <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                    Frequência registrada até
-                    <input type="date" value={camposTransf.dataFrequencia}
-                      onChange={(e) => mudarCampoTransf('dataFrequencia', e.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
-                  </label>
-                )}
-                {camposTransf.situacao === 'pendente' && (
-                  <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                    Resultado pendente de
-                    <select value={camposTransf.pendenciaTipo}
-                      onChange={(e) => mudarCampoTransf('pendenciaTipo', e.target.value)}
-                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]">
-                      <option value="">Selecione</option>
-                      <option value="conselho de classe">conselho de classe</option>
-                      <option value="recuperação">recuperação</option>
-                    </select>
-                  </label>
-                )}
-                <label className="space-y-1 text-sm font-extrabold text-slate-800 sm:col-span-2">
-                  Documentos que seguem com esta declaração
-                  <input type="text" value={camposTransf.documentosAnexos}
-                    onChange={(e) => mudarCampoTransf('documentosAnexos', e.target.value)}
-                    placeholder="Ex.: ficha individual do ano em curso, com notas e frequência"
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
-                </label>
-                <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Histórico escolar será entregue em
-                  <input type="date" value={camposTransf.dataHistorico}
-                    onChange={(e) => mudarCampoTransf('dataHistorico', e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
-                </label>
-                <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                  Conforme
-                  <select value={camposTransf.fundamento}
-                    onChange={(e) => mudarCampoTransf('fundamento', e.target.value)}
-                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]">
-                    <option value="">Selecione</option>
-                    <option value="regimento escolar">regimento escolar</option>
-                    <option value="norma do sistema de ensino">norma do sistema de ensino</option>
-                  </select>
-                </label>
-              </div>
-            </section>
-          )}
-
-
-          {querHistoricoEscolar && pendenciasHistorico.length > 0 && (
+          <p className="text-xs font-semibold text-slate-500">
+            Tela de preenchimento do Histórico: avaliações e frequência dos anos em branco
+            só são lançadas aqui, dentro da emissão iniciada. Escola emitente: {escola?.nome || ''}.
+          </p>
+          {pendenciasHistorico.length > 0 ? (
             <section className={cartao}>
               <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900">
                 <History className="h-4 w-4 text-[#0C326F]" />
@@ -2168,8 +2046,226 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 </div>
               )}
             </section>
+          ) : (
+            <section className={cartao}><p className="text-sm font-semibold text-slate-600">Nenhum ano em branco: todos os anos têm dados. Confira a prévia e emita.</p></section>
+          )}
+          {pendencias.length > 0 && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+              Falta completar antes de emitir: {pendencias.join('; ')}.
+            </div>
+          )}
+          {carregandoHistoricos ? (
+            <CarregandoPadrao tela="Histórico Escolar" className="my-6" />
+          ) : historicoEscolarComCodigo.map((dados) => (
+            <PreviaHistoricoEscolar key={`historico-escolar-${dados.alunoId}`} dados={dados} />
+          ))}
+        </>
+      )}
+
+      {etapa === 'emitir' && turma && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={botaoSecundario} onClick={() => setEtapa('alunos')}>
+              <ArrowLeft className="h-4 w-4" /> Alunos
+            </button>
+            <span className="text-sm font-black text-slate-800">
+              {alunosSelecionados.length === 1
+                ? '1 aluno selecionado'
+                : `${alunosSelecionados.length} alunos, um documento para cada um`}
+            </span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={botaoPrincipal}
+                disabled={querHistoricoEscolar || emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais || carregandoFrequencias))}
+                onClick={() => void emitir()}
+              >
+                <Stamp className="h-4 w-4" />
+                {emitido ? 'Abrir visualizador' : 'Emitir documentos'}
+              </button>
+              <button
+                type="button"
+                className={botaoSecundario}
+                disabled={!emitido}
+                onClick={() => exportar('pdf')}
+              >
+                <FileDown className="h-4 w-4" /> PDF
+              </button>
+              <button
+                type="button"
+                className={botaoSecundario}
+                disabled={!emitido}
+                onClick={() => exportar('docx')}
+              >
+                <FileDown className="h-4 w-4" /> DOCX
+              </button>
+            </div>
+          </div>
+
+          <section className={cartao}>
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
+              <Eye className="h-4 w-4 text-[#0C326F]" />
+              Documento(s) para emitir
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {DOCUMENTOS.map((documento) => {
+                const Icon = documento.icon;
+                const marcado = documentosSelecionados.has(documento.titulo);
+                return (
+                  <label
+                    key={documento.titulo}
+                    className={`space-y-3 rounded-2xl border bg-white p-4 ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437]' : 'border-slate-200'}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="sirede-servico-icone p-3">
+                        <Icon className="h-6 w-6" />
+                      </div>
+                      {documento.funcional ? (
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-5 w-5 accent-[#12A437]"
+                          checked={marcado}
+                          onChange={() => alternarDocumento(documento.titulo)}
+                          aria-label={documento.titulo}
+                        />
+                      ) : (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                          Em breve
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-black text-slate-900">{documento.titulo}</p>
+                      <p className="text-xs font-medium leading-relaxed text-slate-500">{documento.descricao}</p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
+          {querTransferencia && (
+            <section className={cartao}>
+              <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900">
+                <FileText className="h-4 w-4 text-[#0C326F]" />
+                Dados da transferência
+              </h2>
+              <p className="mb-4 text-xs font-semibold text-slate-500">
+                Vale para o(s) aluno(s) selecionado(s), um documento para cada um.
+                Nome do requerente e escola de destino são obrigatórios.
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                  Nome do requerente *
+                  <input type="text" required aria-required="true" value={camposTransf.requerenteNome}
+                    onChange={(e) => mudarCampoTransf('requerenteNome', e.target.value)}
+                    placeholder="Nome de quem solicitou a transferência"
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
+                </label>
+                <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                  Parentesco do requerente
+                  <select value={camposTransf.requerenteParentesco}
+                    onChange={(e) => mudarCampoTransf('requerenteParentesco', e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]">
+                    <option value="">Selecione</option>
+                    <option value="Filiação 1">Filiação 1</option>
+                    <option value="Filiação 2">Filiação 2</option>
+                    <option value="mãe">mãe</option>
+                    <option value="pai">pai</option>
+                    <option value="responsável legal">responsável legal</option>
+                    <option value="próprio(a) estudante">próprio(a) estudante</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                  Data do pedido
+                  <input type="date" value={camposTransf.dataPedido}
+                    onChange={(e) => mudarCampoTransf('dataPedido', e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
+                </label>
+                <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                  Escola de destino *
+                  <input type="text" required aria-required="true" value={camposTransf.escolaDestino}
+                    onChange={(e) => mudarCampoTransf('escolaDestino', e.target.value)}
+                    placeholder="Nome da escola de destino"
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
+                </label>
+              </div>
+              <fieldset className="mt-4 space-y-2">
+                <legend className="text-sm font-extrabold text-slate-800">
+                  Situação do(a) estudante na data do pedido
+                </legend>
+                {([
+                  ['cursando', 'Cursando o ano letivo, com frequência registrada'],
+                  ['aprovado', 'Aprovado(a), apto(a) a cursar o ano seguinte'],
+                  ['reprovado', 'Reprovado(a), devendo cursar novamente'],
+                  ['pendente', 'Ano letivo encerrado, resultado final pendente'],
+                ] as Array<[SituacaoTransferencia, string]>).map(([valor, rotulo]) => (
+                  <label key={valor} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                    <input type="radio" name="situacao-transferencia" value={valor}
+                      checked={camposTransf.situacao === valor}
+                      onChange={() => mudarCampoTransf('situacao', valor)}
+                      className="h-4 w-4 accent-[#12A437]" />
+                    {rotulo}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {camposTransf.situacao === 'cursando' && (
+                  <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                    Frequência registrada até
+                    <input type="date" value={camposTransf.dataFrequencia}
+                      onChange={(e) => mudarCampoTransf('dataFrequencia', e.target.value)}
+                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
+                  </label>
+                )}
+                {camposTransf.situacao === 'pendente' && (
+                  <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                    Resultado pendente de
+                    <select value={camposTransf.pendenciaTipo}
+                      onChange={(e) => mudarCampoTransf('pendenciaTipo', e.target.value)}
+                      className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]">
+                      <option value="">Selecione</option>
+                      <option value="conselho de classe">conselho de classe</option>
+                      <option value="recuperação">recuperação</option>
+                    </select>
+                  </label>
+                )}
+                <label className="space-y-1 text-sm font-extrabold text-slate-800 sm:col-span-2">
+                  Documentos que seguem com esta declaração
+                  <input type="text" value={camposTransf.documentosAnexos}
+                    onChange={(e) => mudarCampoTransf('documentosAnexos', e.target.value)}
+                    placeholder="Ex.: ficha individual do ano em curso, com notas e frequência"
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
+                </label>
+                <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                  Histórico escolar será entregue em
+                  <input type="date" value={camposTransf.dataHistorico}
+                    onChange={(e) => mudarCampoTransf('dataHistorico', e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]" />
+                </label>
+                <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                  Conforme
+                  <select value={camposTransf.fundamento}
+                    onChange={(e) => mudarCampoTransf('fundamento', e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]">
+                    <option value="">Selecione</option>
+                    <option value="regimento escolar">regimento escolar</option>
+                    <option value="norma do sistema de ensino">norma do sistema de ensino</option>
+                  </select>
+                </label>
+              </div>
+            </section>
           )}
 
+
+          {querHistoricoEscolar && (
+            <section className={cartao}>
+              <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900"><History className="h-4 w-4 text-[#0C326F]" /> Processo do Histórico Escolar</h2>
+              <p className="mb-3 text-xs font-semibold text-slate-500">Um aluno e um documento por emissão. Ao iniciar, o aluno fica com o Histórico pendente e abre a tela de preenchimento das informações em branco (avaliações e frequência dos anos anteriores).</p>
+              <button type="button" className={botaoPrincipal} disabled={iniciandoHistorico || alunosSelecionados.length !== 1} onClick={() => void iniciarHistorico()}>{iniciandoHistorico ? 'Iniciando...' : processosPendentes.has(alunosSelecionados[0]?.id) ? 'Continuar emissão do Histórico' : 'Iniciar emissão do Histórico'}</button>
+              {alunosSelecionados.length !== 1 && <p className="mt-2 text-xs font-bold text-amber-800">Selecione um aluno só para o Histórico Escolar.</p>}
+            </section>
+          )}
           {pendencias.length > 0 && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
               Falta completar no cadastro antes de emitir: {pendencias.join('; ')}.
@@ -2193,7 +2289,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               {historicosComCodigo.map((dados) => (
                 <PreviaHistorico key={`historico-${dados.alunoId}`} dados={dados} />
               ))}
-              {historicoEscolarComCodigo.map((dados) => (
+              {!querHistoricoEscolar && historicoEscolarComCodigo.map((dados) => (
                 <PreviaHistoricoEscolar key={`historico-escolar-${dados.alunoId}`} dados={dados} />
               ))}
               {transferencias.map((dados) => (
