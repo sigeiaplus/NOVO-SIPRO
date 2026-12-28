@@ -268,6 +268,12 @@ Deno.serve(async (req) => {
       .eq("user_id", acesso.user_id)
       .is("auth_uid", null);
 
+    // Link da secretaria também destrava bloqueio do questionário/login.
+    await admin.from("tentativas_login").delete().eq("cpf_hash", await sha256Hex(cpf));
+    await admin.from("recuperacao_senha_questionario").update({
+      tentativas: 0, bloqueado_ate: null, desafio_hash: null, desafio_expira_em: null,
+    }).eq("user_id", acesso.user_id);
+
     await admin.from("redefinicoes_senha_identidade")
       .update({ usado_em: new Date().toISOString(), verificacao_hash: null })
       .eq("id", registro.id);
