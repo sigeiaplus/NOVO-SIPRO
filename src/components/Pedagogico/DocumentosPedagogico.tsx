@@ -8,15 +8,15 @@ import {
   fetchTurmasPedagogico, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import {
-  DOCUMENTO_BOLETIM, DOCUMENTO_CERTIFICADO, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_FREQUENCIA, DOCUMENTO_HISTORICO, DOCUMENTO_TRANSFERENCIA,
+  DOCUMENTO_BOLETIM, DOCUMENTO_CERTIFICADO, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_FREQUENCIA, DOCUMENTO_HISTORICO, DOCUMENTO_HISTORICO_ESCOLAR, DOCUMENTO_TRANSFERENCIA,
   DOCUMENTO_UNIFICADO,
   ROTULO_SITUACAO_TRANSFERENCIA, agruparLinhasHistorico, anosDoHistorico, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
   fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarCargaHorariaHHMM, formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
-  gerarDocxCertificados, gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxFrequencias, gerarDocxHistoricos, gerarDocxTransferencias,
+  gerarDocxCertificados, gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxFrequencias, gerarDocxHistoricoEscolar, gerarDocxHistoricos, gerarDocxTransferencias,
   gerarPdfBoletins, gerarPdfCertificados, gerarPdfDadosGerais,
-  gerarPdfDeclaracoes, gerarPdfFrequencias, gerarPdfHistoricos, gerarPdfTransferencias, hojeBr,
+  gerarPdfDeclaracoes, gerarPdfFrequencias, gerarPdfHistoricoEscolar, gerarPdfHistoricos, gerarPdfTransferencias, hojeBr,
   pendenciaCertificado, pendenciaSituacaoTransferencia, registrarEmissoes, resolverSituacaoDeclaracao,
   type AlunoDocumento, type BlocoDocumento, type BoletimDados, type CamposTransferencia,
   type CertificadoDados, type DadosGeraisDados, type DeclaracaoDados, type FrequenciaDados, type HistoricoDados,
@@ -58,6 +58,12 @@ const DOCUMENTOS = [
   {
     titulo: DOCUMENTO_HISTORICO,
     descricao: 'Trajetória escolar, componentes, pontos, faltas, resultado e assinaturas.',
+    icon: History,
+    funcional: true,
+  },
+  {
+    titulo: DOCUMENTO_HISTORICO_ESCOLAR,
+    descricao: 'Ano a ano letivo e etapa, com notas por período, carga horária, faltas e observação de cada ano.',
     icon: History,
     funcional: true,
   },
@@ -635,6 +641,152 @@ const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
 };
 
 
+
+/** Prévia do Histórico Escolar ano a ano, disciplinas em colunas. */
+const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
+  const municipioUf = [dados.escola.municipio, dados.escola.uf].filter(Boolean).join(' - ');
+  const fmt = (v: number | null) => (v === null ? '—'
+    : v.toFixed(2).replace('.', ',').replace(/,00$/, ''));
+  return (
+    <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+      <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+      <div className="px-4 py-6 text-slate-900 sm:px-8" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
+        <p className="text-center text-base font-black">{dados.escola.nome}</p>
+        <h3 className="my-3 text-center text-xl font-black tracking-wide">
+          HISTÓRICO ESCOLAR{dados.etapaAgregada ? ` - ${dados.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}
+        </h3>
+        <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
+          <tbody>
+            <tr><CelulaRotulo>Estabelecimento</CelulaRotulo>
+              <CelulaValor colSpan={3}>{dados.escola.nome || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Endereço</CelulaRotulo>
+              <CelulaValor colSpan={3}>{dados.escola.endereco || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Município/UF</CelulaRotulo><CelulaValor>{municipioUf || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Código INEP</CelulaRotulo><CelulaValor>{dados.escola.codigoInep || 'Não informado'}</CelulaValor></tr>
+          </tbody></table></div>
+        <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
+          <tbody>
+            <tr><CelulaRotulo>Estudante</CelulaRotulo><CelulaValor colSpan={3} forte>{dados.alunoNome}</CelulaValor></tr>
+            <tr><CelulaRotulo>Filiação 1</CelulaRotulo><CelulaValor>{dados.filiacao1 || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Filiação 2</CelulaRotulo><CelulaValor>{dados.filiacao2 || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Nascimento</CelulaRotulo><CelulaValor>{dados.alunoNascimento || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>Naturalidade</CelulaRotulo><CelulaValor>{dados.naturalidade || 'Não informado'}</CelulaValor></tr>
+            <tr><CelulaRotulo>Nacionalidade</CelulaRotulo><CelulaValor>{dados.nacionalidade || 'Não informado'}</CelulaValor>
+              <CelulaRotulo>ID matrícula</CelulaRotulo><CelulaValor>{dados.idMatricula || 'Não informado'}</CelulaValor></tr>
+          </tbody></table></div>
+        {dados.anosDetalhe.map((ano) => (
+          <div key={`${ano.anoLetivo}-${ano.turma}`} className="mt-6">
+            <h4 className="mb-2 text-sm font-black">
+              {ano.etapaEnsino || 'Etapa'} - Ano letivo de {ano.anoLetivo}
+              {ano.turma ? ` · Turma ${ano.turma}` : ''}{ano.turno ? ` · ${ano.turno}` : ''}
+            </h4>
+            <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
+              <tbody>
+                <tr><CelulaRotulo>Estabelecimento</CelulaRotulo><CelulaValor>{ano.escola || 'Não informado'}</CelulaValor>
+                  <CelulaRotulo>Município/Estado</CelulaRotulo><CelulaValor>{ano.municipioUf || 'Não informado'}</CelulaValor></tr>
+                <tr><CelulaRotulo>Tipo de ensino</CelulaRotulo><CelulaValor>{ano.tipoEnsino || 'Não informado'}</CelulaValor>
+                  <CelulaRotulo>Etapa agregada</CelulaRotulo><CelulaValor>{ano.etapaAgregada || 'Não informado'}</CelulaValor></tr>
+                <tr><CelulaRotulo>Etapa de ensino</CelulaRotulo><CelulaValor>{ano.etapaEnsino || 'Não informado'}</CelulaValor>
+                  <CelulaRotulo>Ano letivo</CelulaRotulo><CelulaValor>{ano.anoLetivo}</CelulaValor></tr>
+                <tr><CelulaRotulo>Mínimo para promoção</CelulaRotulo>
+                  <CelulaValor>{ano.minimoPromocao === null ? 'Não informado'
+                    : `${fmt(ano.minimoPromocao)} pontos · frequência mínima de ${ano.frequenciaMinima}%`}</CelulaValor>
+                  <CelulaRotulo>Dias letivos anuais</CelulaRotulo>
+                  <CelulaValor>{ano.diasLetivos || '—'}</CelulaValor></tr>
+                <tr><CelulaRotulo>Carga horária anual</CelulaRotulo>
+                  <CelulaValor>{formatarCargaHorariaHHMM(ano.totalCargaMinutos)}</CelulaValor>
+                  <CelulaRotulo>Situação final</CelulaRotulo>
+                  <CelulaValor forte>{ano.resultado || ano.situacao || '—'}</CelulaValor></tr>
+              </tbody></table></div>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-[12.5px]"
+                style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+                <thead><tr>
+                  <CabecalhoTabela>APROVEITAMENTO</CabecalhoTabela>
+                  {ano.disciplinas.map((d) => (
+                    <th key={d.disciplina}
+                      className="border border-slate-400 bg-[#0C326F] px-1 py-2 text-center text-[11px] font-black text-white">
+                      <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
+                        {d.disciplina.toLocaleUpperCase('pt-BR')}
+                      </span>
+                    </th>
+                  ))}
+                  <CabecalhoTabela>CARGA HORÁRIA TOTAL (HH:MM)</CabecalhoTabela>
+                </tr></thead>
+                <tbody>
+                  {ano.periodos.map((per, i) => (
+                    <tr key={per.nome}>
+                      <CelulaRotulo>{per.nome.toLocaleUpperCase('pt-BR')}</CelulaRotulo>
+                      {ano.disciplinas.map((d) => (
+                        <CelulaValor key={d.disciplina} centro>{fmt(d.notas[i] ?? null)}</CelulaValor>
+                      ))}
+                      <CelulaValor centro forte>
+                        {i === 0 ? formatarCargaHorariaHHMM(ano.totalCargaMinutos) : ''}
+                      </CelulaValor>
+                    </tr>
+                  ))}
+                  <tr><CelulaRotulo>TOTAL ANUAL</CelulaRotulo>
+                    {ano.disciplinas.map((d) => (
+                      <CelulaValor key={d.disciplina} centro forte>{fmt(d.total)}</CelulaValor>
+                    ))}<CelulaValor centro>{''}</CelulaValor></tr>
+                  <tr><CelulaRotulo>CARGA HORÁRIA (HH:MM)</CelulaRotulo>
+                    {ano.disciplinas.map((d) => (
+                      <CelulaValor key={d.disciplina} centro>{formatarCargaHorariaHHMM(d.cargaMinutos)}</CelulaValor>
+                    ))}
+                    <CelulaValor centro forte>{formatarCargaHorariaHHMM(ano.totalCargaMinutos)}</CelulaValor></tr>
+                  <tr><CelulaRotulo>FALTAS (HORAS)</CelulaRotulo>
+                    {ano.disciplinas.map((d) => (
+                      <CelulaValor key={d.disciplina} centro>
+                        {d.faltas === null ? '—' : `${formatarCargaHorariaHHMM(d.faltasMinutos)} (${d.faltas})`}
+                      </CelulaValor>
+                    ))}
+                    <CelulaValor centro forte>{formatarCargaHorariaHHMM(ano.totalFaltasMinutos)}</CelulaValor></tr>
+                  <tr><CelulaRotulo>SITUAÇÃO</CelulaRotulo>
+                    {ano.disciplinas.map((d) => (
+                      <CelulaValor key={d.disciplina} centro forte>
+                        {d.total === null ? 'INC'
+                          : ano.minimoPromocao !== null && d.total < ano.minimoPromocao ? 'RP' : 'AP'}
+                      </CelulaValor>
+                    ))}
+                    <CelulaValor centro forte>{ano.resultado || ano.situacao || '—'}</CelulaValor></tr>
+                </tbody>
+              </table>
+            </div>
+            {!ano.disciplinas.length && (
+              <p className="mt-2 text-[13px] font-semibold">Sem notas consolidadas neste ano no sistema.</p>
+            )}
+            <p className="mt-2 text-[13px]"><strong>OBS.:</strong> {ano.observacao || '—'}</p>
+          </div>
+        ))}
+        {!dados.anosDetalhe.length && (
+          <p className="mt-4 text-[13px] font-semibold">Sem matrícula registrada nesta escola.</p>
+        )}
+        <p className="mt-4 text-xs font-semibold text-slate-700">
+          Observações: AP = Aprovado · RP = Reprovado · INC = período sem nota oficial.
+          Faltas em horas (HH:MM) e, entre parênteses, a quantidade de faltas.
+        </p>
+        {dados.observacoes.map((o) => (
+          <p key={o} className="text-xs font-semibold text-slate-700">{o}</p>
+        ))}
+        <p className="mt-5 text-right text-[13px] font-semibold">
+          {municipioUf ? `${municipioUf}, ` : ''}{dados.dataEmissao}.
+        </p>
+        <div className="mt-12 grid grid-cols-2 gap-8 text-center text-[13px]">
+          <div><div className="mx-auto w-64 max-w-full border-t border-slate-900" />
+            <p className="mt-1 font-bold">{dados.secretarioNome}</p>
+            <p>Assinatura do(a) Secretário(a) - Nº REG ou AUT{dados.secretarioRegistro ? `: ${dados.secretarioRegistro}` : ''}</p></div>
+          <div><div className="mx-auto w-64 max-w-full border-t border-slate-900" />
+            <p className="mt-1 font-bold">{dados.diretorNome}</p>
+            <p>Assinatura do(a) Diretor(a) - Nº REG ou AUT{dados.diretorRegistro ? `: ${dados.diretorRegistro}` : ''}</p></div>
+        </div>
+        <p className="mt-8 break-words text-center text-xs font-semibold text-slate-500">
+          {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 export const DocumentosPedagogico: React.FC<Props> = ({
   activeSchool, anoLetivoPeriodoId, anoLetivo, onShowToast,
 }) => {
@@ -829,6 +981,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const querDeclaracao = documentosSelecionados.has(DOCUMENTO_UNIFICADO);
   const querBoletim = documentosSelecionados.has(DOCUMENTO_BOLETIM);
   const querHistorico = documentosSelecionados.has(DOCUMENTO_HISTORICO);
+  const querHistoricoEscolar = documentosSelecionados.has(DOCUMENTO_HISTORICO_ESCOLAR);
+  const querDadosHistorico = querHistorico || querHistoricoEscolar;
   const querDadosGerais = documentosSelecionados.has(DOCUMENTO_DADOS_GERAIS);
   const querCertificado = documentosSelecionados.has(DOCUMENTO_CERTIFICADO);
   const querFrequencia = documentosSelecionados.has(DOCUMENTO_FREQUENCIA);
@@ -853,10 +1007,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     if (turma && !turma.turno) lista.push('turno da turma');
     // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
-    if (querHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
+    if (querDadosHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
     if (querDadosGerais && erroDadosGerais) lista.push(`dados gerais: ${erroDadosGerais}`);
     if (querFrequencia && erroFrequencias) lista.push(`frequência: ${erroFrequencias}`);
-    if (querHistorico && !carregandoHistoricos && historicos.length > 0) {
+    if (querDadosHistorico && !carregandoHistoricos && historicos.length > 0) {
       if (diretor.gestores !== 1) lista.push('diretor(a) único em Servidores para o histórico');
       else if (!diretor.registro) lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
       if (secretario.gestores === 0) lista.push('secretário(a) em Servidores (nenhum ativo cadastrado)');
@@ -928,7 +1082,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       }
     }
     return lista;
-  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos.length]);
+  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querHistoricoEscolar, querDadosHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos.length]);
 
   // Boletim carrega notas/frequência oficiais ao entrar na tela 3.
   useEffect(() => {
@@ -954,7 +1108,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   }, [etapa, querBoletim, escola, turma, anoLetivo, selecionados]);
 
   useEffect(() => {
-    if (etapa !== 'emitir' || !querHistorico || !escola || !turma || !anoLetivo
+    if (etapa !== 'emitir' || !querDadosHistorico || !escola || !turma || !anoLetivo
       || alunosSelecionados.length === 0) {
       setHistoricos([]);
       return;
@@ -974,7 +1128,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     });
     return () => { ativo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [etapa, querHistorico, escola, turma, anoLetivo, selecionados]);
+  }, [etapa, querDadosHistorico, escola, turma, anoLetivo, selecionados]);
 
   useEffect(() => {
     if (etapa !== 'emitir' || !querDadosGerais || !escola || !turma || !anoLetivo
@@ -1033,13 +1187,21 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     codigoVerificacao: codigos[`${DOCUMENTO_DADOS_GERAIS}|${d.alunoId}`] ?? '',
   })), [dadosGerais, codigos, escola, diretor]);
 
-  const historicosComCodigo = useMemo(() => historicos.map((h) => ({
+  const historicosComCodigo = useMemo(() => (querHistorico ? historicos : []).map((h) => ({
     ...h,
     escola: escola ?? h.escola,
     diretorNome: diretor.nome, diretorRegistro: diretor.registro,
     secretarioNome: secretario.nome, secretarioRegistro: secretario.registro,
     codigoVerificacao: codigos[`${DOCUMENTO_HISTORICO}|${h.alunoId}`] ?? '',
-  })), [historicos, codigos, escola, diretor, secretario]);
+  })), [historicos, codigos, escola, diretor, secretario, querHistorico]);
+
+  const historicoEscolarComCodigo = useMemo(() => (querHistoricoEscolar ? historicos : []).map((h) => ({
+    ...h,
+    escola: escola ?? h.escola,
+    diretorNome: diretor.nome, diretorRegistro: diretor.registro,
+    secretarioNome: secretario.nome, secretarioRegistro: secretario.registro,
+    codigoVerificacao: codigos[`${DOCUMENTO_HISTORICO_ESCOLAR}|${h.alunoId}`] ?? '',
+  })), [historicos, codigos, escola, diretor, secretario, querHistoricoEscolar]);
 
   const boletinsComCodigo = useMemo(() => boletins.map((boletim) => ({
     ...boletim,
@@ -1047,13 +1209,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     codigoVerificacao: codigos[`${DOCUMENTO_BOLETIM}|${boletim.alunoId}`] ?? '',
   })), [boletins, codigos, escola]);
 
-  const totalDocumentos = declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length
+  const totalDocumentos = declaracoes.length + boletinsComCodigo.length + historicosComCodigo.length + historicoEscolarComCodigo.length
     + transferencias.length + dadosGeraisComCodigo.length + certificados.length
     + frequenciasComCodigo.length;
   const emitido = totalDocumentos > 0
     && declaracoes.every((d) => Boolean(d.codigoVerificacao))
     && boletinsComCodigo.every((b) => Boolean(b.codigoVerificacao))
     && historicosComCodigo.every((h) => Boolean(h.codigoVerificacao))
+    && historicoEscolarComCodigo.every((h) => Boolean(h.codigoVerificacao))
     && transferencias.every((t) => Boolean(t.codigoVerificacao))
     && dadosGeraisComCodigo.every((d) => Boolean(d.codigoVerificacao))
     && certificados.every((c) => Boolean(c.codigoVerificacao))
@@ -1100,6 +1263,16 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         pdf: gerarPdfHistoricos(lista),
         nomeDocx: `ficha-anual-aluno-${sufixo}.docx`,
         docx: gerarDocxHistoricos(lista),
+      });
+    }
+    if (historicoEscolarComCodigo.length > 0) {
+      const lista = comCodigo(historicoEscolarComCodigo, DOCUMENTO_HISTORICO_ESCOLAR);
+      arquivos.push({
+        titulo: DOCUMENTO_HISTORICO_ESCOLAR,
+        nomePdf: `historico-escolar-${sufixo}.pdf`,
+        pdf: gerarPdfHistoricoEscolar(lista),
+        nomeDocx: `historico-escolar-${sufixo}.docx`,
+        docx: gerarDocxHistoricoEscolar(lista),
       });
     }
     if (transferencias.length > 0) {
@@ -1171,6 +1344,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       ...historicosComCodigo.map((h) => ({
         alunoId: h.alunoId, documento: DOCUMENTO_HISTORICO, situacao: h.situacaoEmissao,
       })),
+      ...historicoEscolarComCodigo.map((h) => ({
+        alunoId: h.alunoId, documento: DOCUMENTO_HISTORICO_ESCOLAR, situacao: h.situacaoEmissao,
+      })),
       ...transferencias.map((t) => ({
         alunoId: t.alunoId, documento: DOCUMENTO_TRANSFERENCIA,
         situacao: t.campos.situacao ? ROTULO_SITUACAO_TRANSFERENCIA[t.campos.situacao] : '',
@@ -1232,6 +1408,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         formato === 'pdf' ? gerarPdfHistoricos(historicosComCodigo) : gerarDocxHistoricos(historicosComCodigo),
         `ficha-anual-aluno-${sufixo}.${formato}`,
       ), declaracoes.length + boletinsComCodigo.length > 0 ? 1200 : 0);
+    }
+    if (historicoEscolarComCodigo.length > 0) {
+      window.setTimeout(() => baixar(
+        formato === 'pdf' ? gerarPdfHistoricoEscolar(historicoEscolarComCodigo) : gerarDocxHistoricoEscolar(historicoEscolarComCodigo),
+        `historico-escolar-${sufixo}.${formato}`,
+      ), 1500);
     }
     if (transferencias.length > 0) {
       window.setTimeout(() => baixar(
@@ -1670,6 +1852,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
               {historicosComCodigo.map((dados) => (
                 <PreviaHistorico key={`historico-${dados.alunoId}`} dados={dados} />
+              ))}
+              {historicoEscolarComCodigo.map((dados) => (
+                <PreviaHistoricoEscolar key={`historico-escolar-${dados.alunoId}`} dados={dados} />
               ))}
               {transferencias.map((dados) => (
                 <PreviaTransferencia key={`transferencia-${dados.alunoId}`} dados={dados} />

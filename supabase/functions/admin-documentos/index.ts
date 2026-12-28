@@ -30,6 +30,7 @@ const uuid = (v: unknown) =>
 const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
 const DOCUMENTO_BOLETIM = "Boletim Escolar";
 const DOCUMENTO_HISTORICO = "Ficha Anual do Aluno";
+const DOCUMENTO_HISTORICO_ESCOLAR = "Histórico Escolar";
 const DOCUMENTO_TRANSFERENCIA = "Declaração de Transferência";
 const DOCUMENTO_DADOS_GERAIS = "Dados Gerais";
 const DOCUMENTO_CERTIFICADO = "Certificado de Conclusão / Diploma";
@@ -343,10 +344,24 @@ Deno.serve(async (req) => {
     if ((alunos ?? []).length !== alunoIds.length) {
       return json({ erro: "Aluno não encontrado nesta escola." }, 404);
     }
+    // Histórico ano a ano inclui matrículas do aluno em outras
+    // escolas já existentes no sistema, sem inventar notas.
     const { data: mats, error: erroMats } = await admin.from("matriculas")
-      .select("*").eq("escola_id", escolaId).in("aluno_id", alunoIds)
+      .select("*").in("aluno_id", alunoIds)
       .order("ano_letivo", { ascending: true });
     if (erroMats) return json({ erro: "Erro ao carregar as matrículas do histórico." }, 500);
+    const escolaIdsMats = [...new Set((mats ?? []).map((m: any) => texto(m.escola_id)).filter(uuid))];
+    const escolasMats = new Map<string, any>();
+    if (escolaIdsMats.length) {
+      const { data: escolasLinhas } = await admin.from("escolas")
+        .select("id,nome,municipio,uf").in("id", escolaIdsMats);
+      for (const e of escolasLinhas ?? []) escolasMats.set(String(e.id), e);
+    }
+    const escolaDaMatricula = (m: any) => escolasMats.get(texto(m.escola_id)) ?? escola;
+    const municipioUfDe = (m: any) => {
+      const e = escolaDaMatricula(m);
+      return [texto(e?.municipio), texto(e?.uf)].filter(Boolean).join(" - ");
+    };
     const turmaIds = [...new Set((mats ?? []).map((m: any) => texto(m.turma_id)).filter(uuid))];
     const turmas = new Map<string, any>();
     if (turmaIds.length) {
@@ -355,7 +370,7 @@ Deno.serve(async (req) => {
     }
     const { data: encs } = await admin.from("encerramentos_ano_letivo")
       .select("aluno_id,ano_letivo,situacao_final,resultado_final_alterado")
-      .eq("escola_id", escolaId).in("aluno_id", alunoIds);
+      .in("aluno_id", alunoIds);
     const resultadoPor = new Map<string, string>();
     for (const e of encs ?? []) {
       const alterado = texto(e.resultado_final_alterado);
@@ -374,6 +389,212 @@ Deno.serve(async (req) => {
       ? { nome: texto(secretarios[0].nome), registro: texto(secretarios[0].registro), gestores: 1 }
       : { nome: "", registro: "", gestores: secretarios.length };
     const municipioUf = [texto(escola?.municipio), texto(escola?.uf)].filter(Boolean).join(" - ");
+    // Histórico Escolar ano a ano: notas por período, carga e faltas
+    // de cada ano com matrícula, só do que existe consolidado
+    // (notas_confirmadas, aulas lecionadas e chamadas). Ano sem
+    // consolidação volta sem disciplinas, sem inventar nota.
+    const { data: obsEnc } = await admin.from("encerramento_observacoes")
+      .select("aluno_id,ano_letivo,texto,criado_em").eq("escola_id", escolaId)
+      .in("aluno_id", alunoIds).order("criado_em", { ascending: true });
+    const observacaoPor = new Map<string, string>();
+    for (const o of obsEnc ?? []) {
+      const limpo = texto(o.texto).replace(/\[[^\]]*\][^\n]*/g, "").trim();
+      if (limpo) observacaoPor.set(`${o.aluno_id}|${o.ano_letivo}`,
+        [observacaoPor.get(`${o.aluno_id}|${o.ano_letivo}`), limpo].filter(Boolean).join(" "));
+    }
+    const tdPorTurma = new Map<string, any[]>();
+    const tdInfo = new Map<string, any>();
+    if (turmaIds.length) {
+      const { data: tds } = await admin.from("turma_disciplinas")
+        .select("id,turma_id,disciplina_id,componente_id").in("turma_id", turmaIds);
+      const discIds = [...new Set((tds ?? []).map((t: any) => texto(t.disciplina_id)).filter(uuid))];
+      const nomeDisc = new Map<string, string>();
+      if (discIds.length) {
+        const { data: discs } = await admin.from("disciplinas").select("id,nome").in("id", discIds);
+        for (const d of discs ?? []) nomeDisc.set(String(d.id), texto(d.nome));
+      }
+      const compIds = [...new Set((tds ?? []).map((t: any) => texto(t.componente_id)).filter(uuid))];
+      const nomeComp = new Map<string, string>();
+      if (compIds.length) {
+        const { data: comps } = await admin.from("componentes_curriculares")
+          .select("id,disciplina_nome").in("id", compIds);
+        for (const c of comps ?? []) nomeComp.set(String(c.id), texto(c.disciplina_nome));
+      }
+      for (const td of tds ?? []) {
+        const nome = nomeDisc.get(texto(td.disciplina_id)) ||
+          nomeComp.get(texto(td.componente_id)) || "";
+        if (!nome) continue;
+        const info = { id: String(td.id), turmaId: texto(td.turma_id), nome };
+        tdInfo.set(info.id, info);
+        tdPorTurma.set(info.turmaId, [...(tdPorTurma.get(info.turmaId) ?? []), info]);
+      }
+    }
+    const tdIds = [...tdInfo.keys()];
+    const notasPor = new Map<string, any>();
+    const divisaoIdsSet = new Set<string>();
+    if (tdIds.length) {
+      for (let i = 0; i < tdIds.length; i += 200) {
+        const { data: notas } = await admin.from("notas_confirmadas")
+          .select("aluno_id,turma_disciplina_id,divisao_id,trimestre,nota_final")
+          .in("turma_disciplina_id", tdIds.slice(i, i + 200)).in("aluno_id", alunoIds);
+        for (const n of notas ?? []) {
+          if (uuid(n.divisao_id)) divisaoIdsSet.add(texto(n.divisao_id));
+          notasPor.set(`${n.aluno_id}|${n.turma_disciplina_id}|${texto(n.divisao_id) || `t${n.trimestre}`}`, n);
+        }
+      }
+    }
+    const aulasHist: any[] = [];
+    if (tdIds.length) {
+      for (let i = 0; i < tdIds.length; i += 200) {
+        for (let de = 0; ; de += 1000) {
+          const { data: aulas } = await admin.from("aulas")
+            .select("id,turma_disciplina_id,data,divisao_id")
+            .in("turma_disciplina_id", tdIds.slice(i, i + 200))
+            .eq("status", "lecionada").order("id").range(de, de + 999);
+          aulasHist.push(...(aulas ?? []));
+          if (!aulas || aulas.length < 1000) break;
+        }
+      }
+    }
+    for (const a of aulasHist) if (uuid(a.divisao_id)) divisaoIdsSet.add(texto(a.divisao_id));
+    const divisaoInfo = new Map<string, any>();
+    if (divisaoIdsSet.size) {
+      const { data: divs } = await admin.from("divisoes")
+        .select("id,nome,ordem,recuperacao_final").in("id", [...divisaoIdsSet]);
+      for (const d of divs ?? []) divisaoInfo.set(String(d.id), d);
+    }
+    const faltasPor = new Map<string, number>();
+    const aulaPorId = new Map(aulasHist.map((a: any) => [String(a.id), a]));
+    const aulaIdsHist = [...aulaPorId.keys()];
+    for (let i = 0; i < aulaIdsHist.length; i += 200) {
+      const { data: chamadas } = await admin.from("chamadas")
+        .select("aula_id,aluno_id,presente,falta_abonada")
+        .in("aula_id", aulaIdsHist.slice(i, i + 200)).in("aluno_id", alunoIds);
+      for (const c of chamadas ?? []) {
+        if (c.presente !== false || c.falta_abonada === true) continue;
+        const aula = aulaPorId.get(String(c.aula_id));
+        if (!aula) continue;
+        const chave = `${c.aluno_id}|${aula.turma_disciplina_id}`;
+        faltasPor.set(chave, (faltasPor.get(chave) ?? 0) + 1);
+      }
+    }
+    const minutosTurma = async (turma: any): Promise<number> => {
+      const minutosHora = (v: unknown) => {
+        const m = texto(v).match(/^(\d{1,2}):(\d{2})/);
+        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+      };
+      let minutosSemana = Number(turma?.carga_horaria_semanal_minutos) || 0;
+      if (!minutosSemana && Array.isArray(turma?.horarios_funcionamento)) {
+        for (const h of turma.horarios_funcionamento) {
+          const ini = minutosHora(h?.inicio); const fim = minutosHora(h?.fim);
+          if (ini === null || fim === null || fim <= ini) continue;
+          const iIni = minutosHora(h?.intervaloInicio); const iFim = minutosHora(h?.intervaloFim);
+          minutosSemana += (fim - ini) - (iIni !== null && iFim !== null && iFim > iIni ? iFim - iIni : 0);
+        }
+      }
+      if (!minutosSemana) {
+        const ini = minutosHora(turma?.hora_inicial); const fim = minutosHora(turma?.hora_final);
+        const dias = Array.isArray(turma?.dias_semana) ? turma.dias_semana.length : 0;
+        if (ini !== null && fim !== null && fim > ini && dias) minutosSemana = (fim - ini) * dias;
+      }
+      let aulasSemanais = 0;
+      if (uuid(turma?.programa_curricular_id)) {
+        const { data: comps } = await admin.from("componentes_curriculares")
+          .select("disciplina_id,disciplina_nome,carga_horaria_semanal")
+          .eq("matriz_id", turma.programa_curricular_id);
+        const por = new Map<string, number>();
+        for (const c of comps ?? []) {
+          const chave = texto(c.disciplina_id) || texto(c.disciplina_nome).toLocaleUpperCase("pt-BR");
+          por.set(chave, Math.max(por.get(chave) ?? 0, Number(c.carga_horaria_semanal) || 0));
+        }
+        aulasSemanais = [...por.values()].reduce((a, b) => a + b, 0);
+      }
+      if (minutosSemana > 0 && aulasSemanais > 0) {
+        const calc = Math.round(minutosSemana / aulasSemanais);
+        if (calc >= 20 && calc <= 120) return calc;
+      }
+      return 0;
+    };
+    const minutosPorTurma = new Map<string, number>();
+    for (const [tid, turma] of turmas) minutosPorTurma.set(tid, await minutosTurma(turma));
+    const { data: paramDivs } = divisaoIdsSet.size
+      ? await admin.from("parametro_divisoes").select("divisao_id,valor_divisao")
+        .in("divisao_id", [...divisaoIdsSet]) : { data: [] as any[] };
+    const valorDivisao = new Map<string, number>();
+    for (const pd of paramDivs ?? []) {
+      const v = Number(pd.valor_divisao) || 0;
+      if (v > (valorDivisao.get(texto(pd.divisao_id)) ?? 0)) valorDivisao.set(texto(pd.divisao_id), v);
+    }
+    const { data: configs } = await admin.from("configuracoes_rede")
+      .select("ano_letivo,media_minima,frequencia_minima");
+    const configAno = new Map<number, any>();
+    for (const c of configs ?? []) configAno.set(Number(c.ano_letivo), c);
+    const anosDetalheDe = (alunoId: string) => (mats ?? [])
+      .filter((m: any) => m.aluno_id === alunoId).map((m: any) => {
+        const turma = turmas.get(texto(m.turma_id)) ?? {};
+        const tds = tdPorTurma.get(texto(m.turma_id)) ?? [];
+        const minutos = minutosPorTurma.get(texto(m.turma_id)) ?? 0;
+        const divIds = [...new Set([
+          ...aulasHist.filter((a: any) => tds.some((t: any) => t.id === String(a.turma_disciplina_id)))
+            .map((a: any) => texto(a.divisao_id)),
+          ...[...notasPor.values()].filter((n: any) => String(n.aluno_id) === alunoId &&
+            tds.some((t: any) => t.id === String(n.turma_disciplina_id))).map((n: any) => texto(n.divisao_id)),
+        ].filter(uuid))].sort((a, b) =>
+          (Number(divisaoInfo.get(a)?.ordem) || 99) - (Number(divisaoInfo.get(b)?.ordem) || 99));
+        const periodos = divIds.map((id) => ({
+          id, nome: texto(divisaoInfo.get(id)?.nome) || "Período",
+          recuperacaoFinal: Boolean(divisaoInfo.get(id)?.recuperacao_final),
+        }));
+        const porNome = new Map<string, any>();
+        for (const td of tds) {
+          const chave = td.nome.toLocaleUpperCase("pt-BR");
+          const aulasTd = aulasHist.filter((a: any) => String(a.turma_disciplina_id) === td.id &&
+            !divisaoInfo.get(texto(a.divisao_id))?.recuperacao_final);
+          const notas = periodos.map((per) => {
+            const n = notasPor.get(`${alunoId}|${td.id}|${per.id}`);
+            return n?.nota_final === null || n?.nota_final === undefined ? null : Number(n.nota_final);
+          });
+          const regulares = notas.filter((_, i) => !periodos[i].recuperacaoFinal);
+          const soma = regulares.length && regulares.every((v) => v !== null)
+            ? regulares.reduce((a: number, b: any) => a + b, 0) : null;
+          const rec = notas.find((_, i) => periodos[i].recuperacaoFinal) ?? null;
+          const candidatos = [soma, rec].filter((v) => v !== null) as number[];
+          const linha = {
+            disciplina: td.nome, notas,
+            total: candidatos.length ? Math.round(Math.max(...candidatos) * 100) / 100 : null,
+            cargaAulas: aulasTd.length,
+            cargaMinutos: minutos && aulasTd.length ? aulasTd.length * minutos : null,
+            faltas: faltasPor.get(`${alunoId}|${td.id}`) ?? (aulasTd.length ? 0 : null),
+            faltasMinutos: minutos ? (faltasPor.get(`${alunoId}|${td.id}`) ?? 0) * minutos : null,
+            lancadas: notas.filter((v) => v !== null).length,
+          };
+          const atual = porNome.get(chave);
+          if (!atual || linha.lancadas > atual.lancadas) porNome.set(chave, linha);
+        }
+        const disciplinas = [...porNome.values()]
+          .sort((a, b) => a.disciplina.localeCompare(b.disciplina, "pt-BR"));
+        const dias = new Set(aulasHist
+          .filter((a: any) => tds.some((t: any) => t.id === String(a.turma_disciplina_id)))
+          .map((a: any) => texto(a.data).slice(0, 10)).filter(Boolean));
+        return {
+          anoLetivo: Number(m.ano_letivo) || 0,
+          tipoEnsino: texto(m.tipo_ensino) || texto(turma.tipo_ensino) || "Regular",
+          etapaAgregada: texto(m.etapa_agregada) || texto(turma.etapa_agregada) || texto(turma.nivel),
+          etapaEnsino: texto(m.etapa_ensino) || texto(m.ano_serie) || texto(m.serie) ||
+            texto(turma.ano_serie) || texto(turma.etapa_ensino_inep) || texto(turma.etapa_ensino),
+          turma: texto(turma.sigla) || texto(turma.nome), turno: texto(m.turno) || texto(turma.turno),
+          situacao: texto(m.situacao),
+          resultado: resultadoPor.get(`${alunoId}|${m.ano_letivo}`) ?? "",
+          escola: texto(escolaDaMatricula(m)?.nome), municipioUf: municipioUfDe(m),
+          observacao: observacaoPor.get(`${alunoId}|${m.ano_letivo}`) ?? "",
+          periodos: periodos.map((per) => ({ nome: per.nome, recuperacaoFinal: per.recuperacaoFinal })),
+          disciplinas, diasLetivos: dias.size,
+          totalCargaMinutos: disciplinas.some((d: any) => d.cargaMinutos)
+            ? disciplinas.reduce((s: number, d: any) => s + (d.cargaMinutos ?? 0), 0) : null,
+          totalFaltasMinutos: disciplinas.some((d: any) => d.faltasMinutos)
+            ? disciplinas.reduce((s: number, d: any) => s + (d.faltasMinutos ?? 0), 0) : null,
+        };
+      });
     // Minutos por aula para a carga horária em HH:MM: carga semanal
     // da turma (horário de funcionamento sem intervalo) dividida
     // pelas aulas semanais do Programa Curricular. Sem cadastro,
@@ -449,10 +670,14 @@ Deno.serve(async (req) => {
             turno: texto(m.turno) || texto(turma.turno),
             situacao: texto(m.situacao),
             resultado: resultadoPor.get(`${a.id}|${m.ano_letivo}`) ?? "",
-            escola: texto(escola?.nome),
-            municipioUf,
+            escola: texto(escolaDaMatricula(m)?.nome),
+            municipioUf: municipioUfDe(m),
+            tipoEnsino: texto(m.tipo_ensino) || texto(turma.tipo_ensino) || "Regular",
+            etapaAgregada: texto(m.etapa_agregada) || texto(turma.etapa_agregada) || texto(turma.nivel),
+            observacao: observacaoPor.get(`${a.id}|${m.ano_letivo}`) ?? "",
           };
         }),
+        anosDetalhe: anosDetalheDe(String(a.id)),
       })),
     });
   }
@@ -658,7 +883,7 @@ Deno.serve(async (req) => {
     if (!itens.length) return json({ erro: "Nenhum aluno informado para emitir." }, 400);
     for (const item of itens) {
       const documentoItem = texto(item?.documento) || texto(body.documento);
-      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO ||
+      const situacoesValidas = documentoItem === DOCUMENTO_BOLETIM || documentoItem === DOCUMENTO_HISTORICO || documentoItem === DOCUMENTO_HISTORICO_ESCOLAR ||
           documentoItem === DOCUMENTO_DADOS_GERAIS || documentoItem === DOCUMENTO_FREQUENCIA
         ? SITUACOES_BOLETIM
         : documentoItem === DOCUMENTO_CERTIFICADO
