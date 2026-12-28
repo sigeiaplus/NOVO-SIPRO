@@ -292,7 +292,7 @@ export async function fetchParametroAcademico(
 
   let query = client.from('parametros').select(PARAMETRO_SELECT).eq('situacao', 'Ativo').order('id');
   if (escolaId) {
-    query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+    query = query.eq('escola_id', escolaId);
   }
 
   const { data, error } = await query;

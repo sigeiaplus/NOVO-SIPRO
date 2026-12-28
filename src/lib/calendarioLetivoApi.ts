@@ -102,9 +102,7 @@ export async function fetchCalendarioLetivo(params: {
     .select('data,data_fim,tipo,descricao')
     .order('data', { ascending: true });
   if (params.escolaId) {
-    consultaCalendario = consultaCalendario.or(
-      `escola_id.eq.${params.escolaId},escola_id.is.null`
-    );
+    consultaCalendario = consultaCalendario.eq('escola_id', params.escolaId);
   }
 
   let periodoLetivoId: string | null = null;

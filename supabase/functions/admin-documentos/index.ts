@@ -29,7 +29,7 @@ const uuid = (v: unknown) =>
 
 const DOCUMENTO_UNIFICADO = "Declaração de Matrícula e Escolaridade";
 const DOCUMENTO_BOLETIM = "Boletim Escolar";
-const DOCUMENTO_HISTORICO = "Histórico Escolar";
+const DOCUMENTO_HISTORICO = "Ficha Anual do Aluno";
 const DOCUMENTO_TRANSFERENCIA = "Declaração de Transferência";
 const DOCUMENTO_DADOS_GERAIS = "Dados Gerais";
 const DOCUMENTO_CERTIFICADO = "Certificado de Conclusão / Diploma";

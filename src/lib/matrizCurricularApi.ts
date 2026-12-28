@@ -9,130 +9,29 @@ import {
   ParametroDivisaoConfig,
   ComponenteCurricular,
 } from '../types/matrizCurricular';
-import {
-  INITIAL_PERIODOS_LETIVOS,
-  INITIAL_DIVISOES,
-  INITIAL_PARAMETROS,
-  INITIAL_MATRIZES,
-} from '../data/mockMatrizCurricular';
 
 // --- FOREIGN KEY HELPERS ---
 
 export async function ensureDivisaoInSupabase(div: ParametroDivisaoConfig): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client || !div.divisaoId) return;
-  try {
-    const { data } = await client.from('divisoes').select('id').eq('id', div.divisaoId).maybeSingle();
-    if (!data) {
-      await client.from('divisoes').upsert({
-        id: div.divisaoId,
-        nome: div.divisaoNome || 'Período',
-        tipo: 'Trimestral',
-        ordem: div.ordemDivisao || 1,
-        data_inicio: div.dataInicio || null,
-        data_fim: div.dataFim || null,
-        situacao: 'Ativo',
-      });
-    }
-  } catch (e) {
-    console.warn('ensureDivisaoInSupabase warning:', e);
-  }
+  // Nunca cria período modelo: período só nasce pelo cadastro da escola.
+  void div;
 }
 
 export async function ensurePeriodoInSupabase(periodoId: string): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client || !periodoId) return;
-  try {
-    const { data } = await client.from('periodos_letivos').select('id').eq('id', periodoId).maybeSingle();
-    if (!data) {
-      const match = INITIAL_PERIODOS_LETIVOS.find((p) => p.id === periodoId);
-      await client.from('periodos_letivos').upsert({
-        id: periodoId,
-        nome: match?.nome || 'ANO LETIVO 2026',
-        ano_administrativo: match?.anoLetivo || 2026,
-        data_inicial: match?.dataInicial || '2026-02-01',
-        data_final: match?.dataFinal || '2026-12-18',
-        situacao: match?.situacao || 'Ativo',
-      });
-    }
-  } catch (e) {
-    console.warn('ensurePeriodoInSupabase warning:', e);
-  }
+  void periodoId;
 }
 
 export async function ensureParametroInSupabase(parametroId: string): Promise<void> {
-  const client = getSupabaseClient();
-  if (!client || !parametroId) return;
-  try {
-    const { data } = await client.from('parametros').select('id').eq('id', parametroId).maybeSingle();
-    if (!data) {
-      const match = INITIAL_PARAMETROS.find((p) => p.id === parametroId);
-      if (match) {
-        await saveParametro(match);
-      } else {
-        await client.from('parametros').upsert({
-          id: parametroId,
-          descricao: 'SISTEMA TRIMESTRAL DE 100 PONTOS',
-          medida: 'Nota',
-          organizacao_curso: 'Anual',
-          tipo_divisao: 'Trimestral',
-          quantidade_casas_decimais: 2,
-          situacao: 'Ativo',
-        });
-      }
-    }
-  } catch (e) {
-    console.warn('ensureParametroInSupabase warning:', e);
-  }
+  void parametroId;
 }
 
-export async function ensureMatrizInSupabase(matrizId: string): Promise<boolean> {
+export async function ensureMatrizInSupabase(matrizId: string, escolaId?: string): Promise<boolean> {
   const client = getSupabaseClient();
   if (!client || !matrizId) return false;
-  try {
-    const { data } = await client
-      .from('matrizes_curriculares')
-      .select('id')
-      .eq('id', matrizId)
-      .maybeSingle();
-
-    if (data && data.id) {
-      return true;
-    }
-
-    const m = INITIAL_MATRIZES.find((x) => x.id === matrizId);
-    if (m?.periodoLetivoId) await ensurePeriodoInSupabase(m.periodoLetivoId);
-    if (m?.parametroId) await ensureParametroInSupabase(m.parametroId);
-
-    const row = {
-      id: matrizId,
-      codigo: m?.codigo || matrizId,
-      nome: m?.nome || 'MATRIZ ENSINO FUNDAMENTAL',
-      tipo_ensino: m?.tipoEnsino || 'EDUCAÇÃO REGULAR',
-      nivel: m?.nivel || 'ENSINO FUNDAMENTAL',
-      etapa: m?.etapa || '1º AO 9º ANO',
-      curso: m?.curso || 'ENSINO FUNDAMENTAL - 9 ANOS',
-      turno: m?.turno || 'MANHÃ / TARDE',
-      especificidade: m?.especificidade || 'NÃO SE APLICA',
-      ano_administrativo: Number(m?.anoLetivo) || 2026,
-      periodo_letivo_id: m?.periodoLetivoId || null,
-      parametro_id: m?.parametroId || null,
-      situacao: m?.situacao || 'Ativo',
-      atualizado_em: new Date().toISOString(),
-    };
-
-    const { error } = await client.from('matrizes_curriculares').upsert(row);
-    if (error) {
-      console.warn('Tentando garantir programa sem FKs estritas:', error.message);
-      const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
-      const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
-      if (err2) return false;
-    }
-    return true;
-  } catch (e: any) {
-    console.warn('Erro ao garantir programa no Supabase:', e);
-    return false;
-  }
+  let query = client.from('matrizes_curriculares').select('id,escola_id').eq('id', matrizId);
+  if (escolaId) query = query.eq('escola_id', escolaId);
+  const { data } = await query.maybeSingle();
+  return Boolean(data?.id);
 }
 
 // Escopo do filtro global de Ano letivo: undefined = período escolhido
@@ -151,42 +50,12 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
   try {
     let query = client.from('periodos_letivos').select('*').order('ano_administrativo', { ascending: false });
     if (escolaId) {
-      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      query = query.eq('escola_id', escolaId);
     }
 
     const { data, error } = await query;
     if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
-    if (!data || data.length === 0) {
-      for (const p of INITIAL_PERIODOS_LETIVOS) {
-        await client.from('periodos_letivos').upsert({
-          id: p.id,
-          escola_id: p.escolaId || escolaId || null,
-          nome: p.nome,
-          ano_administrativo: p.anoLetivo,
-          data_inicial: p.dataInicial || null,
-          data_final: p.dataFinal || null,
-          situacao: p.situacao,
-        });
-      }
-      const reFetch = await client.from('periodos_letivos').select('*').order('ano_administrativo', { ascending: false });
-      if (reFetch.data) {
-        return {
-          data: reFetch.data.map((item: any) => ({
-            id: item.id,
-            escolaId: item.escola_id || undefined,
-            nome: item.nome,
-            anoLetivo: item.ano_administrativo,
-            dataInicial: item.data_inicial || '',
-            dataFinal: item.data_final || '',
-            situacao: item.situacao || 'Ativo',
-            criadoEm: item.criado_em,
-            atualizadoEm: item.atualizado_em,
-          })),
-          error: null,
-        };
-      }
-    }
 
     const mapped: PeriodoLetivo[] = (data || []).map((item: any) => ({
       id: item.id,
@@ -208,6 +77,7 @@ export async function fetchPeriodosLetivos(escolaId?: string): Promise<{ data: P
 
 export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
   const targetEscolaId = periodo.escolaId || escolaId;
+  if (!targetEscolaId) return { success: false, error: 'Escola não informada.' };
   const periodoWithEscola = { ...periodo, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
@@ -233,8 +103,10 @@ export async function savePeriodoLetivo(periodo: PeriodoLetivo, escolaId?: strin
 }
 
 export async function deletePeriodoLetivo(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: programas } = await fetchMatrizesCurriculares(undefined, null);
-  const linkedMatriz = programas.find((m) => m.periodoLetivoId === id);
+  const clientRef = getSupabaseClient();
+  const { data: linkedMatriz } = clientRef
+    ? await clientRef.from('matrizes_curriculares').select('nome').eq('periodo_letivo_id', id).limit(1).maybeSingle()
+    : { data: null } as any;
   if (linkedMatriz) {
     return {
       success: false,
@@ -263,7 +135,7 @@ export async function fetchDivisoes(escolaId?: string, periodoId?: string | null
   try {
     let query = client.from('divisoes').select('*').order('ordem', { ascending: true });
     if (escolaId) {
-      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      query = query.eq('escola_id', escolaId);
     }
     const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
     if (periodoEscopo) {
@@ -275,45 +147,6 @@ export async function fetchDivisoes(escolaId?: string, periodoId?: string | null
     const { data, error } = await query;
     if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
-    if ((!data || data.length === 0) && !periodoEscopo) {
-      for (const d of INITIAL_DIVISOES) {
-        await client.from('divisoes').upsert({
-          id: d.id,
-          escola_id: d.escolaId || escolaId || null,
-          nome: d.nome,
-          tipo: d.tipo,
-          ordem: d.ordem,
-          recuperacao_final: d.recuperacaoFinal,
-          conceito_final: d.conceitoFinal,
-          considerar_maior_nota: d.considerarMaiorNota,
-          data_inicio: d.dataInicio || null,
-          data_fim: d.dataFim || null,
-          situacao: d.situacao,
-        });
-      }
-      const reFetch = await client.from('divisoes').select('*').order('ordem', { ascending: true });
-      if (reFetch.data) {
-        return {
-          data: reFetch.data.map((item: any) => ({
-            id: item.id,
-            escolaId: item.escola_id || undefined,
-            periodoLetivoId: item.periodo_letivo_id || undefined,
-            nome: item.nome,
-            tipo: item.tipo,
-            ordem: item.ordem || 1,
-            recuperacaoFinal: !!item.recuperacao_final,
-            conceitoFinal: !!item.conceito_final,
-            considerarMaiorNota: !!item.considerar_maior_nota,
-            dataInicio: item.data_inicio || item.data_inicial || undefined,
-            dataFim: item.data_fim || item.data_final || undefined,
-            situacao: item.situacao || 'Ativo',
-            criadoEm: item.criado_em,
-            atualizadoEm: item.atualizado_em,
-          })),
-          error: null,
-        };
-      }
-    }
 
     const mapped: Divisao[] = (data || []).map((item: any) => ({
       id: item.id,
@@ -340,6 +173,7 @@ export async function fetchDivisoes(escolaId?: string, periodoId?: string | null
 
 export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
   const targetEscolaId = divisao.escolaId || escolaId;
+  if (!targetEscolaId) return { success: false, error: 'Escola não informada.' };
   const divisaoWithEscola = { ...divisao, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
@@ -371,8 +205,11 @@ export async function saveDivisao(divisao: Divisao, escolaId?: string): Promise<
 }
 
 export async function deleteDivisao(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: parametros } = await fetchParametros(undefined, null);
-  const linkedParametro = parametros.find((p) => p.divisoes.some((d) => d.divisaoId === id));
+  const clientRef = getSupabaseClient();
+  const { data: pdRef } = clientRef
+    ? await clientRef.from('parametro_divisoes').select('parametros(descricao)').eq('divisao_id', id).limit(1).maybeSingle()
+    : { data: null } as any;
+  const linkedParametro = pdRef ? { descricao: (pdRef as any).parametros?.descricao || 'Parâmetro' } : null;
   if (linkedParametro) {
     return {
       success: false,
@@ -405,7 +242,7 @@ export async function fetchParametros(escolaId?: string, periodoId?: string | nu
       .order('id', { ascending: true });
 
     if (escolaId) {
-      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      query = query.eq('escola_id', escolaId);
     }
     const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
     if (periodoEscopo) {
@@ -415,21 +252,6 @@ export async function fetchParametros(escolaId?: string, periodoId?: string | nu
     const { data: pData, error: pErr } = await query;
     if (pErr) return { data: [], error: limparMensagemTecnica(pErr.message) };
 
-    if ((!pData || pData.length === 0) && !periodoEscopo) {
-      for (const p of INITIAL_PARAMETROS) {
-        await saveParametro(p, escolaId);
-      }
-      const reFetch = await client
-        .from('parametros')
-        .select('*, parametro_divisoes(*, divisoes(*))')
-        .order('id', { ascending: true });
-      if (reFetch.data) {
-        return {
-          data: reFetch.data.map((p: any) => mapParametroRow(p)),
-          error: null,
-        };
-      }
-    }
 
     const mapped: Parametro[] = (pData || []).map((p: any) => mapParametroRow(p));
     return { data: mapped, error: null };
@@ -482,6 +304,7 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
   }
 
   const targetEscolaId = parametro.escolaId || escolaId;
+  if (!targetEscolaId) return { success: false, error: 'Escola não informada.' };
   const parametroWithEscola = { ...parametro, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
@@ -547,8 +370,10 @@ export async function saveParametro(parametro: Parametro, escolaId?: string): Pr
 }
 
 export async function deleteParametro(id: string): Promise<{ success: boolean; error: string | null }> {
-  const { data: programas } = await fetchMatrizesCurriculares(undefined, null);
-  const linkedMatriz = programas.find((m) => m.parametroId === id);
+  const clientRef = getSupabaseClient();
+  const { data: linkedMatriz } = clientRef
+    ? await clientRef.from('matrizes_curriculares').select('nome').eq('parametro_id', id).limit(1).maybeSingle()
+    : { data: null } as any;
   if (linkedMatriz) {
     return {
       success: false,
@@ -582,7 +407,7 @@ export async function fetchMatrizesCurriculares(escolaId?: string, periodoId?: s
       .order('id', { ascending: true });
 
     if (escolaId) {
-      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      query = query.eq('escola_id', escolaId);
     }
     const periodoEscopo = periodoDoEscopo(escolaId, periodoId);
     if (periodoEscopo) {
@@ -592,21 +417,6 @@ export async function fetchMatrizesCurriculares(escolaId?: string, periodoId?: s
     const { data, error } = await query;
     if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
-    if ((!data || data.length === 0) && !periodoEscopo) {
-      for (const m of INITIAL_MATRIZES) {
-        await saveMatrizCurricular(m, escolaId);
-      }
-      const reFetch = await client
-        .from('matrizes_curriculares')
-        .select('*, periodos_letivos(nome), parametros(descricao)')
-        .order('id', { ascending: true });
-      if (reFetch.data) {
-        return {
-          data: reFetch.data.map((m: any) => mapMatrizRow(m)),
-          error: null,
-        };
-      }
-    }
 
     const mapped: MatrizCurricular[] = (data || []).map((m: any) => mapMatrizRow(m));
     return { data: mapped, error: null };
@@ -640,6 +450,7 @@ function mapMatrizRow(m: any): MatrizCurricular {
 
 export async function saveMatrizCurricular(programa: MatrizCurricular, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
   const targetEscolaId = programa.escolaId || escolaId;
+  if (!targetEscolaId) return { success: false, error: 'Escola não informada.' };
   const matrizWithEscola = { ...programa, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
@@ -671,11 +482,7 @@ export async function saveMatrizCurricular(programa: MatrizCurricular, escolaId?
       atualizado_em: new Date().toISOString(),
     };
     const { error } = await client.from('matrizes_curriculares').upsert(row);
-    if (error) {
-      const rowClean = { ...row, periodo_letivo_id: null, parametro_id: null };
-      const { error: err2 } = await client.from('matrizes_curriculares').upsert(rowClean);
-      if (err2) return { success: false, error: limparMensagemTecnica(err2.message) };
-    }
+    if (error) return { success: false, error: limparMensagemTecnica(error.message) };
     return { success: true, error: null };
   } catch (e: any) {
     return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar programa curricular.') };
@@ -814,7 +621,7 @@ export const DEFAULT_BNCC_DISCIPLINAS = [
 export async function fetchComponentesCurriculares(
   matrizId?: string,
   escolaId?: string,
-  autoGerarPadrao: boolean = true
+  autoGerarPadrao: boolean = false
 ): Promise<{ data: ComponenteCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
@@ -825,7 +632,7 @@ export async function fetchComponentesCurriculares(
       query = query.eq('matriz_id', matrizId);
     }
     if (escolaId) {
-      query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+      query = query.eq('escola_id', escolaId);
     }
 
     const { data, error } = await query;
@@ -847,7 +654,7 @@ export async function fetchComponentesCurriculares(
     // disciplina não aparece nem é enviado duas vezes.
     const vistos = new Set<string>();
     const semRepetir = mapped.filter((c) => {
-      const chave = `${c.matrizId}|${c.disciplinaId || c.disciplinaNome.trim().toLocaleUpperCase('pt-BR')}`;
+      const chave = `${c.matrizId}|${normalizarNome(c.disciplinaNome)}`;
       if (vistos.has(chave)) return false;
       vistos.add(chave);
       return true;
@@ -883,20 +690,23 @@ function mapComponenteRow(c: any): ComponenteCurricular {
 
 export async function saveComponenteCurricular(componente: ComponenteCurricular, escolaId?: string): Promise<{ success: boolean; error: string | null }> {
   const targetEscolaId = componente.escolaId || escolaId;
+  if (!targetEscolaId) return { success: false, error: 'Escola não informada.' };
   const compWithEscola = { ...componente, escolaId: targetEscolaId };
 
   const client = getSupabaseClient();
   if (!client) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
 
   try {
-    await ensureMatrizInSupabase(compWithEscola.matrizId);
+    if (!(await ensureMatrizInSupabase(compWithEscola.matrizId, targetEscolaId))) {
+      return { success: false, error: 'Programa Curricular não encontrado nesta escola.' };
+    }
 
     // Vínculo real com `disciplinas`. Só é gravado quando a correspondência é
     // segura (nome exato e, se houver mais de um, nível compatível com a etapa).
-    const disciplinaId =
-      compWithEscola.disciplinaId ||
-      (await resolverDisciplinaDoComponente(compWithEscola.disciplinaNome, compWithEscola.matrizId)) ||
-      null;
+    // Componente criado grava em `disciplinas` com o NOME cadastrado:
+    // nome já existente reaproveita, nome novo cadastra uma vez só.
+    const disciplinaId = await garantirDisciplinaPorNome(compWithEscola.disciplinaNome, compWithEscola.matrizId);
+    if (!disciplinaId) return { success: false, error: 'Não foi possível cadastrar a disciplina pelo nome.' };
 
     // Já existe esse componente no programa? Atualiza o existente em
     // vez de cadastrar repetido (trava única no banco também).
@@ -1011,10 +821,12 @@ export async function fetchDisciplinasCatalogo(): Promise<{ data: DisciplinaCata
   const { data, error } = await client.from('disciplinas').select('id,nome,nivel').order('nome', { ascending: true });
   if (error) return { data: [], error: limparMensagemTecnica(error.message) };
 
-  return {
-    data: (data ?? []).map((d: any) => ({ id: String(d.id), nome: d.nome ?? '', nivel: d.nivel ?? null })),
-    error: null,
-  };
+  const porNome = new Map<string, DisciplinaCatalogo>();
+  for (const d of data ?? []) {
+    const chave = normalizarNome(d.nome);
+    if (chave && !porNome.has(chave)) porNome.set(chave, { id: String(d.id), nome: d.nome ?? '', nivel: d.nivel ?? null });
+  }
+  return { data: [...porNome.values()], error: null };
 }
 
 /**
@@ -1045,9 +857,26 @@ export async function resolverDisciplinaDoComponente(
   if (candidatas.length === 1) return String(candidatas[0].id);
 
   const nivel = nivelDaEtapa(matrizRes?.data?.etapa) || matrizRes?.data?.nivel || null;
-  if (!nivel) return null;
-  const compativeis = candidatas.filter((d) => normalizarNome(d.nivel) === normalizarNome(nivel));
-  return compativeis.length === 1 ? String(compativeis[0].id) : null;
+  const compativeis = nivel ? candidatas.filter((d) => normalizarNome(d.nivel) === normalizarNome(nivel)) : [];
+  return String((compativeis[0] || candidatas[0]).id);
+}
+
+/** Garante a disciplina pelo NOME cadastrado, criando uma única vez. */
+export async function garantirDisciplinaPorNome(nome: string, matrizId?: string): Promise<string | null> {
+  const existente = await resolverDisciplinaDoComponente(nome, matrizId);
+  if (existente) return existente;
+  const client = getSupabaseClient();
+  const limpo = (nome || '').trim().replace(/\s+/g, ' ');
+  if (!client || !limpo) return null;
+  const { data: matriz } = matrizId
+    ? await client.from('matrizes_curriculares').select('nivel,etapa').eq('id', matrizId).maybeSingle()
+    : { data: null } as any;
+  const nivel = nivelDaEtapa(matriz?.etapa) || matriz?.nivel || 'Geral';
+  const { data: todas } = await client.from('disciplinas').select('ordem').order('ordem', { ascending: false }).limit(1);
+  const ordem = (Number(todas?.[0]?.ordem) || 0) + 1;
+  const { data, error } = await client.from('disciplinas').insert({ nome: limpo, nivel, ordem }).select('id').single();
+  if (!error && data?.id) return String(data.id);
+  return resolverDisciplinaDoComponente(nome, matrizId);
 }
 
 export interface DiagnosticoVinculosDisciplinas {
@@ -1068,7 +897,7 @@ export async function diagnosticarVinculosDisciplinas(
 
   try {
     const [compRes, discRes, turmasRes] = await Promise.all([
-      client.from('componentes_curriculares').select('*').or(`escola_id.eq.${escolaId},escola_id.is.null`),
+      client.from('componentes_curriculares').select('*').eq('escola_id', escolaId),
       client.from('disciplinas').select('id,nome,nivel'),
       client.from('turmas').select('id').eq('escola_id', escolaId),
     ]);

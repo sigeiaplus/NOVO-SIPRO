@@ -179,7 +179,7 @@ const PreviaBlocos: React.FC<{ blocos: BlocoDocumento[] }> = ({ blocos }) => (
   <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
     <div className="h-2 bg-[#0C326F]" />
     <div className="h-1 bg-[#12A437]" />
-    <div className="px-6 py-8 font-serif text-slate-900 sm:px-14 sm:py-12">
+    <div className="px-6 py-8 text-[12pt] text-slate-900 sm:px-14 sm:py-12" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
       {blocos.map((bloco, indice) => {
         if (bloco.tipo === 'cabecalho-nome') {
           return <p key={indice} className="text-center text-lg font-bold leading-snug">{bloco.texto}</p>;
@@ -482,7 +482,7 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
 );
 
 
-/** Prévia do Histórico A4 paisagem, frente SEDU-ES: caixas de
+/** Prévia da Ficha Anual A4 paisagem, frente SEDU-ES: caixas de
  * identificação, detalhamento por área/ano, trajetória e assinaturas. */
 const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
   const anos = anosDoHistorico(dados);
@@ -504,7 +504,7 @@ const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
       <div className="px-4 py-6 text-slate-900 sm:px-8">
         <p className="text-center text-base font-black">{dados.escola.nome}</p>
         <h3 className="my-3 text-center text-xl font-black tracking-wide">
-          HISTÓRICO ESCOLAR{dados.etapaAgregada ? ` - ${dados.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}
+          FICHA ANUAL DO ALUNO{dados.etapaAgregada ? ` - ${dados.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}
         </h3>
         <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
           <tbody>
@@ -1096,9 +1096,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       const lista = comCodigo(historicosComCodigo, DOCUMENTO_HISTORICO);
       arquivos.push({
         titulo: DOCUMENTO_HISTORICO,
-        nomePdf: `historico-escolar-${sufixo}.pdf`,
+        nomePdf: `ficha-anual-aluno-${sufixo}.pdf`,
         pdf: gerarPdfHistoricos(lista),
-        nomeDocx: `historico-escolar-${sufixo}.docx`,
+        nomeDocx: `ficha-anual-aluno-${sufixo}.docx`,
         docx: gerarDocxHistoricos(lista),
       });
     }
@@ -1230,7 +1230,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     if (historicosComCodigo.length > 0) {
       window.setTimeout(() => baixar(
         formato === 'pdf' ? gerarPdfHistoricos(historicosComCodigo) : gerarDocxHistoricos(historicosComCodigo),
-        `historico-escolar-${sufixo}.${formato}`,
+        `ficha-anual-aluno-${sufixo}.${formato}`,
       ), declaracoes.length + boletinsComCodigo.length > 0 ? 1200 : 0);
     }
     if (transferencias.length > 0) {

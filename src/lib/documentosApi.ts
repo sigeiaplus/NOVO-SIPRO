@@ -1287,7 +1287,7 @@ export function gerarDocxBoletins(boletins: BoletimDados[]): Blob {
     + `<w:jc w:val="${opcoes.alinhamento ?? 'center'}"/>`
     + `<w:spacing w:after="${opcoes.depois ?? 60}" w:line="300" w:lineRule="auto"/>`
     + '</w:pPr><w:r><w:rPr>'
-    + '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>'
+    + '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'
     + (opcoes.negrito ? '<w:b/>' : '')
     + (opcoes.cor ? `<w:color w:val="${opcoes.cor}"/>` : '')
     + `<w:sz w:val="${opcoes.tamanho * 2}"/>`
@@ -1463,7 +1463,10 @@ export function gerarDocxBoletins(boletins: BoletimDados[]): Blob {
 }
 
 // ------------------------------------------------------------------
-// Histórico Escolar (modelo Guia SEDU-ES, Anexo I, adaptado):
+// Fontes: históricos/declarações/atas Arial/Times 12, tabelas/rodapé 10/11;
+// digitais Calibri/Aptos/Liberation Sans/Roboto; certificado serifada
+// clássica Times/Garamond, caligrafia só em nomes/títulos.
+// Ficha Anual (modelo Guia SEDU-ES, Anexo I, adaptado):
 // dados da escola, do estudante (Filiação 1/2), do curso
 // (tipo de ensino/etapa agregada/etapa de ensino), detalhamento
 // por componente com pontos/faltas/resultado do ano, trajetória
@@ -1472,7 +1475,7 @@ export function gerarDocxBoletins(boletins: BoletimDados[]): Blob {
 // registro. Ano sem nota oficial sai INC, nunca zero inventado.
 // ------------------------------------------------------------------
 
-export const DOCUMENTO_HISTORICO = 'Histórico Escolar';
+export const DOCUMENTO_HISTORICO = 'Ficha Anual do Aluno';
 
 export interface TrajetoriaHistorico {
   etapaEnsino: string;
@@ -1847,7 +1850,7 @@ export function gerarPdfHistoricos(historicos: HistoricoDados[]): Blob {
     faixaPdf(comandos, LARGURA, ALTURA);
     let y = ALTURA - 30;
     textoPdf(comandos, h.escola.nome, MARGEM, y, 13, true, 'centro', util); y -= 15;
-    textoPdf(comandos, `HISTÓRICO ESCOLAR${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
+    textoPdf(comandos, `FICHA ANUAL DO ALUNO${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
       MARGEM, y, 15, true, 'centro', util); y -= 10;
     const largId = [util * 0.16, util * 0.34, util * 0.16, util * 0.34];
     y = tabelaPdf(comandos, MARGEM, y, largId, [
@@ -1923,7 +1926,7 @@ export function gerarPdfHistoricos(historicos: HistoricoDados[]): Blob {
 function paragrafoDocx(t: string, tam = 10, neg = false, centro = false, cor = ''): string {
   return '<w:p><w:pPr>' + `<w:jc w:val="${centro ? 'center' : 'left'}"/>`
     + '<w:spacing w:after="40" w:line="280" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'
-    + '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>' + (neg ? '<w:b/>' : '')
+    + '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>' + (neg ? '<w:b/>' : '')
     + (cor ? `<w:color w:val="${cor}"/>` : '')
     + `<w:sz w:val="${Math.round(tam * 2)}"/></w:rPr><w:t xml:space="preserve">${escaparXml(t)}</w:t></w:r></w:p>`;
 }
@@ -1976,7 +1979,7 @@ export function gerarDocxHistoricos(historicos: HistoricoDados[]): Blob {
     const anos = anosDoHistorico(h);
     corpo.push(paragrafoDocx(h.escola.nome, 13, true, true));
     corpo.push(paragrafoDocx(
-      `HISTÓRICO ESCOLAR${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
+      `FICHA ANUAL DO ALUNO${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
       15, true, true));
     corpo.push(tabelaDocx([
       [rot('Unidade Escolar'), cel(ni(h.escola.nome), { span: 3 })],

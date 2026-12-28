@@ -475,7 +475,7 @@ export async function fetchDivisoesParaCorrecao(
   let consulta = client
     .from('divisoes')
     .select('id,escola_id,periodo_letivo_id,nome,tipo,ordem,data_inicio,data_fim,situacao,recuperacao_final,conceito_final,considerar_maior_nota')
-    .or(`escola_id.eq.${escolaId},escola_id.is.null`);
+    .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
   const { data, error } = await consulta.order('ordem', { ascending: true });
@@ -986,7 +986,7 @@ export async function fetchCalendarioEscolar(
     .select('data,data_fim,tipo,descricao')
     .order('data', { ascending: true });
 
-  if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+  if (escolaId) query = query.eq('escola_id', escolaId);
 
   const { data, error } = await query;
   if (error) return { data: [], error: 'Erro ao consultar calendário escolar. Tente novamente.' };
@@ -1036,7 +1036,7 @@ export async function fetchPeriodoLetivoDaTurma(
     .select('id,nome,data_inicial,data_final,situacao')
     .order('ano_administrativo', { ascending: false })
     .limit(20);
-  if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+  if (escolaId) query = query.eq('escola_id', escolaId);
 
   const { data, error } = await query;
   if (error) return { data: null, error: limparMensagemTecnica(error.message) };
@@ -1386,7 +1386,7 @@ export async function fetchProfessoresDaEscola(
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
   let query = client.from('professores').select('id,nome,disciplina,escola_id').order('nome', { ascending: true });
-  if (escolaId) query = query.or(`escola_id.eq.${escolaId},escola_id.is.null`);
+  if (escolaId) query = query.eq('escola_id', escolaId);
 
   const { data, error } = await query;
   if (error) return { data: [], error: 'Erro ao consultar professores. Tente novamente.' };
