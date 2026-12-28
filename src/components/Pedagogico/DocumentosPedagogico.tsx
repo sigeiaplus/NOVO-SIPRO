@@ -11,7 +11,8 @@ import {
   DOCUMENTO_BOLETIM, DOCUMENTO_CERTIFICADO, DOCUMENTO_DADOS_GERAIS, DOCUMENTO_FREQUENCIA, DOCUMENTO_HISTORICO, DOCUMENTO_HISTORICO_ESCOLAR, DOCUMENTO_TRANSFERENCIA,
   DOCUMENTO_UNIFICADO,
   ROTULO_SITUACAO_TRANSFERENCIA, agruparLinhasHistorico, anosDoHistorico, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
-  fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos,
+  consultarEscolaInep, fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos, lancarAnoHistorico,
+  TEXTO_FALTA_ANOS_ANTERIORES_MESMA, TEXTO_FALTA_ANOS_ANTERIORES_OUTRAS,
   fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
   formatarCargaHorariaHHMM, formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
   gerarDocxCertificados, gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxFrequencias, gerarDocxHistoricoEscolar, gerarDocxHistoricos, gerarDocxTransferencias,
@@ -649,7 +650,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
     : v.toFixed(2).replace('.', ',').replace(/,00$/, ''));
   return (
     <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-      <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+      
       <div className="px-4 py-6 text-slate-900 sm:px-8" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
         <p className="text-center text-base font-black">{dados.escola.nome}</p>
         <h3 className="my-3 text-center text-xl font-black tracking-wide">
@@ -672,12 +673,12 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
             <tr><CelulaRotulo>Nascimento</CelulaRotulo><CelulaValor>{dados.alunoNascimento || 'Não informado'}</CelulaValor>
               <CelulaRotulo>Naturalidade</CelulaRotulo><CelulaValor>{dados.naturalidade || 'Não informado'}</CelulaValor></tr>
             <tr><CelulaRotulo>Nacionalidade</CelulaRotulo><CelulaValor>{dados.nacionalidade || 'Não informado'}</CelulaValor>
-              <CelulaRotulo>ID matrícula</CelulaRotulo><CelulaValor>{dados.idMatricula || 'Não informado'}</CelulaValor></tr>
+              <CelulaRotulo>CPF</CelulaRotulo><CelulaValor>{dados.cpf || 'Não informado'}</CelulaValor></tr>
           </tbody></table></div>
         {dados.anosDetalhe.map((ano) => (
           <div key={`${ano.anoLetivo}-${ano.turma}`} className="mt-6">
             <h4 className="mb-2 text-sm font-black">
-              {ano.etapaEnsino || 'Etapa'} - Ano letivo de {ano.anoLetivo}
+              {ano.etapaEnsino || 'Etapa'}{ano.anoLetivo ? ` - Ano ${ano.anoAdministrativo ? 'administrativo' : 'letivo'} de ${ano.anoLetivo}` : ''}
               {ano.turma ? ` · Turma ${ano.turma}` : ''}{ano.turno ? ` · ${ano.turno}` : ''}
             </h4>
             <div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-[13px]">
@@ -687,7 +688,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
                 <tr><CelulaRotulo>Tipo de ensino</CelulaRotulo><CelulaValor>{ano.tipoEnsino || 'Não informado'}</CelulaValor>
                   <CelulaRotulo>Etapa agregada</CelulaRotulo><CelulaValor>{ano.etapaAgregada || 'Não informado'}</CelulaValor></tr>
                 <tr><CelulaRotulo>Etapa de ensino</CelulaRotulo><CelulaValor>{ano.etapaEnsino || 'Não informado'}</CelulaValor>
-                  <CelulaRotulo>Ano letivo</CelulaRotulo><CelulaValor>{ano.anoLetivo}</CelulaValor></tr>
+                  <CelulaRotulo>{ano.anoAdministrativo ? 'Ano administrativo' : 'Ano letivo'}</CelulaRotulo><CelulaValor>{ano.anoLetivo || '—'}</CelulaValor></tr>
                 <tr><CelulaRotulo>Mínimo para promoção</CelulaRotulo>
                   <CelulaValor>{ano.minimoPromocao === null ? 'Não informado'
                     : `${fmt(ano.minimoPromocao)} pontos · frequência mínima de ${ano.frequenciaMinima}%`}</CelulaValor>
@@ -705,7 +706,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
                   <CabecalhoTabela>APROVEITAMENTO</CabecalhoTabela>
                   {ano.disciplinas.map((d) => (
                     <th key={d.disciplina}
-                      className="border border-slate-400 bg-[#0C326F] px-1 py-2 text-center text-[11px] font-black text-white">
+                      className="border border-slate-400 bg-white px-1 py-2 text-center text-[11px] font-black text-slate-900">
                       <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
                         {d.disciplina.toLocaleUpperCase('pt-BR')}
                       </span>
@@ -753,7 +754,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
               </table>
             </div>
             {!ano.disciplinas.length && (
-              <p className="mt-2 text-[13px] font-semibold">Sem notas consolidadas neste ano no sistema.</p>
+              <p className="mt-2 text-[13px] font-semibold">{ano.observacao || 'FALTA DE DADOS REFERENTE A ANOS ANTERIORES.'}</p>
             )}
             <p className="mt-2 text-[13px]"><strong>OBS.:</strong> {ano.observacao || '—'}</p>
           </div>
@@ -762,7 +763,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
           <p className="mt-4 text-[13px] font-semibold">Sem matrícula registrada nesta escola.</p>
         )}
         <p className="mt-4 text-xs font-semibold text-slate-700">
-          Observações: AP = Aprovado · RP = Reprovado · INC = período sem nota oficial.
+          Observações: AP = Aprovado · RP = Reprovado.
           Faltas em horas (HH:MM) e, entre parênteses, a quantidade de faltas.
         </p>
         {dados.observacoes.map((o) => (
@@ -780,7 +781,7 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
             <p>Assinatura do(a) Diretor(a) - Nº REG ou AUT{dados.diretorRegistro ? `: ${dados.diretorRegistro}` : ''}</p></div>
         </div>
         <p className="mt-8 break-words text-center text-xs font-semibold text-slate-500">
-          {dados.codigoVerificacao ? `Autenticidade: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Autenticidade: código gerado ao emitir o documento.'}
+          {dados.codigoVerificacao ? `Código de verificação: ${dados.codigoVerificacao} | ${dados.urlValidacao}` : 'Código de verificação gerado na emissão.'}
         </p>
       </div>
     </div>
@@ -815,6 +816,19 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [carregandoHistoricos, setCarregandoHistoricos] = useState(false);
   const [erroHistoricos, setErroHistoricos] = useState('');
   const [secretario, setSecretario] = useState<DiretorDocumento>({ nome: '', registro: '', gestores: 0 });
+  const [ignorarPendenciaHistorico, setIgnorarPendenciaHistorico] = useState(false);
+  const [origemAnosAnteriores, setOrigemAnosAnteriores] = useState<'outras' | 'mesma'>('outras');
+  const [lancamento, setLancamento] = useState({
+    alunoId: '', etapaEnsino: '', anoAdministrativo: '', tipoEnsino: 'Regular',
+    etapaAgregada: 'Ensino Fundamental', turno: '', escolaNome: '', codigoInep: '',
+    municipio: '', uf: '', organizacao: 'Trimestral', quantidadePeriodos: '3',
+    valoresPeriodos: '30, 30, 40', minimoPromocao: '60', frequenciaMinima: '75',
+    totalAulas: '', aulasPorDia: '', situacaoFinal: 'Aprovado', observacao: '',
+    disciplinas: '',
+  });
+  const [salvandoLancamento, setSalvandoLancamento] = useState(false);
+  const [avisoInep, setAvisoInep] = useState('');
+  const [catalogoInepUrl, setCatalogoInepUrl] = useState('');
   const [frequencias, setFrequencias] = useState<FrequenciaDados[]>([]);
   const [carregandoFrequencias, setCarregandoFrequencias] = useState(false);
   const [erroFrequencias, setErroFrequencias] = useState('');
@@ -1020,6 +1034,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
         if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
       }
+      if (querHistoricoEscolar && !ignorarPendenciaHistorico) {
+        for (const h of historicos) {
+          for (const ano of h.anosDetalhe.filter((a) => a.pendente)) {
+            lista.push(`${ano.etapaEnsino} de ${h.alunoNome} sem dados no Histórico Escolar`);
+          }
+        }
+      }
     }
     if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado || querFrequencia) && diretor.gestores === 0) {
       lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
@@ -1082,7 +1103,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       }
     }
     return lista;
-  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querHistoricoEscolar, querDadosHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos.length]);
+  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querHistoricoEscolar, querDadosHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos, ignorarPendenciaHistorico]);
 
   // Boletim carrega notas/frequência oficiais ao entrar na tela 3.
   useEffect(() => {
@@ -1200,8 +1221,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     escola: escola ?? h.escola,
     diretorNome: diretor.nome, diretorRegistro: diretor.registro,
     secretarioNome: secretario.nome, secretarioRegistro: secretario.registro,
+    anosDetalhe: h.anosDetalhe.map((ano) => ano.pendente && ignorarPendenciaHistorico ? {
+      ...ano, situacao: '', resultado: '',
+      observacao: origemAnosAnteriores === 'mesma'
+        ? TEXTO_FALTA_ANOS_ANTERIORES_MESMA : TEXTO_FALTA_ANOS_ANTERIORES_OUTRAS,
+    } : ano),
     codigoVerificacao: codigos[`${DOCUMENTO_HISTORICO_ESCOLAR}|${h.alunoId}`] ?? '',
-  })), [historicos, codigos, escola, diretor, secretario, querHistoricoEscolar]);
+  })), [historicos, codigos, escola, diretor, secretario, querHistoricoEscolar,
+    ignorarPendenciaHistorico, origemAnosAnteriores]);
 
   const boletinsComCodigo = useMemo(() => boletins.map((boletim) => ({
     ...boletim,
@@ -1221,6 +1248,83 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     && dadosGeraisComCodigo.every((d) => Boolean(d.codigoVerificacao))
     && certificados.every((c) => Boolean(c.codigoVerificacao))
     && frequenciasComCodigo.every((f) => Boolean(f.codigoVerificacao));
+
+
+  const pendenciasHistorico = historicos.flatMap((h) =>
+    h.anosDetalhe.filter((a) => a.pendente).map((ano) => ({ aluno: h, ano })));
+  const mudarLancamento = (campo: string, valor: string) =>
+    setLancamento((atual) => ({ ...atual, [campo]: valor }));
+  const consultarInepLancamento = async () => {
+    setAvisoInep(''); setCatalogoInepUrl('');
+    const { data, error } = await consultarEscolaInep(activeSchool.id, lancamento.codigoInep);
+    if (error || !data) { setAvisoInep(error || 'Erro ao consultar o código INEP.'); return; }
+    setCatalogoInepUrl(data.catalogoUrl);
+    if (data.encontrada && data.escola) {
+      setLancamento((atual) => ({
+        ...atual, escolaNome: data.escola!.nome,
+        municipio: data.escola!.municipio, uf: data.escola!.uf,
+      }));
+      setAvisoInep('Escola encontrada no cadastro.');
+    } else {
+      setAvisoInep(data.aviso || 'Escola não cadastrada. Confira no Catálogo de Escolas do INEP.');
+    }
+  };
+  const salvarLancamentoHistorico = async () => {
+    const alunoId = lancamento.alunoId || pendenciasHistorico[0]?.aluno.alunoId || '';
+    const etapaEnsino = lancamento.etapaEnsino || pendenciasHistorico[0]?.ano.etapaEnsino || '';
+    const quantidade = Math.max(1, Number(lancamento.quantidadePeriodos) || 0);
+    const valores = lancamento.valoresPeriodos.split(/[,;]/)
+      .map((v) => Number(v.trim().replace(',', '.')) || 0).filter((v) => v > 0);
+    const disciplinas = lancamento.disciplinas.split('\n').map((linha) => {
+      const partes = linha.split(';').map((x) => x.trim());
+      if (!partes[0]) return null;
+      const notas = partes.slice(1, 1 + quantidade)
+        .map((v) => v === '' || v === '-' ? null : Number(v.replace(',', '.')));
+      const faltasTexto = partes[1 + quantidade] ?? '';
+      const cargaTexto = partes[2 + quantidade] ?? '';
+      const mCarga = cargaTexto.match(/^(\d+):(\d{2})$/);
+      return {
+        disciplina: partes[0], notas,
+        faltas: faltasTexto === '' || faltasTexto === '-' ? null : Number(faltasTexto),
+        cargaMinutos: mCarga ? Number(mCarga[1]) * 60 + Number(mCarga[2]) : null,
+        cargaAulas: 0,
+      };
+    }).filter(Boolean) as Array<{
+      disciplina: string; notas: Array<number | null>; faltas: number | null;
+      cargaMinutos: number | null; cargaAulas: number;
+    }>;
+    if (!alunoId || !etapaEnsino || valores.length !== quantidade || !disciplinas.length) {
+      onShowToast?.('Complete aluno, etapa, valores dos períodos e componentes.', 'erro');
+      return;
+    }
+    setSalvandoLancamento(true);
+    const { error } = await lancarAnoHistorico(activeSchool.id, {
+      alunoId, etapaEnsino,
+      anoAdministrativo: Number(lancamento.anoAdministrativo) || 0,
+      organizacao: lancamento.organizacao, quantidadePeriodos: quantidade,
+      valoresPeriodos: valores, tipoEnsino: lancamento.tipoEnsino,
+      etapaAgregada: lancamento.etapaAgregada, turno: lancamento.turno,
+      escolaNome: lancamento.escolaNome, codigoInep: lancamento.codigoInep,
+      municipio: lancamento.municipio, uf: lancamento.uf,
+      minimoPromocao: Number(lancamento.minimoPromocao) || null,
+      frequenciaMinima: Number(lancamento.frequenciaMinima) || 75,
+      totalAulas: Number(lancamento.totalAulas) || 0,
+      aulasPorDia: Number(lancamento.aulasPorDia.replace(',', '.')) || 0,
+      situacaoFinal: lancamento.situacaoFinal, observacao: lancamento.observacao,
+      disciplinas,
+    });
+    setSalvandoLancamento(false);
+    if (error) { onShowToast?.(error, 'erro'); return; }
+    onShowToast?.('Ano lançado no Histórico Escolar.', 'sucesso');
+    if (escola && turma && anoLetivo) {
+      const { data, error: erroRecarregar, secretario: sec } = await fetchHistoricos({
+        escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+        anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
+      });
+      setSecretario(sec);
+      if (!erroRecarregar) setHistoricos(data);
+    }
+  };
 
   // Arquivos de cada tipo emitido, já com o código de autenticidade,
   // para o visualizador em nova aba e para baixar PDF/DOCX.
@@ -1827,6 +1931,242 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                   </select>
                 </label>
               </div>
+            </section>
+          )}
+
+
+          {querHistoricoEscolar && pendenciasHistorico.length > 0 && (
+            <section className={cartao}>
+              <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900">
+                <History className="h-4 w-4 text-[#0C326F]" />
+                Anos anteriores do Histórico Escolar
+              </h2>
+              <p className="mb-3 text-xs font-semibold text-slate-500">
+                Pendências: {pendenciasHistorico.map(({ aluno, ano }) =>
+                  `${ano.etapaEnsino} de ${aluno.alunoNome}`).join('; ')}.
+                Lance avaliações e frequência do ano ou ignore a pendência
+                e emita os anos anteriores em branco.
+              </p>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                <input type="checkbox" className="h-4 w-4 accent-[#12A437]"
+                  checked={ignorarPendenciaHistorico}
+                  onChange={(e) => setIgnorarPendenciaHistorico(e.target.checked)} />
+                Ignorar pendência e emitir em branco
+              </label>
+              {ignorarPendenciaHistorico && (
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                    <input type="radio" name="origem-anos-anteriores" className="h-4 w-4 accent-[#12A437]"
+                      checked={origemAnosAnteriores === 'outras'}
+                      onChange={() => setOrigemAnosAnteriores('outras')} />
+                    Escolas anteriores
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
+                    <input type="radio" name="origem-anos-anteriores" className="h-4 w-4 accent-[#12A437]"
+                      checked={origemAnosAnteriores === 'mesma'}
+                      onChange={() => setOrigemAnosAnteriores('mesma')} />
+                    Mesma escola
+                  </label>
+                  <p className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                    {origemAnosAnteriores === 'mesma'
+                      ? TEXTO_FALTA_ANOS_ANTERIORES_MESMA
+                      : TEXTO_FALTA_ANOS_ANTERIORES_OUTRAS}
+                  </p>
+                </div>
+              )}
+              {!ignorarPendenciaHistorico && (
+                <div className="mt-4 space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Aluno e etapa pendente
+                      <select className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={`${lancamento.alunoId}|${lancamento.etapaEnsino}`}
+                        onChange={(e) => {
+                          const [alunoId, etapaEnsino] = e.target.value.split('|');
+                          const item = pendenciasHistorico.find((x) =>
+                            x.aluno.alunoId === alunoId && x.ano.etapaEnsino === etapaEnsino);
+                          setLancamento((atual) => ({
+                            ...atual, alunoId, etapaEnsino,
+                            etapaAgregada: item?.ano.etapaAgregada || atual.etapaAgregada,
+                            tipoEnsino: item?.ano.tipoEnsino || atual.tipoEnsino,
+                          }));
+                        }}>
+                        <option value="|">Selecione</option>
+                        {pendenciasHistorico.map(({ aluno, ano }) => (
+                          <option key={`${aluno.alunoId}|${ano.etapaEnsino}`}
+                            value={`${aluno.alunoId}|${ano.etapaEnsino}`}>
+                            {aluno.alunoNome} - {ano.etapaEnsino}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Ano administrativo
+                      <input type="number" inputMode="numeric" placeholder="Ex.: 2022"
+                        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.anoAdministrativo}
+                        onChange={(e) => mudarLancamento('anoAdministrativo', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Tipo de ensino
+                      <input type="text" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.tipoEnsino}
+                        onChange={(e) => mudarLancamento('tipoEnsino', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Etapa agregada
+                      <select className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.etapaAgregada}
+                        onChange={(e) => mudarLancamento('etapaAgregada', e.target.value)}>
+                        <option>Educação Infantil</option>
+                        <option>Ensino Fundamental</option>
+                        <option>Ensino Médio</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Etapa de ensino
+                      <input type="text" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.etapaEnsino}
+                        onChange={(e) => mudarLancamento('etapaEnsino', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Turno
+                      <select className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.turno}
+                        onChange={(e) => mudarLancamento('turno', e.target.value)}>
+                        <option value="">Selecione</option><option>Manhã</option>
+                        <option>Tarde</option><option>Noite</option><option>Integral</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Código INEP da escola
+                      <span className="flex gap-2">
+                        <input type="text" inputMode="numeric" maxLength={8} placeholder="8 dígitos"
+                          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                          value={lancamento.codigoInep}
+                          onChange={(e) => mudarLancamento('codigoInep', e.target.value.replace(/\D/g, ''))} />
+                        <button type="button" className={botaoSecundario}
+                          onClick={() => void consultarInepLancamento()}>Consultar</button>
+                      </span>
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Escola
+                      <input type="text" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.escolaNome}
+                        onChange={(e) => mudarLancamento('escolaNome', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Município
+                      <input type="text" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.municipio}
+                        onChange={(e) => mudarLancamento('municipio', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      UF
+                      <input type="text" maxLength={2} className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.uf}
+                        onChange={(e) => mudarLancamento('uf', e.target.value.toLocaleUpperCase('pt-BR'))} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Organização
+                      <select className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.organizacao}
+                        onChange={(e) => {
+                          const organizacao = e.target.value;
+                          const padrao = organizacao === 'Bimestral'
+                            ? { quantidadePeriodos: '4', valoresPeriodos: '25, 25, 25, 25' }
+                            : organizacao === 'Semestral'
+                            ? { quantidadePeriodos: '2', valoresPeriodos: '50, 50' }
+                            : organizacao === 'Anual'
+                            ? { quantidadePeriodos: '1', valoresPeriodos: '100' }
+                            : { quantidadePeriodos: '3', valoresPeriodos: '30, 30, 40' };
+                          setLancamento((atual) => ({ ...atual, organizacao, ...padrao }));
+                        }}>
+                        <option>Bimestral</option><option>Trimestral</option>
+                        <option>Semestral</option><option>Anual</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Quantidade de períodos
+                      <input type="number" min={1} max={12}
+                        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.quantidadePeriodos}
+                        onChange={(e) => mudarLancamento('quantidadePeriodos', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Valor de cada período
+                      <input type="text" placeholder="Ex.: 30, 30, 40"
+                        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.valoresPeriodos}
+                        onChange={(e) => mudarLancamento('valoresPeriodos', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Mínimo para promoção
+                      <input type="number" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.minimoPromocao}
+                        onChange={(e) => mudarLancamento('minimoPromocao', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Frequência mínima (%)
+                      <input type="number" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.frequenciaMinima}
+                        onChange={(e) => mudarLancamento('frequenciaMinima', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Total de aulas
+                      <input type="number" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.totalAulas}
+                        onChange={(e) => mudarLancamento('totalAulas', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Aulas por dia
+                      <input type="text" inputMode="decimal" placeholder="Ex.: 5"
+                        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.aulasPorDia}
+                        onChange={(e) => mudarLancamento('aulasPorDia', e.target.value)} />
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Situação final
+                      <select className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                        value={lancamento.situacaoFinal}
+                        onChange={(e) => mudarLancamento('situacaoFinal', e.target.value)}>
+                        <option>Aprovado</option><option>Reprovado</option>
+                        <option>Transferido</option><option>Cursando</option>
+                      </select>
+                    </label>
+                  </div>
+                  {avisoInep && (
+                    <p className="text-xs font-semibold text-slate-600">
+                      {avisoInep}{' '}
+                      {catalogoInepUrl && (
+                        <a className="font-black text-[#0C326F] underline"
+                          href={catalogoInepUrl} target="_blank" rel="noreferrer">
+                          Abrir Catálogo de Escolas do INEP
+                        </a>
+                      )}
+                    </p>
+                  )}
+                  <label className="block space-y-1 text-sm font-extrabold text-slate-800">
+                    Avaliações e frequência por componente
+                    <textarea rows={6}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                      placeholder={'Um componente por linha: Nome; nota período 1; nota período 2; nota período 3; faltas; carga HH:MM\nEx.: LÍNGUA PORTUGUESA; 20; 22; 30; 4; 166:40'}
+                      value={lancamento.disciplinas}
+                      onChange={(e) => mudarLancamento('disciplinas', e.target.value)} />
+                  </label>
+                  <label className="block space-y-1 text-sm font-extrabold text-slate-800">
+                    Observação do ano
+                    <input type="text" className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold"
+                      value={lancamento.observacao}
+                      onChange={(e) => mudarLancamento('observacao', e.target.value)} />
+                  </label>
+                  <button type="button" className={botaoPrincipal}
+                    disabled={salvandoLancamento}
+                    onClick={() => void salvarLancamentoHistorico()}>
+                    {salvandoLancamento ? 'Lançando...' : 'Lançar ano no Histórico'}
+                  </button>
+                </div>
+              )}
             </section>
           )}
 

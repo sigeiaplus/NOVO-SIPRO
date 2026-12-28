@@ -174,6 +174,117 @@ Deno.serve(async (req) => {
     });
   }
 
+
+  // Consulta de escola pelo código INEP: primeiro nas escolas já
+  // cadastradas. O INEP não oferece API pública de consulta por
+  // código (o Catálogo de Escolas é painel de BI do Censo Escolar);
+  // sem cadastro local, devolve o endereço oficial do Catálogo
+  // para conferência manual, sem inventar dado.
+  if (acao === "consultar_escola_inep") {
+    const codigo = texto(body.codigoInep).replace(/\D/g, "");
+    if (!/^\d{8}$/.test(codigo)) {
+      return json({ erro: "Informe o código INEP com 8 dígitos." }, 400);
+    }
+    const { data: encontrada } = await admin.from("escolas")
+      .select("nome,codigo_inep,municipio,uf,endereco,numero,bairro")
+      .eq("codigo_inep", codigo).maybeSingle();
+    const catalogoUrl = "https://anonymousdata.inep.gov.br/analytics/saw.dll?Dashboard&PortalPath=" +
+      encodeURIComponent("/shared/Censo da Educação Básica/_portal/Catálogo de Escolas") +
+      "&Page=" + encodeURIComponent("Detalhamento Escola") +
+      "&Action=Navigate&P0=1&P1=eq&P2=" +
+      encodeURIComponent('"F - Catalogo Escola"."Código Entidade"') +
+      `&P3="${codigo}"`;
+    if (!encontrada) {
+      return json({ encontrada: false, codigoInep: codigo, catalogoUrl,
+        aviso: "Escola não cadastrada. Confira no Catálogo de Escolas do INEP e complete os dados." });
+    }
+    return json({ encontrada: true, catalogoUrl, escola: {
+      nome: texto(encontrada.nome), codigoInep: texto(encontrada.codigo_inep),
+      municipio: texto(encontrada.municipio), uf: texto(encontrada.uf),
+      endereco: [texto(encontrada.endereco), texto(encontrada.numero), texto(encontrada.bairro)]
+        .filter(Boolean).join(", "),
+    }});
+  }
+
+  // Lançamento de ano anterior do Histórico Escolar (avaliações e
+  // frequência), feito na tela Emitir depois de selecionar o aluno.
+  // Pede apenas o ano administrativo e a organização do ano
+  // (bimestral/trimestral/semestral, quantidade e valor de cada
+  // período), com tipo de ensino, etapa agregada, etapa de ensino
+  // e escola (código INEP opcional). Tabela fechada, só por aqui.
+  if (acao === "lancar_ano_historico") {
+    const alunoId = texto(body.alunoId);
+    if (!uuid(alunoId)) return json({ erro: "Aluno não informado." }, 400);
+    const { data: aluno } = await admin.from("alunos")
+      .select("id").eq("id", alunoId).eq("escola_id", escolaId).maybeSingle();
+    if (!aluno) return json({ erro: "Aluno não encontrado nesta escola." }, 404);
+    const anoAdministrativo = Number(body.anoAdministrativo) || 0;
+    const organizacao = texto(body.organizacao);
+    const quantidade = Math.min(12, Math.max(1, Number(body.quantidadePeriodos) || 0));
+    const valores = (Array.isArray(body.valoresPeriodos) ? body.valoresPeriodos : [])
+      .map((v: unknown) => Number(v) || 0).slice(0, quantidade);
+    const disciplinasBrutas = Array.isArray(body.disciplinas) ? body.disciplinas : [];
+    const obrigatorios: Array<[unknown, string]> = [
+      [anoAdministrativo >= 1950 && anoAdministrativo <= 2100, "ano administrativo"],
+      [["Bimestral", "Trimestral", "Semestral", "Anual"].includes(organizacao), "organização do ano"],
+      [valores.length === quantidade && valores.every((v: number) => v > 0), "valor de cada período"],
+      [texto(body.tipoEnsino), "tipo de ensino"],
+      [texto(body.etapaAgregada), "etapa agregada"],
+      [texto(body.etapaEnsino), "etapa de ensino"],
+      [texto(body.escolaNome), "escola"],
+      [disciplinasBrutas.length > 0, "componentes com notas e faltas"],
+    ];
+    const faltando = obrigatorios.filter(([ok]) => !ok).map(([, nome]) => nome);
+    if (faltando.length) {
+      return json({ erro: `Falta completar: ${faltando.join(", ")}.` }, 400);
+    }
+    const codigoInep = texto(body.codigoInep).replace(/\D/g, "");
+    if (codigoInep && !/^\d{8}$/.test(codigoInep)) {
+      return json({ erro: "Código INEP deve ter 8 dígitos." }, 400);
+    }
+    const disciplinas = disciplinasBrutas.slice(0, 40).map((d: any) => ({
+      disciplina: texto(d.disciplina).toLocaleUpperCase("pt-BR"),
+      notas: (Array.isArray(d.notas) ? d.notas : []).slice(0, quantidade)
+        .map((v: unknown) => v === null || v === "" || v === undefined ? null : Number(v)),
+      faltas: d.faltas === null || d.faltas === "" || d.faltas === undefined
+        ? null : Math.max(0, Math.round(Number(d.faltas) || 0)),
+      cargaMinutos: Number(d.cargaMinutos) > 0 ? Math.round(Number(d.cargaMinutos)) : null,
+      cargaAulas: Number(d.cargaAulas) > 0 ? Math.round(Number(d.cargaAulas)) : 0,
+    })).filter((d: any) => d.disciplina);
+    if (!disciplinas.length) return json({ erro: "Informe ao menos um componente." }, 400);
+    for (const d of disciplinas) {
+      for (let i = 0; i < d.notas.length; i++) {
+        const nota = d.notas[i];
+        if (nota !== null && (nota < 0 || nota > (valores[i] ?? 0))) {
+          return json({ erro: `Nota de ${d.disciplina} acima do valor do período.` }, 400);
+        }
+      }
+    }
+    const totalAulas = Number(body.totalAulas) > 0 ? Math.round(Number(body.totalAulas)) : 0;
+    const aulasPorDia = Number(body.aulasPorDia) > 0 ? Number(body.aulasPorDia) : 0;
+    const registro = {
+      escola_id: escolaId, aluno_id: alunoId,
+      ano_administrativo: anoAdministrativo,
+      tipo_ensino: texto(body.tipoEnsino), etapa_agregada: texto(body.etapaAgregada),
+      etapa_ensino: texto(body.etapaEnsino), turno: texto(body.turno),
+      escola_nome: texto(body.escolaNome), codigo_inep: codigoInep || null,
+      municipio: texto(body.municipio), uf: texto(body.uf).toLocaleUpperCase("pt-BR"),
+      organizacao, quantidade_periodos: quantidade, valores_periodos: valores,
+      minimo_promocao: Number(body.minimoPromocao) > 0 ? Number(body.minimoPromocao) : null,
+      frequencia_minima: Number(body.frequenciaMinima) > 0 ? Number(body.frequenciaMinima) : 75,
+      total_aulas: totalAulas || null, aulas_por_dia: aulasPorDia || null,
+      dias_letivos: totalAulas && aulasPorDia ? Math.round(totalAulas / aulasPorDia) : null,
+      situacao_final: texto(body.situacaoFinal), observacao: texto(body.observacao),
+      disciplinas, criado_por_auth_uid: user.id, atualizado_em: new Date().toISOString(),
+    };
+    const { data: salvo, error: erroSalvar } = await admin
+      .from("historico_escolar_anos").upsert(registro, {
+        onConflict: "escola_id,aluno_id,etapa_agregada,etapa_ensino,ano_administrativo",
+      }).select("id").maybeSingle();
+    if (erroSalvar) return json({ erro: "Erro ao lançar o ano do histórico." }, 500);
+    return json({ ok: true, id: salvo?.id ?? null });
+  }
+
   // Dados reais para montar a declaração: alunos da turma com
   // filiação, situação da matrícula do ano e encerramento, e o
   // diretor único com registro. Nada é inventado aqui.
@@ -529,7 +640,46 @@ Deno.serve(async (req) => {
       .select("ano_letivo,media_minima,frequencia_minima");
     const configAno = new Map<number, any>();
     for (const c of configs ?? []) configAno.set(Number(c.ano_letivo), c);
-    const anosDetalheDe = (alunoId: string) => (mats ?? [])
+
+    // Carga horária anual vem dos componentes do Programa
+    // Curricular (matriz) da turma: aulas anuais e carga anual
+    // HH:MM cadastradas, não das aulas dadas.
+    const componentesPorTurma = new Map<string, Map<string, any>>();
+    const aulasDiaPorTurma = new Map<string, number>();
+    for (const [tid, turma] of turmas) {
+      const mapa = new Map<string, any>();
+      let semanal = 0;
+      if (texto(turma.programa_curricular_id)) {
+        const { data: comps } = await admin.from("componentes_curriculares")
+          .select("disciplina_nome,carga_horaria_semanal,aulas_anuais,carga_horaria_anual")
+          .eq("matriz_id", texto(turma.programa_curricular_id));
+        for (const c of comps ?? []) {
+          const chave = texto(c.disciplina_nome).toLocaleUpperCase("pt-BR");
+          const cargaTexto = texto(c.carga_horaria_anual);
+          const mCarga = cargaTexto.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+          const cargaMinutos = mCarga
+            ? Number(mCarga[1]) * 60 + Number(mCarga[2]) + Math.round((Number(mCarga[3]) || 0) / 60)
+            : Number(cargaTexto) > 0 ? Math.round(Number(cargaTexto) * 60) : null;
+          const atual = mapa.get(chave);
+          const linha = {
+            semanal: Number(c.carga_horaria_semanal) || 0,
+            aulasAnuais: Number(c.aulas_anuais) || 0, cargaMinutos,
+          };
+          if (!atual || linha.aulasAnuais > atual.aulasAnuais) mapa.set(chave, linha);
+        }
+        semanal = [...mapa.values()].reduce((a, c) => a + c.semanal, 0);
+      }
+      componentesPorTurma.set(tid, mapa);
+      const diasSemana = Array.isArray(turma.dias_semana) && turma.dias_semana.length
+        ? turma.dias_semana.length
+        : Array.isArray(turma.horarios_funcionamento) && turma.horarios_funcionamento.length
+        ? turma.horarios_funcionamento.length : 5;
+      if (semanal > 0 && diasSemana > 0) aulasDiaPorTurma.set(tid, semanal / diasSemana);
+    }
+    const { data: anosLancados } = await admin.from("historico_escolar_anos")
+      .select("*").eq("escola_id", escolaId).in("aluno_id", alunoIds)
+      .order("ano_administrativo", { ascending: true });
+    const anosMatriculaDe = (alunoId: string) => (mats ?? [])
       .filter((m: any) => m.aluno_id === alunoId).map((m: any) => {
         const turma = turmas.get(texto(m.turma_id)) ?? {};
         const tds = tdPorTurma.get(texto(m.turma_id)) ?? [];
@@ -559,11 +709,14 @@ Deno.serve(async (req) => {
             ? regulares.reduce((a: number, b: any) => a + b, 0) : null;
           const rec = notas.find((_, i) => periodos[i].recuperacaoFinal) ?? null;
           const candidatos = [soma, rec].filter((v) => v !== null) as number[];
+          const componente = componentesPorTurma.get(texto(m.turma_id))
+            ?.get(td.nome.toLocaleUpperCase("pt-BR"));
           const linha = {
             disciplina: td.nome, notas,
             total: candidatos.length ? Math.round(Math.max(...candidatos) * 100) / 100 : null,
-            cargaAulas: aulasTd.length,
-            cargaMinutos: minutos && aulasTd.length ? aulasTd.length * minutos : null,
+            cargaAulas: componente?.aulasAnuais || aulasTd.length,
+            cargaMinutos: componente?.cargaMinutos
+              || (minutos && aulasTd.length ? aulasTd.length * minutos : null),
             faltas: faltasPor.get(`${alunoId}|${td.id}`) ?? (aulasTd.length ? 0 : null),
             faltasMinutos: minutos ? (faltasPor.get(`${alunoId}|${td.id}`) ?? 0) * minutos : null,
             lancadas: notas.filter((v) => v !== null).length,
@@ -573,9 +726,16 @@ Deno.serve(async (req) => {
         }
         const disciplinas = [...porNome.values()]
           .sort((a, b) => a.disciplina.localeCompare(b.disciplina, "pt-BR"));
-        const dias = new Set(aulasHist
-          .filter((a: any) => tds.some((t: any) => t.id === String(a.turma_disciplina_id)))
-          .map((a: any) => texto(a.data).slice(0, 10)).filter(Boolean));
+        // Dias letivos = total de aulas do ano dividido pelas
+        // aulas ao dia (carga semanal da matriz / dias da semana).
+        const totalAulasAno = disciplinas.reduce((soma: number, d: any) =>
+          soma + (Number(d.cargaAulas) || 0), 0);
+        const aulasPorDia = aulasDiaPorTurma.get(texto(m.turma_id)) ?? 0;
+        const diasLetivos = totalAulasAno && aulasPorDia
+          ? Math.round(totalAulasAno / aulasPorDia) : 0;
+        const config = configAno.get(Number(m.ano_letivo));
+        const somaValores = periodos.filter((per) => !per.recuperacaoFinal)
+          .reduce((soma, per) => soma + (valorDivisao.get(per.id) ?? 0), 0);
         return {
           anoLetivo: Number(m.ano_letivo) || 0,
           tipoEnsino: texto(m.tipo_ensino) || texto(turma.tipo_ensino) || "Regular",
@@ -587,14 +747,115 @@ Deno.serve(async (req) => {
           resultado: resultadoPor.get(`${alunoId}|${m.ano_letivo}`) ?? "",
           escola: texto(escolaDaMatricula(m)?.nome), municipioUf: municipioUfDe(m),
           observacao: observacaoPor.get(`${alunoId}|${m.ano_letivo}`) ?? "",
-          periodos: periodos.map((per) => ({ nome: per.nome, recuperacaoFinal: per.recuperacaoFinal })),
-          disciplinas, diasLetivos: dias.size,
+          periodos: periodos.map((per) => ({
+            nome: per.nome, recuperacaoFinal: per.recuperacaoFinal,
+            valor: valorDivisao.get(per.id) ?? null,
+          })),
+          disciplinas, diasLetivos, totalAulas: totalAulasAno, aulasPorDia,
+          minimoPromocao: Number(config?.media_minima) > 0
+            ? Number(config.media_minima)
+            : somaValores > 0 ? Math.round(somaValores * 0.6 * 100) / 100 : null,
+          frequenciaMinima: Number(config?.frequencia_minima) > 0
+            ? Number(config.frequencia_minima) : 75,
+          pendente: false, anoAdministrativo: null, organizacao: "",
           totalCargaMinutos: disciplinas.some((d: any) => d.cargaMinutos)
             ? disciplinas.reduce((s: number, d: any) => s + (d.cargaMinutos ?? 0), 0) : null,
           totalFaltasMinutos: disciplinas.some((d: any) => d.faltasMinutos)
             ? disciplinas.reduce((s: number, d: any) => s + (d.faltasMinutos ?? 0), 0) : null,
         };
       });
+
+    // Todos os anos/etapas do 1º ao atual: ano com matrícula ou
+    // lançamento entra com os dados; etapa sem dados entra como
+    // pendência, para lançar avaliações/frequência na tela Emitir.
+    const numeroEtapa = (v: unknown) => {
+      const m = texto(v).match(/(\d{1,2})/); return m ? Number(m[1]) : 0;
+    };
+    const rotuloEtapa = (agregada: string, n: number) =>
+      /médio|medio/i.test(agregada) ? `${n}ª série` : `${n}º ano`;
+    const anosDetalheDe = (alunoId: string) => {
+      const daMatricula = anosMatriculaDe(alunoId);
+      const lancados = (anosLancados ?? [])
+        .filter((a: any) => String(a.aluno_id) === alunoId).map((a: any) => {
+          const valores: number[] = Array.isArray(a.valores_periodos)
+            ? a.valores_periodos.map((v: unknown) => Number(v) || 0) : [];
+          const nomePeriodo = (i: number) => a.organizacao === "Bimestral" ? `${i + 1}º Bimestre`
+            : a.organizacao === "Semestral" ? `${i + 1}º Semestre`
+            : a.organizacao === "Anual" ? "Anual" : `${i + 1}º Trimestre`;
+          const disciplinas = (Array.isArray(a.disciplinas) ? a.disciplinas : []).map((d: any) => {
+            const notas = (Array.isArray(d.notas) ? d.notas : [])
+              .map((v: unknown) => v === null || v === undefined ? null : Number(v));
+            const soma = notas.length && notas.every((v: any) => v !== null)
+              ? notas.reduce((x: number, y: any) => x + y, 0) : null;
+            return {
+              disciplina: texto(d.disciplina), notas,
+              total: soma === null ? null : Math.round(soma * 100) / 100,
+              cargaAulas: Number(d.cargaAulas) || 0,
+              cargaMinutos: Number(d.cargaMinutos) > 0 ? Number(d.cargaMinutos) : null,
+              faltas: d.faltas === null || d.faltas === undefined ? null : Number(d.faltas),
+              faltasMinutos: null,
+            };
+          });
+          const totalAulas = Number(a.total_aulas) ||
+            disciplinas.reduce((x: number, d: any) => x + d.cargaAulas, 0);
+          const aulasPorDia = Number(a.aulas_por_dia) || 0;
+          return {
+            anoLetivo: Number(a.ano_administrativo) || 0,
+            anoAdministrativo: Number(a.ano_administrativo) || null,
+            organizacao: texto(a.organizacao),
+            tipoEnsino: texto(a.tipo_ensino) || "Regular",
+            etapaAgregada: texto(a.etapa_agregada), etapaEnsino: texto(a.etapa_ensino),
+            turma: "", turno: texto(a.turno), situacao: texto(a.situacao_final),
+            resultado: texto(a.situacao_final), escola: texto(a.escola_nome),
+            municipioUf: [texto(a.municipio), texto(a.uf)].filter(Boolean).join(" - "),
+            observacao: texto(a.observacao),
+            periodos: valores.map((valor, i) => ({
+              nome: nomePeriodo(i), recuperacaoFinal: false, valor,
+            })),
+            disciplinas,
+            diasLetivos: Number(a.dias_letivos) ||
+              (totalAulas && aulasPorDia ? Math.round(totalAulas / aulasPorDia) : 0),
+            totalAulas, aulasPorDia,
+            minimoPromocao: Number(a.minimo_promocao) > 0 ? Number(a.minimo_promocao)
+              : valores.length ? Math.round(valores.reduce((x, y) => x + y, 0) * 0.6 * 100) / 100 : null,
+            frequenciaMinima: Number(a.frequencia_minima) || 75,
+            totalCargaMinutos: disciplinas.some((d: any) => d.cargaMinutos)
+              ? disciplinas.reduce((x: number, d: any) => x + (d.cargaMinutos ?? 0), 0) : null,
+            totalFaltasMinutos: null, pendente: false,
+          };
+        });
+      const todos = [...lancados, ...daMatricula];
+      const atual = [...daMatricula].sort((a: any, b: any) =>
+        b.anoLetivo - a.anoLetivo)[0] ?? [...lancados].sort((a: any, b: any) =>
+        b.anoLetivo - a.anoLetivo)[0];
+      if (!atual) return todos;
+      const agregadaAtual = texto(atual.etapaAgregada) || "Ensino Fundamental";
+      const numeroAtual = numeroEtapa(atual.etapaEnsino);
+      if (!numeroAtual) return todos.sort((a: any, b: any) => a.anoLetivo - b.anoLetivo);
+      const presentes = new Set(todos
+        .filter((a: any) => texto(a.etapaAgregada).toLocaleLowerCase("pt-BR") ===
+          agregadaAtual.toLocaleLowerCase("pt-BR"))
+        .map((a: any) => numeroEtapa(a.etapaEnsino)));
+      const pendentes = [];
+      for (let n = 1; n <= numeroAtual; n++) {
+        if (presentes.has(n)) continue;
+        pendentes.push({
+          anoLetivo: 0, anoAdministrativo: null, organizacao: "",
+          tipoEnsino: texto(atual.tipoEnsino) || "Regular",
+          etapaAgregada: agregadaAtual, etapaEnsino: rotuloEtapa(agregadaAtual, n),
+          turma: "", turno: "", situacao: "Pendente de lançamento", resultado: "",
+          escola: "", municipioUf: "", observacao: "Registro pendente de lançamento.",
+          periodos: [], disciplinas: [], diasLetivos: 0, totalAulas: 0, aulasPorDia: 0,
+          minimoPromocao: null, frequenciaMinima: 75,
+          totalCargaMinutos: null, totalFaltasMinutos: null, pendente: true,
+        });
+      }
+      const ordem = (a: any) => a.pendente ? numeroEtapa(a.etapaEnsino) - 100
+        : a.anoLetivo;
+      return [...pendentes, ...todos].sort((a: any, b: any) =>
+        (numeroEtapa(a.etapaEnsino) || 99) - (numeroEtapa(b.etapaEnsino) || 99) ||
+        ordem(a) - ordem(b));
+    };
     // Minutos por aula para a carga horária em HH:MM: carga semanal
     // da turma (horário de funcionamento sem intervalo) dividida
     // pelas aulas semanais do Programa Curricular. Sem cadastro,

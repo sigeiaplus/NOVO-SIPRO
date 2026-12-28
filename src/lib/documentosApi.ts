@@ -804,7 +804,12 @@ export interface BoletimDados {
   situacaoLetiva: string; // Ativa | Encerrada | Sem matrícula no ano
   situacaoFinal: string; // Aprovado | Reprovado | Cursando | situação real
   situacaoEmissao: string; // texto da validação pública
-  periodos: Array<{ nome: string; recuperacaoFinal: boolean }>;
+  periodos: Array<{ nome: string; recuperacaoFinal: boolean; valor?: number | null }>;
+  pendente?: boolean;
+  anoAdministrativo?: number | null;
+  organizacao?: string;
+  totalAulas?: number;
+  aulasPorDia?: number;
   linhas: LinhaBoletim[];
   dataEmissao: string;
   codigoVerificacao: string;
@@ -1513,7 +1518,12 @@ export interface AnoDetalheHistorico {
   escola: string;
   municipioUf: string;
   observacao: string;
-  periodos: Array<{ nome: string; recuperacaoFinal: boolean }>;
+  periodos: Array<{ nome: string; recuperacaoFinal: boolean; valor?: number | null }>;
+  pendente?: boolean;
+  anoAdministrativo?: number | null;
+  organizacao?: string;
+  totalAulas?: number;
+  aulasPorDia?: number;
   disciplinas: DisciplinaAnoHistorico[];
   diasLetivos: number;
   minimoPromocao: number | null; // média anual mínima daquele ano
@@ -1633,7 +1643,13 @@ export async function fetchHistoricos(params: {
       observacao: texto(a.observacao),
       periodos: (a.periodos ?? []).map((per: any) => ({
         nome: texto(per.nome), recuperacaoFinal: Boolean(per.recuperacaoFinal),
+        valor: per.valor === null || per.valor === undefined ? null : Number(per.valor),
       })),
+      pendente: Boolean(a.pendente),
+      anoAdministrativo: a.anoAdministrativo ? Number(a.anoAdministrativo) : null,
+      organizacao: texto(a.organizacao),
+      totalAulas: Number(a.totalAulas) || 0,
+      aulasPorDia: Number(a.aulasPorDia) || 0,
       disciplinas: (a.disciplinas ?? []).map((d: any) => ({
         disciplina: texto(d.disciplina),
         notas: (d.notas ?? []).map((v: any) => (v === null || v === undefined ? null : Number(v))),
@@ -1650,16 +1666,8 @@ export async function fetchHistoricos(params: {
       totalFaltasMinutos: a.totalFaltasMinutos ? Number(a.totalFaltasMinutos) : null,
     })).sort((a, b) => a.anoLetivo - b.anoLetivo);
     const observacoes: string[] = [];
-    if (boletim.linhas.some((l) => l.situacao === 'INC')) {
-      observacoes.push('Componente com INC: período sem nota oficial lançada no sistema.');
-    }
-    if (!minutosPorAula) {
-      observacoes.push('Carga horária em HH:MM não calculada: horário da turma ou aulas semanais do Programa Curricular não cadastrados.');
-    }
-    if (anosDetalhe.some((a) => a.anoLetivo !== params.anoLetivo
-      && !a.disciplinas.some((d) => d.total !== null))) {
-      observacoes.push('Ano anterior sem notas consolidadas no sistema consta só na trajetória, sem nota inventada.');
-    }
+    // Documento formal: nenhuma observação sobre o sistema sai
+    // no Histórico Escolar.
     return {
       escola: params.escola,
       alunoId: boletim.alunoId,
@@ -1709,6 +1717,43 @@ export async function fetchHistoricos(params: {
   });
   return { data: ordenarAlunos(historicos), error: null, secretario };
 }
+
+
+export interface EscolaInepConsulta {
+  encontrada: boolean; catalogoUrl: string; aviso?: string;
+  escola?: { nome: string; codigoInep: string; municipio: string; uf: string; endereco: string };
+}
+export async function consultarEscolaInep(escolaId: string, codigoInep: string) {
+  const { data, error } = await chamarFuncao({
+    acao: 'consultar_escola_inep', escolaId, codigoInep,
+  });
+  return { data: data as EscolaInepConsulta | null, error };
+}
+
+export interface LancamentoAnoHistorico {
+  alunoId: string; anoAdministrativo: number; organizacao: string;
+  quantidadePeriodos: number; valoresPeriodos: number[];
+  tipoEnsino: string; etapaAgregada: string; etapaEnsino: string; turno: string;
+  escolaNome: string; codigoInep: string; municipio: string; uf: string;
+  minimoPromocao: number | null; frequenciaMinima: number;
+  totalAulas: number; aulasPorDia: number;
+  situacaoFinal: string; observacao: string;
+  disciplinas: Array<{
+    disciplina: string; notas: Array<number | null>; faltas: number | null;
+    cargaMinutos: number | null; cargaAulas: number;
+  }>;
+}
+export async function lancarAnoHistorico(escolaId: string, dados: LancamentoAnoHistorico) {
+  const { data, error } = await chamarFuncao({
+    acao: 'lancar_ano_historico', escolaId, ...dados,
+  });
+  return { data, error };
+}
+
+export const TEXTO_FALTA_ANOS_ANTERIORES_OUTRAS =
+  'FALTA DE DADOS REFERENTE A ANOS ANTERIORES, FAVOR CONSULTAR ESCOLAS ANTERIORES.';
+export const TEXTO_FALTA_ANOS_ANTERIORES_MESMA =
+  'FALTA DE DADOS REFERENTE A ANOS ANTERIORES.';
 
 // ---- Formulário do Histórico (frente SEDU-ES): caixas de
 // identificação e detalhamento por área/ano. Prévia, PDF e DOCX
@@ -1776,7 +1821,7 @@ const cel = (texto: string, op: Partial<CelulaForm> = {}): CelulaForm => ({ text
 const cab = (texto: string, span = 1, tamanho = 8): CelulaForm =>
   cel(texto, { neg: true, fundo: '0C326F', cor: 'FFFFFF', alinhamento: 'centro', span, tamanho });
 const rot = (texto: string): CelulaForm =>
-  cel(texto, { neg: true, fundo: 'E8EEF6', alinhamento: 'esquerda' });
+  cel(texto, { neg: true, fundo: 'FFFFFF', alinhamento: 'esquerda' });
 
 function montarPdfFormulario(paginas: string[][], largura: number, altura: number): Blob {
   const objetos: Array<string | Uint8Array> = [];
@@ -1877,7 +1922,7 @@ function linhasDetalhamento(h: HistoricoDados, anos: AnoHistorico[]): CelulaForm
       const fundoLinha = indiceLinha % 2 === 1 ? 'F4F7FB' : undefined;
       indiceLinha += 1;
       linhas.push([
-        cel(i === 0 ? grupo.area : '', { neg: true, fundo: 'E8EEF6', tamanho: 7.5 }),
+        cel(i === 0 ? grupo.area : '', { neg: true, fundo: 'FFFFFF', tamanho: 7.5 }),
         cel(l.disciplina, { neg: true, fundo: fundoLinha, tamanho: 8.5 }),
         ...anos.flatMap((a) => (a.anoLetivo === h.anoLetivo
           ? [cel(pontos(l.total), { neg: true, alinhamento: 'centro', fundo: fundoLinha, tamanho: 9 }),
@@ -1890,7 +1935,7 @@ function linhasDetalhamento(h: HistoricoDados, anos: AnoHistorico[]): CelulaForm
     });
   }
   const total = (rotuloLinha: string, valorAtual: string, resultadoPorAno = false) => [
-    cel(rotuloLinha, { neg: true, fundo: 'E8EEF6', span: 2, tamanho: 8.5 }),
+    cel(rotuloLinha, { neg: true, fundo: 'FFFFFF', span: 2, tamanho: 8.5 }),
     ...anos.map((a) => cel(
       a.anoLetivo === h.anoLetivo ? valorAtual : (resultadoPorAno ? (a.resultado || '—') : '—'),
       { neg: true, alinhamento: 'centro', span: 4, fundo: 'F4F7FB' })),
@@ -2114,17 +2159,18 @@ const situacaoDisciplinaAno = (d: DisciplinaAnoHistorico, minimo: number | null)
 function linhasAnoHistorico(ano: AnoDetalheHistorico): CelulaForm[][] {
   const discs = ano.disciplinas;
   if (!discs.length) {
-    return [[cel('Sem notas consolidadas neste ano no sistema.', { span: 2, tamanho: 10 })]];
+    return [[cel(ano.observacao || 'FALTA DE DADOS REFERENTE A ANOS ANTERIORES.',
+      { span: 2, tamanho: 10, alinhamento: 'centro' })]];
   }
   const cabDisc = (nome: string) => cel(nome.toLocaleUpperCase('pt-BR'),
-    { neg: true, fundo: '0C326F', cor: 'FFFFFF', alinhamento: 'centro', tamanho: 7.5 });
+    { neg: true, fundo: 'FFFFFF', cor: '000000', alinhamento: 'centro', tamanho: 7.5 });
   const linhas: CelulaForm[][] = [
     [cab('APROVEITAMENTO', 1, 8), ...discs.map((d) => cabDisc(d.disciplina)),
      cab('CARGA HORÁRIA TOTAL (HH:MM)', 1, 7.5)],
   ];
   ano.periodos.forEach((per, i) => {
     linhas.push([
-      cel(per.nome.toLocaleUpperCase('pt-BR'), { neg: true, fundo: 'E8EEF6', tamanho: 9 }),
+      cel(per.nome.toLocaleUpperCase('pt-BR'), { neg: true, fundo: 'FFFFFF', tamanho: 9 }),
       ...discs.map((d) => cel(fmtNotaHist(d.notas[i] ?? null),
         { alinhamento: 'centro', tamanho: 10 })),
       cel(i === 0 ? formatarCargaHorariaHHMM(ano.totalCargaMinutos) : '',
@@ -2132,20 +2178,20 @@ function linhasAnoHistorico(ano: AnoDetalheHistorico): CelulaForm[][] {
     ]);
   });
   linhas.push([
-    cel('TOTAL ANUAL', { neg: true, fundo: 'E8EEF6', tamanho: 9 }),
+    cel('TOTAL ANUAL', { neg: true, fundo: 'FFFFFF', tamanho: 9 }),
     ...discs.map((d) => cel(fmtNotaHist(d.total),
       { neg: true, alinhamento: 'centro', tamanho: 10 })),
     cel('', { tamanho: 10 }),
   ]);
   linhas.push([
-    cel('CARGA HORÁRIA (HH:MM)', { neg: true, fundo: 'E8EEF6', tamanho: 9 }),
+    cel('CARGA HORÁRIA (HH:MM)', { neg: true, fundo: 'FFFFFF', tamanho: 9 }),
     ...discs.map((d) => cel(formatarCargaHorariaHHMM(d.cargaMinutos),
       { alinhamento: 'centro', tamanho: 10 })),
     cel(formatarCargaHorariaHHMM(ano.totalCargaMinutos),
       { neg: true, alinhamento: 'centro', tamanho: 10 }),
   ]);
   linhas.push([
-    cel('FALTAS (HORAS)', { neg: true, fundo: 'E8EEF6', tamanho: 9 }),
+    cel('FALTAS (HORAS)', { neg: true, fundo: 'FFFFFF', tamanho: 9 }),
     ...discs.map((d) => cel(d.faltas === null ? '—'
       : `${formatarCargaHorariaHHMM(d.faltasMinutos)} (${d.faltas})`,
       { alinhamento: 'centro', tamanho: 9.5 })),
@@ -2153,7 +2199,7 @@ function linhasAnoHistorico(ano: AnoDetalheHistorico): CelulaForm[][] {
       { neg: true, alinhamento: 'centro', tamanho: 10 }),
   ]);
   linhas.push([
-    cel('SITUAÇÃO', { neg: true, fundo: 'E8EEF6', tamanho: 9 }),
+    cel('SITUAÇÃO', { neg: true, fundo: 'FFFFFF', tamanho: 9 }),
     ...discs.map((d) => cel(situacaoDisciplinaAno(d, ano.minimoPromocao),
       { neg: true, alinhamento: 'centro', tamanho: 10 })),
     cel(ano.resultado || ano.situacao || '—', { neg: true, alinhamento: 'centro', tamanho: 9.5 }),
@@ -2171,10 +2217,9 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
   const paginas: string[][] = [];
   for (const h of historicos) {
     let comandos: string[] = [];
-    faixaPdf(comandos, LARGURA, ALTURA);
     let y = ALTURA - 30;
     const novaPagina = () => {
-      paginas.push(comandos); comandos = []; faixaPdf(comandos, LARGURA, ALTURA); y = ALTURA - 40;
+      paginas.push(comandos); comandos = []; y = ALTURA - 40;
     };
     textoPdf(comandos, h.escola.nome, MARGEM, y, 13, true, 'centro', util); y -= 16;
     textoPdf(comandos, `HISTÓRICO ESCOLAR${h.etapaAgregada ? ` - ${h.etapaAgregada.toLocaleUpperCase('pt-BR')}` : ''}`,
@@ -2194,7 +2239,7 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       [rot('Nascimento'), cel(ni(h.alunoNascimento), { tamanho: 10 }),
        rot('Naturalidade'), cel(ni(h.naturalidade), { tamanho: 10 })],
       [rot('Nacionalidade'), cel(ni(h.nacionalidade), { tamanho: 10 }),
-       rot('ID matrícula'), cel(ni(h.idMatricula), { tamanho: 10 })],
+       rot('CPF'), cel(ni(h.cpf), { tamanho: 10 })],
     ], 14);
     const anos = h.anosDetalhe.length ? h.anosDetalhe : [];
     for (const ano of anos) {
@@ -2202,7 +2247,7 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       if (y - alturaBloco < 46) novaPagina();
       y -= 14;
       textoPdf(comandos,
-        `${ano.etapaEnsino || 'Etapa'} - Ano letivo de ${ano.anoLetivo}${ano.turma ? ` · Turma ${ano.turma}` : ''}${ano.turno ? ` · ${ano.turno}` : ''}`,
+        `${ano.etapaEnsino || 'Etapa'}${ano.anoLetivo ? ` - Ano ${ano.anoAdministrativo ? 'administrativo' : 'letivo'} de ${ano.anoLetivo}` : ''}${ano.turma ? ` · Turma ${ano.turma}` : ''}${ano.turno ? ` · ${ano.turno}` : ''}`,
         MARGEM, y, 11.5, true); y -= 6;
       y = tabelaPdf(comandos, MARGEM, y, largId, [
         [rot('Estabelecimento'), cel(ni(ano.escola), { tamanho: 10 }),
@@ -2210,7 +2255,7 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
         [rot('Tipo de ensino'), cel(ni(ano.tipoEnsino), { tamanho: 10 }),
          rot('Etapa agregada'), cel(ni(ano.etapaAgregada), { tamanho: 10 })],
         [rot('Etapa de ensino'), cel(ni(ano.etapaEnsino), { tamanho: 10 }),
-         rot('Ano letivo'), cel(String(ano.anoLetivo), { tamanho: 10 })],
+         rot(ano.anoAdministrativo ? 'Ano administrativo' : 'Ano letivo'), cel(ano.anoLetivo ? String(ano.anoLetivo) : '—', { tamanho: 10 })],
         [rot('Mínimo para promoção'), cel(rotuloMinimoPromocao(ano), { tamanho: 10 }),
          rot('Dias letivos anuais'), cel(ano.diasLetivos ? String(ano.diasLetivos) : '—', { tamanho: 10 })],
         [rot('Carga horária anual'), cel(formatarCargaHorariaHHMM(ano.totalCargaMinutos), { tamanho: 10 }),
@@ -2233,7 +2278,7 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
     }
     if (y < 150) novaPagina();
     y -= 16;
-    textoPdf(comandos, 'Observações: AP = Aprovado · RP = Reprovado · INC = período sem nota oficial. Faltas em horas (HH:MM) e, entre parênteses, a quantidade de faltas.',
+    textoPdf(comandos, 'Observações: AP = Aprovado · RP = Reprovado. Faltas em horas (HH:MM) e, entre parênteses, a quantidade de faltas.',
       MARGEM, y, 9, false); y -= 12;
     for (const obs of h.observacoes) { textoPdf(comandos, obs, MARGEM, y, 9, false); y -= 12; }
     y -= 6;
@@ -2253,8 +2298,8 @@ export function gerarPdfHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       MARGEM + metade, y, 9.5, false, 'centro', metade);
     y -= 20;
     textoPdf(comandos, h.codigoVerificacao
-      ? `Autenticidade: ${h.codigoVerificacao} | ${h.urlValidacao}`
-      : 'Autenticidade: código gerado ao emitir o documento.', MARGEM, y, 9, false, 'centro', util, '555F6E');
+      ? `Código de verificação: ${h.codigoVerificacao} | ${h.urlValidacao}`
+      : 'Código de verificação gerado na emissão.', MARGEM, y, 9, false, 'centro', util, '555F6E');
     paginas.push(comandos);
   }
   return montarPdfFormulario(paginas, LARGURA, ALTURA);
@@ -2281,11 +2326,11 @@ export function gerarDocxHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       [rot('Nascimento'), cel(ni(h.alunoNascimento), { tamanho: 10 }),
        rot('Naturalidade'), cel(ni(h.naturalidade), { tamanho: 10 })],
       [rot('Nacionalidade'), cel(ni(h.nacionalidade), { tamanho: 10 }),
-       rot('ID matrícula'), cel(ni(h.idMatricula), { tamanho: 10 })],
+       rot('CPF'), cel(ni(h.cpf), { tamanho: 10 })],
     ]));
     for (const ano of h.anosDetalhe) {
       corpo.push(paragrafoDocx(
-        `${ano.etapaEnsino || 'Etapa'} - Ano letivo de ${ano.anoLetivo}${ano.turma ? ` · Turma ${ano.turma}` : ''}${ano.turno ? ` · ${ano.turno}` : ''}`,
+        `${ano.etapaEnsino || 'Etapa'}${ano.anoLetivo ? ` - Ano ${ano.anoAdministrativo ? 'administrativo' : 'letivo'} de ${ano.anoLetivo}` : ''}${ano.turma ? ` · Turma ${ano.turma}` : ''}${ano.turno ? ` · ${ano.turno}` : ''}`,
         12, true));
       corpo.push(tabelaDocx([
         [rot('Estabelecimento'), cel(ni(ano.escola), { tamanho: 10 }),
@@ -2293,7 +2338,7 @@ export function gerarDocxHistoricoEscolar(historicos: HistoricoDados[]): Blob {
         [rot('Tipo de ensino'), cel(ni(ano.tipoEnsino), { tamanho: 10 }),
          rot('Etapa agregada'), cel(ni(ano.etapaAgregada), { tamanho: 10 })],
         [rot('Etapa de ensino'), cel(ni(ano.etapaEnsino), { tamanho: 10 }),
-         rot('Ano letivo'), cel(String(ano.anoLetivo), { tamanho: 10 })],
+         rot(ano.anoAdministrativo ? 'Ano administrativo' : 'Ano letivo'), cel(ano.anoLetivo ? String(ano.anoLetivo) : '—', { tamanho: 10 })],
         [rot('Mínimo para promoção'), cel(rotuloMinimoPromocao(ano), { tamanho: 10 }),
          rot('Dias letivos anuais'), cel(ano.diasLetivos ? String(ano.diasLetivos) : '—', { tamanho: 10 })],
         [rot('Carga horária anual'), cel(formatarCargaHorariaHHMM(ano.totalCargaMinutos), { tamanho: 10 }),
@@ -2303,7 +2348,7 @@ export function gerarDocxHistoricoEscolar(historicos: HistoricoDados[]): Blob {
       corpo.push(paragrafoDocx(`OBS.: ${ano.observacao || '—'}`, 10));
     }
     if (!h.anosDetalhe.length) corpo.push(paragrafoDocx('Sem matrícula registrada nesta escola.', 12));
-    corpo.push(paragrafoDocx('Observações: AP = Aprovado · RP = Reprovado · INC = período sem nota oficial. Faltas em horas (HH:MM) e, entre parênteses, a quantidade de faltas.', 10));
+    corpo.push(paragrafoDocx('Observações: AP = Aprovado · RP = Reprovado. Faltas em horas (HH:MM) e, entre parênteses, a quantidade de faltas.', 10));
     for (const obs of h.observacoes) corpo.push(paragrafoDocx(obs, 10));
     const localData = [[h.escola.municipio, h.escola.uf].filter(Boolean).join(' - '),
       dataExtenso(h.dataEmissao)].filter(Boolean).join(', ');
@@ -2315,8 +2360,8 @@ export function gerarDocxHistoricoEscolar(historicos: HistoricoDados[]): Blob {
         { alinhamento: 'centro', tamanho: 10 }),
     ]]));
     corpo.push(paragrafoDocx(h.codigoVerificacao
-      ? `Autenticidade: ${h.codigoVerificacao} | ${h.urlValidacao}`
-      : 'Autenticidade: código gerado ao emitir o documento.', 9, false, true, '555F6E'));
+      ? `Código de verificação: ${h.codigoVerificacao} | ${h.urlValidacao}`
+      : 'Código de verificação gerado na emissão.', 9, false, true, '555F6E'));
   });
   return docxFormulario(corpo, true);
 }
