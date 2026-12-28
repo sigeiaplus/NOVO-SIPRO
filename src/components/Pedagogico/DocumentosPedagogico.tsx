@@ -2008,7 +2008,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               .map((v) => Number(v.trim().replace(',', '.')) || 0);
             const grade = gradesHistorico[etapaGradeAtual];
             const campo = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]';
-            const campoGrade = 'h-10 w-20 rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-bold outline-none focus:border-[#0C326F]';
+            const campoGrade = 'sirede-campo-numero h-10 w-20 rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-bold outline-none focus:border-[#0C326F]';
             return (
               <>
                 <section className={cartao}>
@@ -2182,10 +2182,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                         campos[indice + 1]?.focus();
                         campos[indice + 1]?.select();
                       }}>
-                      <table className="min-w-full border-collapse text-sm">
+                      <table className="sirede-lista-planilha sirede-grade-historico text-left text-sm">
                         <thead>
                           <tr className="bg-sky-100 text-[#0C326F]">
-                            <th rowSpan={2} className="sticky left-0 min-w-[210px] border border-sky-200 bg-sky-100 px-3 py-2 text-left">
+                            <th rowSpan={2} className="sticky left-0 grade-col-componente border border-sky-200 bg-sky-100 px-3 py-2 text-left">
                               {alunosSelecionados[0]?.nome}
                             </th>
                             {Array.from({ length: quantidade }, (_, i) => (
@@ -2220,10 +2220,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                             const sf = total === null ? 'INC' : total >= minimo ? 'AP' : 'RP';
                             return (
                               <tr key={`${linha.disciplina}-${indice}`} className="bg-white">
-                                <td className="sticky left-0 border border-slate-200 bg-white px-2 py-2">
+                                <td className="sticky left-0 grade-col-componente border border-slate-200 bg-white px-2 py-2">
                                   <input data-grade-historico type="text" value={linha.disciplina}
                                     aria-label="Componente curricular"
-                                    className="h-10 w-48 rounded-lg border border-transparent px-2 text-sm font-black text-slate-900 outline-none focus:border-[#0C326F]"
+                                    className="grade-input-componente h-10 w-48 rounded-lg border border-transparent px-2 text-sm font-black text-slate-900 outline-none focus:border-[#0C326F]"
                                     onChange={(e) => mudarLinhaGradeHistorico(
                                       etapaGradeAtual, indice, 'disciplina', e.target.value)} />
                                 </td>

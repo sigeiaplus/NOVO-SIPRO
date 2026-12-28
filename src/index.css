@@ -1398,3 +1398,68 @@ a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
   .sirede-calendario-mobile .sirede-horario-lista { max-height: 16rem; }
   .sirede-calendario-mobile .sirede-horario-opcao { min-height: 3rem; font-size: 1rem; }
 }
+
+/* Grade Histórico + Avaliação/Frequência no celular (Henrique,
+   2026-12-28): coluna fixa estreita de verdade, Nota/Falta tocáveis
+   sem corte nem sobreposição, rolagem só dentro da caixa. A grade do
+   Histórico usa o mesmo card da nossa planilha. */
+.sirede-grade-historico thead th.sticky,
+.sirede-grade-historico tbody td.sticky { z-index: 5; isolation: isolate; }
+.sirede-grade-historico thead th.sticky { z-index: 6; }
+.sirede-grade-historico .grade-col-componente {
+  width: 13.5rem; min-width: 13.5rem; max-width: 13.5rem;
+}
+@media (max-width: 640px) {
+  .sirede-avaliacao { --sirede-aluno-mobile: 8.25rem; }
+  .sirede-lista-planilha-wrap {
+    max-width: 100%;
+    padding-inline: 0.45rem;
+    scroll-padding-left: 9.4rem;
+  }
+  .sirede-lista-planilha thead th.sticky,
+  .sirede-lista-planilha tbody td.sticky { z-index: 5; isolation: isolate; }
+  .sirede-lista-planilha thead th.sticky { z-index: 6; }
+  .sirede-lista-planilha th,
+  .sirede-lista-planilha td { padding-inline: 0.35rem !important; }
+  .sirede-lista-planilha tbody td {
+    padding-top: 0.45rem !important;
+    padding-bottom: 0.45rem !important;
+  }
+  /* Campo da grade: retângulo tocável, não pílula cortada */
+  .sirede-lista-planilha td input:not([type="checkbox"]):not([type="radio"]) {
+    border-radius: 0.8rem !important;
+  }
+  .sirede-lista-planilha td input.sirede-campo-numero {
+    width: 4.2rem !important;
+    min-width: 4.2rem;
+    height: 2.75rem !important;
+    padding-inline: 0.25rem !important;
+    font-size: 16px !important;
+  }
+  /* Histórico: componente fixo estreito, nome inteiro cabendo */
+  .sirede-grade-historico .grade-col-componente {
+    width: 8.5rem; min-width: 8.5rem !important; max-width: 8.5rem;
+    left: 0.45rem;
+    padding-left: 0.55rem !important;
+    padding-right: 0.4rem !important;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+  .sirede-grade-historico thead th.grade-col-componente { font-size: 0.75rem; }
+  .sirede-grade-historico td input.grade-input-componente {
+    width: 100% !important;
+    min-width: 0;
+    height: 2.75rem !important;
+    padding-inline: 0.35rem !important;
+    font-size: 0.8125rem !important;
+    letter-spacing: -0.01em;
+  }
+}
+@media (max-width: 380px) {
+  .sirede-grade-historico .grade-col-componente {
+    width: 7.75rem; min-width: 7.75rem !important; max-width: 7.75rem;
+  }
+  .sirede-lista-planilha td input.sirede-campo-numero {
+    width: 4rem !important; min-width: 4rem;
+  }
+}
