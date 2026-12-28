@@ -177,16 +177,44 @@ async function trocarIdentificadorPorEmailReal(
 ): Promise<void> {
   const { data: pessoa } = await admin
     .from("users").select("email").eq("id", userId).maybeSingle();
-  if (!pessoa || !ehIdentificadorInterno(pessoa.email)) return;
+  if (!pessoa) return;
+  const emailUsers = texto(pessoa.email).toLowerCase();
+  // Só mexe quando users.email é o interno ou já é o e-mail real
+  // (reparo de divergência); outro e-mail real não é sobrescrito.
+  if (!ehIdentificadorInterno(emailUsers) && emailUsers !== emailReal) return;
   const { data: vinculos } = await admin
     .from("perfil_usuario").select("auth_uid")
     .eq("user_id", userId).not("auth_uid", "is", null).limit(1);
   const authUid = vinculos?.[0]?.auth_uid;
-  if (authUid) {
-    const { error } = await admin.auth.admin.updateUserById(authUid, {
-      email: emailReal, email_confirm: true,
-    });
-    if (error) return; // mantém interno; tenta de novo no próximo salvar
+  if (!authUid) {
+    // Sem conta vinculada ainda: users.email real é o identificador
+    // que a ativação vai usar/encontrar.
+    if (emailUsers !== emailReal) {
+      await admin.from("users").update({ email: emailReal }).eq("id", userId);
+    }
+    return;
+  }
+  const { data: contaAtual } = await admin.auth.admin.getUserById(authUid);
+  const emailAtual = texto(contaAtual?.user?.email).toLowerCase();
+  if (emailAtual === emailReal) {
+    if (emailUsers !== emailReal) {
+      await admin.from("users").update({ email: emailReal }).eq("id", userId);
+    }
+    return;
+  }
+  if (!ehIdentificadorInterno(emailAtual) && emailAtual) return;
+  const { error } = await admin.auth.admin.updateUserById(authUid, {
+    email: emailReal, email_confirm: true,
+  });
+  if (error) {
+    // E-mail real já em outra conta Auth antiga: mantém o interno e
+    // repara users.email para o login por CPF achar a conta vinculada.
+    console.error("trocarIdentificadorPorEmailReal falhou",
+      (error as any)?.code ?? "", texto((error as any)?.message));
+    if (emailAtual && emailUsers !== emailAtual) {
+      await admin.from("users").update({ email: emailAtual }).eq("id", userId);
+    }
+    return;
   }
   await admin.from("users").update({ email: emailReal }).eq("id", userId);
 }
@@ -243,7 +271,8 @@ async function vincularPerfilPessoa(
     const emailNovo = texto(servidor.email).toLowerCase();
     if (emailNovo && !existente[0].email) {
       await admin.from("users").update({ email: emailNovo }).eq("id", userId);
-    } else if (emailNovo && ehIdentificadorInterno(existente[0].email)) {
+    } else if (emailNovo && (ehIdentificadorInterno(existente[0].email)
+      || texto(existente[0].email).toLowerCase() === emailNovo)) {
       await trocarIdentificadorPorEmailReal(admin, userId, emailNovo);
     }
   } else {

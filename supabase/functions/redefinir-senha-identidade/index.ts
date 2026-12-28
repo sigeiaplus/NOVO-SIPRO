@@ -70,8 +70,8 @@ async function identificadorInterno(cpf: string): Promise<string> {
 
 function erroSenhaEspecifico(error: any): string {
   const msg = texto(error?.message).toLowerCase();
-  if (/already.*regist|already.*exist|duplicate/.test(msg)) {
-    return "Já existe uma conta para esta pessoa. Tente entrar com o CPF e a senha, ou procure a secretaria.";
+  if (/already.*regist|already.*exist|duplicate|users_email_partial_key|23505/.test(msg)) {
+    return "O e-mail cadastrado já está em outra conta de acesso. A senha não foi alterada; procure a secretaria para conferir o cadastro.";
   }
   if (/weak|password.*(short|length|character)/.test(msg)) {
     return "A senha não atende às regras: pelo menos 8 caracteres, com letra maiúscula, minúscula, número e símbolo (# - @ ! & *).";
@@ -228,20 +228,47 @@ Deno.serve(async (req) => {
       )?.id ?? null;
     }
 
+    // E-mail que a conta vinculada realmente tem ao final: é ele que
+    // users.email precisa guardar para o login por CPF achar a conta.
+    let emailFinalConta = emailLogin;
     if (authUid) {
       // Troca identificador interno por e-mail real na mesma conta,
-      // quando o e-mail real apareceu depois da ativação.
+      // quando o e-mail real apareceu depois da ativação. Se o e-mail
+      // real já estiver em OUTRA conta Auth (cadastro antigo), a troca
+      // é impossível e NÃO pode derrubar a criação da senha: mantém o
+      // identificador interno e troca só a senha.
       const { data: contaAtual } = await admin.auth.admin.getUserById(authUid);
       const emailAtual = texto(contaAtual?.user?.email).toLowerCase();
-      const trocarEmail = emailReal && emailAtual !== emailReal
-        && (ehIdentificadorInterno(emailAtual) || !emailAtual);
-      const { error } = await admin.auth.admin.updateUserById(authUid, {
+      emailFinalConta = emailAtual || interno;
+      let trocarEmail = !!(emailReal && emailAtual !== emailReal
+        && (ehIdentificadorInterno(emailAtual) || !emailAtual));
+      if (trocarEmail) {
+        const { data: lista } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        const donoEmail = (lista?.users ?? []).find(
+          (u: any) => texto(u.email).toLowerCase() === emailReal && u.id !== authUid,
+        );
+        if (donoEmail) trocarEmail = false;
+      }
+      let { error } = await admin.auth.admin.updateUserById(authUid, {
         password: senha,
         ...(trocarEmail ? { email: emailReal, email_confirm: true } : {}),
       } as any);
-      if (error) return json({ erro: erroSenhaEspecifico(error) }, 400);
+      if (!error && trocarEmail) emailFinalConta = emailReal;
+      if (error && trocarEmail) {
+        // Corrida/conflito não visto na conferência: tenta só a senha,
+        // sem trocar o identificador da conta.
+        console.error("definir_senha: troca de e-mail falhou, tentando só senha",
+          (error as any)?.code ?? "", texto((error as any)?.message));
+        const retry = await admin.auth.admin.updateUserById(authUid, { password: senha });
+        error = retry.error;
+      }
+      if (error) {
+        console.error("definir_senha: updateUserById falhou",
+          (error as any)?.code ?? "", texto((error as any)?.message));
+        return json({ erro: erroSenhaEspecifico(error) }, 400);
+      }
     } else {
-      const { data: criado, error } = await admin.auth.admin.createUser({
+      let { data: criado, error } = await admin.auth.admin.createUser({
         email: emailLogin,
         email_confirm: true,
         ...(telefone ? { phone: telefone, phone_confirm: true } : {}),
@@ -249,7 +276,25 @@ Deno.serve(async (req) => {
         user_metadata: { nome: texto(pessoa?.nome || acesso.nome) },
         app_metadata: { identificador_interno: !emailReal },
       } as any);
+      if ((error || !criado?.user) && emailLogin !== interno) {
+        // E-mail real já em outra conta: cria com o identificador
+        // interno invisível em vez de travar a ativação.
+        console.error("definir_senha: createUser com e-mail real falhou, tentando interno",
+          (error as any)?.code ?? "", texto((error as any)?.message));
+        const retry = await admin.auth.admin.createUser({
+          email: interno,
+          email_confirm: true,
+          password: senha,
+          user_metadata: { nome: texto(pessoa?.nome || acesso.nome) },
+          app_metadata: { identificador_interno: true },
+        } as any);
+        criado = retry.data;
+        error = retry.error;
+        if (!error && criado?.user) emailFinalConta = interno;
+      }
       if (error || !criado?.user) {
+        console.error("definir_senha: createUser falhou",
+          (error as any)?.code ?? "", texto((error as any)?.message));
         return json({ erro: erroSenhaEspecifico(error) }, 400);
       }
       authUid = criado.user.id;
@@ -258,8 +303,10 @@ Deno.serve(async (req) => {
     // users.email guarda o identificador de login para o resolver-cpf
     // (login por CPF) encontrar a conta. Identificador interno nunca
     // aparece na tela: Usuários mostra só o e-mail de Servidores.
-    if (emailCadastrado !== emailLogin) {
-      await admin.from("users").update({ email: emailLogin }).eq("id", acesso.user_id);
+    // Grava o e-mail REAL da conta vinculada (pode ser o interno,
+    // quando o e-mail de Servidores está em outra conta antiga).
+    if (emailCadastrado !== emailFinalConta) {
+      await admin.from("users").update({ email: emailFinalConta }).eq("id", acesso.user_id);
     }
 
     // Completa o vínculo Auth onde ainda faltava, sem apagar nada.
