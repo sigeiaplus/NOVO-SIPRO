@@ -13,6 +13,7 @@ import {
 import { fetchServidores, type Servidor } from '../../lib/servidoresUsuariosApi';
 import { iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { fetchAddressByCep, formatMaskedCep } from '../../utils/codeAndDateUtils';
 
 interface Props {
   activeSchool: School;
@@ -814,7 +815,26 @@ export const TurmasPedagogico: React.FC<Props> = ({
                       value={form.enderecoTipo === 'escola' ? enderecoEscola[chave] : form.endereco[chave]}
                       disabled={form.enderecoTipo === 'escola'}
                       placeholder={form.enderecoTipo === 'escola' ? 'Da escola conectada' : ''}
-                      onChange={(e) => mudar({ endereco: { ...form.endereco, [chave]: e.target.value } })} />
+                      inputMode={chave === 'cep' ? 'numeric' : undefined}
+                      onChange={(e) => {
+                        if (chave !== 'cep') {
+                          mudar({ endereco: { ...form.endereco, [chave]: e.target.value } });
+                          return;
+                        }
+                        const cep = formatMaskedCep(e.target.value);
+                        mudar({ endereco: { ...form.endereco, cep } });
+                        if (cep.replace(/\D/g, '').length === 8) {
+                          void fetchAddressByCep(cep).then((achado) => {
+                            if (!achado) {
+                              mostrarToast('CEP não encontrado. Digite o endereço manualmente.', 'error');
+                              return;
+                            }
+                            mudar({ endereco: { ...form.endereco, cep,
+                              logradouro: achado.logradouro, bairro: achado.bairro,
+                              municipio: achado.municipio, uf: achado.uf } });
+                          });
+                        }
+                      }} />
                   </label>
                 ))}
               </div>

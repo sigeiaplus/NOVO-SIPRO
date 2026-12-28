@@ -8,6 +8,7 @@ import {
 } from '../../lib/servidoresUsuariosApi';
 import { confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { fetchAddressByCep, formatMaskedCep } from '../../utils/codeAndDateUtils';
 
 const campo =
   'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F]';
@@ -183,7 +184,20 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
   const enderecoCampos = (
     valor: Servidor['endereco'],
     aoMudar: (endereco: Servidor['endereco']) => void,
-  ) => (
+  ) => {
+    const mudarCampo = (chave: keyof Servidor['endereco'], texto: string) => {
+      if (chave !== 'cep') { aoMudar({ ...valor, [chave]: texto }); return; }
+      const cep = formatMaskedCep(texto);
+      aoMudar({ ...valor, cep });
+      if (cep.replace(/\D/g, '').length === 8) {
+        void fetchAddressByCep(cep).then((achado) => {
+          if (!achado) { mostrarToast('CEP não encontrado. Digite o endereço manualmente.', 'error'); return; }
+          aoMudar({ ...valor, cep, logradouro: achado.logradouro, bairro: achado.bairro,
+            municipio: achado.municipio, uf: achado.uf });
+        });
+      }
+    };
+    return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {([
         ['cep', 'CEP'], ['logradouro', 'Logradouro'], ['numero', 'Número'], ['complemento', 'Complemento'],
@@ -192,11 +206,14 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
         <label key={chave} className={chave === 'logradouro' ? 'col-span-2' : ''}>
           <span className={rotulo}>{nome}</span>
           <input className={campo} value={valor[chave]}
-            onChange={(e) => aoMudar({ ...valor, [chave]: e.target.value })} />
+            inputMode={chave === 'cep' ? 'numeric' : undefined}
+            placeholder={chave === 'cep' ? '00000-000' : undefined}
+            onChange={(e) => mudarCampo(chave, e.target.value)} />
         </label>
       ))}
     </div>
-  );
+    );
+  };
 
   return (
     <div className="space-y-4 pb-28">
