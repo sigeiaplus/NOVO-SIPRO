@@ -1735,11 +1735,53 @@ export interface EscolaInepConsulta {
   encontrada: boolean; catalogoUrl: string; aviso?: string;
   escola?: { nome: string; codigoInep: string; municipio: string; uf: string; endereco: string };
 }
-export async function consultarEscolaInep(escolaId: string, codigoInep: string) {
+export async function consultarEscolaInep(escolaId: string, termo: string) {
+  const codigo = termo.replace(/\D/g, '');
+  const catalogoUrl = 'https://anonymousdata.inep.gov.br/analytics/saw.dll?Dashboard&PortalPath='
+    + encodeURIComponent('/shared/Censo da Educação Básica/_portal/Catálogo de Escolas')
+    + '&Page=' + encodeURIComponent('Detalhamento Escola')
+    + '&Action=Navigate&P0=1&P1=eq&P2='
+    + encodeURIComponent('"F - Catalogo Escola"."Código Entidade"')
+    + `&P3="${codigo}"`;
+  // Busca direta normalizada nas escolas cadastradas: aceita código
+  // com pontuação/espaço e também nome da escola. É o caminho que
+  // não depende da função de borda para achar escola já cadastrada.
+  const client = getSupabaseClient();
+  if (client && isSupabaseReady()) {
+    const { data: escolas } = await client.from('escolas')
+      .select('nome,codigo_inep,municipio,uf,endereco,numero,bairro')
+      .limit(1000);
+    const termoNome = termo.trim().toLocaleUpperCase('pt-BR');
+    const achada = (escolas ?? []).find((e: any) => codigo.length === 8
+      ? texto(e.codigo_inep).replace(/\D/g, '').padStart(8, '0') === codigo
+      : termoNome.length >= 3
+        && texto(e.nome).toLocaleUpperCase('pt-BR').includes(termoNome));
+    if (achada) {
+      return { data: {
+        encontrada: true, catalogoUrl,
+        escola: {
+          nome: texto(achada.nome), codigoInep: texto(achada.codigo_inep),
+          municipio: texto(achada.municipio), uf: texto(achada.uf),
+          endereco: [texto(achada.endereco), texto(achada.numero), texto(achada.bairro)]
+            .filter(Boolean).join(', '),
+        },
+      } as EscolaInepConsulta, error: null };
+    }
+  }
+  if (codigo.length !== 8) {
+    return { data: {
+      encontrada: false, catalogoUrl,
+      aviso: 'Escola não encontrada. Digite o código INEP com 8 dígitos ou complete os dados.',
+    } as EscolaInepConsulta, error: null };
+  }
   const { data, error } = await chamarFuncao({
-    acao: 'consultar_escola_inep', escolaId, codigoInep,
+    acao: 'consultar_escola_inep', escolaId, codigoInep: codigo,
   });
-  return { data: data as EscolaInepConsulta | null, error };
+  if (!error && data) return { data: data as EscolaInepConsulta, error: null };
+  return { data: {
+    encontrada: false, catalogoUrl,
+    aviso: 'Escola não encontrada pelo INEP no cadastro. Confira o código no Catálogo de Escolas do INEP e complete os dados.',
+  } as EscolaInepConsulta, error: null };
 }
 
 export interface LancamentoAnoHistorico {
