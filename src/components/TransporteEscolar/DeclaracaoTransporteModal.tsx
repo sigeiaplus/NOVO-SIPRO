@@ -454,7 +454,7 @@ export const DeclaracaoTransporteModal: React.FC<DeclaracaoTransporteModalProps>
                 </div>
                 <input
                   type="text"
-                  placeholder="Detalhamento de público (Ex: Alunos da Zona Rural, alunos PNE)"
+                  placeholder="Detalhamento de público (Ex: Estudantes da Zona Rural, estudantes PNE)"
                   value={formData.quemPodeUtilizar || ''}
                   onChange={(e) => setFormData({ ...formData, quemPodeUtilizar: e.target.value })}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs"
@@ -517,7 +517,7 @@ export const DeclaracaoTransporteModal: React.FC<DeclaracaoTransporteModalProps>
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  13. Aluno em bairro atendido que não usa o serviço?
+                  13. Estudante em bairro atendido que não usa o serviço?
                 </label>
                 <div className="flex gap-4">
                   {(['Sim', 'Não'] as const).map((opt) => (

@@ -139,7 +139,7 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
     };
     const resposta = await confirmarAcao({
       mensagem: decisao === 'aprovar'
-        ? `Aprovar ${detalhe.dados.nomeCompleto}? Cria/reaproveita o aluno e a matrícula nasce Pendente, pré-enturmada em ${detalhe.dados.etapaEnsino}, ativa no início do ano letivo.`
+        ? `Aprovar ${detalhe.dados.nomeCompleto}? Cria/reaproveita o estudante e a matrícula nasce Pendente, pré-enturmada em ${detalhe.dados.etapaEnsino}, ativa no início do ano letivo.`
         : decisao === 'iniciar-analise'
           ? `Iniciar a análise da solicitação de ${detalhe.dados.nomeCompleto}? A situação muda para Em análise.`
           : decisao === 'comparecer'
@@ -525,7 +525,7 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                   {linhaDado('Nascimento', dataParaExibir(f.dataNascimento))}
                   {linhaDado('Parentesco', f.parentesco)}
                   {linhaDado('Telefone', f.telefone ? mascaraTelefone(f.telefone) : '')}
-                  {linhaDado('Mesmo endereço do aluno', f.mesmoEndereco)}
+                  {linhaDado('Mesmo endereço do estudante', f.mesmoEndereco)}
                   {!f.mesmoEndereco && linhaDado('Endereço', formatarEndereco(
                     f.enderecoEstruturado, f.endereco))}
                 </div>

@@ -502,7 +502,7 @@ export const ParametroList: React.FC<Props> = ({
                             }
                             className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-medium"
                           >
-                            <option value="Avaliação/Frequência">Avaliação / Frequência</option>
+                            <option value="Avaliação/Frequência">Aulas e Notas</option>
                             <option value="Avaliação">Apenas Avaliação</option>
                             <option value="Frequência">Apenas Frequência</option>
                           </select>

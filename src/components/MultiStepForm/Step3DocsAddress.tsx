@@ -165,7 +165,7 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
           {/* CPF do Aluno */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              CPF do Aluno
+              CPF do Estudante
             </label>
             <input
               type="text"
@@ -494,10 +494,10 @@ export const Step3DocsAddress: React.FC<Step3Props> = ({
                     Aquaviário/Embarcação
                   </span>
                   {[
-                    'Capacidade de até 5 alunos',
-                    'Capacidade entre 5 e 15 alunos',
-                    'Capacidade entre 15 e 35 alunos',
-                    'Capacidade acima de 35 alunos',
+                    'Capacidade de até 5 estudantes',
+                    'Capacidade entre 5 e 15 estudantes',
+                    'Capacidade entre 15 e 35 estudantes',
+                    'Capacidade acima de 35 estudantes',
                   ].map((veic) => {
                     const list = Array.isArray(address.veiculosTransporteAquaviario) ? address.veiculosTransporteAquaviario : [];
                     const isChecked = list.includes(veic);

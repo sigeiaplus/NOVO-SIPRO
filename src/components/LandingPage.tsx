@@ -24,7 +24,7 @@ const modulos = [
     Icon: Users,
     titulo: 'Matrículas e Enturmação',
     texto:
-      'Cadastro de alunos, matrículas, associação à escola e organização das turmas da rede em um único fluxo de trabalho.',
+      'Cadastro de estudantes, matrículas, associação à escola e organização das turmas da rede em um único fluxo de trabalho.',
   },
   {
     Icon: LayoutGrid,
@@ -34,7 +34,7 @@ const modulos = [
   },
   {
     Icon: ClipboardCheck,
-    titulo: 'Avaliações e Frequência',
+    titulo: 'Aulas e Notas',
     texto:
       'Registro de aulas, chamadas, notas e faltas por turma, disciplina e período, com fechamento organizado por período.',
   },
@@ -48,7 +48,7 @@ const modulos = [
     Icon: Bus,
     titulo: 'Transporte Escolar',
     texto:
-      'Controle do transporte dos alunos atendidos pela rede, integrado ao cadastro e às informações da secretaria.',
+      'Controle do transporte dos estudantes atendidos pela rede, integrado ao cadastro e às informações da secretaria.',
   },
   {
     Icon: BarChart3,
@@ -67,7 +67,7 @@ const passos = [
   {
     numero: '2',
     titulo: 'Identifique-se com suas credenciais',
-    texto: 'Entre com o seu CPF e a sua senha cadastrados. O acesso é pessoal e restrito a servidores autorizados.',
+    texto: 'No endereço sigeiauth.vercel.app, entre com o seu CPF e a sua senha cadastrados. Confira o endereço antes de digitar: é o único lugar de login.',
   },
   {
     numero: '3',
@@ -106,7 +106,7 @@ export const LandingPage: React.FC = () => (
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-6 gap-y-1 px-4 py-2 text-center text-xs font-semibold tracking-wide sm:justify-between sm:px-6 sm:text-left lg:px-8">
         <span className="inline-flex items-center gap-2">
           <Landmark className="h-4 w-4 text-[#84a9d4]" aria-hidden="true" />
-          SIGEIA — Sistema Integrado de Gestão Escolar
+          SIGEIA+ · Sistema de Gestão Educacional de Integração Administrativa
         </span>
         <span className="hidden items-center gap-2 text-[#dbe7f5] md:inline-flex">
           <LockKeyhole className="h-4 w-4 text-[#84a9d4]" aria-hidden="true" />
@@ -223,7 +223,7 @@ export const LandingPage: React.FC = () => (
 
               <p className="mt-8 text-base leading-relaxed text-[#eef4fb]">
                 Portal da secretaria escolar para o acompanhamento completo da rede: do cadastro do
-                aluno ao encerramento do ano letivo.
+                estudante ao encerramento do ano letivo.
               </p>
 
               <div className="mt-8 grid grid-cols-2 gap-3">
@@ -246,8 +246,8 @@ export const LandingPage: React.FC = () => (
               <div className="mt-8 flex items-start gap-3 rounded-2xl bg-[#061a3a] px-5 py-4">
                 <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-[#84a9d4]" aria-hidden="true" />
                 <p className="text-sm leading-relaxed text-[#dbe7f5]">
-                  Ambiente oficial de trabalho da secretaria. O acesso é feito pelo portal SIGEIA,
-                  somente para servidores autorizados.
+                  Sistema de trabalho da secretaria escolar, usado pela EE Professor Raymundo Candido
+                  (INEP 31330647) e por escolas autorizadas. Não é site de banco nem de órgão do governo.
                 </p>
               </div>
             </div>
@@ -303,8 +303,9 @@ export const LandingPage: React.FC = () => (
               Acesso pelo portal único SIGEIA
             </h2>
             <p className="mt-4 text-lg leading-relaxed text-slate-600">
-              Não há login nesta página: a identificação é feita no portal SIGEIA, que direciona cada
-              servidor para a sua escola e o seu sistema.
+              Não há login nesta página e ninguém da escola pede a sua senha por mensagem, ligação ou e-mail.
+              O botão de acesso leva ao endereço <strong>sigeiauth.vercel.app</strong> — confira esse endereço
+              na barra do navegador antes de digitar CPF e senha. É o único lugar de login do SIGEIA+.
             </p>
           </div>
 
@@ -395,8 +396,9 @@ export const LandingPage: React.FC = () => (
 
         <div className="mt-10 border-t border-[#061a3a] pt-6 text-sm leading-relaxed text-[#b9d0ea]">
           <p>
-            SIGEIA — Sistema Integrado de Gestão Escolar. Ambiente de uso interno, com acesso restrito
-            a servidores autorizados.
+            SIREDE, sistema de secretaria escolar do SIGEIA+, usado pela EE Professor Raymundo Candido
+            (INEP 31330647) e por escolas autorizadas. Uso interno, acesso restrito a servidores autorizados.
+            Login somente em sigeiauth.vercel.app.
           </p>
           <p className="mt-1">© {new Date().getFullYear()} SIREDE. Todos os direitos reservados.</p>
         </div>

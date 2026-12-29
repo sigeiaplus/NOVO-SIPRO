@@ -78,10 +78,10 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
         <div className="border-b border-sky-100 pb-2 flex items-center justify-between">
           <h3 className="text-xs font-black text-sky-950 uppercase tracking-wider flex items-center space-x-2">
             <Sparkles className="h-4 w-4 text-sky-600" />
-            <span>Necessidades Especiais do Aluno</span>
+            <span>Necessidades Especiais do Estudante</span>
           </h3>
           <span className="text-[10px] text-slate-500 font-medium hidden sm:inline">
-            Caso o aluno não possua necessidades especiais, basta deixar os campos em branco.
+            Caso o estudante não possua necessidades especiais, basta deixar os campos em branco.
           </span>
         </div>
 
@@ -208,7 +208,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
           <div className="bg-white p-4 rounded-xl border border-purple-200 flex items-start justify-between">
             <div className="pr-3">
               <span className="text-xs font-bold text-slate-800 block">
-                Aluno Exclusivo de Sala de Recursos (AEE)
+                Estudante Exclusivo de Sala de Recursos (AEE)
               </span>
               <span className="text-[11px] text-slate-500 mt-0.5 block">
                 O estudante frequenta apenas o atendimento educacional especializado no contraturno nesta escola.
@@ -229,7 +229,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
           <div className="bg-white p-4 rounded-xl border border-purple-200 flex items-start justify-between">
             <div className="pr-3">
               <span className="text-xs font-bold text-slate-800 block">
-                Aluno Exclusivo de Certificação
+                Estudante Exclusivo de Certificação
               </span>
               <span className="text-[11px] text-slate-500 mt-0.5 block">
                 Vínculo exclusivo para realização de exames ou certificação oficial sem enturmação regular.
@@ -253,7 +253,7 @@ export const Step4SpecialNeeds: React.FC<Step4Props> = ({
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <strong className="font-bold block">Aviso Importante (SIREDE):</strong>
-              Alunos assinalados como <strong>Exclusivo de Sala de Recursos</strong> ou <strong>Exclusivo de Certificação</strong> serão associados/cadastrados na escola para acompanhamento e emissão de laudos, <strong>SEM necessidade de matrícula e enturmação em turmas do ensino regular</strong>.
+              Estudantes assinalados como <strong>Exclusivo de Sala de Recursos</strong> ou <strong>Exclusivo de Certificação</strong> serão associados/cadastrados na escola para acompanhamento e emissão de laudos, <strong>SEM necessidade de matrícula e enturmação em turmas do ensino regular</strong>.
             </div>
           </div>
         )}

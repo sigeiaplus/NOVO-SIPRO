@@ -16,7 +16,7 @@ interface SidebarProps {
 export const MODULOS_MENU = [
   { titulo: 'Início', icon: Home, id: 'inicio' },
   { titulo: 'Programa Curricular', icon: Layers3, id: 'modulo-matriz' },
-  { titulo: 'Alunos', icon: Users, id: 'modulo-alunos' },
+  { titulo: 'Estudantes', icon: Users, id: 'modulo-estudantes' },
   { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
   { titulo: 'Administrativo', icon: Building2, id: 'modulo-administrativo' },
@@ -27,11 +27,11 @@ export const moduloDaView = (view: string): string => {
   if (view === 'inicio' || view === 'dashboard') return 'inicio';
   if (view === 'modulo-matriz' || view.startsWith('matriz')) return 'modulo-matriz';
   if (
-    view === 'modulo-alunos' ||
+    view === 'modulo-estudantes' ||
     ['pesquisar-aluno', 'aluno', 'matriculas', 'matricula', 'enturmar', 'turma', 'enturmacao',
      'avaliacao-frequencia', 'encerramento-ano-letivo', 'cadastro-escolar'].includes(view)
   ) {
-    return 'modulo-alunos';
+    return 'modulo-estudantes';
   }
   if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'pedagogico-vinculos-professores' || view === 'pedagogico-documentos' || view === 'pedagogico-relatorios' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
     return 'modulo-pedagogico';

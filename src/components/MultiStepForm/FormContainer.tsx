@@ -30,7 +30,7 @@ interface FormContainerProps {
 }
 
 const STEP_TITLES = [
-  'Identificação do Aluno',
+  'Identificação do Estudante',
   'Grupo Familiar',
   'Documentos e Endereço',
   'Necessidades Especiais',
@@ -255,15 +255,15 @@ export const FormContainer: React.FC<FormContainerProps> = ({
   const getHeaderTitle = () => {
     switch (mode) {
       case 'INCLUIR':
-        return 'Incluir Novo Aluno';
+        return 'Incluir Novo Estudante';
       case 'ASSOCIAR':
-        return 'Associar Aluno à Unidade Escolar';
+        return 'Associar Estudante à Unidade Escolar';
       case 'EDITAR':
-        return 'Alterar Cadastro do Aluno';
+        return 'Alterar Cadastro do Estudante';
       case 'VISUALIZAR':
-        return 'Visualizar Ficha do Aluno (Somente Leitura)';
+        return 'Visualizar Ficha do Estudante (Somente Leitura)';
       default:
-        return 'Formulário do Aluno';
+        return 'Formulário do Estudante';
     }
   };
 
@@ -274,7 +274,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
   const handleSave = () => {
     // Validation
     if (!formData.nomeCompleto.trim()) {
-      onShowToast('Por favor, informe o Nome Completo do Aluno na Etapa 1.', 'warning');
+      onShowToast('Por favor, informe o Nome Completo do Estudante na Etapa 1.', 'warning');
       setCurrentStep(1);
       return;
     }
@@ -337,7 +337,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
               <span>
                 {formData.averbadoNome
                   ? 'Nome Averbado & Vida Vinculada'
-                  : 'Averbar Nome do Aluno / Vincular Vida Escolar'}
+                  : 'Averbar Nome do Estudante / Vincular Vida Escolar'}
               </span>
             </button>
           )}
@@ -499,12 +499,12 @@ export const FormContainer: React.FC<FormContainerProps> = ({
             <button
               onClick={handleSave}
               disabled={faltandoAluno.length > 0}
-              id="btn-salvar-aluno"
+              id="btn-salvar-estudante"
               className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg shadow-emerald-900/40 transition-all transform hover:scale-105 cursor-pointer ring-2 ring-emerald-400/30 disabled:cursor-not-allowed disabled:bg-slate-600 disabled:opacity-60 disabled:hover:scale-100"
-              title={faltandoAluno.length > 0 ? `Falta: ${faltandoAluno.join(' · ')}` : 'Salvar alterações do aluno no SIREDE'}
+              title={faltandoAluno.length > 0 ? `Falta: ${faltandoAluno.join(' · ')}` : 'Salvar alterações do estudante no SIREDE'}
             >
               <Save className="h-4 w-4" />
-              <span>{faltandoAluno.length > 0 ? `Falta: ${faltandoAluno.join(' · ')}` : 'Salvar Aluno'}</span>
+              <span>{faltandoAluno.length > 0 ? `Falta: ${faltandoAluno.join(' · ')}` : 'Salvar Estudante'}</span>
             </button>
           ) : (
             <button
@@ -527,7 +527,7 @@ export const FormContainer: React.FC<FormContainerProps> = ({
                 <Award className="h-6 w-6" />
               </div>
               <div>
-                <h3 className="font-bold text-base">Averbar Nome do Aluno / Vincular Vida Escolar</h3>
+                <h3 className="font-bold text-base">Averbar Nome do Estudante / Vincular Vida Escolar</h3>
                 <p className="text-xs text-slate-500">Módulo de Registros Acadêmicos SIREDE</p>
               </div>
             </div>

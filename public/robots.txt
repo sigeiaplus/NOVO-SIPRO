@@ -1,5 +1,10 @@
 User-agent: *
 Allow: /$
+Allow: /termos.html
+Allow: /coleta-de-dados.html
+Allow: /cookies.html
 Disallow: /assets/
+Disallow: /cadastro-escolar
+Disallow: /validar-documento
 
 Sitemap: https://sirede.vercel.app/sitemap.xml

@@ -139,7 +139,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
     }
   };
 
-  // Rule: Botão "Incluir Novo Aluno" fica habilitado SOMENTE após uma pesquisa ser executada e NÃO retornar nenhum resultado
+  // Rule: Botão "Incluir Novo Estudante" fica habilitado SOMENTE após uma pesquisa ser executada e NÃO retornar nenhum resultado
   const isIncluirNovoEnabled = hasSearched && searchResults.length === 0;
 
   // Prefills the new student form with the search filter values
@@ -218,10 +218,10 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-extrabold text-sky-900 tracking-tight flex items-center gap-2">
-              <span>Alunos</span>
+              <span>Estudantes</span>
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Pesquisar alunos do sistema todo, independente da escola conectada. Filtro obrigatório.
+              Buscar estudante do sistema todo, independente da escola conectada. Filtro obrigatório.
             </p>
           </div>
 
@@ -229,11 +229,11 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
             <button
               onClick={handleIncluirComFiltros}
               disabled={!isIncluirNovoEnabled}
-              id="btn-incluir-novo-aluno"
+              id="btn-incluir-novo-estudante"
               title={
                 !isIncluirNovoEnabled
                   ? 'O botão "INCLUIR NOVO ALUNO" é habilitado após realizar uma pesquisa sem resultados.'
-                  : 'Cadastrar um aluno novo'
+                  : 'Cadastrar um estudante novo'
               }
               className={`rounded-full px-6 py-2.5 text-xs font-bold tracking-wider uppercase transition-all shadow-2xs flex items-center gap-2 ${
                 isIncluirNovoEnabled
@@ -250,7 +250,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
         <form onSubmit={handleSearch} className="space-y-3 w-full">
           <p className="text-xs font-semibold text-slate-600">Preencha mais de um campo (ex.: nome + nascimento, nome + filiação). Só INEP ou matrícula busca sozinho.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-end w-full">
-              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Nome do aluno</label>
+              <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Nome do estudante</label>
                 <input type="text" placeholder="Nome completo" value={filters.nomeAluno}
                   onChange={(e) => setFilters({ ...filters, nomeAluno: e.target.value })} className="w-full min-w-0 px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-800" /></div>
               <div className="min-w-0"><label className="block text-xs font-extrabold text-sky-900 mb-1">Código de matrícula</label>
@@ -287,7 +287,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
             <thead>
               <tr className="bg-sky-100 text-sky-950 text-xs font-extrabold uppercase tracking-wider border-b border-sky-200">
                 <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Matrícula</th>
-                <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Nome do Aluno</th>
+                <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Nome do Estudante</th>
                 <th className="py-3.5 px-4 font-extrabold border-r border-sky-200">Nome da Filiação</th>
                 <th className="py-3.5 px-4 font-extrabold text-center border-r border-sky-200">Data de Nascimento</th>
                 <th className="py-3.5 px-4 font-extrabold text-center border-r border-sky-200">Código INEP</th>
@@ -299,7 +299,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
               {isSearching ? (
                 <tr>
                   <td colSpan={6} className="py-16 text-center text-slate-600 bg-slate-50/50">
-                    <CarregandoPadrao tela="alunos" className="my-6" />
+                    <CarregandoPadrao tela="estudantes" className="my-6" />
                   </td>
                 </tr>
               ) : !hasSearched ? (
@@ -311,7 +311,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                         <ShieldAlert className="w-6 h-6" />
                       </div>
                       <p className="font-bold text-slate-800 text-sm">
-                        Pesquise para ver alunos
+                        Pesquise para ver estudantes
                       </p>
                       <p className="text-xs text-slate-500 leading-relaxed">
                         Preencha mais de um campo. Só INEP ou matrícula busca sozinho.
@@ -391,7 +391,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                           <button
                             onClick={() => onOpenForm('VISUALIZAR', student)}
                             className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
-                            title="Visualizar Aluno"
+                            title="Visualizar Estudante"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -415,7 +415,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                             onClick={() => onDeleteStudent(student)}
                             disabled={!isAssociatedToCurrentSchool}
                             className={`p-1.5 rounded-lg transition-colors ${isAssociatedToCurrentSchool ? 'text-slate-600 hover:text-rose-600 hover:bg-rose-100 cursor-pointer' : 'text-slate-300 cursor-not-allowed opacity-50'}`}
-                            title="Excluir Aluno"
+                            title="Excluir Estudante"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -468,7 +468,7 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                                     className="w-full text-left px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-[#0c326f] flex items-center gap-2"
                                   >
                                     <FileText className="w-3.5 h-3.5 text-blue-600" />
-                                    <span>Cadastro do Aluno</span>
+                                    <span>Cadastro do Estudante</span>
                                   </button>
 
                                   <button
@@ -518,16 +518,16 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500 bg-slate-50/50">
                     <div className="max-w-md mx-auto space-y-3">
-                      <p className="font-bold text-slate-800 text-sm">Nenhum aluno encontrado</p>
+                      <p className="font-bold text-slate-800 text-sm">Nenhum estudante encontrado</p>
                       <p className="text-xs text-slate-500">
-                        Não encontramos nenhum aluno com os filtros especificados. O botão "INCLUIR NOVO ALUNO" foi liberado.
+                        Não encontramos nenhum estudante com os filtros especificados. O botão "INCLUIR NOVO ALUNO" foi liberado.
                       </p>
                       <button
                         onClick={handleIncluirComFiltros}
                         className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-full shadow-sm cursor-pointer"
                       >
                         <UserPlus className="w-4 h-4" />
-                        <span>Cadastrar Novo Aluno Agora</span>
+                        <span>Cadastrar Novo Estudante Agora</span>
                       </button>
                     </div>
                   </td>

@@ -61,9 +61,9 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       variante: 'vermelho',
       rotuloConfirmar: 'Encerrar ano letivo',
       detalhes: [
-        `${status.resumo.turmas_fechadas} de ${status.resumo.turmas} turma(s) fechada(s) e ${status.resumo.alunos_encerrados} de ${status.resumo.alunos} aluno(s) encerrado(s).`,
+        `${status.resumo.turmas_fechadas} de ${status.resumo.turmas} turma(s) fechada(s) e ${status.resumo.alunos_encerrados} de ${status.resumo.estudantes} estudante(s) encerrado(s).`,
         `${status.resumo.fechamentos_fechados} de ${status.resumo.fechamentos_total} período(ões) fechada(s) e zero pendências na escola.`,
-        'Depois de encerrado, este ano fica somente consulta: não cria nem edita turma, programa, aluno, nota, falta, aula e o restante do ano.',
+        'Depois de encerrado, este ano fica somente consulta: não cria nem edita turma, programa, estudante, nota, falta, aula e o restante do ano.',
         'Para trabalhar no ano seguinte, crie o novo ano letivo.',
       ],
     });
@@ -172,7 +172,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       resumo.turmas === 0 ? 1 : 0,
     )
     : 0;
-  const pendenciasAlunos = pendenciasDoTipo('alunos');
+  const pendenciasAlunos = pendenciasDoTipo('estudantes');
   const alunosPendentes = resumo
     ? Math.max(
       resumo.alunos - resumo.alunos_encerrados,
@@ -208,13 +208,13 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       pendentes: turmasPendentes,
     },
     {
-      titulo: 'Alunos encerrados',
-      valor: `${resumo.alunos_encerrados} de ${resumo.alunos}`,
+      titulo: 'Estudantes encerrados',
+      valor: `${resumo.alunos_encerrados} de ${resumo.estudantes}`,
       detalhe: alunosPendentes === 0
-        ? 'Resultado final registrado para cada aluno.'
+        ? 'Resultado final registrado para cada estudante.'
         : resumo.alunos === 0
-          ? 'Nenhum aluno vinculado às turmas deste período.'
-          : `${alunosPendentes} aluno(s) ainda pendente(s) de encerramento ou turma.`,
+          ? 'Nenhum estudante vinculado às turmas deste período.'
+          : `${alunosPendentes} estudante(s) ainda pendente(s) de encerramento ou turma.`,
       icon: Users,
       ok: resumo.alunos > 0 && alunosPendentes === 0,
       pendentes: alunosPendentes,
@@ -243,7 +243,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
               Encerramento geral
             </h2>
             <p className="max-w-2xl text-sm font-medium leading-relaxed text-slate-600">
-              Só encerra quando todas as turmas e alunos estiverem fechados, todas
+              Só encerra quando todas as turmas e estudantes estiverem fechados, todas
               os períodos estiverem fechadas e não houver pendências na escola.
               Período aberta é pendência. Depois de encerrado, o ano fica
               somente consulta.

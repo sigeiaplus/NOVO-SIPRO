@@ -58,7 +58,7 @@ export const Step1Identification: React.FC<Step1Props> = ({
           {/* Nome Completo */}
           <div className="md:col-span-2">
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Nome Completo do Aluno <span className="text-rose-500">*</span>
+              Nome Completo do Estudante <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"

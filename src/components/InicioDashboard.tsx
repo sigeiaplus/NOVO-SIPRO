@@ -157,7 +157,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
 
   const cardsResumo = [
     {
-      titulo: 'Total de Alunos',
+      titulo: 'Total de Estudantes',
       valor: turmasCarregando ? '...' : contagem ? String(contagem.totalAlunos) : '--',
       icon: Users,
       iconClass: 'bg-sky-100 text-sky-800',
@@ -205,7 +205,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
         ...(pendEnc.turmasNaoEncerradas !== null
           ? [{
               titulo: 'Turmas não encerradas',
-              descricao: `${pendEnc.alunosNaoEncerrados ?? 0} aluno(s) ainda sem encerramento, a poucos dias do fim do ano letivo.`,
+              descricao: `${pendEnc.alunosNaoEncerrados ?? 0} estudante(s) ainda sem encerramento, a poucos dias do fim do ano letivo.`,
               quantidade: pendEnc.turmasNaoEncerradas,
               view: 'encerramento-ano-letivo',
             }]
@@ -231,13 +231,13 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
 
   const linhasPendencias = [
     {
-      titulo: 'Alunos com cadastro pendente',
+      titulo: 'Estudantes com cadastro pendente',
       descricao: 'Cadastro incompleto esperando conferência.',
       quantidade: resumo.pendentes,
       view: 'pesquisar-aluno',
     },
     {
-      titulo: 'Alunos ativos sem enturmação',
+      titulo: 'Estudantes ativos sem enturmação',
       descricao: 'Ativos ainda fora de turma, aguardando enturmação.',
       quantidade: resumo.semEnturmacao,
       view: 'enturmar',
@@ -269,7 +269,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
                 Sistema Inteligente de Registro Estudantil e Dados Escolares
               </p>
               <p className="text-sky-100/80 text-xs sm:text-sm max-w-2xl leading-relaxed">
-                Gerencie informações escolares, matrículas, turmas, alunos e processos administrativos de forma integrada e eficiente.
+                Gerencie informações escolares, matrículas, turmas, estudantes e processos administrativos de forma integrada e eficiente.
               </p>
             </div>
 
@@ -287,7 +287,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
                 className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 backdrop-blur-md transition-all flex items-center space-x-2 active:scale-98 cursor-pointer"
               >
                 <Users className="w-4 h-4" />
-                <span>Consulta de Alunos</span>
+                <span>Consulta de Estudantes</span>
               </button>
             </div>
           </div>

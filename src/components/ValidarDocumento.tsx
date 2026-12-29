@@ -86,7 +86,7 @@ export const ValidarDocumento: React.FC<{ codigoInicial?: string }> = ({ codigoI
             </p>
             <p><span className="font-bold">Documento:</span> {resultado.documento}</p>
             {resultado.aluno && (
-              <p><span className="font-bold">Aluno:</span> {resultado.aluno}</p>
+              <p><span className="font-bold">Estudante:</span> {resultado.aluno}</p>
             )}
             {resultado.anoLetivo && (
               <p><span className="font-bold">Ano letivo:</span> {resultado.anoLetivo}</p>

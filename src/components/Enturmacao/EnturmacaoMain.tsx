@@ -209,12 +209,12 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     );
   };
 
-  // Action: Abrir modal de enturmação para alunos selecionados
+  // Action: Abrir modal de enturmação para estudantes selecionados
   const handleOpenEnturmarModal = (studentsToEnturmar?: Student[]) => {
     const targetStudents = studentsToEnturmar || alunosSemEnturmacao.filter((s) => selectedSemEnturmacaoIds.includes(s.id));
 
     if (targetStudents.length === 0) {
-      onShowToast('Selecione ao menos um aluno na lista de "Alunos sem enturmação".', 'info');
+      onShowToast('Selecione ao menos um aluno na lista de "Estudantes sem enturmação".', 'info');
       return;
     }
 
@@ -229,7 +229,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     setLoading(true);
     try {
       const res = await enturmarAlunosLote({
-        alunos: selectedStudentsForEnturmar,
+        estudantes: selectedStudentsForEnturmar,
         turma: turmaDestino,
         escolaId: activeSchool.id,
         periodoLetivoId: turmaDestino.periodoLetivoId || periodoAnoLetivoSelecionado(activeSchool.id),
@@ -240,7 +240,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       });
 
       if (res.successCount > 0) {
-        onShowToast(`${res.successCount} aluno(s) enturmado(s) na turma ${turmaDestino.nome} com sucesso!`, 'success');
+        onShowToast(`${res.successCount} estudante(s) enturmado(s) na turma ${turmaDestino.nome} com sucesso!`, 'success');
         setSelectedSemEnturmacaoIds([]);
 
         const newAlunosIds = Array.from(new Set([...(turmaDestino.alunosIds || []), ...selectedStudentsForEnturmar.map((s) => s.id)]));
@@ -274,7 +274,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     if (!selectedStudentForRemanejar) return;
 
     const res = await remanejarAluno({
-      aluno: selectedStudentForRemanejar,
+      estudante: selectedStudentForRemanejar,
       turmaOrigem: turmaOrigem,
       turmaDestino: turmaDestino,
       escolaId: activeSchool.id,
@@ -288,7 +288,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
     if (res.success) {
       onShowToast(
-        `Aluno ${selectedStudentForRemanejar.nomeCompleto} remanejado com sucesso para ${turmaDestino.nome}!`,
+        `Estudante ${selectedStudentForRemanejar.nomeCompleto} remanejado com sucesso para ${turmaDestino.nome}!`,
         'success'
       );
 
@@ -311,7 +311,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     if (!selectedStudentForCancelar) return;
 
     const res = await cancelarEnturmacao({
-      aluno: selectedStudentForCancelar,
+      estudante: selectedStudentForCancelar,
       escolaId: activeSchool.id,
       periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
       motivo: motivo,
@@ -364,11 +364,11 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 {filteredTurmas.map((turma) => (
                   <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo}
                     etapa={turma.etapa} turno={turma.turno}
-                    detalhe={`${turma.alunosIds?.length || 0} aluno(s)`}
+                    detalhe={`${turma.alunosIds?.length || 0} estudante(s)`}
                     relatorio={[
                       ['Tipo de ensino', turma.tipoEnsino || '-'],
                       ['Nível', turma.nivel || '-'],
-                      ['Alunos', String(turma.alunosIds?.length || 0)],
+                      ['Estudantes', String(turma.alunosIds?.length || 0)],
                     ]}
                     onEditar={() => setSelectedTurma(turma)}
                     onEnturmar={() => setSelectedTurma(turma)}
@@ -415,7 +415,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                     <th className="p-2.5 border-r border-sky-800">Etapa de ensino</th>
                     <th className="p-2.5 border-r border-sky-800">Dependência</th>
                     <th className="p-2.5 border-r border-sky-800">Capacidade</th>
-                    <th className="p-2.5">Alunos Ativos</th>
+                    <th className="p-2.5">Estudantes Ativos</th>
                   </tr>
                 </thead>
                 <tbody className="font-semibold text-[11px] text-white">
@@ -442,7 +442,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-100 border-b border-slate-200">
               <h3 className="font-bold text-[#0c326f] text-sm tracking-tight">
-                Alunos sem enturmação
+                Estudantes sem enturmação
               </h3>
             </div>
 
@@ -469,7 +469,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   {alunosSemEnturmacao.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="p-6 text-center text-slate-400 italic">
-                        Não há dados disponíveis de alunos aguardando enturmação.
+                        Não há dados disponíveis de estudantes aguardando enturmação.
                       </td>
                     </tr>
                   ) : (
@@ -528,8 +528,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
             {/* Footer Bar */}
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="space-x-4 font-semibold text-slate-700">
-                <span>Quantidade de alunos: <strong className="text-slate-900">{alunosSemEnturmacao.length}</strong></span>
-                <span>Alunos Selecionados: <strong className="text-[#0c326f]">{selectedSemEnturmacaoIds.length}</strong></span>
+                <span>Quantidade de estudantes: <strong className="text-slate-900">{alunosSemEnturmacao.length}</strong></span>
+                <span>Estudantes Selecionados: <strong className="text-[#0c326f]">{selectedSemEnturmacaoIds.length}</strong></span>
               </div>
 
               <button
@@ -547,7 +547,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-100 border-b border-slate-200">
               <h3 className="font-bold text-[#0c326f] text-sm tracking-tight">
-                Alunos enturmados
+                Estudantes enturmados
               </h3>
             </div>
 
@@ -576,7 +576,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                   {alunosEnturmados.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="p-6 text-center text-slate-400 italic">
-                        Nenhum aluno enturmado nesta turma até o momento.
+                        Nenhum estudante enturmado nesta turma até o momento.
                       </td>
                     </tr>
                   ) : (
@@ -631,7 +631,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                                   setIsRemanejarModalOpen(true);
                                 }}
                                 className="p-1 text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded transition-all cursor-pointer"
-                                title="Remanejar Aluno"
+                                title="Remanejar Estudante"
                               >
                                 <ArrowRightLeft className="w-4 h-4" />
                               </button>
@@ -668,15 +668,15 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 space-y-3">
               <div className="flex items-center justify-between text-xs">
                 <div className="space-x-4 font-semibold text-slate-700">
-                  <span>Quantidade de alunos: <strong className="text-slate-900">{alunosEnturmados.length}</strong></span>
-                  <span>Alunos Selecionados: <strong className="text-[#0c326f]">{selectedEnturmadosIds.length}</strong></span>
+                  <span>Quantidade de estudantes: <strong className="text-slate-900">{alunosEnturmados.length}</strong></span>
+                  <span>Estudantes Selecionados: <strong className="text-[#0c326f]">{selectedEnturmadosIds.length}</strong></span>
                 </div>
               </div>
 
               {/* Warning Banner */}
               <div className="p-2.5 bg-amber-400 text-amber-950 font-bold text-xs rounded-lg flex items-center space-x-2 shadow-xs">
                 <AlertTriangle className="w-4 h-4 text-amber-900 shrink-0" />
-                <span>Para as turmas do Ensino Médio não é permitido remanejar mais de um aluno por vez.</span>
+                <span>Para as turmas do Ensino Médio não é permitido remanejar mais de um estudante por vez.</span>
               </div>
 
               {/* Action Buttons */}

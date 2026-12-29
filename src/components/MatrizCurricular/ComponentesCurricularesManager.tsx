@@ -555,7 +555,7 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
                 <div>
                   <span className="font-extrabold text-slate-900 block text-xs">Disciplina Obrigatória</span>
                   <span className="text-[10px] text-slate-500">
-                    Compõe o cálculo da promoção de série do aluno
+                    Compõe o cálculo da promoção de série do estudante
                   </span>
                 </div>
               </label>

@@ -177,7 +177,7 @@ const parseHashRoute = (hash: string) => {
     return { view: 'matriz-renovacao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'modulo-cadastro-escolar') {
-    return { view: 'modulo-alunos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    return { view: 'modulo-estudantes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'ano-letivo' || clean === 'ano-letivo-escolher') {
     return { view: 'ano-letivo-escolher', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -196,7 +196,7 @@ const parseHashRoute = (hash: string) => {
   }
 
   if (
-    clean === 'modulo-matriz' || clean === 'modulo-alunos' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
+    clean === 'modulo-matriz' || clean === 'modulo-estudantes' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
     clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
     clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas'
   ) {
@@ -236,7 +236,7 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'horarios-aulas':
       return '/escola/horarios-aulas';
     case 'modulo-matriz':
-    case 'modulo-alunos':
+    case 'modulo-estudantes':
     case 'modulo-pedagogico':
     case 'modulo-aulas':
     case 'modulo-escola':
@@ -752,7 +752,7 @@ export default function App() {
     // "nenhuma escola", embora "Tentar de novo" funcionasse.
     if (currentUser) await garantirSessaoAuth().catch(() => null);
 
-    // Escolas e alunos em paralelo (antes um esperava o outro).
+    // Escolas e estudantes em paralelo (antes um esperava o outro).
     let [schoolRes, studentRes] = await Promise.all([
       fetchSchoolsFromSupabase(currentUser?.escolaId),
       fetchStudentsFromSupabase(currentUser?.escolaId),
@@ -892,12 +892,12 @@ export default function App() {
     if (isSupabaseReady()) {
       const res = await deleteStudentFromSupabase(studentId);
       if (res.error) {
-        showToast(`Erro ao excluir aluno: ${res.error}`, 'warning');
+        showToast(`Erro ao excluir estudante: ${res.error}`, 'warning');
       } else {
-        showToast(`Aluno ${studentName} removido do cadastro com sucesso.`, 'info');
+        showToast(`Estudante ${studentName} removido do cadastro com sucesso.`, 'info');
       }
     } else {
-      showToast(`Aluno ${studentName} removido do cadastro (Motivo: ${reason}).`, 'info');
+      showToast(`Estudante ${studentName} removido do cadastro (Motivo: ${reason}).`, 'info');
     }
 
     setStudents((prev) => prev.filter((s) => s.id !== studentId));
@@ -907,9 +907,9 @@ export default function App() {
     if (actionName === 'Averbar Nome') {
       handleOpenForm('ASSOCIAR', student);
     } else if (actionName === 'Emitir Declaração') {
-      mostrarToast(`A Declaração de Frequência e Vínculo Escolar do aluno ${student.nomeCompleto} (Matrícula: ${student.codigoSimade}) foi gerada para a unidade ${activeSchool.name}.`, 'info', 'Declaração de Matrícula Gerada');
+      mostrarToast(`A Declaração de Frequência e Vínculo Escolar do estudante ${student.nomeCompleto} (Matrícula: ${student.codigoSimade}) foi gerada para a unidade ${activeSchool.name}.`, 'info', 'Declaração de Matrícula Gerada');
     } else if (actionName === 'Ficha de Saúde') {
-      mostrarToast(`Relatório de saúde e laudos AEE do aluno ${student.nomeCompleto} consolidados no sistema SIREDE.`, 'info', 'Ficha de Saúde & AEE');
+      mostrarToast(`Relatório de saúde e laudos AEE do estudante ${student.nomeCompleto} consolidados no sistema SIREDE.`, 'info', 'Ficha de Saúde & AEE');
     }
   };
 

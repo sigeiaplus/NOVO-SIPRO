@@ -140,7 +140,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
 
     // Check if already linked
     if (existingIrmaos.some((i) => i.id === candidate.id)) {
-      mostrarAtencao('Este irmão já está vinculado ao aluno.');
+      mostrarAtencao('Este irmão já está vinculado ao estudante.');
       return;
     }
 
@@ -277,7 +277,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
 
         {/* Reside com aluno Toggle */}
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-700">Reside com o aluno no mesmo endereço?</span>
+          <span className="text-xs font-semibold text-slate-700">Reside com o estudante no mesmo endereço?</span>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
               type="checkbox"
@@ -391,7 +391,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
           <div>
             <h3 className="text-xs font-bold text-blue-900 uppercase tracking-wider flex items-center gap-1.5">
               <Users className="w-4 h-4 text-blue-600" />
-              <span>Irmãos do Aluno (Cadastrados na Rede)</span>
+              <span>Irmãos do Estudante (Cadastrados na Rede)</span>
             </h3>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Mapeamento de parentesco para transporte escolar, prioridade de lotação e grupo familiar INEP.
@@ -538,7 +538,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
                           <div className="flex items-start gap-1.5 font-semibold">
                             <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                             <span>
-                              Divergência de Grupo Familiar INEP: O código INEP do aluno ({formData.codigoInep.slice(0, 5)}...) difere do grupo familiar do irmão ({siblingSearchResult.candidate.codigoInep.slice(0, 5)}...).
+                              Divergência de Grupo Familiar INEP: O código INEP do estudante ({formData.codigoInep.slice(0, 5)}...) difere do grupo familiar do irmão ({siblingSearchResult.candidate.codigoInep.slice(0, 5)}...).
                             </span>
                           </div>
 
@@ -602,7 +602,7 @@ export const Step2FamilyGroup: React.FC<Step2Props> = ({
         ) : (
           !isSiblingFormOpen && (
             <div className="p-4 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-              Nenhum irmão registrado para este aluno na rede SIREDE. O preenchimento deste bloco é opcional.
+              Nenhum irmão registrado para este estudante na rede SIREDE. O preenchimento deste bloco é opcional.
             </div>
           )
         )}

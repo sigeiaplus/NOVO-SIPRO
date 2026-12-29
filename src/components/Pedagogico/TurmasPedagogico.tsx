@@ -121,7 +121,7 @@ const minutosDia = (h: { inicio: string; fim: string; intervaloInicio?: string; 
 const horas = (totalMinutos: number) =>
   `${String(Math.floor(totalMinutos / 60)).padStart(2, '0')}:${String(totalMinutos % 60).padStart(2, '0')}`;
 const rotulosContagens = (c: ContagensTurma): string[] => [
-  `Alunos: ${c.total}`,
+  `Estudantes: ${c.total}`,
   `Meninos: ${c.meninos}`,
   `Meninas: ${c.meninas}`,
   `AEE: ${c.aee}`,
@@ -358,7 +358,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (!form.turno) falta('Selecione o turno.', 0);
     if (form.numeroMaximoAlunos !== null
       && (!Number.isInteger(form.numeroMaximoAlunos) || form.numeroMaximoAlunos <= 0)) {
-      falta('Número máximo de alunos precisa ser um número inteiro maior que zero, ou ficar vazio.', 0);
+      falta('Número máximo de estudantes precisa ser um número inteiro maior que zero, ou ficar vazio.', 0);
     }
     if (nomeGerado && turmas.some((t) => t.id !== form.id && t.nome.trim().toLocaleUpperCase('pt-BR') === nomeGerado)) {
       falta(`Já existe a turma ${nomeGerado} neste ano letivo.`, 0);
@@ -542,7 +542,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
         ['Tipo de ensino', form.tipoEnsinoSigla || 'Não selecionado'],
         ['Turno', form.turno || 'Não selecionado'],
         ['Mediação', form.mediacao],
-        ['Número máximo de alunos', form.numeroMaximoAlunos ? String(form.numeroMaximoAlunos) : '—'],
+        ['Número máximo de estudantes', form.numeroMaximoAlunos ? String(form.numeroMaximoAlunos) : '—'],
         ['Coordenador(a)/Supervisor(a)', form.coordenadorNome || '—'],
         ...(curricular ? [['Programa Curricular', programaNome || 'Não selecionado'] as [string, string]] : []),
         ['Endereço', enderecoResumo || '—'],
@@ -705,7 +705,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
             {form.id && (
               <div className="rounded-2xl bg-[#eef4fb] p-4">
-                <span className={rotulo}>Alunos enturmados · contagens calculadas</span>
+                <span className={rotulo}>Estudantes enturmados · contagens calculadas</span>
                 {contagemAtual ? (
                   <div className="flex flex-wrap gap-1 text-[11px] font-extrabold text-[#0C326F]">
                     {rotulosContagens(contagemAtual).map((rotuloContagem) => (
@@ -716,7 +716,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   </div>
                 ) : (
                   <p className="text-xs font-semibold text-slate-600">
-                    {erroContagens || 'Sem alunos enturmados nesta turma neste ano.'} Nada é digitado aqui.
+                    {erroContagens || 'Sem estudantes enturmados nesta turma neste ano.'} Nada é digitado aqui.
                   </p>
                 )}
               </div>
@@ -728,7 +728,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   <option>Presencial</option><option>Semipresencial</option>
                   <option>Educação a distância – EaD</option>
                 </select></label>
-              <label><span className={rotulo}>Número máximo de alunos</span>
+              <label><span className={rotulo}>Número máximo de estudantes</span>
                 <input className={campo} type="number" min={1} value={form.numeroMaximoAlunos ?? ''}
                   onChange={(e) => mudar({ numeroMaximoAlunos: e.target.value ? Number(e.target.value) : null })} /></label>
               <label><span className={rotulo}>Calendário letivo</span>

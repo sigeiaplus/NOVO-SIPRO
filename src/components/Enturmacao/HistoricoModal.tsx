@@ -38,7 +38,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
             <div>
               <h3 className="text-lg font-bold">Histórico de Enturmações e Movimentações</h3>
               <p className="text-xs text-slate-300 font-medium">
-                Linha do tempo oficial de vinculação escolar do aluno
+                Linha do tempo oficial de vinculação escolar do estudante
               </p>
             </div>
           </div>
@@ -63,7 +63,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
         {/* Student Identification Bar */}
         <div className="p-4 bg-slate-100 border-b border-slate-200 shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div>
-            <span className="text-slate-500 block">Aluno:</span>
+            <span className="text-slate-500 block">Estudante:</span>
             <strong className="text-slate-900 text-sm font-bold block">{student.nomeCompleto}</strong>
             <span className="text-slate-600">Matrícula: {student.codigoSimade}</span>
           </div>

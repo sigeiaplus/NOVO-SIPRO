@@ -229,7 +229,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] font-semibold text-slate-600">
             Aulas são criadas e marcadas como dadas em <strong>Escola → Horários e Aulas</strong>. Esta aba
-            só registra a presença e a falta dos alunos nas aulas existentes.
+            só registra a presença e a falta dos estudantes nas aulas existentes.
           </div>
         </div>
 
@@ -329,9 +329,9 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
               <p className="p-8 text-center text-xs font-semibold text-slate-500">
                 Selecione uma aula na lista ao lado.
               </p>
-            ) : alunos.length === 0 ? (
+            ) : estudantes.length === 0 ? (
               <p className="p-8 text-center text-xs font-semibold text-slate-500">
-                Não há alunos enturmados nesta turma.
+                Não há estudantes enturmados nesta turma.
               </p>
             ) : (
               <>
@@ -339,7 +339,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
                   <table className="w-full text-left border-collapse text-xs">
                     <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 sticky top-0">
                       <tr>
-                        <th className="py-2 px-3 border-b border-slate-200">Aluno</th>
+                        <th className="py-2 px-3 border-b border-slate-200">Estudante</th>
                         <th className="py-2 px-3 border-b border-slate-200 text-center w-40">Frequência</th>
                       </tr>
                     </thead>
@@ -392,7 +392,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
 
                 <div className="p-3 border-t border-slate-200 flex items-center justify-between gap-2">
                   <p className="text-[10px] font-semibold text-slate-500">
-                    A chamada fica registrada por aluno. Falta conta sem abono.
+                    A chamada fica registrada por estudante. Falta conta sem abono.
                   </p>
                   <button
                     type="button"

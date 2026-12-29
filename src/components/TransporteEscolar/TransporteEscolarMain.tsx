@@ -773,7 +773,7 @@ export const TransporteEscolarMain: React.FC<TransporteEscolarMainProps> = ({
           </div>
           <div>
             <span className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
-              Alunos Atendidos
+              Estudantes Atendidos
             </span>
             <div className="text-2xl font-black text-slate-900">{studentsWithTransportCount}</div>
             <span className="text-[11px] text-amber-700 font-semibold">

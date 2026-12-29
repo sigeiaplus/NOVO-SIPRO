@@ -47,7 +47,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
 
   const selectedStudent = allStudents.find((s) => s.id === selectedStudentId);
 
-  // Histórico da tabela de matrículas, buscado por aluno no servidor.
+  // Histórico da tabela de matrículas, buscado por estudante no servidor.
   const [doServidor, setDoServidor] = useState<Matricula[]>([]);
   useEffect(() => {
     if (!escolaId || !selectedStudentId) { setDoServidor([]); return; }
@@ -72,13 +72,13 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
         <div className="flex items-center space-x-2 text-xs font-black text-slate-800 uppercase tracking-wider">
           <History className="w-4 h-4 text-sky-600" />
-          <span>Consulta de Histórico e Trajetória Escolar do Aluno</span>
+          <span>Consulta de Histórico e Trajetória Escolar do Estudante</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Filtrar Aluno na Lista
+              Filtrar Estudante na Lista
             </label>
             <div className="relative">
               <input
@@ -94,7 +94,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
 
           <div>
             <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
-              Selecione o Aluno
+              Selecione o Estudante
             </label>
             <select
               value={selectedStudentId}
@@ -122,7 +122,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
               </div>
               <div>
                 <p className="text-[10px] font-black text-sky-300 uppercase tracking-wider">
-                  Histórico de Vínculos do Aluno
+                  Histórico de Vínculos do Estudante
                 </p>
                 <h3 className="text-lg font-extrabold text-white">
                   {selectedStudent.nomeCompleto}
@@ -150,7 +150,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
 
             {studentMatriculas.length === 0 && historicoVinculos.length === 0 ? (
               <p className="text-xs text-slate-500 italic text-center py-6">
-                Nenhum histórico de matrícula encontrado para este aluno.
+                Nenhum histórico de matrícula encontrado para este estudante.
               </p>
             ) : (
               <div className="relative border-l-2 border-sky-200 ml-4 space-y-6 pl-6">
@@ -231,7 +231,7 @@ export const HistoricoMatriculas: React.FC<HistoricoMatriculasProps> = ({
         </div>
       ) : (
         <p className="text-xs text-slate-500 italic text-center py-8">
-          Selecione um aluno acima para visualizar o histórico de matrículas.
+          Selecione um estudante acima para visualizar o histórico de matrículas.
         </p>
       )}
 

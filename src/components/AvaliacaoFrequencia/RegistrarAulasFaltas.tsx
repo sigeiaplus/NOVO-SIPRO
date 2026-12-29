@@ -87,7 +87,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   const [divisaoId, setDivisaoId] = useState<string>('');
 
   const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
-  const [alunos, setAlunos] = useState<GridAluno[]>([]);
+  const [estudantes, setAlunos] = useState<GridAluno[]>([]);
   const [disciplinas, setDisciplinas] = useState<GridDisciplina[]>([]);
 
   const [situacao, setSituacao] = useState<SituacaoAulasDivisao | null>(null);
@@ -293,7 +293,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       }
       onShowToast(
         dada
-          ? `${res.atualizadas} aula(s) marcada(s) como dadas. Chamada lançada com presença para ${alunosIds.length} aluno(s).`
+          ? `${res.atualizadas} aula(s) marcada(s) como dadas. Chamada lançada com presença para ${alunosIds.length} estudante(s).`
           : `${res.atualizadas} aula(s) desmarcada(s).`,
         'success'
       );
@@ -316,7 +316,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       onShowToast(
         aula.dada
           ? 'Aula desmarcada (não conta como dada).'
-          : `Aula marcada como dada. Chamada lançada com presença para ${alunosIds.length} aluno(s).`,
+          : `Aula marcada como dada. Chamada lançada com presença para ${alunosIds.length} estudante(s).`,
         'success'
       );
       setSelecionadas((prev) => prev.filter((id) => id !== aula.id));
@@ -372,7 +372,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     }
 
     onShowToast(
-      `Faltas gravadas em "chamadas" — ${Object.keys(faltasEnviar).length} aluno(s), ${res.aulasDadas} aula(s) dada(s).`,
+      `Faltas gravadas em "chamadas" — ${Object.keys(faltasEnviar).length} estudante(s), ${res.aulasDadas} aula(s) dada(s).`,
       'success'
     );
     setReloadToken((n) => n + 1);
@@ -391,7 +391,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
           </button>
           <h1 className="text-xl font-black text-sky-950 tracking-tight">Aulas Dadas</h1>
           <p className="text-[11px] font-semibold text-slate-500">
-            Marque as aulas existentes como dadas. Faltas por aluno ficam em Avaliação/Frequência.
+            Marque as aulas existentes como dadas. Faltas por estudante ficam em Aulas e Notas.
           </p>
         </div>
 
@@ -638,8 +638,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 text-[11px] font-semibold text-sky-900 flex items-start gap-2">
         <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
         <span>
-          Ao marcar a aula como dada, a chamada é lançada com presença para todos os alunos.
-          Faltas por aluno são lançadas em Avaliação/Frequência. Nenhuma aula é criada aqui.
+          Ao marcar a aula como dada, a chamada é lançada com presença para todos os estudantes.
+          Faltas por estudante são lançadas em Aulas e Notas. Nenhuma aula é criada aqui.
         </span>
       </div>
     </div>

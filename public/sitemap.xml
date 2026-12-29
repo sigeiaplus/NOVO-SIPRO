@@ -3,6 +3,17 @@
   <url>
     <loc>https://sirede.vercel.app/</loc>
     <changefreq>monthly</changefreq>
-    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://sirede.vercel.app/termos.html</loc>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://sirede.vercel.app/coleta-de-dados.html</loc>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://sirede.vercel.app/cookies.html</loc>
+    <changefreq>monthly</changefreq>
   </url>
 </urlset>

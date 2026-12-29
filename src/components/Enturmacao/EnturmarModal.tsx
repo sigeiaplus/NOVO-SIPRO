@@ -96,7 +96,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
             </div>
             <div>
               <h3 className="text-lg font-bold">
-                {isBatch ? `Enturmar ${selectedStudents.length} Alunos em Lote` : 'Enturmar Aluno'}
+                {isBatch ? `Enturmar ${selectedStudents.length} Estudantes em Lote` : 'Enturmar Estudante'}
               </h3>
               <p className="text-xs text-sky-200 font-medium">
                 {activeSchool.name} • {periodoLetivo.nome}

@@ -31,13 +31,13 @@ export function caminhoDaPagina(
   if (isFormOpen) {
     const modeLabel =
       formMode === 'INCLUIR'
-        ? 'Incluir Novo Aluno'
+        ? 'Incluir Novo Estudante'
         : formMode === 'EDITAR'
         ? 'Alterar Cadastro'
         : formMode === 'ASSOCIAR'
-        ? 'Associar Aluno à Escola'
-        : 'Visualizar Aluno';
-    return ['Início', 'Alunos', modeLabel];
+        ? 'Associar Estudante à Escola'
+        : 'Visualizar Estudante';
+    return ['Início', 'Estudantes', modeLabel];
   }
 
   switch (currentView) {
@@ -50,7 +50,7 @@ export function caminhoDaPagina(
     case 'matriz-curricular':
       return ['Início', 'Programa Curricular'];
     case 'matriz-componentes':
-      return ['Início', 'Programa Curricular', 'Componentes (Grade)'];
+      return ['Início', 'Programa Curricular', 'Componentes Curriculares'];
     case 'matriz-parametro':
       return ['Início', 'Programa Curricular', 'Parâmetros'];
     case 'matriz-divisao':
@@ -59,22 +59,22 @@ export function caminhoDaPagina(
       return ['Início', 'Programa Curricular', 'Ano Letivo'];
     case 'matriz-ano-letivo':
       return ['Início', 'Programa Curricular', 'Encerramento geral'];
-    case 'modulo-alunos':
-      return ['Início', 'Alunos'];
+    case 'modulo-estudantes':
+      return ['Início', 'Estudantes'];
     case 'pesquisar-aluno':
     case 'aluno':
-      return ['Início', 'Alunos', 'Pesquisar Aluno'];
+      return ['Início', 'Estudantes', 'Buscar estudante'];
     case 'matriculas':
     case 'matricula':
-      return ['Início', 'Alunos', 'Matrículas'];
+      return ['Início', 'Estudantes', 'Matrículas'];
     case 'enturmar':
     case 'turma':
     case 'enturmacao':
-      return ['Início', 'Alunos', 'Enturmar'];
+      return ['Início', 'Estudantes', 'Enturmar'];
     case 'avaliacao-frequencia':
-      return ['Início', 'Alunos', 'Avaliação e Frequência'];
+      return ['Início', 'Estudantes', 'Aulas e Notas'];
     case 'encerramento-ano-letivo':
-      return ['Início', 'Alunos', 'Encerramento'];
+      return ['Início', 'Estudantes', 'Encerramento'];
     case 'modulo-pedagogico':
     case 'modulo-aulas':
       return ['Início', 'Pedagógico'];
@@ -91,9 +91,9 @@ export function caminhoDaPagina(
       return ['Início', 'Pedagógico', 'Fechamento de Período'];
     case 'aulas-lancamento':
     case 'aulas-dadas':
-      return ['Início', 'Alunos', 'Avaliação e Frequência'];
+      return ['Início', 'Estudantes', 'Aulas e Notas'];
     case 'cadastro-escolar':
-      return ['Início', 'Alunos', 'Cadastro Escolar'];
+      return ['Início', 'Estudantes', 'Cadastro Escolar'];
     case 'matriz-renovacao':
       return ['Início', 'Programa Curricular', 'Renovação'];
     case 'modulo-escola':
@@ -134,7 +134,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   // barra lateral. Balão na tela (Início › Módulo › Tela): mostra as
   // outras telas daquele módulo, mais "Ver todos" para os cards dele.
   const balaoNaTela = crumbs.length >= 3;
-  const moduloAtual = isFormOpen ? 'modulo-alunos' : moduloDaView(currentView);
+  const moduloAtual = isFormOpen ? 'modulo-estudantes' : moduloDaView(currentView);
   const outrasTelas = balaoNaTela
     ? (MODULOS[moduloAtual]?.servicos ?? []).filter(
         (servico) => servico.view !== currentView && servico.titulo !== crumbs[crumbs.length - 1],
@@ -171,7 +171,7 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   const clicarCrumbAnterior = (idx: number) => {
     if (idx === 0) onNavigate('inicio');
     else if (moduloAtual) onNavigate(moduloAtual);
-    else onNavigate('modulo-alunos');
+    else onNavigate('modulo-estudantes');
   };
 
   return (

@@ -46,7 +46,7 @@ interface Props {
 const DOCUMENTOS = [
   {
     titulo: DOCUMENTO_UNIFICADO,
-    descricao: 'Matrícula e escolaridade num documento só, com o texto conforme a situação do aluno.',
+    descricao: 'Matrícula e escolaridade num documento só, com o texto conforme a situação do estudante.',
     icon: IdCard,
     funcional: true,
   },
@@ -64,19 +64,19 @@ const DOCUMENTOS = [
   },
   {
     titulo: DOCUMENTO_HISTORICO_ESCOLAR,
-    descricao: 'Processo próprio, um aluno e um documento por emissão, com tela de preenchimento dos anos em branco.',
+    descricao: 'Processo próprio, um estudante e um documento por emissão, com tela de preenchimento dos anos em branco.',
     icon: History,
     funcional: true,
   },
   {
     titulo: DOCUMENTO_TRANSFERENCIA,
-    descricao: 'Transferência para outra escola, com requerente, destino e situação do aluno.',
+    descricao: 'Transferência para outra escola, com requerente, destino e situação do estudante.',
     icon: FileText,
     funcional: true,
   },
   {
     titulo: DOCUMENTO_DADOS_GERAIS,
-    descricao: 'Dados pessoais, matrículas e turma do aluno, direto do cadastro.',
+    descricao: 'Dados pessoais, matrículas e turma do estudante, direto do cadastro.',
     icon: Users,
     funcional: true,
   },
@@ -94,7 +94,7 @@ const DOCUMENTOS = [
   },
 ];
 
-type Etapa = 'turmas' | 'alunos' | 'emitir' | 'historico';
+type Etapa = 'turmas' | 'estudantes' | 'emitir' | 'historico';
 
 interface LinhaGradeHistorico {
   disciplina: string; notas: string[]; faltasPeriodos: string[]; carga: string;
@@ -411,7 +411,7 @@ const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
 
       <dl className="mb-4 grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-3">
         {([
-          ['Aluno', dados.alunoNome],
+          ['Estudante', dados.alunoNome],
           ['Data de nascimento', dados.alunoNascimento || 'Não informado'],
           ['ID matrícula', dados.idMatricula || 'Não informado'],
           ['Turma', dados.turmaNome],
@@ -808,7 +808,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [erro, setErro] = useState('');
   const [turmas, setTurmas] = useState<TurmaPedagogico[]>([]);
   const [turma, setTurma] = useState<TurmaDocumento | null>(null);
-  const [alunos, setAlunos] = useState<AlunoDocumento[]>([]);
+  const [estudantes, setAlunos] = useState<AlunoDocumento[]>([]);
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [buscaAluno, setBuscaAluno] = useState('');
   const [documentosSelecionados, setDocumentosSelecionados] = useState<Set<string>>(
@@ -905,19 +905,19 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setSelecionados(new Set());
     setBuscaAluno('');
     setCodigos({});
-    setEtapa('alunos');
+    setEtapa('estudantes');
     setErro('');
     setCarregando(true);
     const { data, error } = await fetchDadosEmissao(activeSchool.id, escolhida.id, anoLetivo);
     setCarregando(false);
     if (error || !data) {
-      setErro(error || 'Erro ao carregar os alunos da turma. Tente novamente.');
+      setErro(error || 'Erro ao carregar os estudantes da turma. Tente novamente.');
       setTurma(null);
       setAlunos([]);
       return;
     }
     setTurma(data.turma);
-    setAlunos(data.alunos);
+    setAlunos(data.estudantes);
     setDiretor(data.diretor);
     setDecisoesReclassificacao(data.decisoesReclassificacao);
     const proc = await fetchProcessosHistoricoPendentes(activeSchool.id, anoLetivo);
@@ -926,13 +926,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
   const alunosVisiveis = useMemo(() => {
     const termo = buscaAluno.trim().toLocaleUpperCase('pt-BR');
-    if (!termo) return alunos;
-    return alunos.filter((a) => a.nome.toLocaleUpperCase('pt-BR').includes(termo));
-  }, [alunos, buscaAluno]);
+    if (!termo) return estudantes;
+    return estudantes.filter((a) => a.nome.toLocaleUpperCase('pt-BR').includes(termo));
+  }, [estudantes, buscaAluno]);
 
   const alunosSelecionados = useMemo(
-    () => alunos.filter((a) => selecionados.has(a.id)),
-    [alunos, selecionados],
+    () => estudantes.filter((a) => selecionados.has(a.id)),
+    [estudantes, selecionados],
   );
 
   const mudarCampoTransf = (campo: string, valor: string) => {
@@ -940,7 +940,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCamposTransf((atual) => {
       const proximo = { ...atual, [campo]: valor };
       // Parentesco Filiação 1/2 preenche o requerente com a filiação
-      // do primeiro aluno selecionado, editável depois.
+      // do primeiro estudante selecionado, editável depois.
       if (campo === 'requerenteParentesco' && alunosSelecionados.length > 0) {
         if (valor === 'Filiação 1') proximo.requerenteNome = alunosSelecionados[0].filiacao1;
         if (valor === 'Filiação 2') proximo.requerenteNome = alunosSelecionados[0].filiacao2;
@@ -955,16 +955,16 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const declaracoes = useMemo<DeclaracaoDados[]>(() => {
     if (!escola || !turma || !anoLetivo) return [];
     if (!documentosSelecionados.has(DOCUMENTO_UNIFICADO)) return [];
-    return alunosSelecionados.flatMap((aluno) => {
-      const resolvida = resolverSituacaoDeclaracao(aluno, turma, anoLetivo);
+    return alunosSelecionados.flatMap((estudante) => {
+      const resolvida = resolverSituacaoDeclaracao(estudante, turma, anoLetivo);
       if (!resolvida.situacao) return [];
       return [{
         escola,
-        alunoId: aluno.id,
-        alunoNome: aluno.nome,
-        alunoNascimento: aluno.dataNascimento,
-        filiacao1: aluno.filiacao1,
-        filiacao2: aluno.filiacao2,
+        alunoId: estudante.id,
+        alunoNome: estudante.nome,
+        alunoNascimento: estudante.dataNascimento,
+        filiacao1: estudante.filiacao1,
+        filiacao2: estudante.filiacao2,
         situacao: resolvida.situacao,
         textoSituacao: resolvida.textoSituacao,
         anoLetivo,
@@ -993,13 +993,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       dataHistorico: dataBr(camposTransf.dataHistorico),
       fundamento: camposTransf.fundamento,
     };
-    return alunosSelecionados.map((aluno) => ({
+    return alunosSelecionados.map((estudante) => ({
       escola,
-      alunoId: aluno.id,
-      alunoNome: aluno.nome,
-      alunoNascimento: aluno.dataNascimento,
-      filiacao1: aluno.filiacao1,
-      filiacao2: aluno.filiacao2,
+      alunoId: estudante.id,
+      alunoNome: estudante.nome,
+      alunoNascimento: estudante.dataNascimento,
+      filiacao1: estudante.filiacao1,
+      filiacao2: estudante.filiacao2,
       anoSerie: turma.anoSerie,
       etapaAgregada: turma.etapa,
       turmaNome: turma.nomeSimples || turma.nome,
@@ -1025,9 +1025,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
   const certificados = useMemo<CertificadoDados[]>(() => {
     if (!escola || !turma || !anoLetivo || !querCertificado) return [];
-    return alunosSelecionados.map((aluno) => ({
-      escola, alunoId: aluno.id, alunoNome: aluno.nome,
-      alunoNascimento: aluno.dataNascimento, filiacao1: aluno.filiacao1, filiacao2: aluno.filiacao2,
+    return alunosSelecionados.map((estudante) => ({
+      escola, alunoId: estudante.id, alunoNome: estudante.nome,
+      alunoNascimento: estudante.dataNascimento, filiacao1: estudante.filiacao1, filiacao2: estudante.filiacao2,
       anoSerie: turma.anoSerie, etapaAgregada: turma.etapa,
       turmaNome: turma.nomeSimples || turma.nome, turno: turma.turno, anoLetivo,
       dataEmissao: hojeBr(), diretorNome: diretor.nome, diretorRegistro: diretor.registro,
@@ -1044,7 +1044,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     // Brasão é opcional: entra ao criar a escola; sem brasão emite sem imagem.
     if (querBoletim && erroBoletins) lista.push(`boletim: ${erroBoletins}`);
     if (querDadosHistorico && erroHistoricos) lista.push(`histórico: ${erroHistoricos}`);
-    if (querHistoricoEscolar && alunosSelecionados.length !== 1) lista.push('Histórico Escolar é um aluno por emissão');
+    if (querHistoricoEscolar && alunosSelecionados.length !== 1) lista.push('Histórico Escolar é um estudante por emissão');
     if (querHistoricoEscolar && documentosSelecionados.size !== 1) lista.push('Histórico Escolar não combina com outro documento na mesma emissão');
     if (querDadosGerais && erroDadosGerais) lista.push(`dados gerais: ${erroDadosGerais}`);
     if (querFrequencia && erroFrequencias) lista.push(`frequência: ${erroFrequencias}`);
@@ -1054,9 +1054,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       if (secretario.gestores === 0) lista.push('secretário(a) em Servidores (nenhum ativo cadastrado)');
       else if (secretario.gestores > 1) lista.push(`secretário(a) único em Servidores (há ${secretario.gestores} ativos)`);
       else if (!secretario.registro) lista.push(`registro do(a) secretário(a) ${secretario.nome} em Servidores`);
-      for (const aluno of alunosSelecionados) {
-        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+      for (const estudante of alunosSelecionados) {
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
       }
       if (querHistoricoEscolar && !ignorarPendenciaHistorico) {
         for (const h of historicos) {
@@ -1074,10 +1074,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
     }
     if (querDeclaracao && turma && anoLetivo) {
-      for (const aluno of alunosSelecionados) {
-        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
-        const resolvida = resolverSituacaoDeclaracao(aluno, turma, anoLetivo);
+      for (const estudante of alunosSelecionados) {
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        const resolvida = resolverSituacaoDeclaracao(estudante, turma, anoLetivo);
         if (resolvida.pendencia) lista.push(resolvida.pendencia);
       }
     }
@@ -1086,7 +1086,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       if (!camposTransf.escolaDestino.trim()) lista.push('escola de destino da transferência');
       if (!camposTransf.requerenteParentesco) lista.push('parentesco do requerente da transferência');
       if (!camposTransf.dataPedido) lista.push('data do pedido de transferência');
-      if (!camposTransf.situacao) lista.push('situação do aluno na transferência (escolha uma)');
+      if (!camposTransf.situacao) lista.push('situação do estudante na transferência (escolha uma)');
       if (camposTransf.situacao === 'cursando' && !camposTransf.dataFrequencia) {
         lista.push('data da frequência registrada (situação cursando)');
       }
@@ -1096,32 +1096,32 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       if (!camposTransf.documentosAnexos.trim()) lista.push('documentos que seguem com a declaração');
       if (!camposTransf.dataHistorico) lista.push('data de entrega do histórico escolar');
       if (!camposTransf.fundamento) lista.push('fundamento da entrega do histórico');
-      for (const aluno of alunosSelecionados) {
-        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
-        const pendencia = pendenciaSituacaoTransferencia(aluno, camposTransf.situacao);
+      for (const estudante of alunosSelecionados) {
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        const pendencia = pendenciaSituacaoTransferencia(estudante, camposTransf.situacao);
         if (pendencia) lista.push(pendencia);
       }
     }
     if (querCertificado && turma) {
-      for (const aluno of alunosSelecionados) {
-        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
-        const pendencia = pendenciaCertificado(aluno, turma);
+      for (const estudante of alunosSelecionados) {
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        const pendencia = pendenciaCertificado(estudante, turma);
         if (pendencia) lista.push(pendencia);
       }
     }
     if (querFrequencia) {
-      for (const aluno of alunosSelecionados) {
-        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+      for (const estudante of alunosSelecionados) {
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
       }
     }
     if (querDadosGerais && anoLetivo) {
-      for (const aluno of alunosSelecionados) {
-        if (!aluno.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!aluno.filiacao1) lista.push(`filiação de ${aluno.nome}`);
-        if (!aluno.situacaoMatricula && !aluno.situacaoEncerramento) {
+      for (const estudante of alunosSelecionados) {
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.situacaoMatricula && !estudante.situacaoEncerramento) {
           lista.push(`matrícula de ${aluno.nome} no ano letivo de ${anoLetivo} não encontrada`);
         }
       }
@@ -1140,7 +1140,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoBoletins(true);
     setErroBoletins('');
     void fetchBoletins({
-      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
       anoLetivo, decisoesReclassificacao, urlValidacao,
     }).then(({ data, error }) => {
       if (!ativo) return;
@@ -1162,7 +1162,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoHistoricos(true);
     setErroHistoricos('');
     void fetchHistoricos({
-      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
       anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
     }).then(({ data, error, secretario: sec }) => {
       if (!ativo) return;
@@ -1185,7 +1185,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoDadosGerais(true);
     setErroDadosGerais('');
     void fetchDadosGerais({
-      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
       anoLetivo, diretor, urlValidacao,
     }).then(({ data, error }) => {
       if (!ativo) return;
@@ -1207,7 +1207,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoFrequencias(true);
     setErroFrequencias('');
     void fetchFrequencias({
-      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
       anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
     }).then(({ data, error }) => {
       if (!ativo) return;
@@ -1275,7 +1275,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
 
   const pendenciasHistorico = historicos.flatMap((h) =>
-    h.anosDetalhe.filter((a) => a.pendente).map((ano) => ({ aluno: h, ano })));
+    h.anosDetalhe.filter((a) => a.pendente).map((ano) => ({ estudante: h, ano })));
   const mudarLancamento = (campo: string, valor: string) =>
     setLancamento((atual) => ({ ...atual, [campo]: valor }));
   const consultarInepLancamento = async (termoBruto?: string) => {
@@ -1375,7 +1375,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     });
 
   const salvarLancamentoHistorico = async () => {
-    const alunoId = pendenciasHistorico[0]?.aluno.alunoId || alunosSelecionados[0]?.id || '';
+    const alunoId = pendenciasHistorico[0]?.estudante.alunoId || alunosSelecionados[0]?.id || '';
     const quantidade = Math.max(1, Number(lancamento.quantidadePeriodos) || 0);
     const valores = lancamento.valoresPeriodos.split(/[,;]/)
       .map((v) => Number(v.trim().replace(',', '.')) || 0).filter((v) => v > 0);
@@ -1444,7 +1444,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       : `${salvas.length} séries vinculadas à mesma escola no Histórico Escolar.`, 'sucesso');
     if (escola && turma && anoLetivo) {
       const { data, error: erroRecarregar, secretario: sec } = await fetchHistoricos({
-        escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
+        escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
         anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
       });
       setSecretario(sec);
@@ -1489,9 +1489,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       const lista = comCodigo(historicosComCodigo, DOCUMENTO_HISTORICO);
       arquivos.push({
         titulo: DOCUMENTO_HISTORICO,
-        nomePdf: `ficha-anual-aluno-${sufixo}.pdf`,
+        nomePdf: `ficha-anual-estudante-${sufixo}.pdf`,
         pdf: gerarPdfHistoricos(lista),
-        nomeDocx: `ficha-anual-aluno-${sufixo}.docx`,
+        nomeDocx: `ficha-anual-estudante-${sufixo}.docx`,
         docx: gerarDocxHistoricos(lista),
       });
     }
@@ -1619,7 +1619,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         abriu
           ? (itens.length === 1
             ? 'Documento emitido e aberto no visualizador, com código de autenticidade.'
-            : `${itens.length} documentos emitidos e abertos no visualizador, um de cada tipo para cada aluno.`)
+            : `${itens.length} documentos emitidos e abertos no visualizador, um de cada tipo para cada estudante.`)
           : 'Documento emitido, mas o navegador bloqueou a nova aba. Clique em Abrir visualizador.',
         abriu ? 'success' : 'error',
       );
@@ -1643,7 +1643,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     if (historicosComCodigo.length > 0) {
       window.setTimeout(() => baixar(
         formato === 'pdf' ? gerarPdfHistoricos(historicosComCodigo) : gerarDocxHistoricos(historicosComCodigo),
-        `ficha-anual-aluno-${sufixo}.${formato}`,
+        `ficha-anual-estudante-${sufixo}.${formato}`,
       ), declaracoes.length + boletinsComCodigo.length > 0 ? 1200 : 0);
     }
     if (historicoEscolarComCodigo.length > 0) {
@@ -1712,11 +1712,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   };
 
   // Iniciar a emissão do Histórico cria (ou retoma) o processo
-  // pendente do aluno e abre a tela própria de preenchimento dos
+  // pendente do estudante e abre a tela própria de preenchimento dos
   // anos em branco. Essa tela só existe dentro deste fluxo.
   const iniciarHistorico = async () => {
     if (!anoLetivo || alunosSelecionados.length !== 1) {
-      onShowToast?.('Histórico Escolar é um aluno por emissão. Selecione um aluno só.', 'erro');
+      onShowToast?.('Histórico Escolar é um estudante por emissão. Selecione um estudante só.', 'erro');
       return;
     }
     setIniciandoHistorico(true);
@@ -1747,7 +1747,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         </h1>
         <p className="text-sm font-semibold text-slate-600">
           {etapa === 'turmas' && '1. Selecione a turma.'}
-          {etapa === 'alunos' && `2. Selecione o(s) aluno(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
+          {etapa === 'estudantes' && `2. Selecione o(s) estudante(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
           {etapa === 'emitir' && '3. Emitir: escolha o(s) documento(s), confira e emita.'}
           {etapa === 'historico' && 'Histórico Escolar: preencha os anos em branco, confira e emita.'}
         </p>
@@ -1815,7 +1815,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         </>
       )}
 
-      {etapa === 'alunos' && (
+      {etapa === 'estudantes' && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={botaoSecundario} onClick={() => setEtapa('turmas')}>
@@ -1843,18 +1843,18 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-[#12A437]"
-                  checked={alunos.length > 0 && selecionados.size === alunos.length}
+                  checked={estudantes.length > 0 && selecionados.size === estudantes.length}
                   onChange={(e) => {
                     setCodigos({});
                     setSelecionados(
-                      e.target.checked ? new Set(alunos.map((a) => a.id)) : new Set(),
+                      e.target.checked ? new Set(estudantes.map((a) => a.id)) : new Set(),
                     );
                   }}
                 />
                 Todos
               </label>
               <span className="text-sm font-semibold text-slate-500">
-                {selecionados.size} de {alunos.length} selecionado(s)
+                {selecionados.size} de {estudantes.length} selecionado(s)
               </span>
               <label className="relative ml-auto w-full sm:w-72">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1870,33 +1870,33 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </div>
 
             {carregando ? (
-              <CarregandoPadrao tela="Alunos" className="my-6" />
+              <CarregandoPadrao tela="Estudantes" className="my-6" />
             ) : alunosVisiveis.length === 0 ? (
               <p className="text-sm font-semibold text-slate-500">
-                Nenhum aluno enturmado nesta turma.
+                Nenhum estudante enturmado nesta turma.
               </p>
             ) : (
               <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {alunosVisiveis.map((aluno) => (
-                  <li key={aluno.id}>
-                    <label className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 ${selecionados.has(aluno.id) ? 'border-[#12A437] bg-emerald-50' : 'border-slate-200 bg-white'}`}>
+                {alunosVisiveis.map((estudante) => (
+                  <li key={estudante.id}>
+                    <label className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 ${selecionados.has(estudante.id) ? 'border-[#12A437] bg-emerald-50' : 'border-slate-200 bg-white'}`}>
                       <input
                         type="checkbox"
                         className="h-4 w-4 shrink-0 accent-[#12A437]"
-                        checked={selecionados.has(aluno.id)}
-                        onChange={() => alternarAluno(aluno.id)}
+                        checked={selecionados.has(estudante.id)}
+                        onChange={() => alternarAluno(estudante.id)}
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-slate-900">{aluno.nome}</span>
+                        <span className="block truncate text-sm font-bold text-slate-900">{estudante.nome}</span>
                         <span className="block text-xs font-semibold text-slate-500">
-                          {aluno.situacaoEncerramento
-                            || aluno.situacaoMatricula
+                          {estudante.situacaoEncerramento
+                            || estudante.situacaoMatricula
                             || 'Sem matrícula neste ano'}
-                          {aluno.dataNascimento ? ` · Nascimento: ${aluno.dataNascimento}` : ' · Sem data de nascimento'}
-                          {processosPendentes.has(aluno.id) ? ' · Histórico pendente' : ''}
+                          {estudante.dataNascimento ? ` · Nascimento: ${aluno.dataNascimento}` : ' · Sem data de nascimento'}
+                          {processosPendentes.has(estudante.id) ? ' · Histórico pendente' : ''}
                         </span>
                       </span>
-                      {selecionados.has(aluno.id) && (
+                      {selecionados.has(estudante.id) && (
                         <BadgeCheck className="ml-auto h-5 w-5 shrink-0 text-[#12A437]" />
                       )}
                     </label>
@@ -1936,7 +1936,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           <section className={cartao}>
             <div className="flex flex-wrap items-center gap-2 text-xs font-black">
               <span className="rounded-full bg-[#0C326F] px-3 py-1 text-white">1 · Anos e escola</span>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">2 · Avaliação e Frequência</span>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">2 · Aulas e Notas</span>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">3 · Conferir e emitir</span>
               <span className="ml-auto text-slate-500">
                 {pendenciasHistorico.length
@@ -2134,7 +2134,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                     <div className="flex flex-wrap items-end gap-3">
                       <div className="mr-auto">
                         <h2 className="text-base font-black text-slate-900">
-                          Avaliação e Frequência · Histórico Escolar
+                          Aulas e Notas · Histórico Escolar
                         </h2>
                         <p className="text-xs font-bold text-slate-500">
                           {alunosSelecionados[0]?.nome} · {etapaGradeAtual}
@@ -2351,13 +2351,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       {etapa === 'emitir' && turma && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={botaoSecundario} onClick={() => setEtapa('alunos')}>
-              <ArrowLeft className="h-4 w-4" /> Alunos
+            <button type="button" className={botaoSecundario} onClick={() => setEtapa('estudantes')}>
+              <ArrowLeft className="h-4 w-4" /> Estudantes
             </button>
             <span className="text-sm font-black text-slate-800">
               {alunosSelecionados.length === 1
-                ? '1 aluno selecionado'
-                : `${alunosSelecionados.length} alunos, um documento para cada um`}
+                ? '1 estudante selecionado'
+                : `${alunosSelecionados.length} estudantes, um documento para cada um`}
             </span>
             <div className="ml-auto flex flex-wrap gap-2">
               <button
@@ -2437,7 +2437,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 Dados da transferência
               </h2>
               <p className="mb-4 text-xs font-semibold text-slate-500">
-                Vale para o(s) aluno(s) selecionado(s), um documento para cada um.
+                Vale para o(s) estudante(s) selecionado(s), um documento para cada um.
                 Nome do requerente e escola de destino são obrigatórios.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2547,9 +2547,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           {querHistoricoEscolar && (
             <section className={cartao}>
               <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900"><History className="h-4 w-4 text-[#0C326F]" /> Processo do Histórico Escolar</h2>
-              <p className="mb-3 text-xs font-semibold text-slate-500">Um aluno e um documento por emissão. Ao iniciar, o aluno fica com o Histórico pendente e abre a tela de preenchimento das informações em branco (avaliações e frequência dos anos anteriores).</p>
+              <p className="mb-3 text-xs font-semibold text-slate-500">Um estudante e um documento por emissão. Ao iniciar, o estudante fica com o Histórico pendente e abre a tela de preenchimento das informações em branco (avaliações e frequência dos anos anteriores).</p>
               <button type="button" className={botaoPrincipal} disabled={iniciandoHistorico || alunosSelecionados.length !== 1} onClick={() => void iniciarHistorico()}>{iniciandoHistorico ? 'Iniciando...' : processosPendentes.has(alunosSelecionados[0]?.id) ? 'Continuar emissão do Histórico' : 'Iniciar emissão do Histórico'}</button>
-              {alunosSelecionados.length !== 1 && <p className="mt-2 text-xs font-bold text-amber-800">Selecione um aluno só para o Histórico Escolar.</p>}
+              {alunosSelecionados.length !== 1 && <p className="mt-2 text-xs font-bold text-amber-800">Selecione um estudante só para o Histórico Escolar.</p>}
             </section>
           )}
           {pendencias.length > 0 && (

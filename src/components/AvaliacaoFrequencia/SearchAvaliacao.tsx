@@ -104,8 +104,8 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
     <div className="space-y-4 w-full min-w-0 sirede-avaliacao">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
         <div className="min-w-0">
-          <h1 className="text-2xl font-black text-sky-950 tracking-tight">Avaliação/Frequência</h1>
-          <p className="text-xs text-sky-800 mt-1">Turmas e alunos da sua escola, direto na tela. No livrinho do card você entra só na disciplina escolhida.</p>
+          <h1 className="text-2xl font-black text-sky-950 tracking-tight">Aulas e Notas</h1>
+          <p className="text-xs text-sky-800 mt-1">Turmas e estudantes da sua escola, direto na tela. No livrinho do card você entra só na disciplina escolhida.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {onOpenGerarAulas && (
@@ -140,7 +140,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
 
       <div className="bg-white rounded-2xl border border-sky-200 p-1.5 flex flex-wrap gap-1 w-full">
         {aba('turma', 'TURMAS', School)}
-        {aba('aluno', 'ALUNOS', UserCheck)}
+        {aba('aluno', 'ESTUDANTES', UserCheck)}
       </div>
 
       {activeTab === 'turma' && (
@@ -154,10 +154,10 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
                 {turmasFiltradas.map((turma) => (
                   <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo}
                     etapa={turma.etapa} turno={turma.turno}
-                    detalhe={`${turma.disciplinas?.length || 0} disciplina(s) • ${turma.alunosIds?.length || 0} aluno(s)`}
+                    detalhe={`${turma.disciplinas?.length || 0} disciplina(s) • ${turma.alunosIds?.length || 0} estudante(s)`}
                     relatorio={[
                       ['Disciplinas', String(turma.disciplinas?.length || 0)],
-                      ['Alunos', String(turma.alunosIds?.length || 0)],
+                      ['Estudantes', String(turma.alunosIds?.length || 0)],
                       ['Período letivo', turma.periodoLetivo || '-'],
                       ['Nível', turma.nivel || '-'],
                     ]}
@@ -175,13 +175,13 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
         <div className="bg-white rounded-2xl border border-sky-200 overflow-hidden w-full">
           <div className="p-4 border-b border-sky-100 space-y-3">
             <div className="flex flex-wrap gap-2 items-center justify-between">
-              <p className="text-xs font-semibold text-slate-600">Pesquisar aluno: preencha mais de um campo (ex.: nome + nascimento, nome + filiação). Só INEP ou matrícula busca sozinho.</p>
+              <p className="text-xs font-semibold text-slate-600">Buscar estudante: preencha mais de um campo (ex.: nome + nascimento, nome + filiação). Só INEP ou matrícula busca sozinho.</p>
               <button onClick={limparAluno} className="px-4 py-2 text-xs font-extrabold text-sky-800 border border-sky-600 rounded-full flex items-center gap-1.5 cursor-pointer uppercase">
                 Limpar <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
-                <div className="min-w-0"><label className={rotulo}>Nome do aluno</label>
+                <div className="min-w-0"><label className={rotulo}>Nome do estudante</label>
                   <input value={alunoNome} onChange={(e) => setAlunoNome(e.target.value)} placeholder="Nome completo" className={campo} /></div>
                 <div className="min-w-0"><label className={rotulo}>Código de matrícula</label>
                   <input value={alunoMatricula} onChange={(e) => setAlunoMatricula(e.target.value)} placeholder="Código de matrícula" className={campo} /></div>
@@ -196,12 +196,12 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
           <div className="overflow-x-auto">
             <table className="sirede-table-wide text-left border-collapse text-xs">
               <thead><tr className="bg-sky-100/70 text-sky-950 font-extrabold border-b border-sky-200 uppercase tracking-wider">
-                <th className="py-3 px-4">Aluno</th><th className="py-3 px-4">Matrícula</th>
+                <th className="py-3 px-4">Estudante</th><th className="py-3 px-4">Matrícula</th>
                 <th className="py-3 px-4">Turma</th><th className="py-3 px-4 text-center">Ações</th>
               </tr></thead>
               <tbody className="divide-y divide-slate-200 bg-white">
                 {alunosFiltrados.length === 0 ? (
-                  <tr><td colSpan={4} className="py-12 text-center text-slate-500">{podeBuscarAluno ? 'Nenhum aluno encontrado nesta escola para esse filtro.' : 'Preencha mais de um campo para pesquisar. Só INEP ou matrícula busca sozinho.'}</td></tr>
+                  <tr><td colSpan={4} className="py-12 text-center text-slate-500">{podeBuscarAluno ? 'Nenhum estudante encontrado nesta escola para esse filtro.' : 'Preencha mais de um campo para pesquisar. Só INEP ou matrícula busca sozinho.'}</td></tr>
                 ) : alunosFiltrados.slice(0, 100).map((s) => (
                   <tr key={s.id} className="hover:bg-sky-50/50">
                     <td className="py-3 px-4 font-bold text-slate-900">{s.nomeCompleto}</td>
@@ -218,7 +218,7 @@ export const SearchAvaliacao: React.FC<SearchAvaliacaoProps> = ({
             </table>
           </div>
           <p className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">
-            {podeBuscarAluno ? `${alunosFiltrados.length} aluno(s) encontrado(s)` : 'Nenhum aluno listado sem filtro.'}
+            {podeBuscarAluno ? `${alunosFiltrados.length} estudante(s) encontrado(s)` : 'Nenhum estudante listado sem filtro.'}
           </p>
         </div>
       )}

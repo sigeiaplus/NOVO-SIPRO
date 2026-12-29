@@ -43,7 +43,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
             <span>Associação Direta Sem Matrícula em Turma Regular</span>
           </div>
           <p className="text-xs text-purple-800 leading-relaxed">
-            Este aluno está registrado como <strong>Exclusivo de Sala de Recursos (AEE)</strong> ou <strong>Exclusivo de Certificação</strong>.
+            Este estudante está registrado como <strong>Exclusivo de Sala de Recursos (AEE)</strong> ou <strong>Exclusivo de Certificação</strong>.
             Sua ficha será salva e associada diretamente à escola <strong>{activeSchool.name}</strong> para acompanhamento pedagógico e emissão de declarações de atendimento especializado, dispensando enturmação em turmas de ensino regular.
           </p>
         </div>
@@ -202,7 +202,7 @@ export const Step5Enrollment: React.FC<Step5Props> = ({
         <AlertCircle className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
         <div>
           <span className="font-bold block">Confirmação de Dados para Cadastro / Associação:</span>
-          Ao clicar no botão <strong>"Salvar"</strong> (ícone de disquete no rodapé), os dados serão consolidados no banco de dados do SIREDE. Caso o aluno venha de outra escola, o vínculo de transferência será computado automaticamente.
+          Ao clicar no botão <strong>"Salvar"</strong> (ícone de disquete no rodapé), os dados serão consolidados no banco de dados do SIREDE. Caso o estudante venha de outra escola, o vínculo de transferência será computado automaticamente.
         </div>
       </div>
 

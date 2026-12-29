@@ -110,7 +110,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
         {/* Header */}
         <div className="px-6 py-3.5 bg-[#0c326f] text-white flex items-center justify-between">
           <h3 className="text-base font-bold tracking-tight">
-            Remanejar Aluno: Escolarização
+            Remanejar Estudante: Escolarização
           </h3>
           <button
             onClick={onClose}
@@ -200,7 +200,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                       <th className="p-2 border-r border-sky-800">Etapa</th>
                       <th className="p-2 border-r border-sky-800">Número da Dependência Física</th>
                       <th className="p-2 border-r border-sky-800">Capacidade da Sala</th>
-                      <th className="p-2">Número de Alunos Ativos</th>
+                      <th className="p-2">Número de Estudantes Ativos</th>
                     </tr>
                   </thead>
                   <tbody className="bg-slate-50 text-slate-800 font-medium text-[11px]">
@@ -224,7 +224,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
           <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 text-xs flex items-start space-x-2">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <strong>Atenção!</strong> Os lançamentos de Avaliação/Frequência dos Componentes Curriculares compatíveis serão automaticamente mantidos e copiados para a turma de destino.
+              <strong>Atenção!</strong> Os lançamentos de Aulas e Notas dos Componentes Curriculares compatíveis serão automaticamente mantidos e copiados para a turma de destino.
             </div>
           </div>
 
@@ -234,7 +234,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
               Componentes Curriculares do Programa Curricular:
             </h4>
             <p className="text-xs text-slate-600">
-              Lista dos Componentes Curriculares da turma de origem e da turma de destino do aluno.
+              Lista dos Componentes Curriculares da turma de origem e da turma de destino do estudante.
             </p>
 
             <div className="border border-slate-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">

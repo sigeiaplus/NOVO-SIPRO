@@ -124,7 +124,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
   // -> clica no aluno -> seleção -> confirma (com justificativa).
   const [incluirAberto, setIncluirAberto] = useState<boolean>(false);
   const [discIncluirRec, setDiscIncluirRec] = useState<string>('');
-  // Incluídos por aluno+disciplina (chave aluno_td), além da lista por aluno.
+  // Incluídos por estudante+disciplina (chave aluno_td), além da lista por estudante.
   const [incluidosRecCelula, setIncluidosRecCelula] = useState<string[]>([]);
   const [decisoesReclass, setDecisoesReclass] = useState<Record<string, DecisaoReclassificacao>>({});
   const [decisoesReclassIniciais, setDecisoesReclassIniciais] = useState<Record<string, DecisaoReclassificacao>>({});
@@ -657,13 +657,13 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     ).size;
     const detalhes = ehRecuperacaoFinal
       ? [
-          `Alunos com nota da recuperação alterada: ${alunosComNotaAlterada}.`,
+          `Estudantes com nota da recuperação alterada: ${alunosComNotaAlterada}.`,
           `Reclassificações de frequência alteradas: ${decisoesReclassAlteradas().length} (sem lançar nota e sem abonar falta).`,
           'Maior nota valendo, nota original preservada e inclusão manual somente com justificativa.',
         ]
       : [
-          `Alunos com nota alterada: ${alunosComNotaAlterada}.`,
-          'Alterar nota já existente exclui automaticamente o registro de recuperação final daquele aluno/disciplina.',
+          `Estudantes com nota alterada: ${alunosComNotaAlterada}.`,
+          'Alterar nota já existente exclui automaticamente o registro de recuperação final daquele estudante/disciplina.',
           'Primeiro lançamento não exclui nada.',
         ];
     const resposta = await confirmarAcao({
@@ -704,7 +704,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         if (!res.success) { houveErro = true; mensagens.push(`Faltas: ${res.error}`); }
         else mensagens.push('Faltas aplicadas às chamadas (período fechada), cruzadas com o SIDEGE.');
       } else {
-        mensagens.push(`Faltas de ${faltasAlteradas.length} aluno(s)/disciplina(s) guardadas no servidor como pendentes: só vão para as chamadas/SIDEGE no fechamento do período.`);
+        mensagens.push(`Faltas de ${faltasAlteradas.length} estudante(s)/disciplina(s) guardadas no servidor como pendentes: só vão para as chamadas/SIDEGE no fechamento do período.`);
       }
     }
 
@@ -756,13 +756,13 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
     }
     if (recuperacoesGravadas > 0) {
       mensagens.push(
-        `Recuperação final gravada para ${recuperacoesGravadas} aluno(s)/disciplina(s), com a maior nota valendo e a nota original preservada.`
+        `Recuperação final gravada para ${recuperacoesGravadas} estudante(s)/disciplina(s), com a maior nota valendo e a nota original preservada.`
       );
     }
     if (falhasRecuperacao.length > 0) {
       houveErro = true;
       mensagens.push(
-        `Recuperação final não gravada para ${falhasRecuperacao.length} aluno(s)/disciplina(s).`
+        `Recuperação final não gravada para ${falhasRecuperacao.length} estudante(s)/disciplina(s).`
       );
     }
 
@@ -797,7 +797,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       }
     }
     if (reclassificacoesGravadas > 0) {
-      mensagens.push(`Reclassificação de frequência registrada para ${reclassificacoesGravadas} aluno(s)/disciplina(s), sem lançar nota e sem abonar falta.`);
+      mensagens.push(`Reclassificação de frequência registrada para ${reclassificacoesGravadas} estudante(s)/disciplina(s), sem lançar nota e sem abonar falta.`);
     }
 
     // Nota do período comum alterada na mini tela: grava a oficial e, se
@@ -843,9 +843,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         recuperacoesExcluidas += exclusao.quantidade || 1;
       }
     }
-    if (notasGravadas > 0) mensagens.push(`Nota gravada para ${notasGravadas} aluno(s)/disciplina(s) neste período.`);
+    if (notasGravadas > 0) mensagens.push(`Nota gravada para ${notasGravadas} estudante(s)/disciplina(s) neste período.`);
     if (recuperacoesExcluidas > 0) {
-      mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} aluno(s)/disciplina(s), porque a nota do período foi alterada.`);
+      mensagens.push(`Registro de recuperação final excluído automaticamente para ${recuperacoesExcluidas} estudante(s)/disciplina(s), porque a nota do período foi alterada.`);
     }
 
     if (faltasAlteradas.length === 0 && alteradas.length === 0 && notasDivisao.length === 0 && decisoesAlteradas.length === 0) {
@@ -888,7 +888,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             Voltar para Pesquisa
           </button>
           <h1 className="text-xl font-black text-sky-950 tracking-tight flex items-center gap-2">
-            <span>Lançar Avaliação/Frequência (SIREDE)</span>
+            <span>Lançar Aulas e Notas (SIREDE)</span>
             <span className="text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2.5 py-0.5 rounded-full uppercase">
               {ehRecuperacaoFinal ? 'Recuperação Final + Frequência (SIREDE)' : 'Frequência (SIREDE)'}
             </span>
@@ -1069,7 +1069,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             SIREDE — Regra de Lançamento e Trava Granular do Professor
           </p>
           <p className="font-semibold text-amber-900">
-            • O SIREDE lança apenas o <strong>TOTAL da disciplina no período</strong> por aluno. Esse total é a
+            • O SIREDE lança apenas o <strong>TOTAL da disciplina no período</strong> por estudante. Esse total é a
             soma dos componentes lançados pelo professor e <strong>não é a média anual nem a nota final</strong>.
           </p>
           {ehRecuperacaoFinal ? (
@@ -1084,7 +1084,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
             <p className="font-semibold text-amber-900">
               • O valor exibido é o total consolidado e é <strong>somente leitura</strong> neste período.
               Se a nota de um período for alterada, o registro de <strong>recuperação final</strong> já
-              lançado daquele aluno e disciplina é <strong>excluído automaticamente</strong>, com aviso,
+              lançado daquele estudante e disciplina é <strong>excluído automaticamente</strong>, com aviso,
               porque ele foi calculado sobre a nota antiga.
             </p>
           )}
@@ -1124,12 +1124,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
         ) : (
           <div className="overflow-x-auto sirede-lista-planilha-wrap" onKeyDown={enterParaBaixo}>
             {alunosPlanilha.length === 0 ? (
-              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum aluno abaixo da média nem em reclassificação de frequência nesta disciplina.' : 'Não há alunos enturmados nesta turma.'}</p>
+              <p className="py-8 text-center text-slate-500 text-sm">{ehRecuperacaoFinal ? 'Nenhum estudante abaixo da média nem em reclassificação de frequência nesta disciplina.' : 'Não há estudantes enturmados nesta turma.'}</p>
             ) : (
               <table className="sirede-lista-planilha text-left text-xs">
                 <thead>
                   <tr className="bg-sky-100 text-sky-950">
-                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
+                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Estudante</th>
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
                     {disciplinasVisiveis.map((disc) => (
                       <th key={disc.turmaDisciplinaId} colSpan={4} className="px-2 py-2 border border-sky-200 text-center">
@@ -1302,8 +1302,8 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
       {ehRecuperacaoFinal && podeEditarNotaRecuperacao && (
         <div className="bg-white rounded-2xl border border-sky-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">Incluir aluno na recuperação final</h3>
-            <p className="text-[11px] text-slate-500">Acima aparecem os alunos abaixo da média e os de frequência abaixo de 75% (reclassificação, na lista em nota). Para incluir outro na recuperação, clique em Incluir.</p>
+            <h3 className="text-xs font-extrabold text-sky-950 uppercase tracking-wider">Incluir estudante na recuperação final</h3>
+            <p className="text-[11px] text-slate-500">Acima aparecem os estudantes abaixo da média e os de frequência abaixo de 75% (reclassificação, na lista em nota). Para incluir outro na recuperação, clique em Incluir.</p>
           </div>
           <button type="button" disabled={alunosParaIncluirRec.length === 0}
             onClick={() => { setIncluirAberto(true); setDiscIncluirRec(disciplinasVisiveis[0]?.turmaDisciplinaId ?? ''); setAlunoIncluirRec(''); setJustificativaInclusao(''); }}
@@ -1333,12 +1333,12 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
 
       {/* Card de inclusão: disciplina -> alunos e nota total -> seleção -> confirma */}
       {incluirAberto && ehRecuperacaoFinal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60" onClick={() => setIncluirAberto(false)} role="dialog" aria-modal="true" aria-label="Incluir aluno na recuperação final">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60" onClick={() => setIncluirAberto(false)} role="dialog" aria-modal="true" aria-label="Incluir estudante na recuperação final">
           <div className="bg-white rounded-3xl shadow-2xl border border-sky-200 max-w-2xl w-full max-h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="p-5 pb-3 flex items-start justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-sm font-black text-[#0c326f]">Incluir na recuperação final</h3>
-                <p className="text-[11px] text-slate-500 font-semibold">Selecione a disciplina, clique no aluno e confirme com a justificativa.</p>
+                <p className="text-[11px] text-slate-500 font-semibold">Selecione a disciplina, clique no estudante e confirme com a justificativa.</p>
               </div>
               <button type="button" onClick={() => setIncluirAberto(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer" aria-label="Fechar"><X className="w-5 h-5" /></button>
             </div>
@@ -1357,9 +1357,9 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                 {disciplinaIncluir && <p className="text-[10px] font-semibold text-slate-500 mt-1">Professor(a): {disciplinaIncluir.professorNome || 'sem professor(a) vinculado(a)'}</p>}
               </div>
               <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">2. Aluno e nota total</p>
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">2. Estudante e nota total</p>
                 {alunosCardIncluir.length === 0 ? (
-                  <p className="text-xs font-semibold text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">Todos os alunos já estão na recuperação desta disciplina.</p>
+                  <p className="text-xs font-semibold text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">Todos os estudantes já estão na recuperação desta disciplina.</p>
                 ) : (
                   <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 max-h-64 overflow-y-auto">
                     {alunosCardIncluir.map((st) => {
@@ -1399,7 +1399,7 @@ export const LancarAvaliacao: React.FC<LancarAvaliacaoProps> = ({
                         setIncluidosRecCelula((prev) => prev.includes(key) ? prev : [...prev, key]);
                         setJustificativas((prev) => ({ ...prev, [key]: justificativaInclusao }));
                         setIncluirAberto(false); setAlunoIncluirRec(''); setJustificativaInclusao('');
-                        onShowToast('Aluno incluído na recuperação final desta disciplina. Informe a nota na planilha e salve.', 'success');
+                        onShowToast('Estudante incluído na recuperação final desta disciplina. Informe a nota na planilha e salve.', 'success');
                       }}
                       className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-extrabold bg-[#12a437] hover:bg-[#0e8a2e] text-white disabled:opacity-50 cursor-pointer">
                       <Check className="w-4 h-4" /> Confirmar inclusão

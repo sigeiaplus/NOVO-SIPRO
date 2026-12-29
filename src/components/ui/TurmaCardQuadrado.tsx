@@ -58,14 +58,14 @@ export const TurmaCardQuadrado: React.FC<{
         </div>
         {!apenasCard && (<div className="flex items-center gap-2 pt-3 mt-auto shrink-0">
           <button type="button" onClick={(e) => { e.stopPropagation(); if (onVisualizar) onVisualizar(); else if (onEnturmar || tituloVisualizacao) setEnturmadosAberto(true); else setRelatorioAberto(true); }}
-            title={tituloVisualizacao || (onEnturmar ? 'Visualizar alunos enturmados' : 'Relatório geral da turma')}
+            title={tituloVisualizacao || (onEnturmar ? 'Visualizar estudantes enturmados' : 'Relatório geral da turma')}
             aria-label={onEnturmar ? `Visualizar enturmados de ${nome}` : `Relatório geral de ${nome}`}
             className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-sky-300 text-sky-800 hover:bg-sky-100 cursor-pointer">
             <Eye className="w-5 h-5" />
           </button>
           {onEnturmar ? (
-            <button type="button" onClick={(e) => { e.stopPropagation(); onEnturmar(); }} title="Enturmar alunos"
-              aria-label={`Enturmar alunos em ${nome}`}
+            <button type="button" onClick={(e) => { e.stopPropagation(); onEnturmar(); }} title="Enturmar estudantes"
+              aria-label={`Enturmar estudantes em ${nome}`}
               className="inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-[#0c326f] bg-[#0c326f] text-white hover:bg-[#12a437] cursor-pointer">
               <FileText className="w-5 h-5" />
             </button>
@@ -120,7 +120,7 @@ export const TurmaCardQuadrado: React.FC<{
       )}
       {enturmadosAberto && createPortal(
         <div className="fixed inset-0 z-[9997] flex items-center justify-center p-4 bg-slate-950/55"
-          onClick={() => setEnturmadosAberto(false)} role="dialog" aria-modal="true" aria-label={`Alunos enturmados em ${nome}`}>
+          onClick={() => setEnturmadosAberto(false)} role="dialog" aria-modal="true" aria-label={`Estudantes enturmados em ${nome}`}>
           <div className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white rounded-2xl shadow-2xl"
             onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#0c326f] text-white sticky top-0">

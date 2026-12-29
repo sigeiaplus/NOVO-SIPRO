@@ -212,7 +212,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
             Voltar para Pesquisa
           </button>
           <h1 className="text-xl font-black text-sky-950 tracking-tight flex items-center gap-2">
-            <span>Visualizar Avaliação/Frequência{disciplinaSelecionada ? ` — ${disciplinaSelecionada.nome}` : ''}</span>
+            <span>Visualizar Aulas e Notas{disciplinaSelecionada ? ` — ${disciplinaSelecionada.nome}` : ''}</span>
             <span className="text-xs font-extrabold bg-sky-100 text-sky-900 border border-sky-300 px-2.5 py-0.5 rounded-full uppercase">
               Somente Leitura
             </span>
@@ -315,13 +315,13 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
             </div>
           )}
           {displayStudents.length === 0 ? (
-            <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>
+            <p className="py-8 text-center text-slate-500 text-sm">Não há estudantes enturmados nesta turma.</p>
           ) : (
             <div className="overflow-x-auto sirede-lista-planilha-wrap">
               <table className="sirede-lista-planilha text-left text-xs">
                 <thead>
                   <tr className="bg-sky-100 text-sky-950">
-                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno(a)</th>
+                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Estudante(a)</th>
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
                     {[...(consolidacao?.parametro.divisoes ?? divisoes)].sort((a, b) => a.ordem - b.ordem).map((div) => (
                       <th key={div.id} colSpan={3} className="px-2 py-2 border border-sky-200 text-center">{div.nome}{div.recuperacaoFinal ? ' (recuperação)' : ''}</th>
@@ -382,7 +382,7 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
       ) : isLoadingGrid ? (
         <CarregandoPadrao tela="notas e frequência" className="my-6" />
       ) : (
-        /* Planilha: aluno, Sit. L e por disciplina SF | Nota | Falta | TOTAL.
+        /* Planilha: estudante, Sit. L e por disciplina SF | Nota | Falta | TOTAL.
            SF vale só para a período selecionado; TOTAL é o ano inteiro. */
         <div className="bg-white rounded-2xl shadow-xs border border-sky-200 overflow-hidden">
           <div className="p-4 bg-[#0c326f] text-white flex flex-wrap items-center justify-between gap-2">
@@ -390,18 +390,18 @@ export const VisualizarAvaliacao: React.FC<VisualizarAvaliacaoProps> = ({
               <h3 className="text-xs font-extrabold uppercase tracking-wider">
                 Alunos enturmados — {divisaoAtual?.nome ?? 'sem período'}{disciplinaSelecionada ? ` · ${disciplinaSelecionada.nome}` : ''}
               </h3>
-              <p className="text-[11px] text-sky-200">Total de alunos na turma: <span className="font-extrabold text-white">{displayStudents.length}</span></p>
+              <p className="text-[11px] text-sky-200">Total de estudantes na turma: <span className="font-extrabold text-white">{displayStudents.length}</span></p>
             </div>
             <LegendaPlanilha />
           </div>
           {displayStudents.length === 0 ? (
-            <p className="py-8 text-center text-slate-500 text-sm">Não há alunos enturmados nesta turma.</p>
+            <p className="py-8 text-center text-slate-500 text-sm">Não há estudantes enturmados nesta turma.</p>
           ) : (
             <div className="overflow-x-auto sirede-lista-planilha-wrap">
               <table className="sirede-lista-planilha text-left text-xs">
                 <thead>
                   <tr className="bg-sky-100 text-sky-950">
-                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Aluno</th>
+                    <th rowSpan={2} className="px-3 py-2 border border-sky-200 sticky left-0 bg-sky-100 min-w-[180px]">Estudante</th>
                     <th rowSpan={2} className="px-2 py-2 border border-sky-200 text-center">Sit. L</th>
                     {disciplinasVisiveis.map((disc) => (
                       <th key={disc.turmaDisciplinaId} colSpan={4} className="px-2 py-2 border border-sky-200 text-center">

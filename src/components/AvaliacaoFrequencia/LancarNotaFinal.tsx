@@ -54,7 +54,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
 
   const [parametro, setParametro] = useState<ParametroAcademico | null>(null);
   const [divisoes, setDivisoes] = useState<DivisaoAcademica[]>([]);
-  const [alunos, setAlunos] = useState<GridAluno[]>([]);
+  const [estudantes, setAlunos] = useState<GridAluno[]>([]);
   const [disciplinas, setDisciplinas] = useState<GridDisciplina[]>([]);
 
   const [notas, setNotas] = useState<Record<string, string>>({});
@@ -282,17 +282,17 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
         </div>
 
         {isLoadingBase || isLoadingNotas ? (
-          <CarregandoPadrao tela="alunos e notas finais" className="my-6" />
-        ) : alunos.length === 0 ? (
+          <CarregandoPadrao tela="estudantes e notas finais" className="my-6" />
+        ) : estudantes.length === 0 ? (
           <div className="p-10 text-center text-xs font-semibold text-slate-600">
-            Não há alunos enturmados nesta turma.
+            Não há estudantes enturmados nesta turma.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-sky-100 text-sky-950 font-extrabold">
                 <tr>
-                  <th className="py-2.5 px-3 border-b border-r border-sky-300 min-w-[260px]">Aluno</th>
+                  <th className="py-2.5 px-3 border-b border-r border-sky-300 min-w-[260px]">Estudante</th>
                   <th className="py-2.5 px-3 border-b border-r border-sky-300 text-center w-40">
                     Situação da nota
                   </th>

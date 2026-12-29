@@ -32,7 +32,7 @@ export const TurmasDoAlunoModal: React.FC<TurmasDoAlunoModalProps> = ({
             </div>
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
-                Turmas do Aluno
+                Turmas do Estudante
               </p>
               <h2 className="text-base font-extrabold tracking-tight text-white flex items-center gap-2">
                 <span>Aluno: {student.codigoSimade} - {student.nomeCompleto}</span>
@@ -56,7 +56,7 @@ export const TurmasDoAlunoModal: React.FC<TurmasDoAlunoModalProps> = ({
             <div className="flex items-center space-x-2">
               <Building2 className="h-4 w-4 text-sky-700 shrink-0" />
               <span>
-                Exibindo turmas vinculadas ao cadastro do aluno na rede SIREDE. Selecione a ação desejada:
+                Exibindo turmas vinculadas ao cadastro do estudante na rede SIREDE. Selecione a ação desejada:
               </span>
             </div>
             <span className="font-extrabold bg-sky-200/80 px-2.5 py-0.5 rounded-full text-sky-900 text-[11px]">
@@ -67,8 +67,8 @@ export const TurmasDoAlunoModal: React.FC<TurmasDoAlunoModalProps> = ({
           {turmas.length === 0 ? (
             <div className="py-12 text-center text-slate-500 space-y-2">
               <AlertCircle className="h-8 w-8 text-slate-400 mx-auto" />
-              <p className="text-sm font-semibold">Nenhuma turma ativa encontrada para este aluno.</p>
-              <p className="text-xs text-slate-400">Verifique se o aluno está devidamente enturmado no ano letivo atual.</p>
+              <p className="text-sm font-semibold">Nenhuma turma ativa encontrada para este estudante.</p>
+              <p className="text-xs text-slate-400">Verifique se o estudante está devidamente enturmado no ano letivo atual.</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs">
@@ -117,14 +117,14 @@ export const TurmasDoAlunoModal: React.FC<TurmasDoAlunoModalProps> = ({
                           <button
                             onClick={() => onSelectAction(turma, 'VISUALIZAR')}
                             className="p-1.5 text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded-lg transition-all cursor-pointer border border-sky-300"
-                            title="Visualizar Avaliação/Frequência"
+                            title="Visualizar Aulas e Notas"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => onSelectAction(turma, 'LANCAR')}
                             className="p-1.5 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-lg transition-all cursor-pointer border border-emerald-300"
-                            title="Lançar Avaliação/Frequência"
+                            title="Lançar Aulas e Notas"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>

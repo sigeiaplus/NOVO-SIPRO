@@ -106,7 +106,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
 
     // Validation 1: Student Selection
     if (!selectedStudent && !initialEditMatricula) {
-      setFormError('Selecione um aluno existente ou inclua o aluno em Pesquisar Alunos.');
+      setFormError('Selecione um estudante existente ou inclua o estudante em Buscar estudante.');
       return;
     }
 
@@ -117,7 +117,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
     const targetStudentId = selectedStudent?.id || initialEditMatricula?.alunoId;
 
     if (!targetStudentId) {
-      setFormError('ID do aluno inválido.');
+      setFormError('ID do estudante inválido.');
       return;
     }
 
@@ -131,7 +131,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
       );
 
       if (!activeRule.isValid) {
-        setFormError(activeRule.conflictMessage || 'O aluno já possui uma matrícula ativa para este ano letivo.');
+        setFormError(activeRule.conflictMessage || 'O estudante já possui uma matrícula ativa para este ano letivo.');
         return;
       }
     }
@@ -218,7 +218,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                   <span>PASSO 1: IDENTIFICAÇÃO DO ALUNO</span>
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Localize um aluno cadastrado ou inclua em Pesquisar Alunos e volte selecionado
+                  Localize um estudante cadastrado ou inclua em Buscar estudante e volte selecionado
                 </p>
               </div>
 
@@ -235,9 +235,9 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Aluno Existente
+                  Estudante Existente
                 </button>
-                <button type="button" onClick={() => onIncluirAluno?.()} className="px-3 py-1.5 text-xs font-extrabold rounded-lg transition-all cursor-pointer flex items-center space-x-1 text-slate-600 hover:text-slate-900"><UserPlus className="w-3.5 h-3.5 inline" /><span>Incluir aluno</span></button>
+                <button type="button" onClick={() => onIncluirAluno?.()} className="px-3 py-1.5 text-xs font-extrabold rounded-lg transition-all cursor-pointer flex items-center space-x-1 text-slate-600 hover:text-slate-900"><UserPlus className="w-3.5 h-3.5 inline" /><span>Incluir estudante</span></button>
               </div>
             </div>
 
@@ -245,7 +245,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
             {true ? (
               <div className="space-y-3">
                 <label className="block text-xs font-extrabold text-slate-700">
-                  Pesquisar aluno
+                  Buscar estudante
                 </label>
                 <p className="text-[11px] font-semibold text-slate-500">Preencha mais de um campo (ex.: nome + nascimento). Só INEP ou matrícula busca sozinho.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -313,12 +313,12 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
                       onClick={() => setSelectedStudent(null)}
                       className="text-xs font-bold text-rose-600 hover:text-rose-800 cursor-pointer"
                     >
-                      Trocar Aluno
+                      Trocar Estudante
                     </button>
                   </div>
                 ) : (
                   <p className="text-xs text-slate-500 italic">
-                    Nenhum aluno selecionado ainda. Digite a busca acima ou clique em "Incluir aluno".
+                    Nenhum estudante selecionado ainda. Digite a busca acima ou clique em "Incluir estudante".
                   </p>
                 )}
               </div>
@@ -411,7 +411,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
               </label>
               <input
                 type="text"
-                placeholder="Nome da escola anterior do aluno"
+                placeholder="Nome da escola anterior do estudante"
                 value={matriculaForm.escolaOrigem}
                 onChange={(e) => setMatriculaForm({ ...matriculaForm, escolaOrigem: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-sky-500 bg-slate-50/50"
@@ -425,7 +425,7 @@ export const NovaMatriculaForm: React.FC<NovaMatriculaFormProps> = ({
               </label>
               <textarea
                 rows={3}
-                placeholder="Anotações adicionais sobre o histórico escolar do aluno ou documentos pendentes..."
+                placeholder="Anotações adicionais sobre o histórico escolar do estudante ou documentos pendentes..."
                 value={matriculaForm.observacoes}
                 onChange={(e) => setMatriculaForm({ ...matriculaForm, observacoes: e.target.value })}
                 className="w-full p-3 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-sky-500 bg-slate-50/50"

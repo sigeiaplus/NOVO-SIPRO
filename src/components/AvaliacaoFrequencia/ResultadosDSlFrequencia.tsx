@@ -142,7 +142,7 @@ export const ResultadosDSlFrequencia: React.FC<Props> = ({ turma, alunos, discip
           <h3 className="text-xs font-extrabold text-slate-700 flex items-center gap-1"><History className="w-4 h-4" /> Histórico acadêmico</h3>
           {anos.length ? anos.map((a, i) => (
             <p key={i} className="text-xs text-slate-600">{a.anoLetivo ?? 'ano não informado'} — SL {a.situacaoSL}{a.situacaoFinal ? ` — ${a.situacaoFinal}` : ''}</p>
-          )) : <p className="text-xs text-slate-500">Sem registros de histórico para este aluno.</p>}
+          )) : <p className="text-xs text-slate-500">Sem registros de histórico para este estudante.</p>}
           {auditoria.slice(0, 20).map(r => (
             <p key={r.id} className="text-[11px] text-slate-500">Auditoria {r.anoLetivo ?? ''} · {r.entidade ?? ''} · {r.campo ?? ''} · {r.criadoEm ? formatDateToDisplay(String(r.criadoEm)) : ''}</p>
           ))}

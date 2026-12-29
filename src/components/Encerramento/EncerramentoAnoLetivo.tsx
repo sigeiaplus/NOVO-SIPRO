@@ -165,7 +165,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [salvando, setSalvando] = useState<boolean>(false);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [pendenciasValidacao, setPendenciasValidacao] = useState<PendenciaEncerramento[]>([]);
-  // Alteração manual do resultado final por aluno: valor = opção ou
+  // Alteração manual do resultado final por estudante: valor = opção ou
   // "aprovado-recuperacao-final:<divisaoId>". Vazio = resultado calculado.
   const [alteracoes, setAlteracoes] = useState<Record<string, string>>({});
   // Decisão de reclassificação (frequência abaixo do mínimo, nota
@@ -182,7 +182,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
   const [pendenciasRecuperacao, setPendenciasRecuperacao] = useState<PendenciaEstruturadaEncerramento[]>([]);
   const [erroRecuperacao, setErroRecuperacao] = useState<string | null>(null);
   const [carregandoRecuperacao, setCarregandoRecuperacao] = useState<boolean>(false);
-  // Lixeira da turma: remover encerramento e justificativa do aluno.
+  // Lixeira da turma: remover encerramento e justificativa do estudante.
   const [turmaLixeira, setTurmaLixeira] = useState<TurmaAtivaEncerramento | null>(null);
   const [removendoId, setRemovendoId] = useState<string>('');
 
@@ -396,7 +396,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             alunos: restantes,
             alunoId: restantes.length === 1 ? restantes[0].id : null,
             alunoNome: restantes.length === 1 ? restantes[0].nome : null,
-            pendencia: `${prefixo} ${restantes.length} aluno(s): ${restantes.map((a) => a.nome).join(', ')}.`,
+            pendencia: `${prefixo} ${restantes.length} estudante(s): ${restantes.map((a) => a.nome).join(', ')}.`,
           });
           continue;
         }
@@ -557,8 +557,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       });
     detalhes.push(`Justificativa: ${justificativaTrim}`);
     const mensagem = alteracoesSelecionadas.length > 0
-      ? `Deseja encerrar ${selecionados.size} aluno(s) da turma ${turmaSelecionada.nome}, confirmando a alteração do resultado final de ${alteracoesSelecionadas.map(({ aluno }) => aluno.nome).join(', ')}?`
-      : `Deseja encerrar ${selecionados.size} aluno(s) da turma ${turmaSelecionada.nome}?`;
+      ? `Deseja encerrar ${selecionados.size} estudante(s) da turma ${turmaSelecionada.nome}, confirmando a alteração do resultado final de ${alteracoesSelecionadas.map(({ estudante }) => estudante.nome).join(', ')}?`
+      : `Deseja encerrar ${selecionados.size} estudante(s) da turma ${turmaSelecionada.nome}?`;
     const resposta = await confirmarAcao({
       mensagem,
       detalhes,
@@ -629,7 +629,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       return;
     }
     onShowToast(
-      `${res.data.length} aluno(s) encerrado(s) com resultado registrado.`,
+      `${res.data.length} estudante(s) encerrado(s) com resultado registrado.`,
       'success'
     );
     setSelecionados(new Set());
@@ -652,7 +652,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
       mensagem: `Deseja remover o encerramento de ${registro.alunoNome || registro.alunoId}?`,
       detalhes: [
         `Resultado registrado: ${registro.resultadoFinalAlterado?.rotulo || registro.situacaoFinal}.`,
-        'O encerramento e a justificativa serão removidos. O aluno volta a ficar ativo e nota/frequência voltam a poder ser alteradas.',
+        'O encerramento e a justificativa serão removidos. O estudante volta a ficar ativo e nota/frequência voltam a poder ser alteradas.',
       ],
       rotuloConfirmar: 'Remover encerramento',
       variante: 'vermelho',
@@ -756,13 +756,13 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 return (
                 <TurmaCardQuadrado key={t.id} nome={t.nome} codigo={t.codigo} turno={t.turno}
                   etapa={t.etapa || t.periodoNome || undefined}
-                  detalhe={`${encerradosUnicos} de ${t.totalAlunos} alunos encerrados`}
+                  detalhe={`${encerradosUnicos} de ${t.totalAlunos} estudantes encerrados`}
                   relatorio={[
                     ['Período letivo', t.periodoNome || '-'],
                     ['Ano', String(t.anoLetivo ?? t.ano ?? '-')],
-                    ['Alunos encerrados', `${encerradosUnicos} de ${t.totalAlunos}`],
+                    ['Estudantes encerrados', `${encerradosUnicos} de ${t.totalAlunos}`],
                   ]}
-                  tituloVisualizacao="Alunos encerrados"
+                  tituloVisualizacao="Estudantes encerrados"
                   enturmados={daTurma
                     .map((e) => `${e.alunoNome || e.alunoId} — ${formatarDataHora(e.encerradoEm)}`)}
                   onLixeira={() => setTurmaLixeira(t)}
@@ -788,7 +788,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                 </button>
               </div>
               {encerramentosDaTurma(turmaLixeira).length === 0 ? (
-                <p className="p-6 text-center text-sm text-slate-500">Nenhum aluno encerrado nesta turma.</p>
+                <p className="p-6 text-center text-sm text-slate-500">Nenhum estudante encerrado nesta turma.</p>
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {ordenarAlunos(encerramentosDaTurma(turmaLixeira))
@@ -906,7 +906,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                     Esta turma tem {pendenciasTabela.length} pendência(s) para resolver.
                   </p>
                   <p>
-                    A tela de encerramento (seleção de alunos e confirmação) só aparece depois de
+                    A tela de encerramento (seleção de estudantes e confirmação) só aparece depois de
                     resolver <strong>todas</strong> as pendências abaixo. Use o botão da coluna
                     Ação para ir direto à função que resolve cada uma, resolva e clique em
                     Reanalisar.
@@ -1038,7 +1038,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
           {/* Contadores */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="bg-white border border-slate-200 rounded-2xl p-3">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Alunos</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Estudantes</p>
               <p className="text-lg font-black text-slate-800">{totalAlunos}</p>
             </div>
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
@@ -1060,12 +1060,12 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             <div className="flex items-center gap-2 text-slate-800">
               <FileWarning className="w-4 h-4 text-sky-600" />
               <h2 className="text-xs font-extrabold uppercase tracking-wider">
-                Registrar encerramento dos alunos selecionados
+                Registrar encerramento dos estudantes selecionados
               </h2>
             </div>
             <div className="text-[11px] font-bold text-slate-600">
-              Selecionados: <span className="text-sky-700">{selecionados.size}</span> aluno(s).
-              Marque individualmente os alunos aptos na lista abaixo.
+              Selecionados: <span className="text-sky-700">{selecionados.size}</span> estudante(s).
+              Marque individualmente os estudantes aptos na lista abaixo.
             </div>
             <div>
               <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
@@ -1084,7 +1084,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                   Reclassificação por frequência
                 </p>
                 <p className="text-[11px] font-semibold text-amber-800">
-                  Nota fechada e frequência abaixo do mínimo: decida se o aluno está apto a passar
+                  Nota fechada e frequência abaixo do mínimo: decida se o estudante está apto a passar
                   de ano mesmo com as faltas. Não muda nota e não abona falta.
                 </p>
                 {reclassificacaoSelecionados.map((a) => (
@@ -1140,7 +1140,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2 text-slate-800">
                 <Users className="w-4 h-4 text-sky-600" />
-                <h2 className="text-xs font-extrabold uppercase tracking-wider">Alunos da turma</h2>
+                <h2 className="text-xs font-extrabold uppercase tracking-wider">Estudantes da turma</h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {aprovadosSelecionaveis.length > 0 && (
@@ -1185,7 +1185,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
 
             {alunos.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500 font-semibold">
-                Nenhum aluno vinculado a esta turma.
+                Nenhum estudante vinculado a esta turma.
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -1194,8 +1194,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                   const encerrado = !!registro;
                   const primeiroDoGrupo = indiceAluno === 0 || encerradosPorAluno.has(alunosSeparados[indiceAluno - 1].alunoId) !== encerrado;
                   const totalGrupo = alunosSeparados.filter((a) => encerradosPorAluno.has(a.alunoId) === encerrado).length;
-                  const podeMarcar = aluno.apto && !encerrado;
-                  const alteracaoAluno = alteracaoDe(aluno.alunoId);
+                  const podeMarcar = estudante.apto && !encerrado;
+                  const alteracaoAluno = alteracaoDe(estudante.alunoId);
                   return (
                     <React.Fragment key={aluno.alunoId}>
                     {primeiroDoGrupo && (
@@ -1213,10 +1213,10 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                           className="mt-1 w-4 h-4 accent-sky-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                           title={
                             encerrado
-                              ? 'Aluno já encerrado neste período'
+                              ? 'Estudante já encerrado neste período'
                               : aluno.apto
-                              ? 'Selecionar aluno'
-                              : 'Aluno com pendências não pode ser selecionado'
+                              ? 'Selecionar estudante'
+                              : 'Estudante com pendências não pode ser selecionado'
                           }
                         />
                         <div className="flex-1 min-w-[200px]">
@@ -1237,7 +1237,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                                   ? badgeResultadoAlterado(registro.resultadoFinalAlterado.rotulo, registro.resultadoFinalAlterado.opcao)
                                   : badgeSituacao(registro.situacaoFinal)}
                               </>
-                            ) : aluno.apto ? (
+                            ) : estudante.apto ? (
                               <>
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                   <CheckCircle2 className="w-3 h-3" />
@@ -1334,7 +1334,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
           {/* Salvar também embaixo, mesma ação do botão de cima */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between gap-3 flex-wrap">
             <p className="text-[11px] font-bold text-slate-600">
-              Selecionados: <span className="text-sky-700">{selecionados.size}</span> aluno(s).
+              Selecionados: <span className="text-sky-700">{selecionados.size}</span> estudante(s).
               A confirmação exige justificativa preenchida acima.
             </p>
             <button
@@ -1496,7 +1496,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                   {alunoOlho.pendencias.length > 0 && (
                     <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
                       <p className="text-[11px] font-extrabold text-amber-900 mb-1">
-                        Pendências deste aluno
+                        Pendências deste estudante
                       </p>
                       <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-amber-900 font-semibold">
                         {alunoOlho.pendencias.map((pend, i) => (

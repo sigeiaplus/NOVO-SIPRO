@@ -459,7 +459,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Nome do aluno</label>
+            <label className="block text-[11px] font-extrabold text-slate-700 mb-1">Nome do estudante</label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -569,7 +569,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-medium bg-slate-50/50" />
             </div>
             <div>
-              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">CPF do Aluno</label>
+              <label className="block text-[11px] font-extrabold text-slate-700 mb-1">CPF do Estudante</label>
               <input type="text" placeholder="000.000.000-00" value={filters.cpf}
                 onChange={(e) => { setFilters({ ...filters, cpf: e.target.value }); setCurrentPage(1); }}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 font-medium bg-slate-50/50 font-mono" />
@@ -590,7 +590,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                 {selectedIds.length} matrícula(s) selecionada(s)
               </p>
               <p className="text-[10px] text-sky-200/80">
-                Ações em massa para os alunos selecionados nesta lista
+                Ações em massa para os estudantes selecionados nesta lista
               </p>
             </div>
           </div>
@@ -644,7 +644,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
               'Nenhuma matrícula encontrada com os filtros selecionados.'
             </p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Tente redefinir os filtros ou clique em "Nova Matrícula" para registrar um aluno nesta escola.
+              Tente redefinir os filtros ou clique em "Nova Matrícula" para registrar um estudante nesta escola.
             </p>
             <button
               onClick={handleResetFilters}
@@ -667,7 +667,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                       className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
                     />
                   </th>
-                  <th className="py-4 px-4">Aluno / Filiação</th>
+                  <th className="py-4 px-4">Estudante / Filiação</th>
                   <th className="py-4 px-4">Matrícula / INEP / CPF</th>
                   <th className="py-4 px-4">Nascimento</th>
                   <th className="py-4 px-4 text-center">Ano</th>
@@ -706,7 +706,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="font-extrabold text-slate-900 group-hover:text-sky-700 transition-colors">
-                              {m.alunoNome || 'Aluno Não Identificado'}
+                              {m.alunoNome || 'Estudante Não Identificado'}
                             </p>
                             {allStudents.find((s) => s.id === m.alunoId)?.remanejado && (
                               <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider border border-emerald-700 shadow-2xs">
@@ -807,7 +807,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
                         <button
                           onClick={() => onEnturmarAluno(m)}
-                          title="Enturmar Aluno"
+                          title="Enturmar Estudante"
                           className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-100 rounded-lg transition-all cursor-pointer"
                         >
                           <UserCheck className="w-4 h-4" />
@@ -826,7 +826,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
 
                         <button
                           onClick={() => onViewHistorico(m.alunoId)}
-                          title="Ver Histórico do Aluno"
+                          title="Ver Histórico do Estudante"
                           className="p-1.5 text-slate-600 hover:text-purple-700 hover:bg-purple-100 rounded-lg transition-all cursor-pointer"
                         >
                           <History className="w-4 h-4" />
@@ -954,7 +954,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                     Alterar Dados de Matrícula em Lote
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Aplicando alterações simultâneas para <strong className="text-sky-700 font-extrabold">{selectedIds.length}</strong> aluno(s) selecionado(s)
+                    Aplicando alterações simultâneas para <strong className="text-sky-700 font-extrabold">{selectedIds.length}</strong> estudante(s) selecionado(s)
                   </p>
                 </div>
               </div>
@@ -1114,7 +1114,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                 className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl shadow-lg transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-40"
               >
                 <CheckSquare className="w-4 h-4" />
-                <span>{batchSaving ? 'Atualizando Matrículas...' : `Confirmar para ${selectedIds.length} Aluno(s)`}</span>
+                <span>{batchSaving ? 'Atualizando Matrículas...' : `Confirmar para ${selectedIds.length} Estudante(s)`}</span>
               </button>
             </div>
 

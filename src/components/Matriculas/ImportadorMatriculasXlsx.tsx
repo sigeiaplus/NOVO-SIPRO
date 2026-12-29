@@ -103,7 +103,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
 
           const inep = getVal(['inep', 'codigoinep']);
           const cpf = getVal(['cpf']);
-          const nomeCompleto = getVal(['nome', 'aluno', 'nomecompleto']);
+          const nomeCompleto = getVal(['nome', 'aluno', 'estudante', 'nomecompleto']);
           let dataNascimento = getVal(['nascimento', 'datanascimento', 'datanasc']);
           
           // Format date if needed
@@ -174,7 +174,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
             Importar Matrículas via Planilha XLSX
           </h2>
           <p className="text-xs text-sky-200 max-w-xl">
-            Importe pré-enturmações de alunos já incluídos, com cruzamento por INEP, CPF ou nome + nascimento. Erros aparecem na prévia e nada é inventado.
+            Importe pré-enturmações de estudantes já incluídos, com cruzamento por INEP, CPF ou nome + nascimento. Erros aparecem na prévia e nada é inventado.
           </p>
         </div>
 
@@ -199,7 +199,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
               Selecione o arquivo de planilha com as matrículas
             </h3>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Formatos aceitos: <strong>.xlsx, .xls, .csv</strong>. Os novos alunos criados serão associados à unidade <strong>{activeSchool.name}</strong>.
+              Formatos aceitos: <strong>.xlsx, .xls, .csv</strong>. Os novos estudantes criados serão associados à unidade <strong>{activeSchool.name}</strong>.
             </p>
           </div>
 
@@ -240,7 +240,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
 
             {/* Existing Students Matched */}
             <div className="bg-white p-4 rounded-2xl border border-sky-200 shadow-xs bg-sky-50/30">
-              <span className="text-[10px] font-extrabold text-sky-800 uppercase block">Alunos Encontrados</span>
+              <span className="text-[10px] font-extrabold text-sky-800 uppercase block">Estudantes Encontrados</span>
               <p className="text-2xl font-black text-sky-900 mt-1 flex items-center space-x-2">
                 <span>{previewSummary.alunosEncontradosCount}</span>
                 <UserCheck className="w-5 h-5 text-sky-600 inline" />
@@ -250,7 +250,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
 
             {/* New Students to create */}
             <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs bg-emerald-50/30">
-              <span className="text-[10px] font-extrabold text-emerald-800 uppercase block">Novos Alunos</span>
+              <span className="text-[10px] font-extrabold text-emerald-800 uppercase block">Novos Estudantes</span>
               <p className="text-2xl font-black text-emerald-900 mt-1 flex items-center space-x-2">
                 <span>{previewSummary.novosAlunosCount}</span>
                 <UserPlus className="w-5 h-5 text-emerald-600 inline" />
@@ -293,7 +293,7 @@ export const ImportadorMatriculasXlsx: React.FC<ImportadorMatriculasXlsxProps> =
                 <thead className="bg-slate-100 text-slate-700 font-black uppercase text-[10px] tracking-wider sticky top-0 z-10">
                   <tr>
                     <th className="py-2.5 px-3">Linha</th>
-                    <th className="py-2.5 px-4">Nome do Aluno</th>
+                    <th className="py-2.5 px-4">Nome do Estudante</th>
                     <th className="py-2.5 px-3">INEP / CPF</th>
                     <th className="py-2.5 px-3">Nascimento</th>
                     <th className="py-2.5 px-3">Ano / Série</th>

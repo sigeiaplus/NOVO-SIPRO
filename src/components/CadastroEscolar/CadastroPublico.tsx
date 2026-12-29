@@ -81,7 +81,7 @@ const SimNao: React.FC<{
   </div>
 );
 
-/** Endereço estruturado igual ao Incluir aluno, com busca ViaCEP. */
+/** Endereço estruturado igual ao Incluir estudante, com busca ViaCEP. */
 const BlocoEndereco: React.FC<{
   valor: EnderecoEstruturado;
   onChange: (e: EnderecoEstruturado) => void;
@@ -312,7 +312,7 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
         <Campo rotulo="Telefone para contato *" ajuda="Telefone com DDD, no formato (00) 00000-0000, para a escola falar com a filiação sobre o cadastro.">
           <input className={classeInput} value={valor.telefone} placeholder="(00) 00000-0000" onChange={(e) => setValor({ ...valor, telefone: mascaraTelefone(e.target.value) })} inputMode="tel" autoComplete="tel" />
         </Campo>
-        <Campo rotulo="Reside no mesmo endereço do aluno? *" ajuda="Se sim, vale o endereço do estudante. Se não, informe o endereço desta filiação.">
+        <Campo rotulo="Reside no mesmo endereço do estudante? *" ajuda="Se sim, vale o endereço do estudante. Se não, informe o endereço desta filiação.">
           <SimNao valor={valor.mesmoEndereco} onChange={(v) => setValor({ ...valor, mesmoEndereco: v })} />
         </Campo>
       </div>

@@ -77,7 +77,7 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: Layers3,
       },
       {
-        titulo: 'Componentes (Grade)',
+        titulo: 'Componentes Curriculares',
         descricao: 'Disciplinas de cada programa, com carga horária.',
         view: 'matriz-componentes',
         icon: BookOpen,
@@ -90,12 +90,12 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
     ],
   },
-  'modulo-alunos': {
-    titulo: 'Alunos',
+  'modulo-estudantes': {
+    titulo: 'Estudantes',
     servicos: [
       {
-        titulo: 'Pesquisar Aluno',
-        descricao: 'Ache um aluno com filtro completo, sem listar todos.',
+        titulo: 'Buscar estudante',
+        descricao: 'Ache um estudante com filtro completo, sem listar todos.',
         view: 'pesquisar-aluno',
         icon: Search,
       },
@@ -113,19 +113,19 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
       {
         titulo: 'Enturmar',
-        descricao: 'Coloque cada aluno na turma certa.',
+        descricao: 'Coloque cada estudante na turma certa.',
         view: 'enturmar',
         icon: Users,
       },
       {
-        titulo: 'Avaliação e Frequência',
+        titulo: 'Aulas e Notas',
         descricao: 'Notas e faltas, turma por turma.',
         view: 'avaliacao-frequencia',
         icon: ClipboardCheck,
       },
       {
         titulo: 'Encerramento',
-        descricao: 'Fecha o ano do aluno: aprovado, reprovado ou reclassificado.',
+        descricao: 'Fecha o ano do estudante: aprovado, reprovado ou reclassificado.',
         view: 'encerramento-ano-letivo',
         icon: CheckCircle2,
       },
@@ -148,7 +148,7 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
       {
         titulo: 'Documentos',
-        descricao: 'Declarações e documentos escolares dos alunos.',
+        descricao: 'Declarações e documentos escolares dos estudantes.',
         view: 'pedagogico-documentos',
         icon: FileText,
       },
@@ -178,7 +178,7 @@ export const MODULOS: Record<string, ModuloInfo> = {
     servicos: [
       {
         titulo: 'Transporte Escolar',
-        descricao: 'Rotas, veículos e alunos que usam o transporte.',
+        descricao: 'Rotas, veículos e estudantes que usam o transporte.',
         view: 'transporte-escolar',
         icon: Bus,
       },

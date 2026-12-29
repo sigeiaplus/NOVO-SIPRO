@@ -17,7 +17,7 @@ const MOTIVOS_CANCELAMENTO = [
   'Cancelamento de Matrícula ou Desistência',
   'Transferência para Outra Escola',
   'Erro de Lançamento / Enturmação Indevida',
-  'Afastamento Temporário do Aluno',
+  'Afastamento Temporário do Estudante',
   'Decisão da Gestão Escolar',
   'Outro Motivo Administrativo',
 ];
@@ -70,7 +70,7 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
               <UserX className="w-6 h-6 text-rose-200" />
             </div>
             <div>
-              <h3 className="text-lg font-bold">Cancelar Enturmação do Aluno</h3>
+              <h3 className="text-lg font-bold">Cancelar Enturmação do Estudante</h3>
               <p className="text-xs text-rose-200 font-medium">
                 {activeSchool.name} • {periodoLetivo.nome}
               </p>
@@ -92,14 +92,14 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
             <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <strong className="block text-amber-950 font-bold">Preservação Histórica Ativa:</strong>
-              Nenhum dado será excluído do banco de dados. O registro de enturmação atual será atualizado para "Cancelada" e a movimentação ficará registrada na linha do tempo do aluno.
+              Nenhum dado será excluído do banco de dados. O registro de enturmação atual será atualizado para "Cancelada" e a movimentação ficará registrada na linha do tempo do estudante.
             </div>
           </div>
 
           {/* Student Info */}
           <div className="p-4 bg-rose-50/60 rounded-xl border border-rose-100 space-y-2 text-xs">
             <div className="flex justify-between items-center">
-              <span className="text-slate-500">Aluno:</span>
+              <span className="text-slate-500">Estudante:</span>
               <strong className="text-slate-900 text-sm">{student.nomeCompleto}</strong>
             </div>
             <div className="flex justify-between items-center">
