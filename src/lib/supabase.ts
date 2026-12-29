@@ -75,25 +75,46 @@ export function getSupabaseClient(): SupabaseClient | null {
  */
 let sessaoEmAndamento: Promise<any | null> | null = null;
 
+async function conferirSessaoAuth(forcarRenovacao: boolean): Promise<any | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    // getSession aguarda a restauração do localStorage terminar.
+    const { data } = await client.auth.getSession();
+    const sessao = data?.session ?? null;
+    const expira = (sessao?.expires_at ?? 0) * 1000;
+    if (sessao && !forcarRenovacao && (!expira || expira > Date.now() + 30_000)) {
+      return sessao;
+    }
+    if (sessao || forcarRenovacao) {
+      const { data: renovada } = await client.auth.refreshSession();
+      if (renovada?.session) return renovada.session;
+      // Sessão vencida sem renovação não é sessão válida: devolver a
+      // antiga fazia as buscas voltarem vazias e a tela culpar a escola.
+      // Só reaproveita a atual se ela ainda estiver dentro da validade.
+      if (sessao && expira > Date.now()) return sessao;
+      return null;
+    }
+  } catch {}
+  return null;
+}
+
 export function garantirSessaoAuth(): Promise<any | null> {
   // Uma conferência por vez: chamadas paralelas renovando com o mesmo
   // refresh token podem ser lidas como reuso e derrubar a sessão.
   if (!sessaoEmAndamento) {
-    sessaoEmAndamento = (async () => {
-      const client = getSupabaseClient();
-      if (!client) return null;
-      try {
-        // getSession aguarda a restauração do localStorage terminar.
-        const { data } = await client.auth.getSession();
-        if (data?.session) {
-          const expira = (data.session.expires_at ?? 0) * 1000;
-          if (!expira || expira > Date.now() + 30_000) return data.session;
-          const { data: renovada } = await client.auth.refreshSession();
-          return renovada?.session ?? data.session;
-        }
-      } catch {}
-      return null;
-    })().finally(() => { sessaoEmAndamento = null; });
+    sessaoEmAndamento = conferirSessaoAuth(false)
+      .finally(() => { sessaoEmAndamento = null; });
+  }
+  return sessaoEmAndamento;
+}
+
+/** Renova a sessão mesmo se ela parecer válida (busca voltou vazia). */
+export async function renovarSessaoAuth(): Promise<any | null> {
+  if (sessaoEmAndamento) await sessaoEmAndamento.catch(() => null);
+  if (!sessaoEmAndamento) {
+    sessaoEmAndamento = conferirSessaoAuth(true)
+      .finally(() => { sessaoEmAndamento = null; });
   }
   return sessaoEmAndamento;
 }

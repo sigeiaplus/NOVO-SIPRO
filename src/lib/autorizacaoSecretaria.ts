@@ -20,6 +20,41 @@ export interface AcessoSecretaria {
 
 const PAPEIS = ['secretaria', 'admin', 'diretor'];
 
+/**
+ * Escola do vínculo real no servidor, para quando o login salvo no
+ * navegador está sem escola ou com uma escola que não existe mais.
+ * Sem escolher escola de outra pessoa: se há mais de uma escola
+ * vinculada e a preferida não está entre elas, devolve null em vez
+ * de abrir a primeira da lista.
+ */
+export async function resolverEscolaDoVinculo(escolaPreferida?: string | null): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client || !isSupabaseReady()) return null;
+  const sessao = await garantirSessaoAuth();
+  if (!sessao) return null;
+  try {
+    const { data, error } = await client.functions.invoke('meus-vinculos', { body: {} });
+    if (error || !Array.isArray(data?.perfis)) return null;
+    const escolaIds = [...new Set(
+      data.perfis
+        .filter((p: any) => {
+          const papel = String(p?.papel ?? '').toLowerCase();
+          if (!PAPEIS.includes(papel)) return false;
+          const portal = String(p?.portal ?? p?.sistema ?? p?.portal_acesso ?? '').toLowerCase();
+          return !portal || portal.includes('sirede') || portal.includes('sipro');
+        })
+        .map((p: any) => (p?.escola_id ? String(p.escola_id) : ''))
+        .filter(Boolean),
+    )];
+    if (escolaPreferida && escolaIds.includes(String(escolaPreferida))) {
+      return String(escolaPreferida);
+    }
+    return escolaIds.length === 1 ? escolaIds[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function validarAcessoSecretaria(escolaId?: string | null): Promise<AcessoSecretaria> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {

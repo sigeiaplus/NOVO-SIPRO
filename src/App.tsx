@@ -26,7 +26,9 @@ import {
   deleteStudentFromSupabase,
   isSupabaseReady,
   garantirSessaoAuth,
+  renovarSessaoAuth,
 } from './lib/supabase';
+import { resolverEscolaDoVinculo } from './lib/autorizacaoSecretaria';
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
 import { CarregandoPadrao, SkeletonTela } from './components/ui/CarregandoPadrao';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
@@ -317,6 +319,11 @@ export default function App() {
   // Carregamento inicial um só: turmas/pendências do Início vêm junto
   // desta carga, e recarga posterior não desmonta o sistema inteiro.
   const jaCarregouRef = useRef(false);
+  // Geração da carga: resultado de carga antiga (sem sessão ou de outro
+  // login) nunca sobrescreve a carga nova nem apaga a escola já aberta.
+  const cargaGeracaoRef = useRef(0);
+  const teveEscolaRef = useRef(false);
+  const [recarregarCarga, setRecarregarCarga] = useState(0);
   const [inicioDados, setInicioDados] = useState<{
     escolaId: string;
     totalTurmas: number | null;
@@ -617,11 +624,13 @@ export default function App() {
 
   // Align active school to logged-in user's school constraint
   const updateSchoolFromUser = useCallback((user: SiproUser | null, availableSchools: School[]) => {
-    if (!user) return;
+    if (!user || availableSchools.length === 0) return;
     const matched = user.escolaId
       ? availableSchools.find((s) => s.id === user.escolaId)
       : undefined;
-    setActiveSchool(matched || null);
+    // Lista vazia é carga ainda não feita, não prova de escola nenhuma:
+    // não apaga a escola aberta por causa dela.
+    if (matched) setActiveSchool(matched);
   }, []);
 
   // Handle User Login
@@ -635,6 +644,13 @@ export default function App() {
     // Sem escola carregada ainda, volta ao carregamento: a carga nova
     // busca o vínculo antes de qualquer tela de erro aparecer.
     if (schools.length === 0) setDbLoading(true);
+    // Mesmo usuário/escola de antes: o efeito de carga não rodaria de
+    // novo sozinho e a tela ficava no erro até clicar "Tentar de novo".
+    if (currentUser?.id === user.id && currentUser?.escolaId === user.escolaId) {
+      setRecarregarCarga((n) => n + 1);
+    } else {
+      teveEscolaRef.current = false;
+    }
     updateSchoolFromUser(user, schools);
     // Login concluído sempre cai na tela inicial, ignorando a rota salva
     // ou o hash antigo (que fazia cair em Avaliação/Frequência).
@@ -733,12 +749,14 @@ export default function App() {
 
   // Load Data directly from Backend Database
   const loadSupabaseData = useCallback(async () => {
+    const geracao = ++cargaGeracaoRef.current;
+    const vigente = () => geracao === cargaGeracaoRef.current;
     // Só a primeira carga mostra a tela de carregamento; as seguintes
     // atualizam por trás, sem desmontar o sistema nem repetir a tela.
     if (!jaCarregouRef.current) setDbLoading(true);
 
-    const configured = isSupabaseReady();
-    if (!configured) {
+    if (!isSupabaseReady()) {
+      if (!vigente()) return;
       setStudents([]);
       setSchools([]);
       setActiveSchool(null);
@@ -750,42 +768,79 @@ export default function App() {
     // Login recém-feito: espera a sessão ficar pronta antes de buscar.
     // Sem isso a primeira busca pode voltar vazia e a tela dizia
     // "nenhuma escola", embora "Tentar de novo" funcionasse.
-    if (currentUser) await garantirSessaoAuth().catch(() => null);
+    let escolaId: string | null = currentUser?.escolaId || null;
+    let schoolRes: { data: School[]; error: string | null } = { data: [], error: null };
 
-    // Escolas e estudantes em paralelo (antes um esperava o outro).
-    let [schoolRes, studentRes] = await Promise.all([
-      fetchSchoolsFromSupabase(currentUser?.escolaId),
-      fetchStudentsFromSupabase(currentUser?.escolaId),
-    ]);
-    // Escola vazia com login ativo é tentativa automática, não erro:
-    // repete algumas vezes mantendo o carregamento, sem o usuário clicar.
-    for (let tentativa = 0; currentUser && (schoolRes.data || []).length === 0 && tentativa < 4; tentativa++) {
-      setDbLoading(true);
-      await new Promise((resolve) => setTimeout(resolve, 700 * (tentativa + 1)));
+    if (currentUser) {
       await garantirSessaoAuth().catch(() => null);
-      schoolRes = await fetchSchoolsFromSupabase(currentUser?.escolaId);
+      for (let tentativa = 0; tentativa < 4; tentativa++) {
+        if (!vigente()) return;
+        if (escolaId) {
+          schoolRes = await fetchSchoolsFromSupabase(escolaId);
+          if ((schoolRes.data || []).length > 0) break;
+        }
+        // Escola salva vazia, antiga ou busca vazia: reconfere o vínculo
+        // no servidor em vez de repetir o mesmo id até mostrar o erro.
+        // Na terceira tentativa renova a sessão antes, caso o token
+        // tenha sido recusado sem a tela perceber.
+        if (tentativa === 0 || tentativa === 2) {
+          if (tentativa === 2) await renovarSessaoAuth().catch(() => null);
+          const resolvida = await resolverEscolaDoVinculo(escolaId).catch(() => null);
+          if (!vigente()) return;
+          if (resolvida && resolvida !== escolaId) {
+            escolaId = resolvida;
+            try {
+              const salvo = JSON.parse(localStorage.getItem('sipro_user') || 'null');
+              if (salvo && salvo.id === currentUser.id) {
+                localStorage.setItem('sipro_user', JSON.stringify({ ...salvo, escolaId: resolvida }));
+              }
+            } catch {}
+            schoolRes = await fetchSchoolsFromSupabase(escolaId);
+            if ((schoolRes.data || []).length > 0) break;
+          }
+        }
+        if (tentativa < 3) {
+          if (!teveEscolaRef.current) setDbLoading(true);
+          await new Promise((resolve) => setTimeout(resolve, 500 * (tentativa + 1)));
+          await garantirSessaoAuth().catch(() => null);
+        }
+      }
     }
-    const currentSchoolList = schoolRes.data || [];
-    setSchools(currentSchoolList);
-    updateSchoolFromUser(currentUser, currentSchoolList);
-    setStudents(studentRes.error ? [] : studentRes.data || []);
 
-    // Turmas e pendências do Início na mesma carga inicial, em paralelo:
-    // o Início abre pronto, sem um segundo "Carregando Início".
-    const escolaAlvo =
-      (currentUser?.escolaId
-        ? currentSchoolList.find((s) => s.id === currentUser.escolaId)
-: undefined);
+    if (!vigente()) return;
+    const currentSchoolList = schoolRes.data || [];
+    const escolaAlvo = escolaId
+      ? currentSchoolList.find((s) => s.id === escolaId)
+      : undefined;
     if (escolaAlvo) {
-      const [turmasRes, pendRes] = await Promise.all([
+      teveEscolaRef.current = true;
+      setSchools(currentSchoolList);
+      setActiveSchool(escolaAlvo);
+    } else if (!teveEscolaRef.current) {
+      setSchools(currentSchoolList);
+      setActiveSchool(null);
+    }
+    // Falha passageira numa recarga não derruba quem já estava dentro:
+    // mantém a escola aberta em vez de voltar à tela de erro.
+
+    // Estudantes, turmas e pendências só depois da escola resolvida, em
+    // paralelo: buscar antes, com id vazio ou antigo, trazia lista vazia
+    // mesmo com a escola certa; o Início abre pronto, sem segundo load.
+    if (escolaAlvo) {
+      const [studentRes, turmasRes, pendRes] = await Promise.all([
+        fetchStudentsFromSupabase(escolaAlvo.id),
         fetchTurmasFromSupabase(escolaAlvo.id).catch(() => null),
         fetchPendenciasEncerramentoInicio(escolaAlvo.id).catch(() => null),
       ]);
+      if (!vigente()) return;
+      setStudents(studentRes.error ? [] : studentRes.data || []);
       setInicioDados({
         escolaId: escolaAlvo.id,
         totalTurmas: !turmasRes || turmasRes.error ? null : turmasRes.data.length,
         pendEnc: pendRes,
       });
+    } else if (!teveEscolaRef.current) {
+      setStudents([]);
     }
 
     // Carga sem login (landing) não conta como carregado: ao entrar,
@@ -793,12 +848,17 @@ export default function App() {
     if (currentUser || currentSchoolList.length > 0) jaCarregouRef.current = true;
     setDbLoading(false);
   // Só recarrega quando muda a pessoa/escola, não a cada objeto novo.
-  }, [currentUser?.id, currentUser?.escolaId, updateSchoolFromUser]);
+  }, [currentUser?.id, currentUser?.escolaId]);
 
   useEffect(() => {
     loadSupabaseData();
-  }, [loadSupabaseData]);
+  }, [loadSupabaseData, recarregarCarga]);
 
+  const tentarCarregarEscolaDeNovo = () => {
+    jaCarregouRef.current = false;
+    setDbLoading(true);
+    setRecarregarCarga((n) => n + 1);
+  };
 
   const handleOpenForm = (mode: FormMode, student?: Student) => {
     setFormMode(mode);
@@ -983,7 +1043,7 @@ export default function App() {
           <p className="text-base font-black text-slate-900">Não foi possível carregar a escola</p>
           <p className="mt-2 text-sm text-slate-600">Nenhuma escola real foi encontrada para o seu acesso. Tente de novo ou saia e entre pelo SIGEIA-AUTH.</p>
           <div className="mt-5 flex justify-center gap-3">
-            <button type="button" onClick={() => loadSupabaseData()} className="rounded-xl bg-[#12A437] px-4 py-2 text-sm font-bold text-white">Tentar de novo</button>
+            <button type="button" onClick={tentarCarregarEscolaDeNovo} className="rounded-xl bg-[#12A437] px-4 py-2 text-sm font-bold text-white">Tentar de novo</button>
             <button type="button" onClick={handleLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">Sair</button>
           </div>
         </div>
