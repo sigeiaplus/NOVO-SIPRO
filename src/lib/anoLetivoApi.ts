@@ -104,6 +104,9 @@ async function chamar(body: Record<string, unknown>): Promise<{ data: StatusAnoL
 // ou trocar de aba não reconsulta tudo; "Atualizar conferência" força.
 const CACHE_MS = 30_000;
 const cacheStatus = new Map<string, { em: number; res: { data: StatusAnoLetivo | null; error: string | null } }>();
+const cacheAnos = new Map<string, { em: number; res: Awaited<ReturnType<typeof buscarAnosLetivos>> }>();
+const anosEmAndamento = new Map<string, Promise<Awaited<ReturnType<typeof buscarAnosLetivos>>>>();
+
 const emAndamento = new Map<string, Promise<{ data: StatusAnoLetivo | null; error: string | null }>>();
 
 export function fetchStatusAnoLetivo(escolaId: string, periodoId?: string, forcar = false) {
@@ -128,6 +131,7 @@ export async function encerrarAnoLetivo(escolaId: string, periodoId: string) {
   const res = await chamar({ acao: 'encerrar', escola_id: escolaId, periodo_letivo_id: periodoId });
   cacheStatus.clear();
   cacheSituacao.clear();
+  cacheAnos.clear();
   return res;
 }
 
@@ -139,6 +143,7 @@ export async function reabrirAnoLetivoTemporariamente(
     periodo_letivo_id: periodoId, justificativa,
   });
   cacheStatus.clear(); cacheSituacao.clear();
+  cacheAnos.clear();
   return res;
 }
 
@@ -147,6 +152,7 @@ export async function fecharAnoLetivoNovamente(escolaId: string, periodoId: stri
     acao: 'fechar_novamente', escola_id: escolaId, periodo_letivo_id: periodoId,
   });
   cacheStatus.clear(); cacheSituacao.clear();
+  cacheAnos.clear();
   return res;
 }
 
@@ -163,7 +169,24 @@ export async function fetchAnoBloqueado(escolaId: string): Promise<number | null
 
 
 /** Períodos + encerrados da escola, para o filtro global de Ano letivo. */
-export async function fetchAnosLetivos(escolaId: string): Promise<{
+/** Anos da escola com cache curto e uma consulta por vez: trocar de
+ *  tela/aba não reconsulta; encerrar/reabrir limpa o cache. */
+export function fetchAnosLetivos(escolaId: string) {
+  const guardado = cacheAnos.get(escolaId);
+  if (guardado && Date.now() - guardado.em < 60_000) return Promise.resolve(guardado.res);
+  const andando = anosEmAndamento.get(escolaId);
+  if (andando) return andando;
+  const promessa = buscarAnosLetivos(escolaId)
+    .then((res) => {
+      if (!res.error) cacheAnos.set(escolaId, { em: Date.now(), res });
+      return res;
+    })
+    .finally(() => { anosEmAndamento.delete(escolaId); });
+  anosEmAndamento.set(escolaId, promessa);
+  return promessa;
+}
+
+async function buscarAnosLetivos(escolaId: string): Promise<{
   periodos: PeriodoAnoLetivo[];
   encerrados: StatusAnoLetivo['encerrados'];
   anoBloqueado: number | null;

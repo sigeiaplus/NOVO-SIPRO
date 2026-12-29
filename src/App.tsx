@@ -1,25 +1,10 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
-import { StudentSearch } from './components/StudentSearch';
-import { FormContainer } from './components/MultiStepForm/FormContainer';
-import { AvaliacaoFrequenciaMain } from './components/AvaliacaoFrequencia/AvaliacaoFrequenciaMain';
-import { FechamentoTrimestres } from './components/Fechamento/FechamentoTrimestres';
-import { EncerramentoAnoLetivo } from './components/Encerramento/EncerramentoAnoLetivo';
-import { MatrizCurricularMain } from './components/MatrizCurricular/MatrizCurricularMain';
 import { InicioDashboard } from './components/InicioDashboard';
 import { SelectProprioGlobal } from './components/SelectProprioGlobal';
 import { CalendarioProprioGlobal } from './components/CalendarioProprioGlobal';
-import { MatriculasMain } from './components/Matriculas/MatriculasMain';
-import { TransporteEscolarMain } from './components/TransporteEscolar/TransporteEscolarMain';
-import { EnturmacaoMain } from './components/Enturmacao/EnturmacaoMain';
-import { HorariosAulasMain } from './components/HorariosAulas/HorariosAulasMain';
 import { AnoLetivoEscolher } from './components/AnoLetivoEscolher';
-import { TurmasPedagogico } from './components/Pedagogico/TurmasPedagogico';
-import { VinculosProfessores } from './components/Pedagogico/VinculosProfessores';
-import { DocumentosPedagogico } from './components/Pedagogico/DocumentosPedagogico';
-import { ServidoresMain } from './components/Secretaria/ServidoresMain';
-import { UsuariosMain } from './components/Secretaria/UsuariosMain';
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
@@ -27,7 +12,6 @@ import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './li
 import { LandingPage } from './components/LandingPage';
 import { RedefinirSenhaIdentidade } from './components/RedefinirSenhaIdentidade';
 import { ValidarDocumento } from './components/ValidarDocumento';
-import { CadastroEscolarMain } from './components/CadastroEscolar/CadastroEscolarMain';
 import { CadastroPublico } from './components/CadastroEscolar/CadastroPublico';
 import { ComprovantePublico } from './components/CadastroEscolar/ComprovanteCadastro';
 import { Student, School, FormMode, SiproUser } from './types/student';
@@ -44,7 +28,7 @@ import {
   garantirSessaoAuth,
 } from './lib/supabase';
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
-import { CarregandoPadrao } from './components/ui/CarregandoPadrao';
+import { CarregandoPadrao, SkeletonTela } from './components/ui/CarregandoPadrao';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
 import { fetchAnosLetivos } from './lib/anoLetivoApi';
 import {
@@ -52,6 +36,71 @@ import {
   selecionarPeriodoAnoLetivo,
 } from './lib/anoLetivoFiltro';
 import { instalarGuardAnoBloqueado } from './lib/anoBloqueadoGuard';
+
+// Telas pesadas fora do pacote inicial: Início abre primeiro e cada tela
+// baixa só quando chamada (ou no prefetch em segundo plano, abaixo).
+const carregarStudentSearch = () => import('./components/StudentSearch').then((m) => ({ default: m.StudentSearch }));
+const StudentSearch = React.lazy(carregarStudentSearch);
+const carregarFormContainer = () => import('./components/MultiStepForm/FormContainer').then((m) => ({ default: m.FormContainer }));
+const FormContainer = React.lazy(carregarFormContainer);
+const carregarAvaliacaoFrequenciaMain = () => import('./components/AvaliacaoFrequencia/AvaliacaoFrequenciaMain').then((m) => ({ default: m.AvaliacaoFrequenciaMain }));
+const AvaliacaoFrequenciaMain = React.lazy(carregarAvaliacaoFrequenciaMain);
+const carregarFechamentoTrimestres = () => import('./components/Fechamento/FechamentoTrimestres').then((m) => ({ default: m.FechamentoTrimestres }));
+const FechamentoTrimestres = React.lazy(carregarFechamentoTrimestres);
+const carregarEncerramentoAnoLetivo = () => import('./components/Encerramento/EncerramentoAnoLetivo').then((m) => ({ default: m.EncerramentoAnoLetivo }));
+const EncerramentoAnoLetivo = React.lazy(carregarEncerramentoAnoLetivo);
+const carregarMatrizCurricularMain = () => import('./components/MatrizCurricular/MatrizCurricularMain').then((m) => ({ default: m.MatrizCurricularMain }));
+const MatrizCurricularMain = React.lazy(carregarMatrizCurricularMain);
+const carregarMatriculasMain = () => import('./components/Matriculas/MatriculasMain').then((m) => ({ default: m.MatriculasMain }));
+const MatriculasMain = React.lazy(carregarMatriculasMain);
+const carregarTransporteEscolarMain = () => import('./components/TransporteEscolar/TransporteEscolarMain').then((m) => ({ default: m.TransporteEscolarMain }));
+const TransporteEscolarMain = React.lazy(carregarTransporteEscolarMain);
+const carregarEnturmacaoMain = () => import('./components/Enturmacao/EnturmacaoMain').then((m) => ({ default: m.EnturmacaoMain }));
+const EnturmacaoMain = React.lazy(carregarEnturmacaoMain);
+const carregarHorariosAulasMain = () => import('./components/HorariosAulas/HorariosAulasMain').then((m) => ({ default: m.HorariosAulasMain }));
+const HorariosAulasMain = React.lazy(carregarHorariosAulasMain);
+const carregarTurmasPedagogico = () => import('./components/Pedagogico/TurmasPedagogico').then((m) => ({ default: m.TurmasPedagogico }));
+const TurmasPedagogico = React.lazy(carregarTurmasPedagogico);
+const carregarVinculosProfessores = () => import('./components/Pedagogico/VinculosProfessores').then((m) => ({ default: m.VinculosProfessores }));
+const VinculosProfessores = React.lazy(carregarVinculosProfessores);
+const carregarDocumentosPedagogico = () => import('./components/Pedagogico/DocumentosPedagogico').then((m) => ({ default: m.DocumentosPedagogico }));
+const DocumentosPedagogico = React.lazy(carregarDocumentosPedagogico);
+const carregarServidoresMain = () => import('./components/Secretaria/ServidoresMain').then((m) => ({ default: m.ServidoresMain }));
+const ServidoresMain = React.lazy(carregarServidoresMain);
+const carregarUsuariosMain = () => import('./components/Secretaria/UsuariosMain').then((m) => ({ default: m.UsuariosMain }));
+const UsuariosMain = React.lazy(carregarUsuariosMain);
+const carregarCadastroEscolarMain = () => import('./components/CadastroEscolar/CadastroEscolarMain').then((m) => ({ default: m.CadastroEscolarMain }));
+const CadastroEscolarMain = React.lazy(carregarCadastroEscolarMain);
+
+const PREFETCH_POR_TELA: Record<string, () => Promise<unknown>> = {
+  'pesquisar-aluno': carregarStudentSearch,
+  'aluno': carregarStudentSearch,
+  'matriculas': carregarMatriculasMain,
+  'matricula': carregarMatriculasMain,
+  'enturmar': carregarEnturmacaoMain,
+  'turma': carregarEnturmacaoMain,
+  'avaliacao-frequencia': carregarAvaliacaoFrequenciaMain,
+  'aulas-lancamento': carregarAvaliacaoFrequenciaMain,
+  'aulas-dadas': carregarAvaliacaoFrequenciaMain,
+  'encerramento-ano-letivo': carregarEncerramentoAnoLetivo,
+  'transporte-escolar': carregarTransporteEscolarMain,
+  'transporte': carregarTransporteEscolarMain,
+  'horarios-aulas': carregarHorariosAulasMain,
+  'aulas-distribuicao': carregarHorariosAulasMain,
+  'fechamento-trimestres': carregarFechamentoTrimestres,
+  'pedagogico-turmas': carregarTurmasPedagogico,
+  'pedagogico-vinculos-professores': carregarVinculosProfessores,
+  'pedagogico-documentos': carregarDocumentosPedagogico,
+  'administrativo-servidores': carregarServidoresMain,
+  'administrativo-usuarios': carregarUsuariosMain,
+  'cadastro-escolar': carregarCadastroEscolarMain,
+  'matriz-renovacao': carregarCadastroEscolarMain,
+};
+const prefetchTela = (viewId: string) => {
+  const carregar = viewId.startsWith('matriz') ? carregarMatrizCurricularMain : PREFETCH_POR_TELA[viewId];
+  if (carregar) void carregar().catch(() => {});
+};
+
 
 // Route Helper utilities
 const parseHashRoute = (hash: string) => {
@@ -350,6 +399,8 @@ export default function App() {
     return 'inicio';
   });
 
+  const [navegando, setNavegando] = useState(false);
+  const navegandoTimerRef = useRef<number | null>(null);
   const [isFormOpen, setIsFormOpen] = useState<boolean>(() => {
     try {
       const rotaInicial = window.location.pathname !== '/'
@@ -467,11 +518,42 @@ export default function App() {
 
   const handleNavigateView = (viewId: string) => {
     if (viewId === currentView && !isFormOpen) return;
+    // Feedback no clique: barra de progresso e prefetch da tela antes
+    // mesmo de ela montar; a troca de tela continua imediata.
+    prefetchTela(viewId);
+    setNavegando(true);
+    if (navegandoTimerRef.current) window.clearTimeout(navegandoTimerRef.current);
+    navegandoTimerRef.current = window.setTimeout(() => setNavegando(false), 650);
     setCurrentView(viewId);
     setIsFormOpen(false);
     setIsSidebarOpen(false);
     syncRouteToWindow(viewId, false, 'INCLUIR');
   };
+
+  // Depois que o Início abriu, baixa em segundo plano as telas mais
+  // usadas, uma por vez e só com o navegador ocioso: o clique seguinte
+  // encontra a tela pronta, sem atrasar a abertura.
+  useEffect(() => {
+    if (!currentUser || !activeSchool) return;
+    let cancelado = false;
+    const fila = ['avaliacao-frequencia', 'matriculas', 'pedagogico-documentos', 'pedagogico-turmas', 'pesquisar-aluno'];
+    const proxima = () => {
+      if (cancelado) return;
+      const viewId = fila.shift();
+      if (!viewId) return;
+      const carregar = PREFETCH_POR_TELA[viewId];
+      Promise.resolve(carregar?.()).catch(() => {}).finally(() => {
+        if (!cancelado) window.setTimeout(proxima, 400);
+      });
+    };
+    const inicio = window.setTimeout(() => {
+      const ocioso = (window as any).requestIdleCallback as
+        | ((cb: () => void, opts?: { timeout: number }) => number) | undefined;
+      if (ocioso) ocioso(proxima, { timeout: 4000 });
+      else proxima();
+    }, 1800);
+    return () => { cancelado = true; window.clearTimeout(inicio); };
+  }, [currentUser, activeSchool?.id]);
 
   // Filtro único de Ano letivo: escopa turmas, períodos, parâmetros,
   // programa e telas relacionadas. Ano encerrado no filtro = somente
@@ -912,6 +994,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#eef4fb] flex flex-col text-slate-800 font-sans antialiased">
+      {navegando && <div className="sirede-progresso-navegacao" aria-hidden="true" />}
       <SelectProprioGlobal />
         <CalendarioProprioGlobal />
       
@@ -980,6 +1063,7 @@ export default function App() {
 
           {/* Animação/remontagem só do conteúdo da tela; caminho e
               barra de cima ficam estáveis ao navegar. */}
+          <Suspense fallback={<SkeletonTela tela={getPageTitle()} />}>
           <div key={`${currentView}|${anoLetivoPeriodoId}`} className="sirede-entrada">
           {false ? (
             <CarregandoPadrao tela={getPageTitle()} className="my-6" />
@@ -1130,6 +1214,7 @@ export default function App() {
             />
           )}
           </div>
+          </Suspense>
 
         </main>
       </div>

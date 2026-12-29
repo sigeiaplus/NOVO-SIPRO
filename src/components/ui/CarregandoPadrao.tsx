@@ -33,3 +33,24 @@ export const CarregandoPadrao: React.FC<{
 };
 
 export default CarregandoPadrao;
+
+/**
+ * Skeleton da tela: mostra o formato da página (título, busca e cards)
+ * enquanto o código/dados chegam, sem inventar número nem dado falso.
+ * Usado como fallback das telas carregadas sob demanda.
+ */
+export const SkeletonTela: React.FC<{ tela?: string }> = ({ tela }) => (
+  <div className="sirede-skeleton" role="status" aria-live="polite" aria-label={tela ? `Carregando ${tela}` : 'Carregando'}>
+    <span className="sr-only">{tela ? `Carregando ${tela}...` : 'Carregando...'}</span>
+    <div className="sirede-skeleton-titulo" aria-hidden="true" />
+    <div className="sirede-skeleton-busca" aria-hidden="true" />
+    <div className="sirede-skeleton-grade" aria-hidden="true">
+      <div className="sirede-skeleton-card" />
+      <div className="sirede-skeleton-card" />
+      <div className="sirede-skeleton-card" />
+      <div className="sirede-skeleton-card" />
+    </div>
+    <div className="sirede-skeleton-linha" aria-hidden="true" />
+    <div className="sirede-skeleton-linha sirede-skeleton-linha-curta" aria-hidden="true" />
+  </div>
+);
