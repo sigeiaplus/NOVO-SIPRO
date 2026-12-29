@@ -710,7 +710,7 @@ CREATE POLICY "Acesso público rotas_transporte" ON public.rotas_transporte FOR 
 `;
 
 // Fetch Schools from Supabase (trying 'escolas' first, fallback to 'schools')
-export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; error: string | null }> {
+export async function fetchSchoolsFromSupabase(escolaId?: string | null): Promise<{ data: School[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
     return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
@@ -718,11 +718,12 @@ export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; erro
 
   try {
     // Try primary table 'escolas'
-    let { data, error } = await client.from('escolas').select('*');
+    if (!escolaId) return { data: [], error: null };
+    let { data, error } = await client.from('escolas').select('*').eq('id', escolaId);
 
     // Fallback to 'schools' if 'escolas' table doesn't exist or returns error
     if (error) {
-      const fallback = await client.from('schools').select('*');
+      const fallback = await client.from('schools').select('*').eq('id', escolaId);
       if (!fallback.error && fallback.data) {
         data = fallback.data;
         error = null;
@@ -753,7 +754,7 @@ export async function fetchSchoolsFromSupabase(): Promise<{ data: School[]; erro
 }
 
 // Fetch Students from Supabase (trying 'alunos' first, fallback to 'students')
-export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; error: string | null }> {
+export async function fetchStudentsFromSupabase(escolaId?: string | null): Promise<{ data: Student[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
     return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
@@ -761,11 +762,12 @@ export async function fetchStudentsFromSupabase(): Promise<{ data: Student[]; er
 
   try {
     // Try primary table 'alunos'
-    let { data, error } = await client.from('alunos').select('*').order('nome_completo', { ascending: true });
+    if (!escolaId) return { data: [], error: null };
+    let { data, error } = await client.from('alunos').select('*').eq('escola_id', escolaId).order('nome_completo', { ascending: true });
 
     // Fallback to 'students' if 'alunos' table error
     if (error) {
-      const fallback = await client.from('students').select('*').order('nome_completo', { ascending: true });
+      const fallback = await client.from('students').select('*').eq('escola_id', escolaId).order('nome_completo', { ascending: true });
       if (!fallback.error && fallback.data) {
         data = fallback.data;
         error = null;
@@ -922,12 +924,11 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
   }
 
   try {
+    if (!escolaId) return { data: [], error: null };
     let query = client
       .from('turmas')
-      .select('id,codigo,nome,nome_simples,ano,nivel,etapa_ensino,ano_serie,turno,escola_id,periodo_letivo_id');
-    if (escolaId) {
-      query = query.eq('escola_id', escolaId);
-    }
+      .select('id,codigo,nome,nome_simples,ano,nivel,etapa_ensino,ano_serie,turno,escola_id,periodo_letivo_id')
+      .eq('escola_id', escolaId);
     const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
     if (periodoAnoLetivo) {
       // Filtro global de Ano letivo: turmas só do ano escolhido.

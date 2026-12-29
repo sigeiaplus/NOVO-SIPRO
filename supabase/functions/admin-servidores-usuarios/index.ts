@@ -483,12 +483,12 @@ Deno.serve(async (req) => {
     if (error) return erroBanco(error);
     const servidorIds = [...new Set((data ?? []).map((u: any) => u.servidor_id).filter(Boolean))];
     const { data: servidores } = servidorIds.length
-      ? await admin.from("servidores").select("id,nome,documento,data_nascimento,cargos,email").in("id", servidorIds)
+      ? await admin.from("servidores").select("id,nome,documento,data_nascimento,cargos,email").in("id", servidorIds).eq("escola_id", escolaId)
       : { data: [] as any[] };
     const porId = new Map((servidores ?? []).map((s: any) => [s.id, s]));
     const userIds = [...new Set((data ?? []).map((u: any) => u.user_id).filter(Boolean))];
     const { data: perfisUsuario } = userIds.length
-      ? await admin.from("perfil_usuario").select("user_id,auth_uid,ativo").in("user_id", userIds)
+      ? await admin.from("perfil_usuario").select("user_id,auth_uid,ativo").in("user_id", userIds).eq("escola_id", escolaId)
       : { data: [] as any[] };
     const usuarioIds = (data ?? []).map((u: any) => u.id);
     const { data: convites } = usuarioIds.length
@@ -555,7 +555,7 @@ Deno.serve(async (req) => {
       .from("usuarios_acesso").select("id")
       .eq("escola_id", escolaId).eq("servidor_id", servidor.id).maybeSingle();
     const query = existenteAcesso?.id
-      ? admin.from("usuarios_acesso").update(row).eq("id", existenteAcesso.id)
+      ? admin.from("usuarios_acesso").update(row).eq("id", existenteAcesso.id).eq("escola_id", escolaId)
       : admin.from("usuarios_acesso").insert(row);
     const { data, error } = await query.select("*").single();
     if (error) return erroBanco(error);
@@ -576,7 +576,7 @@ Deno.serve(async (req) => {
       return json({ erro: "Usuário não está ativo. Ative antes de gerar o link." }, 400);
     }
     const { data: servidor } = acesso.servidor_id
-      ? await admin.from("servidores").select("*").eq("id", acesso.servidor_id).maybeSingle()
+      ? await admin.from("servidores").select("*").eq("id", acesso.servidor_id).eq("escola_id", escolaId).maybeSingle()
       : { data: null as any };
     if (!servidor) {
       return json({ erro: "Pessoa não encontrada em Servidores nesta escola. Confira o cadastro em Servidores." }, 404);
@@ -1191,8 +1191,8 @@ Deno.serve(async (req) => {
     if (componenteId) {
       const { data: componente } = await admin
         .from("componentes_curriculares")
-        .select("id,matriz_id,disciplina_id,disciplina_nome")
-        .eq("id", componenteId).maybeSingle();
+        .select("id,matriz_id,disciplina_id,disciplina_nome,escola_id")
+        .eq("id", componenteId).eq("escola_id", escolaId).maybeSingle();
       if (!componente) return json({ erro: "Componente não encontrado." }, 404);
       if (
         turma.programa_curricular_id &&

@@ -539,7 +539,7 @@ export default function App() {
     const matched = user.escolaId
       ? availableSchools.find((s) => s.id === user.escolaId)
       : undefined;
-    setActiveSchool(matched || availableSchools[0] || null);
+    setActiveSchool(matched || null);
   }, []);
 
   // Handle User Login
@@ -672,8 +672,8 @@ export default function App() {
 
     // Escolas e alunos em paralelo (antes um esperava o outro).
     let [schoolRes, studentRes] = await Promise.all([
-      fetchSchoolsFromSupabase(),
-      fetchStudentsFromSupabase(),
+      fetchSchoolsFromSupabase(currentUser?.escolaId),
+      fetchStudentsFromSupabase(currentUser?.escolaId),
     ]);
     // Escola vazia com login ativo é tentativa automática, não erro:
     // repete algumas vezes mantendo o carregamento, sem o usuário clicar.
@@ -681,7 +681,7 @@ export default function App() {
       setDbLoading(true);
       await new Promise((resolve) => setTimeout(resolve, 700 * (tentativa + 1)));
       await garantirSessaoAuth().catch(() => null);
-      schoolRes = await fetchSchoolsFromSupabase();
+      schoolRes = await fetchSchoolsFromSupabase(currentUser?.escolaId);
     }
     const currentSchoolList = schoolRes.data || [];
     setSchools(currentSchoolList);
@@ -693,7 +693,7 @@ export default function App() {
     const escolaAlvo =
       (currentUser?.escolaId
         ? currentSchoolList.find((s) => s.id === currentUser.escolaId)
-        : undefined) || currentSchoolList[0];
+: undefined);
     if (escolaAlvo) {
       const [turmasRes, pendRes] = await Promise.all([
         fetchTurmasFromSupabase(escolaAlvo.id).catch(() => null),
