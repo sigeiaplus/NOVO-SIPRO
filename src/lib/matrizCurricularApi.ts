@@ -701,11 +701,11 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
       return { success: false, error: 'Programa Curricular não encontrado nesta escola.' };
     }
 
-    // Vínculo real com `disciplinas`. Só é gravado quando a correspondência é
-    // segura (nome exato e, se houver mais de um, nível compatível com a etapa).
-    // Componente criado grava em `disciplinas` com o NOME cadastrado:
-    // nome já existente reaproveita, nome novo cadastra uma vez só.
-    const disciplinaId = await garantirDisciplinaPorNome(compWithEscola.disciplinaNome, compWithEscola.matrizId);
+    // Disciplina nasce limpa: grava em `disciplinas` com o NOME cadastrado,
+    // sem Fundamental I/II. Nome já existente reaproveita, nome novo
+    // cadastra uma vez só, e o vínculo é só pelo nome limpo.
+    const nomeLimpo = nomeLimpoDisciplina(compWithEscola.disciplinaNome);
+    const disciplinaId = await garantirDisciplinaPorNome(nomeLimpo);
     if (!disciplinaId) return { success: false, error: 'Não foi possível cadastrar a disciplina pelo nome.' };
 
     // Já existe esse componente no programa? Atualiza o existente em
@@ -727,7 +727,7 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
       escola_id: targetEscolaId || null,
       matriz_id: compWithEscola.matrizId,
       disciplina_id: disciplinaId,
-      disciplina_nome: compWithEscola.disciplinaNome,
+      disciplina_nome: nomeLimpo,
       codigo_disciplina: compWithEscola.codigoDisciplina || null,
       area_conhecimento: compWithEscola.areaConhecimento || 'Linguagens',
       tipo_componente: compWithEscola.tipoComponente || 'BNCC',
@@ -781,13 +781,11 @@ export async function saveComponenteCurricular(componente: ComponenteCurricular,
   }
 }
 
-// --- 5b. VÍNCULO REAL ENTRE COMPONENTES, DISCIPLINAS E TURMA_DISCIPLINAS ---
+// --- 5b. DISCIPLINA PELO NOME LIMPO ---
 //
-// `componentes_curriculares` identifica a disciplina pelo nome, o que confunde
-// componentes diferentes com o mesmo nome (ex.: Português do Fundamental I e do
-// Fundamental II). O vínculo oficial é `componentes_curriculares.disciplina_id`
-// → `disciplinas.id`; a turma usa `turma_disciplinas` (disciplina_id +
-// componente_id) e horários/aulas usam `turma_disciplina_id`.
+// A disciplina nasce limpa: só o nome cadastrado, sem Fundamental I/II.
+// O vínculo do componente é `componentes_curriculares.disciplina_id`
+// → `disciplinas.id`, resolvido pelo nome limpo.
 
 export interface DisciplinaCatalogo {
   id: string;
@@ -803,15 +801,14 @@ function normalizarNome(valor?: string | null): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-/** Nível escolar esperado pela etapa da programa (ex.: "6º AO 9º ANO" → Fundamental II). */
-function nivelDaEtapa(etapa?: string | null): string | null {
-  const texto = normalizarNome(etapa);
-  if (!texto) return null;
-  const faixa = /([1-9])ao([1-9])/.exec(texto) || /([1-9])([1-9])ano/.exec(texto);
-  if (faixa) return Number(faixa[1]) <= 5 ? 'Fundamental I' : 'Fundamental II';
-  if (/fundamental1|primeiroaoquinto/.test(texto)) return 'Fundamental I';
-  if (/fundamental2|sextoaonono/.test(texto)) return 'Fundamental II';
-  return null;
+/** Nome limpo da disciplina: tira sufixo Fundamental I/II, mantém o resto como cadastrado. */
+export function nomeLimpoDisciplina(nome?: string | null): string {
+  return (nome || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/\s*\(\s*(ensino\s+)?fundamental\s*(i|ii|1|2)\s*\)\s*$/i, '')
+    .replace(/\s*[-–—/]\s*(ensino\s+)?fundamental\s*(i|ii|1|2)\s*$/i, '')
+    .trim();
 }
 
 export async function fetchDisciplinasCatalogo(): Promise<{ data: DisciplinaCatalogo[]; error: string | null }> {
@@ -823,60 +820,40 @@ export async function fetchDisciplinasCatalogo(): Promise<{ data: DisciplinaCata
 
   const porNome = new Map<string, DisciplinaCatalogo>();
   for (const d of data ?? []) {
-    const chave = normalizarNome(d.nome);
-    if (chave && !porNome.has(chave)) porNome.set(chave, { id: String(d.id), nome: d.nome ?? '', nivel: d.nivel ?? null });
+    const nome = nomeLimpoDisciplina(d.nome);
+    const chave = normalizarNome(nome);
+    if (chave && !porNome.has(chave)) porNome.set(chave, { id: String(d.id), nome, nivel: null });
   }
   return { data: [...porNome.values()], error: null };
 }
 
-/**
- * Procura a disciplina real do componente. Só devolve id quando há uma única
- * correspondência segura: nome exato; se o nome repetir em mais de um nível,
- * exige que o nível seja o da etapa da programa. Nunca cria disciplina.
- */
+/** Procura a disciplina pelo nome limpo. Nunca cria disciplina. */
 export async function resolverDisciplinaDoComponente(
-  disciplinaNome: string,
-  matrizId?: string
+  disciplinaNome: string
 ): Promise<string | null> {
   const client = getSupabaseClient();
   if (!client) return null;
-  const alvo = normalizarNome(disciplinaNome);
+  const alvo = normalizarNome(nomeLimpoDisciplina(disciplinaNome));
   if (!alvo) return null;
 
-  const [discRes, matrizRes] = await Promise.all([
-    client.from('disciplinas').select('id,nome,nivel'),
-    matrizId
-      ? client.from('matrizes_curriculares').select('nivel,etapa').eq('id', matrizId).maybeSingle()
-      : Promise.resolve({ data: null, error: null } as any),
-  ]);
-
-  if (discRes.error || !discRes.data) return null;
-
-  const candidatas = (discRes.data as any[]).filter((d) => normalizarNome(d.nome) === alvo);
-  if (candidatas.length === 0) return null;
-  if (candidatas.length === 1) return String(candidatas[0].id);
-
-  const nivel = nivelDaEtapa(matrizRes?.data?.etapa) || matrizRes?.data?.nivel || null;
-  const compativeis = nivel ? candidatas.filter((d) => normalizarNome(d.nivel) === normalizarNome(nivel)) : [];
-  return String((compativeis[0] || candidatas[0]).id);
+  const { data, error } = await client.from('disciplinas').select('id,nome');
+  if (error || !data) return null;
+  const achada = (data as any[]).find((d) => normalizarNome(nomeLimpoDisciplina(d.nome)) === alvo);
+  return achada ? String(achada.id) : null;
 }
 
-/** Garante a disciplina pelo NOME cadastrado, criando uma única vez. */
-export async function garantirDisciplinaPorNome(nome: string, matrizId?: string): Promise<string | null> {
-  const existente = await resolverDisciplinaDoComponente(nome, matrizId);
+/** Garante a disciplina pelo NOME limpo cadastrado, criando uma única vez. */
+export async function garantirDisciplinaPorNome(nome: string): Promise<string | null> {
+  const limpo = nomeLimpoDisciplina(nome);
+  const existente = await resolverDisciplinaDoComponente(limpo);
   if (existente) return existente;
   const client = getSupabaseClient();
-  const limpo = (nome || '').trim().replace(/\s+/g, ' ');
   if (!client || !limpo) return null;
-  const { data: matriz } = matrizId
-    ? await client.from('matrizes_curriculares').select('nivel,etapa').eq('id', matrizId).maybeSingle()
-    : { data: null } as any;
-  const nivel = nivelDaEtapa(matriz?.etapa) || matriz?.nivel || 'Geral';
   const { data: todas } = await client.from('disciplinas').select('ordem').order('ordem', { ascending: false }).limit(1);
   const ordem = (Number(todas?.[0]?.ordem) || 0) + 1;
-  const { data, error } = await client.from('disciplinas').insert({ nome: limpo, nivel, ordem }).select('id').single();
+  const { data, error } = await client.from('disciplinas').insert({ nome: limpo, nivel: 'Geral', ordem }).select('id').single();
   if (!error && data?.id) return String(data.id);
-  return resolverDisciplinaDoComponente(nome, matrizId);
+  return resolverDisciplinaDoComponente(limpo);
 }
 
 export interface DiagnosticoVinculosDisciplinas {
