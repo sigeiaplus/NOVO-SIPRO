@@ -1,12 +1,12 @@
 // Edge Function: Calendário Escolar do SIREDE.
 //
-// calendario_escolar e calendario_escolar_turmas são fechadas
-// (RLS sem policy). Aqui o servidor confere sessão, papel
-// (secretaria/diretor/admin), escola e ano encerrado antes de
-// qualquer leitura/escrita. O calendário é organizado a partir do
-// ano letivo, dos períodos, dos parâmetros e do programa
-// curricular; a contagem de 200 dias letivos sai daqui com a base
-// (períodos/parâmetros/programa/turmas) para a tela mostrar.
+// O calendário é uma entidade em si (calendarios_escolares): nome,
+// ano letivo, programa, parâmetros e meta de dias letivos. Ele é
+// vinculado às turmas (calendario_turmas, uma turma segue um
+// calendário) e as datas (calendario_escolar) moram dentro dele.
+// Todas as tabelas são fechadas (RLS sem policy); aqui o servidor
+// confere sessão, papel (secretaria/diretor/admin), escola e ano
+// encerrado antes de qualquer leitura/escrita.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -42,9 +42,30 @@ const TIPOS = [
   "programacao", "suspensao", "ponto_facultativo", "outro",
 ];
 
+function mapearCalendario(row: any, turmaIds: string[], totalDatas: number) {
+  return {
+    id: row.id,
+    escolaId: row.escola_id,
+    periodoLetivoId: row.periodo_letivo_id,
+    nome: row.nome,
+    descricao: row.descricao || "",
+    programaCurricularId: row.programa_curricular_id || "",
+    parametroId: row.parametro_id || "",
+    metaDiasLetivos: Number(row.meta_dias_letivos) || 200,
+    dataInicio: row.data_inicio ? String(row.data_inicio).slice(0, 10) : "",
+    dataFim: row.data_fim ? String(row.data_fim).slice(0, 10) : "",
+    situacao: row.situacao || "Ativo",
+    turmaIds,
+    totalDatas,
+    criadoEm: row.criado_em,
+    atualizadoEm: row.atualizado_em,
+  };
+}
+
 function mapear(row: any, turmaIds: string[]) {
   return {
     id: row.id,
+    calendarioId: row.calendario_id ?? "",
     escolaId: row.escola_id,
     periodoLetivoId: row.periodo_letivo_id ?? "",
     programaCurricularId: row.programa_curricular_id ?? "",
@@ -145,6 +166,46 @@ Deno.serve(async (req) => {
     return mapa;
   }
 
+  async function calendariosDoAno(periodoLetivoId: string) {
+    let consulta = admin.from("calendarios_escolares").select("*")
+      .eq("escola_id", escolaId).order("nome");
+    if (periodoLetivoId) consulta = consulta.eq("periodo_letivo_id", periodoLetivoId);
+    const { data, error } = await consulta;
+    if (error) return { calendarios: null as any, error };
+    const rows = data ?? [];
+    const ids = rows.map((r: any) => r.id);
+    const vinculos = new Map<string, string[]>();
+    const contagens = new Map<string, number>();
+    if (ids.length) {
+      const [vRes, dRes] = await Promise.all([
+        admin.from("calendario_turmas").select("calendario_id,turma_id")
+          .in("calendario_id", ids),
+        admin.from("calendario_escolar").select("calendario_id")
+          .in("calendario_id", ids),
+      ]);
+      for (const r of vRes.data ?? []) {
+        const lista = vinculos.get(r.calendario_id) ?? [];
+        lista.push(r.turma_id);
+        vinculos.set(r.calendario_id, lista);
+      }
+      for (const r of dRes.data ?? []) {
+        contagens.set(r.calendario_id, (contagens.get(r.calendario_id) ?? 0) + 1);
+      }
+    }
+    return {
+      calendarios: rows.map((r: any) =>
+        mapearCalendario(r, vinculos.get(r.id) ?? [], contagens.get(r.id) ?? 0)),
+      error: null,
+    };
+  }
+
+  async function calendarioDaEscola(id: string) {
+    if (!uuid(id)) return null;
+    const { data } = await admin.from("calendarios_escolares")
+      .select("*").eq("id", id).maybeSingle();
+    return data && data.escola_id === escolaId ? data : null;
+  }
+
   // Base do calendário: ano, períodos (com datas dos parâmetros),
   // programas, parâmetros e turmas do ano, tudo da escola conectada.
   if (acao === "base") {
@@ -194,7 +255,10 @@ Deno.serve(async (req) => {
         recuperacaoFinal: d.recuperacao_final === true,
       };
     });
+    const calRes = await calendariosDoAno(periodoLetivoId);
+    if (calRes.error) return erroBanco(calRes.error);
     return json({
+      calendarios: calRes.calendarios,
       anoLetivo: anoRes.data ? {
         id: anoRes.data.id, nome: anoRes.data.nome,
         ano: Number(anoRes.data.ano_administrativo),
@@ -224,9 +288,18 @@ Deno.serve(async (req) => {
   if (acao === "listar" || acao === "listar_bloqueios") {
     const periodoLetivoId = texto(body.periodoLetivoId);
     const turmaId = uuid(body.turmaId) ? texto(body.turmaId) : "";
+    let calendarioId = uuid(body.calendarioId) ? texto(body.calendarioId) : "";
+    // Turma vinculada segue o calendário dela: geração de aulas e
+    // distribuição leem só as datas desse calendário.
+    if (!calendarioId && turmaId && acao === "listar_bloqueios") {
+      const { data: vinculo } = await admin.from("calendario_turmas")
+        .select("calendario_id").eq("turma_id", turmaId).maybeSingle();
+      if (vinculo?.calendario_id) calendarioId = vinculo.calendario_id;
+    }
     let consulta = admin.from("calendario_escolar").select("*")
       .eq("escola_id", escolaId).order("data", { ascending: true });
-    if (periodoLetivoId) consulta = consulta.eq("periodo_letivo_id", periodoLetivoId);
+    if (calendarioId) consulta = consulta.eq("calendario_id", calendarioId);
+    else if (periodoLetivoId) consulta = consulta.eq("periodo_letivo_id", periodoLetivoId);
     const { data, error } = await consulta;
     if (error) return erroBanco(error);
     const rows = data ?? [];
@@ -261,7 +334,11 @@ Deno.serve(async (req) => {
   if (acao === "salvar") {
     const e = body.evento ?? {};
     const id = uuid(e.id) ? texto(e.id) : "";
-    const periodoLetivoId = texto(e.periodoLetivoId);
+    const calendario = await calendarioDaEscola(texto(e.calendarioId));
+    if (!calendario) {
+      return json({ erro: "Abra um calendário para incluir a data dentro dele." }, 400);
+    }
+    const periodoLetivoId = texto(calendario.periodo_letivo_id);
     const ano = await anoDoPeriodo(periodoLetivoId);
     if (!periodoLetivoId || ano <= 0) {
       return json({ erro: "Escolha o ano letivo do calendário." }, 400);
@@ -310,8 +387,9 @@ Deno.serve(async (req) => {
 
     const payload: Record<string, unknown> = {
       escola_id: escolaId,
+      calendario_id: calendario.id,
       periodo_letivo_id: periodoLetivoId,
-      programa_curricular_id: programaId || null,
+      programa_curricular_id: programaId || calendario.programa_curricular_id || null,
       data, data_fim: dataFim, tipo,
       titulo, descricao: titulo,
       hora_inicio: horaInicio || null,
@@ -378,6 +456,196 @@ Deno.serve(async (req) => {
       .delete().eq("id", id).eq("escola_id", escolaId);
     if (error) return erroBanco(error);
     return json({ excluido: true, titulo: atual.titulo || atual.descricao || "" });
+  }
+
+  if (acao === "salvar_calendario") {
+    const c = body.calendario ?? {};
+    const id = uuid(c.id) ? texto(c.id) : "";
+    const periodoLetivoId = texto(c.periodoLetivoId);
+    const ano = await anoDoPeriodo(periodoLetivoId);
+    if (!periodoLetivoId || ano <= 0) {
+      return json({ erro: "Escolha o ano letivo do calendário." }, 400);
+    }
+    if (await anoEncerrado(ano)) {
+      return json({ erro: "Ano letivo encerrado: o calendário está somente para consulta." }, 400);
+    }
+    const nome = maiusculas(c.nome);
+    if (!nome) return json({ erro: "Informe o nome do calendário." }, 400);
+    const meta = Math.round(Number(c.metaDiasLetivos) || 200);
+    if (meta < 1 || meta > 366) {
+      return json({ erro: "Meta de dias letivos inválida." }, 400);
+    }
+    const dataInicio = dataISO(c.dataInicio);
+    const dataFim = dataISO(c.dataFim);
+    if (dataInicio && dataFim && dataFim < dataInicio) {
+      return json({ erro: "Confira a data inicial e a data final do calendário." }, 400);
+    }
+    const programaId = texto(c.programaCurricularId);
+    if (programaId) {
+      const { data: prog } = await admin.from("matrizes_curriculares")
+        .select("id,escola_id,periodo_letivo_id").eq("id", programaId).maybeSingle();
+      if (!prog || prog.escola_id !== escolaId ||
+          (prog.periodo_letivo_id && prog.periodo_letivo_id !== periodoLetivoId)) {
+        return json({ erro: "Programa Curricular de outra escola ou de outro ano." }, 400);
+      }
+    }
+    const parametroId = texto(c.parametroId);
+    if (parametroId) {
+      const { data: par } = await admin.from("parametros")
+        .select("id,escola_id,periodo_letivo_id").eq("id", parametroId).maybeSingle();
+      if (!par || par.escola_id !== escolaId ||
+          (par.periodo_letivo_id && par.periodo_letivo_id !== periodoLetivoId)) {
+        return json({ erro: "Parâmetro de outra escola ou de outro ano." }, 400);
+      }
+    }
+    const turmaIds: string[] = Array.isArray(c.turmaIds)
+      ? [...new Set(c.turmaIds.filter((t: unknown) => uuid(t)).map(texto))]
+      : [];
+    if (turmaIds.length) {
+      const { data: turmas } = await admin.from("turmas")
+        .select("id,escola_id,periodo_letivo_id").in("id", turmaIds);
+      const ok = (turmas ?? []).length === turmaIds.length &&
+        (turmas ?? []).every((t: any) =>
+          t.escola_id === escolaId && t.periodo_letivo_id === periodoLetivoId);
+      if (!ok) return json({ erro: "Turma de outra escola ou de outro ano letivo." }, 400);
+    }
+    const payload: Record<string, unknown> = {
+      escola_id: escolaId,
+      periodo_letivo_id: periodoLetivoId,
+      nome,
+      descricao: maiusculas(c.descricao) || null,
+      programa_curricular_id: programaId || null,
+      parametro_id: parametroId || null,
+      meta_dias_letivos: meta,
+      data_inicio: dataInicio || null,
+      data_fim: dataFim || null,
+      situacao: c.situacao === "Inativo" ? "Inativo" : "Ativo",
+      atualizado_em: new Date().toISOString(),
+    };
+    let salvo: any;
+    if (id) {
+      const atual = await calendarioDaEscola(id);
+      if (!atual) return json({ erro: "Calendário não encontrado nesta escola." }, 404);
+      const anoAtual = await anoDoPeriodo(texto(atual.periodo_letivo_id));
+      if (anoAtual > 0 && await anoEncerrado(anoAtual)) {
+        return json({ erro: "Ano letivo encerrado: o calendário está somente para consulta." }, 400);
+      }
+      const { data: upd, error } = await admin.from("calendarios_escolares")
+        .update(payload).eq("id", id).eq("escola_id", escolaId)
+        .select("*").single();
+      if (error) {
+        if (/nome_unico|duplicate/i.test(String(error.message))) {
+          return json({ erro: "Já existe um calendário com esse nome neste ano." }, 400);
+        }
+        return erroBanco(error);
+      }
+      salvo = upd;
+    } else {
+      const { data: ins, error } = await admin.from("calendarios_escolares")
+        .insert({ ...payload, criado_por_auth_uid: user.id })
+        .select("*").single();
+      if (error) {
+        if (/nome_unico|duplicate/i.test(String(error.message))) {
+          return json({ erro: "Já existe um calendário com esse nome neste ano." }, 400);
+        }
+        return erroBanco(error);
+      }
+      salvo = ins;
+    }
+    // Vínculo com as turmas: turma marcada passa a seguir este
+    // calendário (sai do anterior, se tinha); desmarcada sai dele.
+    const { error: erroLimpar } = await admin.from("calendario_turmas")
+      .delete().eq("calendario_id", salvo.id);
+    if (erroLimpar) return erroBanco(erroLimpar);
+    if (turmaIds.length) {
+      const { error: erroMover } = await admin.from("calendario_turmas")
+        .delete().in("turma_id", turmaIds);
+      if (erroMover) return erroBanco(erroMover);
+      const { error: erroTurmas } = await admin.from("calendario_turmas")
+        .insert(turmaIds.map((turma_id) => ({
+          calendario_id: salvo.id, turma_id, escola_id: escolaId,
+        })));
+      if (erroTurmas) return erroBanco(erroTurmas);
+    }
+    const { count } = await admin.from("calendario_escolar")
+      .select("id", { count: "exact", head: true })
+      .eq("calendario_id", salvo.id);
+    return json({ calendario: mapearCalendario(salvo, turmaIds, count ?? 0) });
+  }
+
+  if (acao === "duplicar_calendario") {
+    const origem = await calendarioDaEscola(texto(body.id));
+    if (!origem) return json({ erro: "Calendário não encontrado nesta escola." }, 404);
+    const ano = await anoDoPeriodo(texto(origem.periodo_letivo_id));
+    if (ano > 0 && await anoEncerrado(ano)) {
+      return json({ erro: "Ano letivo encerrado: o calendário está somente para consulta." }, 400);
+    }
+    const nomeBase = maiusculas(body.nome) || `${origem.nome} (CÓPIA)`;
+    const { data: copia, error } = await admin.from("calendarios_escolares")
+      .insert({
+        escola_id: escolaId,
+        periodo_letivo_id: origem.periodo_letivo_id,
+        nome: nomeBase,
+        descricao: origem.descricao,
+        programa_curricular_id: origem.programa_curricular_id,
+        parametro_id: origem.parametro_id,
+        meta_dias_letivos: origem.meta_dias_letivos,
+        data_inicio: origem.data_inicio,
+        data_fim: origem.data_fim,
+        situacao: origem.situacao,
+        criado_por_auth_uid: user.id,
+      }).select("*").single();
+    if (error) {
+      if (/nome_unico|duplicate/i.test(String(error.message))) {
+        return json({ erro: "Já existe um calendário com esse nome neste ano." }, 400);
+      }
+      return erroBanco(error);
+    }
+    // Copia as datas; turmas não vão junto (uma turma segue um
+    // calendário) — vincule as turmas na cópia depois.
+    const { data: datas } = await admin.from("calendario_escolar")
+      .select("*").eq("calendario_id", origem.id).order("data");
+    let copiadas = 0;
+    if (datas?.length) {
+      const { error: erroDatas } = await admin.from("calendario_escolar")
+        .insert(datas.map((d: any) => ({
+          escola_id: escolaId,
+          calendario_id: copia.id,
+          periodo_letivo_id: d.periodo_letivo_id,
+          programa_curricular_id: d.programa_curricular_id,
+          data: d.data, data_fim: d.data_fim, tipo: d.tipo,
+          titulo: d.titulo, descricao: d.descricao,
+          hora_inicio: d.hora_inicio, hora_fim: d.hora_fim,
+          dia_letivo: d.dia_letivo,
+          aplica_todas_turmas: d.aplica_todas_turmas,
+          observacao: d.observacao,
+          criado_por_auth_uid: user.id,
+        })));
+      if (erroDatas) return erroBanco(erroDatas);
+      copiadas = datas.length;
+    }
+    return json({ calendario: mapearCalendario(copia, [], copiadas) });
+  }
+
+  if (acao === "excluir_calendario") {
+    const atual = await calendarioDaEscola(texto(body.id));
+    if (!atual) return json({ erro: "Calendário não encontrado nesta escola." }, 404);
+    const ano = await anoDoPeriodo(texto(atual.periodo_letivo_id));
+    if (ano > 0 && await anoEncerrado(ano)) {
+      return json({ erro: "Ano letivo encerrado: o calendário está somente para consulta." }, 400);
+    }
+    const { count } = await admin.from("calendario_escolar")
+      .select("id", { count: "exact", head: true })
+      .eq("calendario_id", atual.id);
+    if ((count ?? 0) > 0) {
+      return json({
+        erro: `Este calendário tem ${count} data(s). Exclua as datas ou duplique o calendário antes de excluir.`,
+      }, 400);
+    }
+    const { error } = await admin.from("calendarios_escolares")
+      .delete().eq("id", atual.id).eq("escola_id", escolaId);
+    if (error) return erroBanco(error);
+    return json({ excluido: true, nome: atual.nome });
   }
 
   return json({ erro: "Ação não reconhecida." }, 400);

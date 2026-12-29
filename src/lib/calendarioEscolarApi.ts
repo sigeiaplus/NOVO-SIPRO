@@ -1,8 +1,7 @@
-// Calendário Escolar: tabela fechada, só pela Edge admin-calendario
-// (sessão, papel, escola e ano encerrado conferidos no servidor).
-// Base de 200 dias letivos organizada pelo ano letivo, períodos,
-// parâmetros e programa curricular; evento pode valer para todas
-// as turmas do ano ou só para as turmas escolhidas.
+// Calendário Escolar: o calendário é uma entidade em si (nome, ano
+// letivo, programa, parâmetros, meta de dias), vinculado às turmas;
+// as datas moram dentro dele. Tabelas fechadas, só pela Edge
+// admin-calendario (sessão, papel, escola e ano encerrado no servidor).
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
@@ -36,8 +35,25 @@ export const TIPOS_CALENDARIO: Array<{
 export const rotuloTipoCalendario = (tipo: string): string =>
   TIPOS_CALENDARIO.find((t) => t.valor === tipo)?.rotulo ?? tipo;
 
+export interface Calendario {
+  id: string;
+  escolaId: string;
+  periodoLetivoId: string;
+  nome: string;
+  descricao: string;
+  programaCurricularId: string;
+  parametroId: string;
+  metaDiasLetivos: number;
+  dataInicio: string;
+  dataFim: string;
+  situacao: string;
+  turmaIds: string[];
+  totalDatas: number;
+}
+
 export interface EventoCalendario {
   id: string;
+  calendarioId: string;
   escolaId: string;
   periodoLetivoId: string;
   programaCurricularId: string;
@@ -55,6 +71,7 @@ export interface EventoCalendario {
 }
 
 export interface BaseCalendario {
+  calendarios: Calendario[];
   anoLetivo: {
     id: string; nome: string; ano: number;
     dataInicial: string; dataFinal: string;
@@ -96,8 +113,25 @@ export async function fetchBaseCalendario(escolaId: string, periodoLetivoId: str
   return { data: (res.data ?? null) as BaseCalendario | null, error: res.error };
 }
 
-export async function fetchEventosCalendario(escolaId: string, periodoLetivoId: string) {
-  const res = await chamar({ acao: 'listar', escolaId, periodoLetivoId });
+export async function salvarCalendario(escolaId: string, calendario: Partial<Calendario>) {
+  const res = await chamar({ acao: 'salvar_calendario', escolaId, calendario });
+  return { data: (res.data?.calendario ?? null) as Calendario | null, error: res.error };
+}
+
+export async function duplicarCalendario(escolaId: string, id: string) {
+  const res = await chamar({ acao: 'duplicar_calendario', escolaId, id });
+  return { data: (res.data?.calendario ?? null) as Calendario | null, error: res.error };
+}
+
+export async function excluirCalendario(escolaId: string, id: string) {
+  const res = await chamar({ acao: 'excluir_calendario', escolaId, id });
+  return { data: res.data, error: res.error };
+}
+
+export async function fetchEventosCalendario(
+  escolaId: string, periodoLetivoId: string, calendarioId?: string,
+) {
+  const res = await chamar({ acao: 'listar', escolaId, periodoLetivoId, calendarioId: calendarioId || '' });
   return { data: (res.data?.eventos ?? []) as EventoCalendario[], error: res.error };
 }
 
@@ -178,7 +212,9 @@ export function contarDiasLetivos(params: {
   eventos: EventoCalendario[];
   turmaId?: string;
   periodos?: BaseCalendario['periodos'];
+  meta?: number;
 }): ResumoDiasLetivos {
+  const meta = params.meta && params.meta > 0 ? params.meta : META_DIAS_LETIVOS;
   const { inicio, fim } = params;
   const eventos = params.eventos.filter((e) => valeParaTurma(e, params.turmaId));
   const naoLetivos = new Set<string>();
@@ -224,8 +260,8 @@ export function contarDiasLetivos(params: {
   const total = diasSemanaLetivos + diasExtras;
   return {
     total,
-    meta: META_DIAS_LETIVOS,
-    faltam: Math.max(0, META_DIAS_LETIVOS - total),
+    meta,
+    faltam: Math.max(0, meta - total),
     diasSemanaLetivos,
     diasExtras,
     diasTirados,
