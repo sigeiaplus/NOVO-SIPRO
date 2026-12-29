@@ -627,12 +627,25 @@ select, .sirede-select-botao { width: 100%; margin: 0; }
 .sirede-data-wrap .sirede-data-texto { padding-right: 2.75rem !important; }
 .sirede-data-texto.sirede-data-invalido { border-color: #ef4444 !important; box-shadow: 0 0 0 2px rgb(239 68 68 / 0.18); }
 .sirede-data-botao {
-  position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%);
+  position: absolute; right: 0.45rem; top: 50%; transform: translateY(-50%);
   display: inline-flex; align-items: center; justify-content: center;
-  width: 2.25rem; height: 2.25rem; min-height: 2.25rem; border: 0; border-radius: 0.6rem;
-  background: #eef4fb; color: #0c326f; cursor: pointer;
+  width: 2.25rem; height: 2.25rem; min-height: 2.25rem; border: 0; border-radius: 9999px;
+  background: transparent; color: #0c326f; cursor: pointer; box-shadow: none;
 }
-.sirede-data-botao:hover { background: #dbe7f5; color: #12a437; }
+.sirede-data-botao:hover { background: rgb(18 164 55 / 0.12); color: #12a437; }
+/* Campo de data/hora: UMA borda so (a do campo), sem caixa em volta
+   do embrulho nem pilula interna em volta do icone. */
+.sirede-data-wrap { border: 0 !important; box-shadow: none !important; background: transparent !important; }
+.sirede-data-wrap .sirede-data-texto {
+  min-height: 3rem !important; height: 3rem;
+  padding: 0 2.9rem 0 1rem !important;
+  border: 1px solid #cbd5e1; border-radius: 1rem !important;
+  font-size: 0.9375rem !important; font-variant-numeric: tabular-nums;
+}
+.sirede-data-wrap .sirede-data-texto:focus {
+  border-color: #12a437; outline: 2px solid rgb(18 164 55 / 0.35); outline-offset: 1px;
+  box-shadow: none !important;
+}
 .sirede-calendario {
   position: fixed; z-index: 9999; width: 292px; max-width: calc(100vw - 1rem);
   background: #fff; border: 1px solid #b9d0ea; border-radius: 1rem; overflow: hidden;

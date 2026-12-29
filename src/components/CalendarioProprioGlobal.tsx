@@ -54,7 +54,7 @@ const mascara = (v: string) => {
 export function CalendarioProprioGlobal() {
   useEffect(() => {
     const registro = new Map<HTMLInputElement, { wrap: HTMLElement; texto: HTMLInputElement; botao: HTMLButtonElement }>();
-    let aberto: { popup: HTMLElement; fundo?: HTMLElement } | null = null;
+    let aberto: { popup: HTMLElement; fundo?: HTMLElement; botao?: HTMLButtonElement; reposicionar?: () => void } | null = null;
     const ehMobile = () => window.innerWidth <= 640;
     const fechar = () => { aberto?.popup.remove(); aberto?.fundo?.remove(); aberto = null; };
     // Mobile: calendário/horário viram card centralizado com fundo.
@@ -97,7 +97,8 @@ export function CalendarioProprioGlobal() {
     };
 
     const abrir = (input: HTMLInputElement, texto: HTMLInputElement, botao: HTMLButtonElement) => {
-      if (aberto) { fechar(); return; }
+      if (aberto?.botao === botao) { fechar(); return; }
+      fechar();
       const base = /^(\d{4})-(\d{2})-(\d{2})/.exec(input.value || '');
       let ano = base ? Number(base[1]) : new Date().getFullYear();
       let mes = base ? Number(base[2]) - 1 : new Date().getMonth();
@@ -106,13 +107,20 @@ export function CalendarioProprioGlobal() {
       popup.setAttribute('role', 'dialog');
       popup.setAttribute('aria-label', 'Calendário');
       montarPopup(popup);
+      if (aberto) aberto.botao = botao;
 
       const posicionar = () => {
         if (ehMobile()) return;
         const r = botao.getBoundingClientRect();
+        const altura = popup.offsetHeight || 360;
         popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 300))}px`;
-        popup.style.top = `${Math.min(r.bottom + 6, window.innerHeight - 360)}px`;
+        // Sem espaço embaixo, abre acima do campo; nunca fora da tela.
+        const abaixo = r.bottom + 6;
+        popup.style.top = `${abaixo + altura <= window.innerHeight - 8
+          ? abaixo
+          : Math.max(8, r.top - altura - 6)}px`;
       };
+      if (aberto) aberto.reposicionar = posicionar;
 
       const desenhar = () => {
         popup.innerHTML = '';
@@ -197,7 +205,11 @@ export function CalendarioProprioGlobal() {
       botao.setAttribute('aria-label', 'Abrir calendário');
       botao.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
       botao.disabled = input.disabled;
-      botao.onclick = () => abrir(input, texto, botao);
+      botao.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      botao.onclick = (e) => { e.preventDefault(); e.stopPropagation(); abrir(input, texto, botao); };
+      // Clicar no campo tambem abre no primeiro clique; digitar segue
+      // possivel com o calendario aberto embaixo.
+      texto.addEventListener('click', () => { if (aberto?.botao !== botao) abrir(input, texto, botao); });
 
       texto.addEventListener('input', () => {
         const m = mascara(texto.value);
@@ -237,7 +249,8 @@ export function CalendarioProprioGlobal() {
 
 
     const abrirHora = (input: HTMLInputElement, texto: HTMLInputElement, botao: HTMLButtonElement) => {
-      if (aberto) { fechar(); return; }
+      if (aberto?.botao === botao) { fechar(); return; }
+      fechar();
       const atual = horaValida(input.value) ? input.value : '08:00';
       let [hora, minuto] = atual.split(':').map(Number);
       const popup = document.createElement('div');
@@ -245,11 +258,19 @@ export function CalendarioProprioGlobal() {
       popup.setAttribute('role', 'dialog');
       popup.setAttribute('aria-label', 'Escolher horário');
       montarPopup(popup);
-      if (!ehMobile()) {
+      if (aberto) aberto.botao = botao;
+      const posicionarHora = () => {
+        if (ehMobile()) return;
         const r = botao.getBoundingClientRect();
+        const altura = popup.offsetHeight || 340;
         popup.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - 264))}px`;
-        popup.style.top = `${Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 340))}px`;
-      }
+        const abaixo = r.bottom + 6;
+        popup.style.top = `${abaixo + altura <= window.innerHeight - 8
+          ? abaixo
+          : Math.max(8, r.top - altura - 6)}px`;
+      };
+      if (aberto) aberto.reposicionar = posicionarHora;
+      posicionarHora();
 
       const aplicar = () => {
         const valor = `${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`;
@@ -349,7 +370,9 @@ export function CalendarioProprioGlobal() {
       botao.setAttribute('aria-label', 'Abrir seletor de horário');
       botao.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
       botao.disabled = input.disabled;
-      botao.onclick = () => abrirHora(input, texto, botao);
+      botao.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      botao.onclick = (e) => { e.preventDefault(); e.stopPropagation(); abrirHora(input, texto, botao); };
+      texto.addEventListener('click', () => { if (aberto?.botao !== botao) abrirHora(input, texto, botao); });
 
       texto.addEventListener('input', () => {
         const m = mascaraHora(texto.value);
@@ -407,7 +430,7 @@ export function CalendarioProprioGlobal() {
     const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar(); };
     document.addEventListener('mousedown', aoClicarFora);
     document.addEventListener('keydown', aoTeclar);
-    const aoRedimensionar = () => { if (!ehMobile()) fechar(); };
+    const aoRedimensionar = () => { aberto?.reposicionar?.(); };
     window.addEventListener('resize', aoRedimensionar);
     return () => {
       observador.disconnect();

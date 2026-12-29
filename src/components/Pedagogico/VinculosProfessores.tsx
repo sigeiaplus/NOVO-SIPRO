@@ -71,7 +71,9 @@ const hoje = () => new Intl.DateTimeFormat('en-CA', {
 const situacaoLinha = (linha: LinhaVinculo) => {
   if (linha.remover) return 'Remover ao salvar';
   if (!linha.id && !linha.servidorId) return 'Sem professor';
-  if (linha.situacao === 'Encerrado') return 'Encerrado';
+  if (linha.situacao === 'Encerrado') {
+    return linha.dataFim && linha.dataFim < hoje() ? 'Terminado' : 'Encerrado';
+  }
   const dia = hoje();
   if (linha.dataInicio && linha.dataInicio > dia) return 'Futuro';
   if (linha.dataFim && linha.dataFim < dia) return 'Terminado';
@@ -85,7 +87,9 @@ const seloSituacao = (situacao: string) =>
       ? 'bg-sky-100 text-sky-800'
       : situacao === 'Remover ao salvar'
         ? 'bg-red-100 text-red-800'
-        : 'bg-slate-200 text-slate-700';
+        : situacao === 'Sem professor'
+          ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300'
+          : 'bg-slate-200 text-slate-700';
 
 /** Nome simples da turma (801) quando vier; senão o nome oficial. */
 const nomeTurma = (turma: OpcaoTurmaVinculo) =>
@@ -130,12 +134,16 @@ const montarLinhasTurma = (
   escolaId: string,
   periodoLetivoId: string,
 ): LinhaVinculo[] => {
-  // Vínculo encerrado é histórico (aparece no Histórico da turma),
-  // não linha da lista principal: ele gerava uma linha vazia da mesma
-  // disciplina ao lado, duplicando tudo na tela (vídeo 29/12).
+  // Uma linha por disciplina, sem duplicar e sem sumir professor:
+  // vínculo não encerrado manda; se a disciplina só tem vínculo
+  // encerrado (ex.: os 45 de 2026 migrados como histórico), o mais
+  // recente dele é a linha da disciplina — é o professor daquele ano.
+  // Encerrado ao lado de vigente fica só no Histórico da turma, e
+  // linha vazia só nasce para disciplina sem nenhum vínculo.
+  const daTurma = todosVinculos.filter((v) => v.turmaId === turma.id);
   const vistosExistentes = new Set<string>();
-  const existentes = todosVinculos
-    .filter((v) => v.turmaId === turma.id && v.situacao !== 'Encerrado')
+  const naoEncerrados = daTurma
+    .filter((v) => v.situacao !== 'Encerrado')
     .filter((v) => {
       const chave = [
         nomeLimpoDisciplina(v.componenteNome), v.servidorId,
@@ -144,7 +152,23 @@ const montarLinhasTurma = (
       if (vistosExistentes.has(chave)) return false;
       vistosExistentes.add(chave);
       return true;
-    })
+    });
+  const disciplinasVigentes = new Set(
+    naoEncerrados.map((v) => nomeLimpoDisciplina(v.componenteNome)),
+  );
+  const encerradoPorDisciplina = new Map<string, VinculoProfessorTurma>();
+  for (const v of daTurma) {
+    if (v.situacao !== 'Encerrado') continue;
+    const chave = nomeLimpoDisciplina(v.componenteNome);
+    if (!chave || disciplinasVigentes.has(chave)) continue;
+    const atual = encerradoPorDisciplina.get(chave);
+    const ordem = (x: VinculoProfessorTurma) =>
+      `${x.dataFim || x.dataInicio}|${x.encerradoEm || ''}`;
+    if (!atual || ordem(v) > ordem(atual)) {
+      encerradoPorDisciplina.set(chave, v);
+    }
+  }
+  const existentes = [...naoEncerrados, ...encerradoPorDisciplina.values()]
     .map((v) => ({
       ...v, chave: v.id, remover: false, justificativaRemocao: '',
     }));
@@ -190,6 +214,10 @@ const blocoAlterado = (bloco?: BlocoTurma) =>
 const linhasPreenchidasDe = (linhas: LinhaVinculo[]) => linhas.filter((l) =>
   !l.remover && l.situacao !== 'Encerrado'
   && (l.servidorId || l.dataInicio || l.dataFim || l.id));
+
+/** Contagem da tela: professor do ano conta mesmo encerrado/terminado. */
+const totalComProfessorDe = (linhas: LinhaVinculo[]) =>
+  linhas.filter((l) => !l.remover && l.servidorId).length;
 
 const erroValidacaoDe = (bloco: BlocoTurma): string => {
   const { linhas } = bloco;
@@ -596,11 +624,11 @@ export const VinculosProfessores: React.FC<Props> = ({
           <strong className="min-w-0 truncate text-sm text-[#0C326F]">
             {linha.componenteNome || 'Novo vínculo'}
           </strong>
-          <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-black ${seloSituacao(situacao)}`}>
+          <span className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-black ${seloSituacao(situacao)}`}>
             {situacao}
           </span>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_minmax(8.5rem,auto)] lg:items-end">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.1fr_1.3fr_0.95fr_0.95fr_minmax(10rem,auto)] lg:items-end">
           <label>
             <span className={`${rotulo} lg:sr-only`}>Componente curricular</span>
             <select
@@ -621,6 +649,13 @@ export const VinculosProfessores: React.FC<Props> = ({
               }}
             >
               <option value="|">Selecione o componente</option>
+              {linha.componenteNome && !opcoesComponentes.some((c) =>
+                c.componenteId === linha.componenteId
+                && c.disciplinaId === linha.disciplinaId) && (
+                <option value={`${linha.componenteId}|${linha.disciplinaId}`}>
+                  {linha.componenteNome}
+                </option>
+              )}
               {opcoesComponentes.map((componente) => (
                 <option
                   key={`${componente.componenteId}|${componente.disciplinaId}`}
@@ -651,6 +686,11 @@ export const VinculosProfessores: React.FC<Props> = ({
               }}
             >
               <option value="">Selecione o professor(a)</option>
+              {linha.servidorId && linha.professorNome
+                && !professores.some((professor) =>
+                  professor.id === linha.servidorId) && (
+                <option value={linha.servidorId}>{linha.professorNome}</option>
+              )}
               {professores.map((professor) => (
                 <option
                   key={professor.id}
@@ -693,7 +733,7 @@ export const VinculosProfessores: React.FC<Props> = ({
             />
           </label>
 
-          <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between gap-2.5 sm:col-span-2 lg:col-span-1 lg:justify-end">
             {linha.remover ? (
               <button
                 type="button"
@@ -703,7 +743,7 @@ export const VinculosProfessores: React.FC<Props> = ({
                 onClick={() => mudarLinha(turma.id, linha.chave, {
                   remover: false, justificativaRemocao: '',
                 })}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#0C326F]/25 bg-white text-[#0C326F] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#0C326F]/25 bg-white px-3 text-[#0C326F] lg:min-w-11 lg:px-0 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Undo2 className="h-4 w-4" />
               </button>
@@ -714,16 +754,21 @@ export const VinculosProfessores: React.FC<Props> = ({
                 aria-label={`Excluir associação de ${linha.componenteNome || 'componente'} em ${nomeTurma(turma)}`}
                 disabled={anoEncerrado || Boolean(salvandoTurmaId)}
                 onClick={() => pedirRemocao(turma, linha)}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white px-3 text-red-700 transition hover:bg-red-50 lg:min-w-11 lg:px-0 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Trash2 className="h-4 w-4" />
+                <span className="text-xs font-extrabold lg:hidden">Excluir</span>
               </button>
             ) : (
-              <span className="inline-flex min-h-11 min-w-11 items-center justify-center text-slate-400">
+              <span
+                title="Vínculo encerrado: somente consulta"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 text-slate-400 lg:min-w-11 lg:px-0"
+              >
                 <Trash2 className="h-4 w-4" />
+                <span className="text-xs font-extrabold lg:hidden">Encerrado</span>
               </span>
             )}
-            <span className={`hidden shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-black lg:inline-flex ${seloSituacao(situacao)}`}>
+            <span className={`hidden shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-black lg:inline-flex ${seloSituacao(situacao)}`}>
               {situacao}
             </span>
           </div>
@@ -735,7 +780,8 @@ export const VinculosProfessores: React.FC<Props> = ({
             <JustificativaFormatada valor={linha.justificativaRemocao} />
           </div>
         )}
-        {linha.situacao === 'Encerrado' && linha.justificativaEncerramento && (
+        {linha.situacao === 'Encerrado' && linha.justificativaEncerramento
+          && !/migra/i.test(linha.justificativaEncerramento) && (
           <div className="mt-3 rounded-xl bg-white p-3 text-xs font-semibold text-slate-700">
             <strong>Justificativa da remoção:</strong>{' '}
             <JustificativaFormatada valor={linha.justificativaEncerramento} />
@@ -768,7 +814,7 @@ export const VinculosProfessores: React.FC<Props> = ({
     const bloco = blocos[turma.id] ?? blocoDe([]);
     const alterado = alteracaoEfetiva(bloco);
     const pendencias = pendenciasDoBloco(bloco);
-    const preenchidas = linhasPreenchidasDe(bloco.linhas).length;
+    const preenchidas = totalComProfessorDe(bloco.linhas);
     const opcoesComponentes = componentesDaTurma(turma.id);
     const historico = historicoDaTurma(turma.id, vinculos);
     const salvandoEsta = salvandoTurmaId === turma.id;
@@ -880,7 +926,7 @@ export const VinculosProfessores: React.FC<Props> = ({
               )}
 
               {bloco.linhas.length > 0 && (
-                <div className="hidden grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_minmax(8.5rem,auto)] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
+                <div className="hidden grid-cols-[1.1fr_1.3fr_0.95fr_0.95fr_minmax(10rem,auto)] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
                   <span>Componente curricular</span>
                   <span>Professor(a)</span>
                   <span>Data de início</span>
@@ -1116,7 +1162,7 @@ export const VinculosProfessores: React.FC<Props> = ({
               {turmasFiltradas.map((turma) => {
                 const bloco = blocos[turma.id];
                 const preenchidas = bloco
-                  ? linhasPreenchidasDe(bloco.linhas).length
+                  ? totalComProfessorDe(bloco.linhas)
                   : 0;
                 const alterado = alteracaoEfetiva(bloco);
                 return (
