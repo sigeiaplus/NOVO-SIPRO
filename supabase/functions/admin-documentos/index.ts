@@ -496,20 +496,45 @@ Deno.serve(async (req) => {
       return json({ erro: "Inicie a emissão do Histórico Escolar para preencher os anos em branco." }, 400);
     }
     const anoAdministrativo = Number(body.anoAdministrativo) || 0;
-    const organizacao = texto(body.organizacao);
-    const quantidade = Math.min(12, Math.max(1, Number(body.quantidadePeriodos) || 0));
-    const valores = (Array.isArray(body.valoresPeriodos) ? body.valoresPeriodos : [])
-      .map((v: unknown) => Number(v) || 0).slice(0, quantidade);
+    // Períodos criados na tela (nome, pontuação e média). Sem eles,
+    // cai nos valores antigos por compatibilidade.
+    const periodosBrutos = Array.isArray(body.periodos) ? body.periodos.slice(0, 12) : [];
+    const periodos = periodosBrutos.map((per: any) => ({
+      nome: texto(per?.nome),
+      valor: Number(per?.valor) || 0,
+      media: Number(per?.media) || 0,
+    }));
+    const quantidade = Math.min(12, Math.max(1,
+      periodos.length || Number(body.quantidadePeriodos) || 0));
+    const valores = periodos.length
+      ? periodos.map((per: any) => per.valor)
+      : (Array.isArray(body.valoresPeriodos) ? body.valoresPeriodos : [])
+        .map((v: unknown) => Number(v) || 0).slice(0, quantidade);
+    const organizacao = ["Bimestral", "Trimestral", "Semestral", "Anual"].includes(texto(body.organizacao))
+      ? texto(body.organizacao)
+      : quantidade === 4 ? "Bimestral" : quantidade === 2 ? "Semestral"
+      : quantidade === 1 ? "Anual" : "Trimestral";
     const disciplinasBrutas = Array.isArray(body.disciplinas) ? body.disciplinas : [];
+    const diasLetivos = Number(body.diasLetivos) > 0 ? Math.round(Number(body.diasLetivos)) : 0;
+    // Pendências resolvidas antes de inserir notas e faltas.
     const obrigatorios: Array<[unknown, string]> = [
-      [anoAdministrativo >= 1950 && anoAdministrativo <= 2100, "ano administrativo"],
-      [["Bimestral", "Trimestral", "Semestral", "Anual"].includes(organizacao), "organização do ano"],
-      [valores.length === quantidade && valores.every((v: number) => v > 0), "valor de cada período"],
+      [anoAdministrativo >= 1950 && anoAdministrativo <= 2100, "ano administrativo/letivo"],
+      [valores.length === quantidade && valores.every((v: number) => v > 0)
+        && (!periodos.length || periodos.every((per: any) => per.nome && per.media > 0)),
+        "períodos (nome, pontuação e média)"],
       [texto(body.tipoEnsino), "tipo de ensino"],
       [texto(body.etapaAgregada), "etapa agregada"],
       [texto(body.etapaEnsino), "etapa de ensino"],
       [texto(body.escolaNome), "escola"],
-      [disciplinasBrutas.length > 0, "componentes com notas e faltas"],
+      [texto(body.municipio) && texto(body.uf).length === 2, "município/UF"],
+      [diasLetivos > 0, "dias letivos"],
+      [texto(body.situacaoFinal), "situação"],
+      [Number(body.minimoPromocao) > 0, "mínimo para promoção"],
+      [Number(body.frequenciaMinima) > 0, "frequência mínima"],
+      [disciplinasBrutas.length > 0
+        && disciplinasBrutas.every((d: any) => !texto(d.disciplina)
+          || Number(d.aulasSemana) > 0 || Number(d.cargaMinutos) > 0),
+        "carga horária por componente (aulas por semana)"],
     ];
     const faltando = obrigatorios.filter(([ok]) => !ok).map(([, nome]) => nome);
     if (faltando.length) {
@@ -519,15 +544,26 @@ Deno.serve(async (req) => {
     if (codigoInep && !/^\d{8}$/.test(codigoInep)) {
       return json({ erro: "Código INEP deve ter 8 dígitos." }, 400);
     }
-    const disciplinas = disciplinasBrutas.slice(0, 40).map((d: any) => ({
-      disciplina: texto(d.disciplina).toLocaleUpperCase("pt-BR"),
-      notas: (Array.isArray(d.notas) ? d.notas : []).slice(0, quantidade)
-        .map((v: unknown) => v === null || v === "" || v === undefined ? null : Number(v)),
-      faltas: d.faltas === null || d.faltas === "" || d.faltas === undefined
-        ? null : Math.max(0, Math.round(Number(d.faltas) || 0)),
-      cargaMinutos: Number(d.cargaMinutos) > 0 ? Math.round(Number(d.cargaMinutos)) : null,
-      cargaAulas: Number(d.cargaAulas) > 0 ? Math.round(Number(d.cargaAulas)) : 0,
-    })).filter((d: any) => d.disciplina);
+    const disciplinas = disciplinasBrutas.slice(0, 40).map((d: any) => {
+      // Carga igual a Componentes Curriculares: aulas/semana × 40
+      // semanas, aula de 50 minutos. 1 falta = 00:50.
+      const aulasSemana = Number(d.aulasSemana) > 0 ? Number(d.aulasSemana) : 0;
+      const cargaAulas = aulasSemana ? Math.round(aulasSemana * 40)
+        : Number(d.cargaAulas) > 0 ? Math.round(Number(d.cargaAulas)) : 0;
+      const faltas = d.faltas === null || d.faltas === "" || d.faltas === undefined
+        ? null : Math.max(0, Math.round(Number(d.faltas) || 0));
+      return {
+        disciplina: texto(d.disciplina).toLocaleUpperCase("pt-BR"),
+        notas: (Array.isArray(d.notas) ? d.notas : []).slice(0, quantidade)
+          .map((v: unknown) => v === null || v === "" || v === undefined ? null : Number(v)),
+        faltas,
+        faltasMinutos: faltas === null ? null : faltas * 50,
+        aulasSemana,
+        cargaMinutos: cargaAulas ? cargaAulas * 50
+          : Number(d.cargaMinutos) > 0 ? Math.round(Number(d.cargaMinutos)) : null,
+        cargaAulas,
+      };
+    }).filter((d: any) => d.disciplina);
     if (!disciplinas.length) return json({ erro: "Informe ao menos um componente." }, 400);
     for (const d of disciplinas) {
       for (let i = 0; i < d.notas.length; i++) {
@@ -537,8 +573,7 @@ Deno.serve(async (req) => {
         }
       }
     }
-    const totalAulas = Number(body.totalAulas) > 0 ? Math.round(Number(body.totalAulas)) : 0;
-    const aulasPorDia = Number(body.aulasPorDia) > 0 ? Number(body.aulasPorDia) : 0;
+    const totalAulas = disciplinas.reduce((soma: number, d: any) => soma + d.cargaAulas, 0);
     const registro = {
       escola_id: escolaId, aluno_id: alunoId,
       ano_administrativo: anoAdministrativo,
@@ -547,10 +582,11 @@ Deno.serve(async (req) => {
       escola_nome: texto(body.escolaNome), codigo_inep: codigoInep || null,
       municipio: texto(body.municipio), uf: texto(body.uf).toLocaleUpperCase("pt-BR"),
       organizacao, quantidade_periodos: quantidade, valores_periodos: valores,
+      periodos,
       minimo_promocao: Number(body.minimoPromocao) > 0 ? Number(body.minimoPromocao) : null,
       frequencia_minima: Number(body.frequenciaMinima) > 0 ? Number(body.frequenciaMinima) : 75,
-      total_aulas: totalAulas || null, aulas_por_dia: aulasPorDia || null,
-      dias_letivos: totalAulas && aulasPorDia ? Math.round(totalAulas / aulasPorDia) : null,
+      total_aulas: totalAulas || null, aulas_por_dia: null,
+      dias_letivos: diasLetivos || null,
       situacao_final: texto(body.situacaoFinal), observacao: texto(body.observacao),
       disciplinas, criado_por_auth_uid: user.id, atualizado_em: new Date().toISOString(),
     };
@@ -677,16 +713,20 @@ Deno.serve(async (req) => {
 
     const { data: servidores, error: erroServidores } = await admin
       .from("servidores")
-      .select("nome,registro,cargos,situacao")
+      .select("nome,registro,cargos,situacao,formacao,formacao_tipo")
       .eq("escola_id", escolaId).eq("situacao", "Ativo");
     if (erroServidores) return json({ erro: "Erro ao carregar o diretor em Servidores." }, 500);
     const gestores = (servidores ?? []).filter((s: any) =>
       Array.isArray(s.cargos) &&
       s.cargos.some((c: string) => /diretor|gestor/i.test(c)) &&
       texto(s.nome));
+    const opcoesDiretor = gestores.map((s: any) => ({
+      nome: texto(s.nome), registro: texto(s.registro),
+      formacao: texto(s.formacao), formacaoTipo: texto(s.formacao_tipo),
+    }));
     const diretor = gestores.length === 1
-      ? { nome: texto(gestores[0].nome), registro: texto(gestores[0].registro), gestores: 1 }
-      : { nome: "", registro: "", gestores: gestores.length };
+      ? { nome: texto(gestores[0].nome), registro: texto(gestores[0].registro), gestores: 1, opcoes: opcoesDiretor }
+      : { nome: "", registro: "", gestores: gestores.length, opcoes: opcoesDiretor };
 
     return json({
       turma: {
@@ -767,15 +807,19 @@ Deno.serve(async (req) => {
         : /reprovado/i.test(alterado) ? "Reprovado" : texto(e.situacao_final));
     }
     const { data: servidores } = await admin.from("servidores")
-      .select("nome,registro,cargos,situacao")
+      .select("nome,registro,cargos,situacao,formacao,formacao_tipo")
       .eq("escola_id", escolaId).eq("situacao", "Ativo");
     const secretarios = (servidores ?? []).filter((sv: any) =>
       Array.isArray(sv.cargos) &&
       sv.cargos.some((c: string) => /secret[aá]ri/i.test(c) && !/diretor|gestor/i.test(c)) &&
       texto(sv.nome));
+    const opcoesSecretario = secretarios.map((sv: any) => ({
+      nome: texto(sv.nome), registro: texto(sv.registro),
+      formacao: texto(sv.formacao), formacaoTipo: texto(sv.formacao_tipo),
+    }));
     const secretario = secretarios.length === 1
-      ? { nome: texto(secretarios[0].nome), registro: texto(secretarios[0].registro), gestores: 1 }
-      : { nome: "", registro: "", gestores: secretarios.length };
+      ? { nome: texto(secretarios[0].nome), registro: texto(secretarios[0].registro), gestores: 1, opcoes: opcoesSecretario }
+      : { nome: "", registro: "", gestores: secretarios.length, opcoes: opcoesSecretario };
     const municipioUf = [texto(escola?.municipio), texto(escola?.uf)].filter(Boolean).join(" - ");
     // Histórico Escolar ano a ano: notas por período, carga e faltas
     // de cada ano com matrícula, só do que existe consolidado
@@ -1054,7 +1098,10 @@ Deno.serve(async (req) => {
       const daMatricula = anosMatriculaDe(alunoId);
       const lancados = (anosLancados ?? [])
         .filter((a: any) => String(a.aluno_id) === alunoId).map((a: any) => {
-          const valores: number[] = Array.isArray(a.valores_periodos)
+          const periodosSalvos = Array.isArray(a.periodos) ? a.periodos : [];
+          const valores: number[] = periodosSalvos.length
+            ? periodosSalvos.map((per: any) => Number(per?.valor) || 0)
+            : Array.isArray(a.valores_periodos)
             ? a.valores_periodos.map((v: unknown) => Number(v) || 0) : [];
           const nomePeriodo = (i: number) => a.organizacao === "Bimestral" ? `${i + 1}º Bimestre`
             : a.organizacao === "Semestral" ? `${i + 1}º Semestre`
@@ -1070,7 +1117,9 @@ Deno.serve(async (req) => {
               cargaAulas: Number(d.cargaAulas) || 0,
               cargaMinutos: Number(d.cargaMinutos) > 0 ? Number(d.cargaMinutos) : null,
               faltas: d.faltas === null || d.faltas === undefined ? null : Number(d.faltas),
-              faltasMinutos: null,
+              // 1 falta = 00:50.
+              faltasMinutos: d.faltas === null || d.faltas === undefined
+                ? null : Number(d.faltas) * 50,
             };
           });
           const totalAulas = Number(a.total_aulas) ||
@@ -1087,7 +1136,9 @@ Deno.serve(async (req) => {
             municipioUf: [texto(a.municipio), texto(a.uf)].filter(Boolean).join(" - "),
             observacao: texto(a.observacao),
             periodos: valores.map((valor, i) => ({
-              nome: nomePeriodo(i), recuperacaoFinal: false, valor,
+              nome: texto(periodosSalvos[i]?.nome) || nomePeriodo(i),
+              recuperacaoFinal: false, valor,
+              media: Number(periodosSalvos[i]?.media) || null,
             })),
             disciplinas,
             diasLetivos: Number(a.dias_letivos) ||
@@ -1098,7 +1149,9 @@ Deno.serve(async (req) => {
             frequenciaMinima: Number(a.frequencia_minima) || 75,
             totalCargaMinutos: disciplinas.some((d: any) => d.cargaMinutos)
               ? disciplinas.reduce((x: number, d: any) => x + (d.cargaMinutos ?? 0), 0) : null,
-            totalFaltasMinutos: null, pendente: false,
+            totalFaltasMinutos: disciplinas.some((d: any) => d.faltasMinutos)
+              ? disciplinas.reduce((x: number, d: any) => x + (d.faltasMinutos ?? 0), 0) : null,
+            pendente: false,
           };
         });
       const todos = [...lancados, ...daMatricula];

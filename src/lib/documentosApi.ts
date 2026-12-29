@@ -54,11 +54,22 @@ export interface TurmaDocumento {
   turno: string;
 }
 
+export interface OpcaoAssinaturaDocumento {
+  nome: string; registro: string; formacao: string; formacaoTipo: string;
+}
 export interface DiretorDocumento {
   nome: string;
   registro: string;
   gestores: number; // quantos gestores/diretores ativos existem
+  // Mais de um diretor/secretário ativo: a secretaria seleciona quem
+  // assina, em vez de travar a emissão.
+  opcoes?: OpcaoAssinaturaDocumento[];
 }
+const opcoesAssinatura = (valor: unknown): OpcaoAssinaturaDocumento[] =>
+  (Array.isArray(valor) ? valor : []).map((o: any) => ({
+    nome: texto(o?.nome), registro: texto(o?.registro),
+    formacao: texto(o?.formacao), formacaoTipo: texto(o?.formacaoTipo),
+  })).filter((o) => o.nome);
 
 export interface EmissaoDocumento {
   documento: string;
@@ -280,6 +291,7 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
     nome: texto(data.diretor?.nome),
     registro: texto(data.diretor?.registro),
     gestores: Number(data.diretor?.gestores) || 0,
+    opcoes: opcoesAssinatura(data.diretor?.opcoes),
   };
   const decisoesReclassificacao: DecisaoReclassificacaoDocumento[] =
     (data.decisoesReclassificacao ?? []).map((d: any) => ({
@@ -1675,6 +1687,7 @@ export async function fetchHistoricos(params: {
     nome: texto(extra.data.secretario?.nome),
     registro: texto(extra.data.secretario?.registro),
     gestores: Number(extra.data.secretario?.gestores) || 0,
+    opcoes: opcoesAssinatura(extra.data.secretario?.opcoes),
   };
   const diasPorAluno = new Map<string, any>(
     (freqRes.data?.alunos ?? []).map((a: any) => [String(a.id), a]),
@@ -1843,13 +1856,17 @@ export async function consultarEscolaInep(escolaId: string, termo: string) {
 export interface LancamentoAnoHistorico {
   alunoId: string; anoAdministrativo: number; organizacao: string;
   quantidadePeriodos: number; valoresPeriodos: number[];
+  // Períodos criados na tela: só nome, pontuação e média.
+  periodos: Array<{ nome: string; valor: number; media: number }>;
   tipoEnsino: string; etapaAgregada: string; etapaEnsino: string; turno: string;
   escolaNome: string; codigoInep: string; municipio: string; uf: string;
   minimoPromocao: number | null; frequenciaMinima: number;
+  diasLetivos: number;
   totalAulas: number; aulasPorDia: number;
   situacaoFinal: string; observacao: string;
   disciplinas: Array<{
     disciplina: string; notas: Array<number | null>; faltas: number | null;
+    faltasMinutos: number; aulasSemana: number;
     cargaMinutos: number | null; cargaAulas: number;
   }>;
 }

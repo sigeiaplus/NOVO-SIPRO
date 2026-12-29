@@ -173,6 +173,13 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
                 <span className="mt-2 block text-[11px] font-bold text-slate-500">
                   {servidor.cargos.join(' · ') || 'Sem cargo'} · {servidor.situacao}
                 </span>
+                {(servidor.formacao || servidor.formacaoTipo || servidor.registro) && (
+                  <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                    {[servidor.formacaoTipo, servidor.formacao,
+                      servidor.registro ? `Registro ${servidor.registro}` : '']
+                      .filter(Boolean).join(' · ')}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -375,18 +382,21 @@ export const ServidoresMain: React.FC<Props> = ({ activeSchool }) => {
           <label><span className={rotulo}>Telefone 2</span>
             <input className={campo} type="tel" value={form.telefone2}
               onChange={(e) => mudar({ telefone2: e.target.value })} /></label>
-          <label><span className={rotulo}>Formação</span>
+          <label><span className={rotulo}>Formação (curso ou área)</span>
             <input className={campo} value={form.formacao}
-              onChange={(e) => mudar({ formacao: e.target.value })} placeholder="Curso ou área" /></label>
+              onChange={(e) => mudar({ formacao: e.target.value })} placeholder="Ex.: Pedagogia, História" /></label>
           <label><span className={rotulo}>Tipo de formação</span>
             <select className={campo} value={form.formacaoTipo}
               onChange={(e) => mudar({ formacaoTipo: e.target.value })}>
               <option value="">Selecione</option>
               {FORMACOES_TIPO.map((tipo) => <option key={tipo}>{tipo}</option>)}
             </select></label>
-          <label><span className={rotulo}>Registro</span>
+          <label><span className={rotulo}>Registro profissional (REG/AUT)</span>
             <input className={campo} value={form.registro}
-              onChange={(e) => mudar({ registro: e.target.value })} placeholder="Registro profissional" /></label>
+              onChange={(e) => mudar({ registro: e.target.value })} placeholder="Nº do registro ou autorização" />
+            <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+              Sai na assinatura dos documentos de diretor(a) e secretário(a).
+            </span></label>
           <label><span className={rotulo}>Tipo de vínculo</span>
             <select className={campo} value={form.vinculoTipo}
               onChange={(e) => mudar({ vinculoTipo: e.target.value })}>

@@ -99,11 +99,45 @@ type Etapa = 'documentos' | 'turmas' | 'estudantes' | 'emitir' | 'historico';
 
 interface LinhaGradeHistorico {
   disciplina: string; notas: string[]; faltasPeriodos: string[]; carga: string;
+  aulasSemana: string;
 }
 interface AnoGradeHistorico {
   anoAdministrativo: string; situacaoFinal: string; observacao: string;
-  totalAulas: string; aulasPorDia: string; linhas: LinhaGradeHistorico[];
+  diasLetivos: string; tipoEnsino: string; etapaAgregada: string;
+  linhas: LinhaGradeHistorico[];
 }
+interface PeriodoHistorico { nome: string; valor: string; media: string }
+// Normas do sistema (mesmas de Pedagógico › Turmas): tipo de ensino,
+// etapa agregada e etapa de ensino são coisas separadas.
+const TIPOS_ENSINO_HISTORICO = [
+  'Regular', 'EJA', 'Educação Especial', 'Bilíngue de Surdos',
+  'Formação por Alternância', 'Curso Técnico', 'Qualificação Profissional',
+  'Atividade Complementar', 'AEE',
+];
+const ETAPAS_AGREGADAS_HISTORICO = [
+  'Educação Infantil', 'Ensino Fundamental',
+  'Multi e correção de fluxo (Ensino Fundamental)', 'Ensino Médio',
+  'Ensino Médio – Normal/Magistério', 'Educação de Jovens e Adultos',
+  'Curso Técnico e Qualificação Profissional',
+];
+// Carga igual à de Componentes Curriculares: aulas por semana × 40
+// semanas = aulas no ano; cada aula tem 50 minutos (1 falta = 00:50).
+const cargaDaLinhaHistorico = (linha: LinhaGradeHistorico) => {
+  const semana = Number(linha.aulasSemana.replace(',', '.')) || 0;
+  const aulasAno = Math.round(semana * 40);
+  return { semana, aulasAno, minutos: aulasAno * 50 };
+};
+const periodosPadraoHistorico = (quantidade: number): PeriodoHistorico[] => {
+  const modelos: Record<number, PeriodoHistorico[]> = {
+    1: [{ nome: 'Anual', valor: '100', media: '60' }],
+    2: [{ nome: '1º Semestre', valor: '50', media: '30' }, { nome: '2º Semestre', valor: '50', media: '30' }],
+    3: [{ nome: '1º Trimestre', valor: '30', media: '18' }, { nome: '2º Trimestre', valor: '30', media: '18' }, { nome: '3º Trimestre', valor: '40', media: '24' }],
+    4: [1, 2, 3, 4].map((n) => ({ nome: `${n}º Bimestre`, valor: '25', media: '15' })),
+  };
+  return modelos[quantidade] ?? Array.from({ length: quantidade }, (_, i) => ({
+    nome: `${i + 1}º Período`, valor: '', media: '',
+  }));
+};
 const COMPONENTES_PADRAO_HISTORICO = [
   'LÍNGUA PORTUGUESA', 'MATEMÁTICA', 'CIÊNCIAS', 'GEOGRAFIA', 'HISTÓRIA',
   'LÍNGUA INGLESA', 'EDUCAÇÃO FÍSICA', 'ENSINO RELIGIOSO', 'ARTE',
@@ -858,11 +892,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   const [lancamento, setLancamento] = useState({
     alunoId: '', etapaEnsino: '', anoAdministrativo: '', tipoEnsino: 'Regular',
     etapaAgregada: 'Ensino Fundamental', turno: '', escolaNome: '', codigoInep: '',
-    municipio: '', uf: '', organizacao: 'Trimestral', quantidadePeriodos: '3',
-    valoresPeriodos: '30, 30, 40', minimoPromocao: '60', frequenciaMinima: '75',
-    totalAulas: '', aulasPorDia: '', situacaoFinal: 'Aprovado', observacao: '',
+    municipio: '', uf: '', minimoPromocao: '60', frequenciaMinima: '75',
+    situacaoFinal: 'Aprovado', observacao: '',
     disciplinas: '',
   });
+  const [periodosHistorico, setPeriodosHistorico] = useState<PeriodoHistorico[]>(
+    () => periodosPadraoHistorico(3));
   const [salvandoLancamento, setSalvandoLancamento] = useState(false);
   const [gradesHistorico, setGradesHistorico] = useState<Record<string, AnoGradeHistorico>>({});
   const [etapasMesmaEscola, setEtapasMesmaEscola] = useState<Set<string>>(new Set());
@@ -1115,11 +1150,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     if (querDadosGerais && erroDadosGerais) lista.push(`dados gerais: ${erroDadosGerais}`);
     if (querFrequencia && erroFrequencias) lista.push(`frequência: ${erroFrequencias}`);
     if (querDadosHistorico && !carregandoHistoricos && historicos.length > 0) {
-      if (diretor.gestores !== 1) lista.push('diretor(a) único em Servidores para o histórico');
-      else if (!diretor.registro) lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
-      if (secretario.gestores === 0) lista.push('secretário(a) em Servidores (nenhum ativo cadastrado)');
-      else if (secretario.gestores > 1) lista.push(`secretário(a) único em Servidores (há ${secretario.gestores} ativos)`);
-      else if (!secretario.registro) lista.push(`registro do(a) secretário(a) ${secretario.nome} em Servidores`);
+      // Sem diretor não trava o Histórico: fluxo provisório do antigo
+      // SIPRO, assinatura sai em branco até cadastrar em Servidores.
+      // Diretor/secretário cadastrados entram normalmente.
       for (const estudante of alunosSelecionados) {
         if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
         if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
@@ -1134,9 +1167,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     }
     if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado || querFrequencia) && diretor.gestores === 0) {
       lista.push('diretor(a) em Servidores (nenhum gestor/diretor ativo cadastrado)');
-    } else if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado || querFrequencia) && diretor.gestores > 1) {
-      lista.push(`diretor(a) único em Servidores (há ${diretor.gestores} gestores/diretores ativos)`);
-    } else if ((querDeclaracao || querTransferencia || querDadosGerais) && !diretor.registro) {
+    } else if ((querDeclaracao || querTransferencia || querDadosGerais || querCertificado || querFrequencia)
+      && diretor.gestores > 1 && !diretor.nome) {
+      lista.push(`selecionar o(a) diretor(a) que assina (há ${diretor.gestores} ativos em Servidores)`);
+    } else if ((querDeclaracao || querTransferencia || querDadosGerais) && diretor.nome && !diretor.registro) {
       lista.push(`registro do(a) diretor(a) ${diretor.nome} em Servidores`);
     }
     if (querDeclaracao && turma && anoLetivo) {
@@ -1380,7 +1414,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     const base = atuais.length ? atuais.map((l) => ({
       disciplina: l.disciplina.toLocaleUpperCase('pt-BR'),
       carga: l.cargaHorariaMinutos ? formatarCargaHorariaHHMM(l.cargaHorariaMinutos) : '',
-    })) : COMPONENTES_PADRAO_HISTORICO.map((disciplina) => ({ disciplina, carga: '' }));
+      aulasSemana: l.cargaHorariaMinutos
+        ? String(Math.round((l.cargaHorariaMinutos / (40 * 50)) * 10) / 10).replace('.', ',') : '',
+    })) : COMPONENTES_PADRAO_HISTORICO.map((disciplina) => ({ disciplina, carga: '', aulasSemana: '' }));
     return base.map((l) => ({ ...l, notas: ['', '', ''], faltasPeriodos: ['', '', ''] }));
   };
   // Grade de cada ano pendente, igual à nossa Avaliação/Frequência,
@@ -1399,7 +1435,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           ? anoLetivo - (atualNumero - etapaNumero) : '';
         proximo[ano.etapaEnsino] = {
           anoAdministrativo: anoEstimado ? String(anoEstimado) : '',
-          situacaoFinal: 'Aprovado', observacao: '', totalAulas: '', aulasPorDia: '',
+          situacaoFinal: 'Aprovado', observacao: '', diasLetivos: '200',
+          tipoEnsino: ano.tipoEnsino || 'Regular',
+          etapaAgregada: ano.etapaAgregada || 'Ensino Fundamental',
           linhas: linhasPadraoHistorico(),
         };
       }
@@ -1418,13 +1456,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     }));
   const mudarLinhaGradeHistorico = (
     etapaEnsino: string, indice: number,
-    campo: 'disciplina' | 'carga' | 'nota' | 'falta', valor: string, periodo = 0,
+    campo: 'disciplina' | 'carga' | 'aulasSemana' | 'nota' | 'falta', valor: string, periodo = 0,
   ) => setGradesHistorico((atual) => {
     const grade = atual[etapaEnsino];
     if (!grade) return atual;
     const linhas = grade.linhas.map((linha, i) => {
       if (i !== indice) return linha;
-      if (campo === 'disciplina' || campo === 'carga') return { ...linha, [campo]: valor };
+      if (campo === 'disciplina' || campo === 'carga' || campo === 'aulasSemana') return { ...linha, [campo]: valor };
       const lista = [...(campo === 'nota' ? linha.notas : linha.faltasPeriodos)];
       while (lista.length <= periodo) lista.push('');
       lista[periodo] = valor;
@@ -1440,28 +1478,65 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       return proximo;
     });
 
+  // Pendências que precisam ser resolvidas ANTES de inserir notas e
+  // faltas da série: carga por componente, escola, município/UF, ano
+  // administrativo/letivo, dias letivos, situação, períodos criados
+  // (nome, pontuação e média), mínimo para promoção e frequência.
+  const pendenciasLancamento = (etapaEnsino: string): string[] => {
+    const grade = gradesHistorico[etapaEnsino];
+    const lista: string[] = [];
+    if (!lancamento.escolaNome.trim()) lista.push('escola');
+    if (!lancamento.municipio.trim() || lancamento.uf.trim().length !== 2) lista.push('município/UF');
+    if (!grade) return [...lista, 'série'];
+    if (!grade.tipoEnsino.trim()) lista.push('tipo de ensino');
+    if (!grade.etapaAgregada.trim()) lista.push('etapa agregada');
+    const ano = Number(grade.anoAdministrativo) || 0;
+    if (ano < 1950 || ano > 2100) lista.push('ano administrativo/letivo');
+    if (!(Number(grade.diasLetivos) > 0)) lista.push('dias letivos');
+    if (!grade.situacaoFinal.trim()) lista.push('situação');
+    if (!periodosHistorico.length || periodosHistorico.some((per) =>
+      !per.nome.trim() || !(Number(per.valor.replace(',', '.')) > 0)
+      || !(Number(per.media.replace(',', '.')) > 0))) {
+      lista.push('períodos (nome, pontuação e média)');
+    }
+    if (!(Number(lancamento.minimoPromocao.replace(',', '.')) > 0)) lista.push('mínimo para promoção');
+    if (!(Number(lancamento.frequenciaMinima.replace(',', '.')) > 0)) lista.push('frequência mínima');
+    const comNome = grade.linhas.filter((l) => l.disciplina.trim());
+    if (!comNome.length || comNome.some((l) => !(cargaDaLinhaHistorico(l).semana > 0))) {
+      lista.push('carga horária por componente (aulas por semana)');
+    }
+    return lista;
+  };
+
   const salvarLancamentoHistorico = async () => {
     const alunoId = pendenciasHistorico[0]?.estudante.alunoId || alunosSelecionados[0]?.id || '';
-    const quantidade = Math.max(1, Number(lancamento.quantidadePeriodos) || 0);
-    const valores = lancamento.valoresPeriodos.split(/[,;]/)
-      .map((v) => Number(v.trim().replace(',', '.')) || 0).filter((v) => v > 0);
+    const quantidade = periodosHistorico.length;
+    const valores = periodosHistorico.map((per) => Number(per.valor.replace(',', '.')) || 0);
+    const organizacao = quantidade === 4 ? 'Bimestral' : quantidade === 2 ? 'Semestral'
+      : quantidade === 1 ? 'Anual' : 'Trimestral';
     const etapasParaSalvar = pendenciasHistorico
       .map(({ ano }) => ano.etapaEnsino)
       .filter((etapaEnsino) => etapasMesmaEscola.size
         ? etapasMesmaEscola.has(etapaEnsino) : etapaEnsino === etapaGradeAtual);
-    if (!alunoId || !etapasParaSalvar.length || valores.length !== quantidade
-      || !lancamento.escolaNome.trim()) {
-      onShowToast?.('Complete a escola, os valores dos períodos e selecione ao menos uma série.', 'erro');
+    if (!alunoId || !etapasParaSalvar.length) {
+      onShowToast?.('Selecione ao menos uma série para salvar.', 'erro');
       return;
+    }
+    for (const etapaEnsino of etapasParaSalvar) {
+      const faltando = pendenciasLancamento(etapaEnsino);
+      if (faltando.length) {
+        setEtapaGradeAtual(etapaEnsino);
+        onShowToast?.(`${etapaEnsino}: resolva as pendências antes de inserir notas e faltas: ${faltando.join(', ')}.`, 'erro');
+        return;
+      }
     }
     setSalvandoLancamento(true);
     const salvas: string[] = [];
     for (const etapaEnsino of etapasParaSalvar) {
       const grade = gradesHistorico[etapaEnsino];
-      const pendente = pendenciasHistorico.find(({ ano }) => ano.etapaEnsino === etapaEnsino)?.ano;
       if (!grade) continue;
       const disciplinas = grade.linhas.filter((l) => l.disciplina.trim()).map((linha) => {
-        const mCarga = linha.carga.match(/^(\d+):(\d{2})$/);
+        const carga = cargaDaLinhaHistorico(linha);
         const faltas = linha.faltasPeriodos.slice(0, quantidade)
           .reduce((soma, v) => soma + (Number(v) || 0), 0);
         return {
@@ -1471,28 +1546,32 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             return v === '' || v === '-' ? null : Number(v.replace(',', '.'));
           }),
           faltas,
-          cargaMinutos: mCarga ? Number(mCarga[1]) * 60 + Number(mCarga[2]) : null,
-          cargaAulas: 0,
+          // 1 falta = 00:50.
+          faltasMinutos: faltas * 50,
+          aulasSemana: carga.semana,
+          cargaMinutos: carga.minutos || null,
+          cargaAulas: carga.aulasAno,
         };
       });
-      if (!grade.anoAdministrativo || !disciplinas.length) {
-        setSalvandoLancamento(false);
-        onShowToast?.(`Complete o ano administrativo e os componentes de ${etapaEnsino}.`, 'erro');
-        return;
-      }
       const { error } = await lancarAnoHistorico(activeSchool.id, {
         alunoId, etapaEnsino,
         anoAdministrativo: Number(grade.anoAdministrativo) || 0,
-        organizacao: lancamento.organizacao, quantidadePeriodos: quantidade,
-        valoresPeriodos: valores, tipoEnsino: pendente?.tipoEnsino || lancamento.tipoEnsino,
-        etapaAgregada: pendente?.etapaAgregada || lancamento.etapaAgregada,
+        organizacao, quantidadePeriodos: quantidade,
+        valoresPeriodos: valores,
+        periodos: periodosHistorico.map((per) => ({
+          nome: per.nome.trim(),
+          valor: Number(per.valor.replace(',', '.')) || 0,
+          media: Number(per.media.replace(',', '.')) || 0,
+        })),
+        tipoEnsino: grade.tipoEnsino, etapaAgregada: grade.etapaAgregada,
         turno: lancamento.turno,
         escolaNome: lancamento.escolaNome, codigoInep: lancamento.codigoInep.replace(/\D/g, ''),
         municipio: lancamento.municipio, uf: lancamento.uf,
-        minimoPromocao: Number(lancamento.minimoPromocao) || null,
-        frequenciaMinima: Number(lancamento.frequenciaMinima) || 75,
-        totalAulas: Number(grade.totalAulas) || 0,
-        aulasPorDia: Number(grade.aulasPorDia.replace(',', '.')) || 0,
+        minimoPromocao: Number(lancamento.minimoPromocao.replace(',', '.')) || null,
+        frequenciaMinima: Number(lancamento.frequenciaMinima.replace(',', '.')) || 75,
+        diasLetivos: Number(grade.diasLetivos) || 0,
+        totalAulas: disciplinas.reduce((soma, d) => soma + d.cargaAulas, 0),
+        aulasPorDia: 0,
         situacaoFinal: grade.situacaoFinal, observacao: grade.observacao,
         disciplinas,
       });
@@ -2001,6 +2080,51 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   );
 
 
+  // Mais de um diretor/secretário ativo: selecionar quem assina,
+  // mostrando formação, tipo de formação e registro de cada um.
+  const seletorAssinatura = (
+    rotulo: string,
+    atual: DiretorDocumento,
+    aoSelecionar: (opcao: { nome: string; registro: string }) => void,
+  ) => (atual.opcoes && atual.opcoes.length > 1 ? (
+    <label className="block space-y-1 text-sm font-extrabold text-slate-800">
+      {rotulo} que assina
+      <select
+        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]"
+        value={atual.nome}
+        onChange={(e) => {
+          const opcao = atual.opcoes?.find((o) => o.nome === e.target.value);
+          aoSelecionar(opcao ?? { nome: '', registro: '' });
+        }}>
+        <option value="">Selecione</option>
+        {atual.opcoes.map((opcao) => (
+          <option key={`${opcao.nome}-${opcao.registro}`} value={opcao.nome}>
+            {[opcao.nome, opcao.formacaoTipo, opcao.formacao,
+              opcao.registro ? `Registro ${opcao.registro}` : 'sem registro']
+              .filter(Boolean).join(' · ')}
+          </option>
+        ))}
+      </select>
+    </label>
+  ) : null);
+  const seletoresAssinatura = (
+    (diretor.opcoes && diretor.opcoes.length > 1)
+    || (secretario.opcoes && secretario.opcoes.length > 1)
+  ) ? (
+    <section className={cartao}>
+      <h2 className="mb-1 text-sm font-black text-slate-900">Assinatura do documento</h2>
+      <p className="mb-3 text-xs font-semibold text-slate-500">
+        Há mais de um diretor/secretário ativo em Servidores. Selecione quem assina esta emissão.
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {seletorAssinatura('Diretor(a)', diretor, (opcao) =>
+          setDiretor((atual) => ({ ...atual, nome: opcao.nome, registro: opcao.registro })))}
+        {seletorAssinatura('Secretário(a)', secretario, (opcao) =>
+          setSecretario((atual) => ({ ...atual, nome: opcao.nome, registro: opcao.registro })))}
+      </div>
+    </section>
+  ) : null;
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 pb-16">
       {etapa === 'documentos' ? (
@@ -2017,7 +2141,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               {processos.length} documento(s){anoLetivo ? ` · ${anoLetivo}` : ''}
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-2 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(18rem,1fr)_15rem_13rem_auto]">
+          <div className="grid min-w-0 grid-cols-1 gap-2 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(0,1fr)_13rem_11rem_auto]">
             <label className="relative min-w-0 sm:col-span-2 xl:col-span-1">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
               <input type="search" value={buscaProcessos}
@@ -2486,6 +2610,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               </button>
             </div>
           </div>
+          {seletoresAssinatura}
           <p className="text-xs font-semibold text-slate-500">
             Tela de preenchimento do Histórico: avaliações e frequência dos anos em branco
             só são lançadas aqui, dentro da emissão iniciada. Escola emitente: {escola?.nome || ''}.
@@ -2502,36 +2627,68 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               </span>
             </div>
             <p className="mt-3 text-xs font-semibold text-slate-500">
-              Escola emitente: <strong>{escola?.nome || ''}</strong>. Marque várias séries
-              da mesma escola, preencha a grade de cada uma e salve tudo de uma vez.
+              Escola emitente: <strong>{escola?.nome || ''}</strong>. Cada card é uma
+              série/etapa: preencha a escola e a série, resolva as pendências e só
+              depois insira notas e faltas. Séries da mesma escola podem ser marcadas
+              e salvas de uma vez.
             </p>
             {pendenciasHistorico.length > 0 && (
               <>
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {pendenciasHistorico.map(({ ano }) => {
                     const marcada = etapasMesmaEscola.has(ano.etapaEnsino);
                     const atual = etapaGradeAtual === ano.etapaEnsino;
+                    const gradeCard = gradesHistorico[ano.etapaEnsino];
+                    const faltandoCard = pendenciasLancamento(ano.etapaEnsino);
                     return (
-                      <div key={ano.etapaEnsino}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${atual ? 'border-[#0C326F] bg-sky-50' : 'border-sky-200 bg-white'}`}>
-                        <input type="checkbox" className="h-5 w-5 accent-[#12A437]"
-                          checked={marcada}
-                          aria-label={`Vincular ${ano.etapaEnsino} à mesma escola`}
-                          onChange={() => alternarEtapaMesmaEscola(ano.etapaEnsino)} />
-                        <button type="button" className="text-left cursor-pointer"
+                      <article key={ano.etapaEnsino}
+                        className={`relative overflow-hidden rounded-xl border bg-white p-4 shadow-2xs ${atual ? 'border-[#12A437] ring-1 ring-[#12A437]/40' : 'border-sky-200'}`}>
+                        <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${atual ? 'bg-[#12A437]' : 'bg-[#0C326F]'}`} />
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-base font-black text-slate-900">{ano.etapaEnsino}</h3>
+                          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-black text-amber-900">Em branco</span>
+                        </div>
+                        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                          <div>
+                            <dt className="text-[10px] font-black uppercase tracking-wider text-slate-400">Tipo de ensino</dt>
+                            <dd className="font-extrabold text-slate-800">{gradeCard?.tipoEnsino || ano.tipoEnsino || 'Regular'}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[10px] font-black uppercase tracking-wider text-slate-400">Etapa agregada</dt>
+                            <dd className="font-extrabold text-slate-800">{gradeCard?.etapaAgregada || ano.etapaAgregada || 'Ensino Fundamental'}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[10px] font-black uppercase tracking-wider text-slate-400">Escola</dt>
+                            <dd className="break-words font-extrabold text-slate-800">{marcada && lancamento.escolaNome ? lancamento.escolaNome : 'A preencher'}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[10px] font-black uppercase tracking-wider text-slate-400">Pendências</dt>
+                            <dd className={`font-extrabold ${faltandoCard.length ? 'text-amber-700' : 'text-[#12A437]'}`}>
+                              {faltandoCard.length ? `${faltandoCard.length} para resolver` : 'Resolvidas'}
+                            </dd>
+                          </div>
+                        </dl>
+                        <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800">
+                          <input type="checkbox" className="h-5 w-5 accent-[#12A437]"
+                            checked={marcada}
+                            aria-label={`Vincular ${ano.etapaEnsino} à mesma escola`}
+                            onChange={() => alternarEtapaMesmaEscola(ano.etapaEnsino)} />
+                          Mesma escola das outras séries marcadas
+                        </label>
+                        <button type="button"
+                          className={`${atual ? botaoPrincipal : botaoSecundario} mt-3 w-full`}
                           onClick={() => setEtapaGradeAtual(ano.etapaEnsino)}>
-                          <span className="block text-sm font-black text-slate-900">{ano.etapaEnsino}</span>
-                          <span className="block text-[11px] font-bold text-amber-700">em branco · abrir grade</span>
+                          {atual ? 'Preenchendo esta série' : 'Preencher escola e série'}
                         </button>
-                      </div>
+                      </article>
                     );
                   })}
-                  <button type="button" className={botaoSecundario}
-                    onClick={() => setEtapasMesmaEscola(new Set(
-                      pendenciasHistorico.map(({ ano }) => ano.etapaEnsino)))}>
-                    Marcar todas da mesma escola
-                  </button>
                 </div>
+                <button type="button" className={`${botaoSecundario} mt-3`}
+                  onClick={() => setEtapasMesmaEscola(new Set(
+                    pendenciasHistorico.map(({ ano }) => ano.etapaEnsino)))}>
+                  Marcar todas da mesma escola
+                </button>
                 <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800">
                   <input type="checkbox" className="h-4 w-4 accent-[#12A437]"
                     checked={ignorarPendenciaHistorico}
@@ -2560,9 +2717,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           </section>
 
           {pendenciasHistorico.length > 0 && !ignorarPendenciaHistorico && (() => {
-            const quantidade = Math.max(1, Number(lancamento.quantidadePeriodos) || 1);
-            const valores = lancamento.valoresPeriodos.split(/[,;]/)
-              .map((v) => Number(v.trim().replace(',', '.')) || 0);
+            const quantidade = Math.max(1, periodosHistorico.length);
+            const valores = periodosHistorico
+              .map((per) => Number(per.valor.replace(',', '.')) || 0);
+            const faltandoSerie = pendenciasLancamento(etapaGradeAtual);
+            const notasBloqueadas = faltandoSerie.length > 0;
             const grade = gradesHistorico[etapaGradeAtual];
             const campo = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-[#0C326F]';
             const campoGrade = 'sirede-campo-numero h-10 w-20 rounded-lg border border-slate-300 bg-white px-2 text-center text-sm font-bold outline-none focus:border-[#0C326F]';
@@ -2570,11 +2729,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               <>
                 <section className={cartao}>
                   <h2 className="text-sm font-black text-slate-900">
-                    Escola das séries marcadas
-                    {etapasMesmaEscola.size > 0 && ` · ${[...etapasMesmaEscola].join(', ')}`}
+                    Escola e série · {etapaGradeAtual}
+                    {etapasMesmaEscola.size > 0 && ` · mesma escola: ${[...etapasMesmaEscola].join(', ')}`}
                   </h2>
                   <p className="mb-3 text-xs font-semibold text-slate-500">
-                    Estes dados valem para todas as séries marcadas acima.
+                    Resolva estas pendências primeiro; notas e faltas só liberam depois.
+                    Escola, município/UF, mínimo e frequência valem para as séries marcadas.
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="space-y-1 text-sm font-extrabold text-slate-800 lg:col-span-2">
@@ -2612,17 +2772,21 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                     </label>
                     <label className="space-y-1 text-sm font-extrabold text-slate-800">
                       Tipo de ensino
-                      <input type="text" className={campo} value={lancamento.tipoEnsino}
-                        onChange={(e) => mudarLancamento('tipoEnsino', e.target.value)} />
+                      <select className={campo} value={grade?.tipoEnsino || 'Regular'}
+                        onChange={(e) => mudarGradeHistorico(etapaGradeAtual, 'tipoEnsino', e.target.value)}>
+                        {TIPOS_ENSINO_HISTORICO.map((tipo) => <option key={tipo}>{tipo}</option>)}
+                      </select>
                     </label>
                     <label className="space-y-1 text-sm font-extrabold text-slate-800">
                       Etapa agregada
-                      <select className={campo} value={lancamento.etapaAgregada}
-                        onChange={(e) => mudarLancamento('etapaAgregada', e.target.value)}>
-                        <option>Educação Infantil</option>
-                        <option>Ensino Fundamental</option>
-                        <option>Ensino Médio</option>
+                      <select className={campo} value={grade?.etapaAgregada || 'Ensino Fundamental'}
+                        onChange={(e) => mudarGradeHistorico(etapaGradeAtual, 'etapaAgregada', e.target.value)}>
+                        {ETAPAS_AGREGADAS_HISTORICO.map((etapa) => <option key={etapa}>{etapa}</option>)}
                       </select>
+                    </label>
+                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
+                      Etapa de ensino
+                      <input type="text" className={`${campo} bg-slate-50`} value={etapaGradeAtual} readOnly />
                     </label>
                     <label className="space-y-1 text-sm font-extrabold text-slate-800">
                       Turno
@@ -2631,36 +2795,6 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                         <option value="">Selecione</option><option>Manhã</option>
                         <option>Tarde</option><option>Noite</option><option>Integral</option>
                       </select>
-                    </label>
-                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                      Organização
-                      <select className={campo} value={lancamento.organizacao}
-                        onChange={(e) => {
-                          const organizacao = e.target.value;
-                          const padrao = organizacao === 'Bimestral'
-                            ? { quantidadePeriodos: '4', valoresPeriodos: '25, 25, 25, 25' }
-                            : organizacao === 'Semestral'
-                            ? { quantidadePeriodos: '2', valoresPeriodos: '50, 50' }
-                            : organizacao === 'Anual'
-                            ? { quantidadePeriodos: '1', valoresPeriodos: '100' }
-                            : { quantidadePeriodos: '3', valoresPeriodos: '30, 30, 40' };
-                          setLancamento((atual) => ({ ...atual, organizacao, ...padrao }));
-                        }}>
-                        <option>Bimestral</option><option>Trimestral</option>
-                        <option>Semestral</option><option>Anual</option>
-                      </select>
-                    </label>
-                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                      Quantidade de períodos
-                      <input type="number" min={1} max={12} className={campo}
-                        value={lancamento.quantidadePeriodos}
-                        onChange={(e) => mudarLancamento('quantidadePeriodos', e.target.value)} />
-                    </label>
-                    <label className="space-y-1 text-sm font-extrabold text-slate-800">
-                      Valor de cada período
-                      <input type="text" placeholder="Ex.: 30, 30, 40" className={campo}
-                        value={lancamento.valoresPeriodos}
-                        onChange={(e) => mudarLancamento('valoresPeriodos', e.target.value)} />
                     </label>
                     <label className="space-y-1 text-sm font-extrabold text-slate-800">
                       Mínimo para promoção
@@ -2686,6 +2820,59 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                   )}
                 </section>
 
+                <section className={cartao}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="mr-auto">
+                      <h2 className="text-sm font-black text-slate-900">Períodos do ano</h2>
+                      <p className="text-xs font-semibold text-slate-500">
+                        Crie os períodos só com nome, pontuação e média.
+                      </p>
+                    </div>
+                    {([[4, 'Bimestral'], [3, 'Trimestral'], [2, 'Semestral'], [1, 'Anual']] as const).map(([n, rotulo]) => (
+                      <button key={rotulo} type="button" className={botaoSecundario}
+                        onClick={() => setPeriodosHistorico(periodosPadraoHistorico(n))}>
+                        {rotulo}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {periodosHistorico.map((per, i) => (
+                      <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_auto]">
+                        <label className="space-y-1 text-xs font-extrabold text-slate-800">
+                          Nome do período
+                          <input type="text" className={campo} value={per.nome}
+                            onChange={(e) => setPeriodosHistorico((atual) => atual.map((x, j) =>
+                              j === i ? { ...x, nome: e.target.value } : x))} />
+                        </label>
+                        <label className="space-y-1 text-xs font-extrabold text-slate-800">
+                          Pontuação
+                          <input type="text" inputMode="decimal" className={campo} value={per.valor}
+                            onChange={(e) => setPeriodosHistorico((atual) => atual.map((x, j) =>
+                              j === i ? { ...x, valor: e.target.value } : x))} />
+                        </label>
+                        <label className="space-y-1 text-xs font-extrabold text-slate-800">
+                          Média
+                          <input type="text" inputMode="decimal" className={campo} value={per.media}
+                            onChange={(e) => setPeriodosHistorico((atual) => atual.map((x, j) =>
+                              j === i ? { ...x, media: e.target.value } : x))} />
+                        </label>
+                        <button type="button" className={`${botaoSecundario} self-end`}
+                          disabled={periodosHistorico.length <= 1}
+                          onClick={() => setPeriodosHistorico((atual) => atual.filter((_, j) => j !== i))}>
+                          Remover
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" className={`${botaoSecundario} mt-3`}
+                    disabled={periodosHistorico.length >= 12}
+                    onClick={() => setPeriodosHistorico((atual) => [...atual, {
+                      nome: `${atual.length + 1}º Período`, valor: '', media: '',
+                    }])}>
+                    <Plus className="h-4 w-4" /> Adicionar período
+                  </button>
+                </section>
+
                 {grade && (
                   <section className={cartao}>
                     <div className="flex flex-wrap items-end gap-3">
@@ -2699,10 +2886,15 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                         </p>
                       </div>
                       <label className="space-y-1 text-xs font-extrabold text-slate-800">
-                        Ano administrativo
+                        Ano administrativo/letivo
                         <input type="number" inputMode="numeric" placeholder="Ex.: 2022"
-                          className={`${campo} w-32`} value={grade.anoAdministrativo}
+                          className={`${campo} w-36`} value={grade.anoAdministrativo}
                           onChange={(e) => mudarGradeHistorico(etapaGradeAtual, 'anoAdministrativo', e.target.value)} />
+                      </label>
+                      <label className="space-y-1 text-xs font-extrabold text-slate-800">
+                        Dias letivos
+                        <input type="number" min={1} className={`${campo} w-28`} value={grade.diasLetivos}
+                          onChange={(e) => mudarGradeHistorico(etapaGradeAtual, 'diasLetivos', e.target.value)} />
                       </label>
                       <label className="space-y-1 text-xs font-extrabold text-slate-800">
                         Situação final
@@ -2712,22 +2904,79 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                           <option>Transferido</option><option>Cursando</option>
                         </select>
                       </label>
-                      <label className="space-y-1 text-xs font-extrabold text-slate-800">
-                        Total de aulas
-                        <input type="number" className={`${campo} w-28`} value={grade.totalAulas}
-                          onChange={(e) => mudarGradeHistorico(etapaGradeAtual, 'totalAulas', e.target.value)} />
-                      </label>
-                      <label className="space-y-1 text-xs font-extrabold text-slate-800">
-                        Aulas por dia
-                        <input type="text" inputMode="decimal" placeholder="Ex.: 5"
-                          className={`${campo} w-24`} value={grade.aulasPorDia}
-                          onChange={(e) => mudarGradeHistorico(etapaGradeAtual, 'aulasPorDia', e.target.value)} />
-                      </label>
                     </div>
+                    <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+                      <h3 className="text-xs font-black uppercase tracking-wider text-[#0C326F]">
+                        Carga horária por componente
+                      </h3>
+                      <p className="mt-1 text-xs font-semibold text-slate-500">
+                        Igual a Componentes Curriculares: aulas por semana × 40 semanas,
+                        aula de 50 minutos. Faltas em horas: 1 falta = 00:50.
+                      </p>
+                      <div className="mt-2 overflow-x-auto">
+                        <table className="w-full min-w-[30rem] text-left text-sm">
+                          <thead>
+                            <tr className="text-[#0C326F]">
+                              <th className="border border-sky-200 bg-sky-100 px-3 py-2">Componente</th>
+                              <th className="border border-sky-200 bg-sky-100 px-3 py-2 text-center">Aulas por semana</th>
+                              <th className="border border-sky-200 bg-sky-100 px-3 py-2 text-center">Aulas no ano</th>
+                              <th className="border border-sky-200 bg-sky-100 px-3 py-2 text-center">Carga HH:MM</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {grade.linhas.map((linha, indice) => {
+                              const carga = cargaDaLinhaHistorico(linha);
+                              return (
+                                <tr key={`carga-${linha.disciplina}-${indice}`} className="bg-white">
+                                  <td className="border border-slate-200 px-3 py-2 font-black text-slate-900">{linha.disciplina}</td>
+                                  <td className="border border-slate-200 px-2 py-2 text-center">
+                                    <input type="text" inputMode="decimal" placeholder="Ex.: 5"
+                                      value={linha.aulasSemana}
+                                      aria-label={`Aulas por semana de ${linha.disciplina}`}
+                                      className={campoGrade}
+                                      onChange={(e) => mudarLinhaGradeHistorico(
+                                        etapaGradeAtual, indice, 'aulasSemana', e.target.value)} />
+                                  </td>
+                                  <td className="border border-slate-200 px-3 py-2 text-center font-black">{carga.aulasAno || '-'}</td>
+                                  <td className="border border-slate-200 px-3 py-2 text-center font-black">
+                                    {carga.minutos ? formatarCargaHorariaHHMM(carga.minutos) : '-'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-sky-50 font-black text-[#0C326F]">
+                              <td className="border border-sky-200 px-3 py-2">Total</td>
+                              <td className="border border-sky-200 px-3 py-2 text-center">
+                                {grade.linhas.reduce((soma, l) => soma + cargaDaLinhaHistorico(l).semana, 0).toLocaleString('pt-BR')}
+                              </td>
+                              <td className="border border-sky-200 px-3 py-2 text-center">
+                                {grade.linhas.reduce((soma, l) => soma + cargaDaLinhaHistorico(l).aulasAno, 0).toLocaleString('pt-BR')}
+                              </td>
+                              <td className="border border-sky-200 px-3 py-2 text-center">
+                                {formatarCargaHorariaHHMM(grade.linhas.reduce(
+                                  (soma, l) => soma + cargaDaLinhaHistorico(l).minutos, 0))}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    </div>
+                    {notasBloqueadas ? (
+                      <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
+                        Para inserir notas e faltas, resolva primeiro: {faltandoSerie.join(', ')}.
+                      </div>
+                    ) : (
+                      <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-900">
+                        Pendências resolvidas: pode inserir notas e faltas de {etapaGradeAtual}.
+                      </div>
+                    )}
                     <p className="mt-2 text-xs font-semibold text-slate-500">
                       Grade igual à nossa: Nota e Falta por período, TOTAL e SF calculados.
                       Enter desce para o próximo campo.
                     </p>
+                    <fieldset disabled={notasBloqueadas} className={notasBloqueadas ? 'opacity-60' : ''}>
                     <div className="mt-3 overflow-x-auto sirede-lista-planilha-wrap"
                       onKeyDown={(e) => {
                         if (e.key !== 'Enter') return;
@@ -2747,12 +2996,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                             </th>
                             {Array.from({ length: quantidade }, (_, i) => (
                               <th key={i} colSpan={2} className="border border-sky-200 px-3 py-2">
-                                {i + 1}º período{valores[i] ? ` · ${valores[i]}` : ''}
+                                {periodosHistorico[i]?.nome || `${i + 1}º período`}{valores[i] ? ` · ${valores[i]}` : ''}
                               </th>
                             ))}
                             <th rowSpan={2} className="border border-sky-200 px-3 py-2">SF</th>
                             <th rowSpan={2} className="border border-sky-200 px-3 py-2">TOTAL</th>
                             <th rowSpan={2} className="border border-sky-200 px-3 py-2">Faltas</th>
+                            <th rowSpan={2} className="border border-sky-200 px-3 py-2">Faltas (horas)</th>
                             <th rowSpan={2} className="border border-sky-200 px-3 py-2">Carga HH:MM</th>
                             <th rowSpan={2} className="border border-sky-200 px-3 py-2" />
                           </tr>
@@ -2816,12 +3066,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                                   {total === null ? '-' : total.toLocaleString('pt-BR')}
                                 </td>
                                 <td className="border border-slate-200 px-2 py-2 text-center font-black">{faltas}</td>
-                                <td className="border border-slate-200 px-2 py-2 text-center">
-                                  <input data-grade-historico type="text" placeholder="166:40"
-                                    value={linha.carga} aria-label={`Carga ${linha.disciplina}`}
-                                    className={campoGrade}
-                                    onChange={(e) => mudarLinhaGradeHistorico(
-                                      etapaGradeAtual, indice, 'carga', e.target.value)} />
+                                <td className="border border-slate-200 px-2 py-2 text-center font-black">
+                                  {formatarCargaHorariaHHMM(faltas * 50)}
+                                </td>
+                                <td className="border border-slate-200 px-2 py-2 text-center font-black">
+                                  {cargaDaLinhaHistorico(linha).minutos
+                                    ? formatarCargaHorariaHHMM(cargaDaLinhaHistorico(linha).minutos) : '-'}
                                 </td>
                                 <td className="border border-slate-200 px-2 py-2 text-center">
                                   <button type="button" className="text-xs font-black text-red-700 cursor-pointer"
@@ -2852,13 +3102,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                             [etapaGradeAtual]: {
                               ...atual[etapaGradeAtual],
                               linhas: [...atual[etapaGradeAtual].linhas, {
-                                disciplina: nome, notas: [], faltasPeriodos: [], carga: '',
+                                disciplina: nome, notas: [], faltasPeriodos: [], carga: '', aulasSemana: '',
                               }],
                             },
                           }));
                           setNovoComponenteHistorico('');
                         }}>Adicionar componente</button>
                     </div>
+                    </fieldset>
                     <label className="mt-3 block space-y-1 text-sm font-extrabold text-slate-800">
                       Observação de {etapaGradeAtual}
                       <input type="text" className={campo} value={grade.observacao}
@@ -2887,7 +3138,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
           {pendencias.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
-              Falta completar antes de emitir: {pendencias.join('; ')}.
+              <p className="mb-1 font-black">Falta completar antes de emitir:</p>
+              <ul className="list-inside list-disc space-y-0.5">
+                {pendencias.map((pendencia) => <li key={pendencia}>{pendencia}</li>)}
+              </ul>
             </div>
           )}
           <details open className={cartao}>
@@ -2905,7 +3159,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-300 bg-white/95 p-3 shadow-md backdrop-blur">
             <span className="text-sm font-black text-slate-800">
               {pendencias.length
-                ? `Falta completar: ${pendencias.join('; ')}`
+                ? `${pendencias.length} pendência(s) para emitir — veja a lista acima.`
                 : emitido
                   ? 'Histórico emitido. Abra o visualizador.'
                   : 'Confira a prévia acima e emita o Histórico.'}
@@ -3143,6 +3397,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           )}
 
 
+          {seletoresAssinatura}
           {querHistoricoEscolar && (
             <section className={cartao}>
               <h2 className="mb-1 flex items-center gap-2 text-sm font-black text-slate-900"><History className="h-4 w-4 text-[#0C326F]" /> Processo do Histórico Escolar</h2>
@@ -3153,7 +3408,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           )}
           {pendencias.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
-              Falta completar no cadastro antes de emitir: {pendencias.join('; ')}.
+              <p className="mb-1 font-black">Falta completar no cadastro antes de emitir:</p>
+              <ul className="list-inside list-disc space-y-0.5">
+                {pendencias.map((pendencia) => <li key={pendencia}>{pendencia}</li>)}
+              </ul>
             </div>
           )}
 
@@ -3195,7 +3453,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-300 bg-white/95 p-3 shadow-md backdrop-blur">
             <span className="text-sm font-black text-slate-800">
               {pendencias.length
-                ? `Falta completar: ${pendencias.join('; ')}`
+                ? `${pendencias.length} pendência(s) para emitir — veja a lista acima.`
                 : emitido
                   ? 'Documento(s) emitido(s). Abra o visualizador ou baixe PDF/DOCX.'
                   : 'Confira a prévia acima e emita.'}
