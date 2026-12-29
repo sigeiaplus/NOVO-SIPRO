@@ -214,8 +214,7 @@ const dataHoraBr = (iso: string) => {
 /** Prévia formal A4, mesmo modelo de texto do PDF e do DOCX. */
 const PreviaBlocos: React.FC<{ blocos: BlocoDocumento[] }> = ({ blocos }) => (
   <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-    <div className="h-2 bg-[#0C326F]" />
-    <div className="h-1 bg-[#12A437]" />
+    <div className="border-t-4 border-double border-slate-800" />
     <div className="px-6 py-8 text-[12pt] text-slate-900 sm:px-14 sm:py-12" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
       {blocos.map((bloco, indice) => {
         if (bloco.tipo === 'cabecalho-nome') {
@@ -289,7 +288,7 @@ const CabecalhoTabela: React.FC<{ children: React.ReactNode; colSpan?: number }>
 
 const PreviaFrequencia: React.FC<{ dados: FrequenciaDados }> = ({ dados }) => (
   <div className="mx-auto w-full max-w-[794px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-    <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+    <div className="border-t-4 border-double border-slate-800" />
     <div className="px-4 py-6 text-slate-900 sm:px-10">
       <p className="text-center text-base font-black">{dados.escola.nome}</p>
       <p className="text-center text-xs font-semibold text-slate-600">
@@ -398,8 +397,7 @@ const CLASSE_SITUACAO_BOLETIM: Record<BoletimDados['linhas'][number]['situacao']
 /** Prévia do boletim A4 paisagem, mesmo modelo da tabela do PDF/DOCX. */
 const PreviaBoletim: React.FC<{ dados: BoletimDados }> = ({ dados }) => (
   <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-    <div className="h-2 bg-[#0C326F]" />
-    <div className="h-1 bg-[#12A437]" />
+    <div className="border-t-4 border-double border-slate-800" />
     <div className="px-4 py-6 text-slate-900 sm:px-8">
       <div className="flex items-start justify-between gap-3">
         <div className="flex h-16 w-16 shrink-0 items-center justify-center">
@@ -537,7 +535,7 @@ const PreviaHistorico: React.FC<{ dados: HistoricoDados }> = ({ dados }) => {
   );
   return (
     <div className="mx-auto w-full max-w-[1123px] overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
-      <div className="h-2 bg-[#0C326F]" /><div className="h-1 bg-[#12A437]" />
+      <div className="border-t-4 border-double border-slate-800" />
       <div className="px-4 py-6 text-slate-900 sm:px-8">
         <p className="text-center text-base font-black">{dados.escola.nome}</p>
         <h3 className="my-3 text-center text-xl font-black tracking-wide">
@@ -2892,8 +2890,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               Falta completar antes de emitir: {pendencias.join('; ')}.
             </div>
           )}
-          <details className={cartao}>
-            <summary className="cursor-pointer text-sm font-black text-slate-900">
+          <details open className={cartao}>
+            <summary className="cursor-pointer text-sm font-black uppercase tracking-wide text-[#0C326F]">
               Conferir prévia do Histórico Escolar
             </summary>
             <div className="mt-4">
@@ -2904,6 +2902,26 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
             </div>
           </details>
+          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-300 bg-white/95 p-3 shadow-md backdrop-blur">
+            <span className="text-sm font-black text-slate-800">
+              {pendencias.length
+                ? `Falta completar: ${pendencias.join('; ')}`
+                : emitido
+                  ? 'Histórico emitido. Abra o visualizador.'
+                  : 'Confira a prévia acima e emita o Histórico.'}
+            </span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <button type="button" className={botaoSecundario} onClick={() => void cancelarHistorico()}>
+                Cancelar processo
+              </button>
+              <button type="button" className={botaoPrincipal}
+                disabled={emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoHistoricos))}
+                onClick={() => void emitir()}>
+                <Stamp className="h-4 w-4" />
+                {emitido ? 'Abrir visualizador' : 'Emitir Histórico Escolar'}
+              </button>
+            </div>
+          </div>
         </>
       )}
 
@@ -2946,6 +2964,28 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               </button>
             </div>
           </div>
+
+          <section aria-label="Conferência da emissão" className="rounded-xl border border-slate-300 bg-white px-4 py-3 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <span className="font-black uppercase tracking-wide text-[#0C326F]">Conferência</span>
+              <span className="font-semibold text-slate-700">
+                Estudante(s): <strong className="text-slate-900">{alunosSelecionados.length}</strong>
+              </span>
+              <span className="font-semibold text-slate-700">
+                Documento(s): <strong className="text-slate-900">{documentosSelecionados.size}</strong>
+              </span>
+              <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black ${pendencias.length ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                {pendencias.length
+                  ? <><AlertTriangle className="h-3.5 w-3.5" /> {pendencias.length} pendência(s)</>
+                  : <><CheckCircle2 className="h-3.5 w-3.5" /> Pronto para emitir</>}
+              </span>
+            </div>
+            {alunosSelecionados.length > 0 && (
+              <p className="mt-2 break-words border-t border-slate-200 pt-2 text-xs font-semibold text-slate-500">
+                {alunosSelecionados.map((a) => a.nome).join(' · ')}
+              </p>
+            )}
+          </section>
 
           <section className={cartao}>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
@@ -3151,6 +3191,35 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ))}
             </div>
           )}
+
+          <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-300 bg-white/95 p-3 shadow-md backdrop-blur">
+            <span className="text-sm font-black text-slate-800">
+              {pendencias.length
+                ? `Falta completar: ${pendencias.join('; ')}`
+                : emitido
+                  ? 'Documento(s) emitido(s). Abra o visualizador ou baixe PDF/DOCX.'
+                  : 'Confira a prévia acima e emita.'}
+            </span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={botaoPrincipal}
+                disabled={querHistoricoEscolar || emitindo || (!emitido && (pendencias.length > 0 || totalDocumentos === 0 || carregandoBoletins || carregandoHistoricos || carregandoDadosGerais || carregandoFrequencias))}
+                onClick={() => void emitir()}
+              >
+                <Stamp className="h-4 w-4" />
+                {emitido ? 'Abrir visualizador' : 'Emitir documentos'}
+              </button>
+              <button type="button" className={botaoSecundario} disabled={!emitido}
+                onClick={() => exportar('pdf')}>
+                <FileDown className="h-4 w-4" /> PDF
+              </button>
+              <button type="button" className={botaoSecundario} disabled={!emitido}
+                onClick={() => exportar('docx')}>
+                <FileDown className="h-4 w-4" /> DOCX
+              </button>
+            </div>
+          </div>
         </>
       )}
       {acaoManual && (
