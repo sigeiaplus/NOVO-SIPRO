@@ -109,11 +109,11 @@ const COMPONENTES_PADRAO_HISTORICO = [
   'LÍNGUA INGLESA', 'EDUCAÇÃO FÍSICA', 'ENSINO RELIGIOSO', 'ARTE',
 ];
 
-const cartao = 'rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(12,50,111,0.08)] sm:p-6';
+const cartao = 'bg-white p-4 sm:p-5 rounded-xl border border-sky-200 shadow-2xs';
 const botaoPrincipal =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#0C326F] to-[#12A437] px-5 py-2.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(18,164,55,0.25)] transition hover:brightness-110 active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0C326F] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-sky-950 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
 const botaoSecundario =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-extrabold text-slate-800 shadow-sm transition hover:border-[#12A437] hover:text-[#0C326F] active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-extrabold text-[#0C326F] transition hover:border-[#12A437] hover:bg-sky-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
 
 const STATUS_DOCUMENTO: Record<StatusDocumento, {
   rotulo: string; selo: string; barra: string; progresso: string; detalhe: string;
@@ -125,7 +125,7 @@ const STATUS_DOCUMENTO: Record<StatusDocumento, {
   negado: { rotulo: 'Negado', selo: 'bg-red-100 text-red-900', barra: 'bg-red-500', progresso: 'w-full', detalhe: 'Pedido negado manualmente' },
   cancelado: { rotulo: 'Cancelado', selo: 'bg-slate-100 text-slate-600', barra: 'bg-slate-400', progresso: 'w-full', detalhe: 'Cancelado manualmente' },
 };
-const CORES_AVATAR = ['bg-[#0C326F]', 'bg-[#12A437]', 'bg-violet-600', 'bg-sky-600', 'bg-rose-600', 'bg-amber-600'];
+const CORES_AVATAR = ['bg-[#0C326F]', 'bg-[#12A437]', 'bg-sky-700', 'bg-sky-900'];
 const iniciaisNome = (nome: string) => nome.trim().split(/\s+/).slice(0, 2)
   .map((parte) => parte.charAt(0)).join('').toLocaleUpperCase('pt-BR') || 'E';
 const corAvatar = (nome: string) => CORES_AVATAR[
@@ -1885,15 +1885,15 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
   const avisosDocumentos = (
     <>
-      <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
+      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
         <p>Para impressão da <strong>Declaração de Transferência</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong>.</p>
       </div>
-      <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
+      <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
         <p>Para impressão da <strong>Declaração de Conclusão</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong> e <strong>APROVADA</strong>, após a conclusão do ano letivo.</p>
       </div>
-      <div className="flex gap-3 rounded-3xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold leading-relaxed text-sky-950 shadow-sm">
+      <div className="flex gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold leading-relaxed text-sky-950 shadow-sm">
         <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#0C326F]" />
         <p>Para assinatura de documentos considera-se apenas a <strong>Declaração de Escolaridade</strong>, a <strong>Declaração de Conclusão</strong>, a <strong>Declaração de Transferência</strong> e a <strong>Ficha Individual do estudante</strong>.</p>
       </div>
@@ -1916,18 +1916,18 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         {mostrarNovo && (
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button type="button"
-              className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'estudante' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+              className={`rounded-xl border p-4 text-left transition cursor-pointer ${modoInicio === 'estudante' ? 'border-[#12A437] bg-emerald-50 ring-1 ring-[#12A437]/40' : 'border-sky-200 bg-white hover:bg-sky-50/60'}`}
               onClick={() => setModoInicio('estudante')}>
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0C326F] text-white">
                 <Search className="h-5 w-5" />
               </span>
               <span className="mt-3 block text-[15px] font-black text-slate-900">Pesquisar estudante</span>
               <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Busque pelo nome ou matrícula em todas as turmas da escola conectada.</span>
             </button>
             <button type="button"
-              className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'turma' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+              className={`rounded-xl border p-4 text-left transition cursor-pointer ${modoInicio === 'turma' ? 'border-[#12A437] bg-emerald-50 ring-1 ring-[#12A437]/40' : 'border-sky-200 bg-white hover:bg-sky-50/60'}`}
               onClick={() => { setModoInicio('turma'); setEtapa('turmas'); }}>
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0C326F] text-white">
                 <Users className="h-5 w-5" />
               </span>
               <span className="mt-3 block text-[15px] font-black text-slate-900">Ir por turma</span>
@@ -1945,7 +1945,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                   onChange={(e) => setBuscaGlobal(e.target.value)}
                   placeholder="Nome ou matrícula do estudante"
                   aria-label="Pesquisar estudante pelo nome ou matrícula"
-                  className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+                  className="min-h-11 w-full rounded-xl border border-sky-300 bg-sky-50/40 py-2.5 pl-11 pr-3 text-base font-semibold text-sky-950 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 sm:text-sm" />
               </label>
               <button type="submit" className={botaoPrincipal} disabled={buscandoGlobal}>
                 <Search className="h-4 w-4" /> {buscandoGlobal ? 'Pesquisando...' : 'Pesquisar'}
@@ -1954,7 +1954,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             {buscandoGlobal ? (
               <CarregandoPadrao tela="Estudantes" className="my-4" />
             ) : buscaGlobalFeita && resultadosGlobal.length === 0 ? (
-              <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-600">
+              <p className="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm font-bold text-slate-600">
                 Nenhum estudante encontrado nas turmas deste ano letivo.
               </p>
             ) : resultadosGlobal.length > 0 && (
@@ -1962,9 +1962,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 {resultadosGlobal.map(({ estudante, turma: turmaResultado }) => (
                   <li key={`${turmaResultado.id}-${estudante.id}`}>
                     <button type="button"
-                      className="relative h-full w-full overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#12A437] hover:shadow-lg cursor-pointer"
+                      className="relative h-full w-full overflow-hidden rounded-xl border border-sky-200 bg-white p-4 text-left shadow-2xs transition hover:border-[#12A437] hover:bg-sky-50/50 cursor-pointer"
                       onClick={() => void escolherTurma(turmaResultado, estudante.id)}>
-                      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-[#0C326F] to-[#12A437]" />
+                      <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-[#12A437]" />
                       <span className="block break-words text-[15px] font-black leading-snug text-slate-900">{estudante.nome}</span>
                       <span className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                         <span>
@@ -2003,31 +2003,31 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 pb-16">
       {etapa === 'documentos' ? (
-        <header className="rounded-[2rem] border border-slate-200/80 bg-white p-5 shadow-[0_10px_35px_rgba(12,50,111,0.08)] sm:p-7">
-          <div className="flex flex-wrap items-start gap-4">
+        <header className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
+          <div className="flex flex-wrap items-start gap-4 bg-sky-900 p-4 text-white md:p-6">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-black uppercase tracking-[0.22em] text-[#12A437]">Pedagógico</p>
-              <h1 className="text-3xl font-black tracking-tight text-[#0C326F]">Documentos</h1>
-              <p className="mt-1 text-sm font-semibold text-slate-500">
+              <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Pedagógico</p>
+              <h1 className="text-2xl font-black tracking-tight">Documentos</h1>
+              <p className="mt-1 text-sm font-semibold text-sky-100">
                 Acompanhe, crie e gerencie os documentos dos estudantes.
               </p>
             </div>
-            <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-800 ring-1 ring-emerald-200">
+            <span className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-black text-white ring-1 ring-white/25">
               {processos.length} documento(s){anoLetivo ? ` · ${anoLetivo}` : ''}
             </span>
           </div>
-          <div className="mt-5 flex flex-col gap-2 lg:flex-row">
+          <div className="flex flex-col gap-2 p-4 sm:p-5 lg:flex-row">
             <label className="relative flex-1">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
               <input type="search" value={buscaProcessos}
                 onChange={(e) => setBuscaProcessos(e.target.value)}
                 placeholder="Pesquisar estudante ou ir por turma..."
                 aria-label="Pesquisar estudante, matrícula, turma ou documento"
-                className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+                className="min-h-11 w-full rounded-xl border border-sky-300 bg-sky-50/40 py-2.5 pl-11 pr-3 text-base font-semibold text-sky-950 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 sm:text-sm" />
             </label>
             <select value={filtroTurmaProcessos} aria-label="Filtrar por turma"
               onChange={(e) => setFiltroTurmaProcessos(e.target.value)}
-              className="min-h-12 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 outline-none focus:border-[#12A437]">
+              className="min-h-11 rounded-xl border border-sky-300 bg-white px-3 py-2.5 text-xs font-extrabold text-sky-950 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30">
               <option value="todas">Todas as turmas</option>
               {turmas.map((t) => (
                 <option key={t.id} value={t.id}>{t.nomeSimples || t.nome}{t.turno ? ` · ${t.turno}` : ''}</option>
@@ -2035,7 +2035,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </select>
             <select value={ordemProcessos} aria-label="Ordenar documentos"
               onChange={(e) => setOrdemProcessos(e.target.value)}
-              className="min-h-12 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 outline-none focus:border-[#12A437]">
+              className="min-h-11 rounded-xl border border-sky-300 bg-white px-3 py-2.5 text-xs font-extrabold text-sky-950 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30">
               <option value="recentes">Mais recentes</option>
               <option value="antigos">Mais antigos</option>
               <option value="nome">Nome do estudante</option>
@@ -2047,17 +2047,15 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           </div>
         </header>
       ) : (
-      <header className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0C326F] via-[#0C326F] to-[#12A437] p-5 text-white shadow-[0_18px_45px_rgba(12,50,111,0.28)] sm:p-8">
-        <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
-        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-32 h-48 w-48 rounded-full bg-[#12A437]/30" />
-        <div className="relative flex flex-wrap items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30 backdrop-blur">
+      <header className="bg-sky-900 text-white p-4 md:p-6 rounded-xl border border-sky-800 shadow-xs overflow-hidden">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/25">
             <FileText className="h-7 w-7" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-200">Pedagógico</p>
+            <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Pedagógico</p>
             <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Documentos</h1>
-            <p className="mt-1 max-w-2xl text-sm font-semibold text-white/85">
+            <p className="mt-1 max-w-2xl text-sm font-semibold text-sky-100">
               {etapa === 'turmas' && 'Selecione a turma para começar a emissão.'}
               {etapa === 'estudantes' && `Selecione o(s) estudante(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
               {etapa === 'emitir' && 'Escolha o(s) documento(s), confira a prévia e emita.'}
@@ -2065,14 +2063,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </p>
           </div>
           {turma && (
-            <div className="rounded-2xl bg-white/12 px-4 py-3 ring-1 ring-white/25 backdrop-blur">
-              <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200">Turma</p>
+            <div className="rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/25">
+              <p className="text-[10px] font-black uppercase tracking-wider text-sky-200">Turma</p>
               <p className="text-lg font-black leading-tight">{turma.nomeSimples || turma.nome}</p>
               <p className="text-xs font-bold text-white/80">{[turma.anoSerie, turma.turno].filter(Boolean).join(' · ')}</p>
             </div>
           )}
         </div>
-        <ol className="relative mt-6 grid grid-cols-3 gap-2" aria-label="Etapas da emissão">
+        <ol className="mt-5 grid grid-cols-3 gap-2" aria-label="Etapas da emissão">
           {([['turmas', '1', 'Turma'], ['estudantes', '2', 'Estudantes'], ['emitir', '3', 'Emitir']] as const).map(([valor, numero, rotulo]) => {
             const ordem = ['turmas', 'estudantes', 'emitir'];
             const atual = etapa === 'historico' ? 'emitir' : etapa;
@@ -2080,7 +2078,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             const feita = ordem.indexOf(atual) > ordem.indexOf(valor);
             return (
               <li key={valor} aria-current={ativa ? 'step' : undefined}
-                className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl px-2 py-2 text-center text-xs font-black ring-1 transition sm:text-sm ${ativa ? 'bg-white text-[#0C326F] ring-white' : feita ? 'bg-[#12A437] text-white ring-[#12A437]' : 'bg-white/10 text-white/75 ring-white/20'}`}>
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 py-2 text-center text-xs font-black ring-1 transition sm:text-sm ${ativa ? 'bg-white text-[#0C326F] ring-white' : feita ? 'bg-[#12A437] text-white ring-[#12A437]' : 'bg-white/10 text-white/75 ring-white/20'}`}>
                 <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] ${ativa ? 'bg-[#12A437] text-white' : 'bg-white/20 text-white'}`}>
                   {feita ? <CheckCircle2 className="h-4 w-4" /> : numero}
                 </span>
@@ -2099,7 +2097,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       )}
 
       {erro && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
           {erro}
         </div>
       )}
@@ -2116,13 +2114,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               ['Pendentes de início', contagemStatus('pendente_inicio'), AlertTriangle, 'text-amber-700 bg-amber-50'],
               ['Aprovados', contagemStatus('aprovado'), BadgeCheck, 'text-emerald-700 bg-emerald-50'],
             ] as const).map(([rotulo, total, Icon, cor]) => (
-              <div key={rotulo} className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(12,50,111,0.06)]">
+              <div key={rotulo} className="bg-white p-4 rounded-xl border border-sky-200 shadow-2xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-xs font-extrabold text-slate-500">{rotulo}</p>
-                    <p className="mt-1 text-3xl font-black tracking-tight text-slate-900">{total}</p>
+                    <p className="mt-1 text-2xl font-black tracking-tight text-sky-900">{total}</p>
                   </div>
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${cor}`}>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${cor}`}>
                     <Icon className="h-5 w-5" />
                   </span>
                 </div>
@@ -2132,15 +2130,15 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
           <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Filtrar por status">
             <button type="button" onClick={() => setFiltroStatus('todos')}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition cursor-pointer ${filtroStatus === 'todos' ? 'bg-[#0C326F] text-white shadow-md' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-[#12A437]'}`}>
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition cursor-pointer ${filtroStatus === 'todos' ? 'bg-[#0C326F] text-white shadow-sm' : 'bg-white text-sky-900 border border-sky-200 hover:bg-sky-50'}`}>
               <SlidersHorizontal className="h-4 w-4" /> Todos
-              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{processos.length}</span>
+              <span className="rounded-lg bg-white/20 px-2 py-0.5 text-xs">{processos.length}</span>
             </button>
             {(Object.keys(STATUS_DOCUMENTO) as StatusDocumento[]).map((status) => (
               <button key={status} type="button" onClick={() => setFiltroStatus(status)}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition cursor-pointer ${filtroStatus === status ? 'bg-[#0C326F] text-white shadow-md' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-[#12A437]'}`}>
+                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition cursor-pointer ${filtroStatus === status ? 'bg-[#0C326F] text-white shadow-sm' : 'bg-white text-sky-900 border border-sky-200 hover:bg-sky-50'}`}>
                 {STATUS_DOCUMENTO[status].rotulo}
-                <span className={`rounded-full px-2 py-0.5 text-xs ${filtroStatus === status ? 'bg-white/20' : 'bg-slate-100'}`}>
+                <span className={`rounded-lg px-2 py-0.5 text-xs ${filtroStatus === status ? 'bg-white/20' : 'bg-sky-50'}`}>
                   {contagemStatus(status)}
                 </span>
               </button>
@@ -2169,10 +2167,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 const encerradoManual = ['cancelado', 'negado'].includes(processo.status);
                 return (
                   <article key={processo.id}
-                    className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(12,50,111,0.06)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(12,50,111,0.12)] sm:p-5">
+                    className="bg-white p-4 sm:p-5 rounded-xl border border-sky-200 shadow-2xs transition hover:border-sky-300">
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_110px_minmax(0,1fr)] md:items-center">
                       <div className="flex min-w-0 items-start gap-3">
-                        <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-black text-white shadow-md ${corAvatar(processo.estudante)}`}>
+                        <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-sm font-black text-white ${corAvatar(processo.estudante)}`}>
                           {iniciaisNome(processo.estudante)}
                         </span>
                         <div className="min-w-0">
@@ -2188,7 +2186,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                           <p className="mt-1 text-xs font-extrabold text-[#0C326F]">{processo.situacao}</p>
                         </div>
                       </div>
-                      <div className="min-w-0 rounded-2xl bg-slate-50 p-3">
+                      <div className="min-w-0 rounded-xl border border-sky-100 bg-sky-50/60 p-3">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Documento</p>
                         <p className="mt-1 break-words text-sm font-black leading-snug text-slate-900">{processo.documento}</p>
                         {processo.origem !== 'secretaria' && (
@@ -2251,7 +2249,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                             Cancelar
                           </button>
                           <button type="button"
-                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white px-5 py-2.5 text-sm font-extrabold text-red-700 shadow-sm transition hover:bg-red-50 active:scale-[0.98] cursor-pointer"
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-extrabold text-red-700 transition hover:bg-red-50 cursor-pointer"
                             onClick={() => setAcaoManual({ processo, status: 'negado', justificativa: '' })}>
                             Negar
                           </button>
@@ -2265,13 +2263,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
             <aside className="space-y-4">
               <section className={cartao} aria-label="Avisos">
-                <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
+                <h2 className="mb-3 flex items-center gap-2 border-b border-sky-200/80 pb-2 text-xs font-black uppercase tracking-wider text-sky-900">
                   <AlertTriangle className="h-4 w-4 text-amber-600" /> Avisos
                 </h2>
                 <div className="space-y-3">{avisosDocumentos}</div>
               </section>
               <section className={cartao} aria-label="Acesso rápido">
-                <h2 className="mb-3 text-sm font-black text-slate-900">Acesso rápido</h2>
+                <h2 className="mb-3 border-b border-sky-200/80 pb-2 text-xs font-black uppercase tracking-wider text-sky-900">Acesso rápido</h2>
                 <div className="space-y-2">
                   <button type="button" className={`${botaoSecundario} w-full justify-start`}
                     onClick={() => { setMostrarNovo(true); setModoInicio('estudante'); }}>
@@ -2389,7 +2387,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                   onChange={(e) => setBuscaAluno(e.target.value)}
                   placeholder="Buscar estudante"
                   aria-label="Buscar estudante"
-                  className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm"
+                  className="min-h-11 w-full rounded-xl border border-sky-300 bg-sky-50/40 py-2.5 pl-11 pr-3 text-base font-semibold text-sky-950 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 sm:text-sm"
                 />
               </label>
             </div>
@@ -2411,9 +2409,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                     .map((parte) => parte.charAt(0)).join('').toLocaleUpperCase('pt-BR');
                   return (
                   <li key={estudante.id}>
-                    <label className={`group relative flex h-full cursor-pointer gap-3 overflow-hidden rounded-3xl border p-4 transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(12,50,111,0.12)] ${selecionado ? 'border-[#12A437] bg-emerald-50/70 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}>
-                      <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${selecionado ? 'bg-[#12A437]' : 'bg-gradient-to-b from-[#0C326F] to-[#12A437] opacity-70'}`} />
-                      <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-sm font-black text-white shadow-md">
+                    <label className={`group relative flex h-full cursor-pointer gap-3 overflow-hidden rounded-xl border p-4 shadow-2xs transition ${selecionado ? 'border-[#12A437] bg-emerald-50/70 ring-1 ring-[#12A437]/40' : 'border-sky-200 bg-white hover:bg-sky-50/50'}`}>
+                      <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${selecionado ? 'bg-[#12A437]' : 'bg-[#0C326F] opacity-70'}`} />
+                      <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0C326F] text-sm font-black text-white">
                         {iniciais || 'E'}
                       </span>
                       <span className="min-w-0 flex-1">
@@ -2514,7 +2512,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                     const atual = etapaGradeAtual === ano.etapaEnsino;
                     return (
                       <div key={ano.etapaEnsino}
-                        className={`flex items-center gap-2 rounded-2xl border px-3 py-2 ${atual ? 'border-[#0C326F] bg-sky-50' : 'border-slate-200 bg-white'}`}>
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${atual ? 'border-[#0C326F] bg-sky-50' : 'border-sky-200 bg-white'}`}>
                         <input type="checkbox" className="h-5 w-5 accent-[#12A437]"
                           checked={marcada}
                           aria-label={`Vincular ${ano.etapaEnsino} à mesma escola`}
@@ -2887,7 +2885,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           })()}
 
           {pendencias.length > 0 && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
               Falta completar antes de emitir: {pendencias.join('; ')}.
             </div>
           )}
@@ -2958,10 +2956,10 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 return (
                   <label
                     key={documento.titulo}
-                    className={`group relative space-y-3 overflow-hidden rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(12,50,111,0.12)] ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437] bg-emerald-50/70 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+                    className={`group relative space-y-3 overflow-hidden rounded-xl border p-4 shadow-2xs transition ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437] bg-emerald-50/70 ring-1 ring-[#12A437]/40' : 'border-sky-200 bg-white hover:bg-sky-50/50'}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className={`flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-md ${marcado ? 'bg-[#12A437]' : 'bg-gradient-to-br from-[#0C326F] to-[#12A437]'}`}>
+                      <div className={`flex h-12 w-12 items-center justify-center rounded-xl text-white ${marcado ? 'bg-[#12A437]' : 'bg-[#0C326F]'}`}>
                         <Icon className="h-6 w-6" />
                       </div>
                       {documento.funcional ? (
@@ -3111,7 +3109,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </section>
           )}
           {pendencias.length > 0 && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">
               Falta completar no cadastro antes de emitir: {pendencias.join('; ')}.
             </div>
           )}
@@ -3156,9 +3154,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"
           role="dialog" aria-modal="true"
           aria-label={acaoManual.status === 'negado' ? 'Negar documento' : 'Cancelar documento'}>
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white p-5 shadow-2xl sm:p-7">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-sky-200 bg-white p-5 shadow-xl sm:p-6">
             <div className="flex items-start gap-3">
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${acaoManual.status === 'negado' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${acaoManual.status === 'negado' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>
                 <XCircle className="h-6 w-6" />
               </span>
               <div className="min-w-0 flex-1">
@@ -3181,7 +3179,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 placeholder={acaoManual.status === 'negado'
                   ? 'Escreva o motivo da negativa'
                   : 'Escreva o motivo, se quiser'}
-                className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-800 outline-none focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+                className="mt-2 w-full rounded-xl border border-sky-300 bg-sky-50/40 px-3 py-3 text-base font-semibold text-sky-950 outline-none focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/30 sm:text-sm" />
             </label>
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" className={botaoSecundario} disabled={salvandoStatus}
@@ -3191,7 +3189,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               <button type="button" disabled={salvandoStatus
                 || (acaoManual.status === 'negado' && acaoManual.justificativa.trim().length < 3)}
                 className={acaoManual.status === 'negado'
-                  ? 'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-red-700 active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50'
+                  ? 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-red-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50'
                   : botaoPrincipal}
                 onClick={() => void confirmarAcaoManual()}>
                 {salvandoStatus ? 'Salvando...' : acaoManual.status === 'negado' ? 'Confirmar negativa' : 'Confirmar cancelamento'}
