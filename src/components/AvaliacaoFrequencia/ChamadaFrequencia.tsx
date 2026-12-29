@@ -329,7 +329,7 @@ export const ChamadaFrequencia: React.FC<ChamadaFrequenciaProps> = ({
               <p className="p-8 text-center text-xs font-semibold text-slate-500">
                 Selecione uma aula na lista ao lado.
               </p>
-            ) : estudantes.length === 0 ? (
+            ) : alunos.length === 0 ? (
               <p className="p-8 text-center text-xs font-semibold text-slate-500">
                 Não há estudantes enturmados nesta turma.
               </p>

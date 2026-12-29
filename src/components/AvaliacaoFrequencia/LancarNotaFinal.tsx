@@ -158,7 +158,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
     };
   }, [turmaDisciplinaId, divisaoAtual?.id, reloadToken]);
 
-  const preenchidas = alunos.filter((a) => (notas[a.id] ?? '').trim() !== '').length;
+  const preenchidas = estudantes.filter((a) => (notas[a.id] ?? '').trim() !== '').length;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -255,7 +255,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
                 {casas} casa(s) decimal(is)
               </p>
               <p className="font-medium text-sky-700">
-                {preenchidas} de {alunos.length} aluno(s) com nota final consolidada nesta disciplina e período.
+                {preenchidas} de {estudantes.length} estudante(s) com nota final consolidada nesta disciplina e período.
               </p>
             </div>
           </div>
@@ -303,7 +303,7 @@ export const LancarNotaFinal: React.FC<LancarNotaFinalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {alunos.map((aluno) => {
+                {estudantes.map((aluno) => {
                   const raw = (notas[aluno.id] ?? '').trim();
                   const preenchida = raw !== '';
                   return (

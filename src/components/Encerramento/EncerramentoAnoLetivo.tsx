@@ -1194,8 +1194,8 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                   const encerrado = !!registro;
                   const primeiroDoGrupo = indiceAluno === 0 || encerradosPorAluno.has(alunosSeparados[indiceAluno - 1].alunoId) !== encerrado;
                   const totalGrupo = alunosSeparados.filter((a) => encerradosPorAluno.has(a.alunoId) === encerrado).length;
-                  const podeMarcar = estudante.apto && !encerrado;
-                  const alteracaoAluno = alteracaoDe(estudante.alunoId);
+                  const podeMarcar = aluno.apto && !encerrado;
+                  const alteracaoAluno = alteracaoDe(aluno.alunoId);
                   return (
                     <React.Fragment key={aluno.alunoId}>
                     {primeiroDoGrupo && (
@@ -1237,7 +1237,7 @@ export const EncerramentoAnoLetivo: React.FC<EncerramentoAnoLetivoProps> = ({
                                   ? badgeResultadoAlterado(registro.resultadoFinalAlterado.rotulo, registro.resultadoFinalAlterado.opcao)
                                   : badgeSituacao(registro.situacaoFinal)}
                               </>
-                            ) : estudante.apto ? (
+                            ) : aluno.apto ? (
                               <>
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
                                   <CheckCircle2 className="w-3 h-3" />

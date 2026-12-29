@@ -61,7 +61,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
       variante: 'vermelho',
       rotuloConfirmar: 'Encerrar ano letivo',
       detalhes: [
-        `${status.resumo.turmas_fechadas} de ${status.resumo.turmas} turma(s) fechada(s) e ${status.resumo.alunos_encerrados} de ${status.resumo.estudantes} estudante(s) encerrado(s).`,
+        `${status.resumo.turmas_fechadas} de ${status.resumo.turmas} turma(s) fechada(s) e ${status.resumo.alunos_encerrados} de ${status.resumo.alunos} estudante(s) encerrado(s).`,
         `${status.resumo.fechamentos_fechados} de ${status.resumo.fechamentos_total} período(ões) fechada(s) e zero pendências na escola.`,
         'Depois de encerrado, este ano fica somente consulta: não cria nem edita turma, programa, estudante, nota, falta, aula e o restante do ano.',
         'Para trabalhar no ano seguinte, crie o novo ano letivo.',
@@ -209,7 +209,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
     },
     {
       titulo: 'Estudantes encerrados',
-      valor: `${resumo.alunos_encerrados} de ${resumo.estudantes}`,
+      valor: `${resumo.alunos_encerrados} de ${resumo.alunos}`,
       detalhe: alunosPendentes === 0
         ? 'Resultado final registrado para cada estudante.'
         : resumo.alunos === 0

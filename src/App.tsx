@@ -31,6 +31,7 @@ import {
 import { resolverEscolaDoVinculo } from './lib/autorizacaoSecretaria';
 import { limparMensagemTecnica } from './lib/mensagemLimpa';
 import { CarregandoPadrao, SkeletonTela } from './components/ui/CarregandoPadrao';
+import { ErrorBoundaryTela } from './components/ui/ErrorBoundaryTela';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
 import { fetchAnosLetivos } from './lib/anoLetivoApi';
 import {
@@ -1126,6 +1127,7 @@ export default function App() {
 
           {/* Animação/remontagem só do conteúdo da tela; caminho e
               barra de cima ficam estáveis ao navegar. */}
+          <ErrorBoundaryTela key={currentView} tela={getPageTitle()}>
           <Suspense fallback={<SkeletonTela tela={getPageTitle()} />}>
           <div key={`${currentView}|${anoLetivoPeriodoId}`} className="sirede-entrada">
           {false ? (
@@ -1278,6 +1280,7 @@ export default function App() {
           )}
           </div>
           </Suspense>
+          </ErrorBoundaryTela>
 
         </main>
       </div>

@@ -229,7 +229,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     setLoading(true);
     try {
       const res = await enturmarAlunosLote({
-        estudantes: selectedStudentsForEnturmar,
+        alunos: selectedStudentsForEnturmar,
         turma: turmaDestino,
         escolaId: activeSchool.id,
         periodoLetivoId: turmaDestino.periodoLetivoId || periodoAnoLetivoSelecionado(activeSchool.id),
@@ -274,7 +274,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     if (!selectedStudentForRemanejar) return;
 
     const res = await remanejarAluno({
-      estudante: selectedStudentForRemanejar,
+      aluno: selectedStudentForRemanejar,
       turmaOrigem: turmaOrigem,
       turmaDestino: turmaDestino,
       escolaId: activeSchool.id,
@@ -311,7 +311,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     if (!selectedStudentForCancelar) return;
 
     const res = await cancelarEnturmacao({
-      estudante: selectedStudentForCancelar,
+      aluno: selectedStudentForCancelar,
       escolaId: activeSchool.id,
       periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
       motivo: motivo,

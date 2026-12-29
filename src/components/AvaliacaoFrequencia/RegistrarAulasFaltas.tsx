@@ -243,8 +243,8 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
   const normalizarFaltas = useCallback(
     (mapa: MapaFaltas) =>
-      Object.fromEntries(alunos.map((a) => [a.id, parseInteiro(mapa[a.id] ?? '') ?? 0])),
-    [alunos]
+      Object.fromEntries(estudantes.map((a) => [a.id, parseInteiro(mapa[a.id] ?? '') ?? 0])),
+    [estudantes]
   );
   const { dirty: faltasAlteradas } = useDirty(
     useMemo(() => normalizarFaltas(faltas), [normalizarFaltas, faltas]),
@@ -253,16 +253,16 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
 
   const totalFaltas = useMemo(
     () =>
-      alunos.reduce((acc, aluno) => {
+      estudantes.reduce((acc, aluno) => {
         const n = parseInteiro(faltas[aluno.id] ?? '');
         return acc + (n ?? 0);
       }, 0),
-    [alunos, faltas]
+    [estudantes, faltas]
   );
 
   const handleFaltaChange = (alunoId: string, raw: string) => {
     if (!podeEditar) return;
-    const aluno = alunos.find((a) => a.id === alunoId);
+    const aluno = estudantes.find((a) => a.id === alunoId);
     if (aluno && alunoMatriculaEncerrada(aluno)) return;
     setFaltas((prev) => ({ ...prev, [alunoId]: raw }));
     setError(null);
@@ -279,7 +279,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
   };
 
   // Presença automática ao marcar aula dada não toca aluno encerrado.
-  const alunosIds = useMemo(() => alunos.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id), [alunos]);
+  const alunosIds = useMemo(() => estudantes.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id), [estudantes]);
 
   const marcarLote = useCallback(
     async (ids: string[], dada: boolean) => {
@@ -338,7 +338,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     }
 
     const faltasEnviar: Record<string, number> = {};
-    for (const aluno of alunos) {
+    for (const aluno of estudantes) {
       if (alunoMatriculaEncerrada(aluno)) continue;
       const raw = (faltas[aluno.id] ?? '').trim();
       if (raw === '') continue;
@@ -360,7 +360,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
     const res = await salvarFaltasSimplificadas({
       turmaDisciplinaId: disciplinaAtual.turmaDisciplinaId,
       divisao: divisaoAtual,
-      alunos: alunos.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id),
+      alunos: estudantes.filter((a) => !alunoMatriculaEncerrada(a)).map((a) => a.id),
       faltasPorAluno: faltasEnviar,
     });
     setIsSaving(false);
@@ -376,7 +376,7 @@ export const RegistrarAulasFaltas: React.FC<RegistrarAulasFaltasProps> = ({
       'success'
     );
     setReloadToken((n) => n + 1);
-  }, [turma, disciplinaAtual, divisaoAtual, aulasDadas, faltas, alunos, onShowToast]);
+  }, [turma, disciplinaAtual, divisaoAtual, aulasDadas, faltas, estudantes, onShowToast]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
