@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Award, BadgeCheck, CalendarCheck2, CheckCircle2, ClipboardList, Eye, Info,
-  FileDown, FileText, History, IdCard, Plus, Search, Stamp, Users,
+  AlertTriangle, ArrowLeft, Award, BadgeCheck, CalendarCheck2, CheckCircle2, ClipboardList, Clock, Eye, Info,
+  FileDown, FileText, History, IdCard, Plus, Search, SlidersHorizontal, Stamp, Users, X, XCircle,
 } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
@@ -13,7 +13,8 @@ import {
   ROTULO_SITUACAO_TRANSFERENCIA, agruparLinhasHistorico, anosDoHistorico, blocosCertificado, blocosDadosGerais, blocosDeclaracao, blocosTransferencia, dataBr,
   consultarEscolaInep, fetchBoletins, fetchDadosGerais, fetchFrequencias, fetchHistoricos, lancarAnoHistorico, iniciarProcessoHistorico, cancelarProcessoHistorico, fetchProcessosHistoricoPendentes,
   TEXTO_FALTA_ANOS_ANTERIORES_MESMA, TEXTO_FALTA_ANOS_ANTERIORES_OUTRAS,
-  fetchDadosEmissao, fetchEscolaDocumento, fetchHistoricoEmissoes,
+  atualizarStatusDocumento, fetchDadosEmissao, fetchEscolaDocumento, fetchProcessosDocumentos,
+  iniciarProcessosDocumentos,
   formatarCargaHorariaHHMM, formatarFrequenciaBoletim, formatarNotaBoletim, gerarDocxBoletins,
   gerarDocxCertificados, gerarDocxDadosGerais, gerarDocxDeclaracoes, gerarDocxFrequencias, gerarDocxHistoricoEscolar, gerarDocxHistoricos, gerarDocxTransferencias,
   gerarPdfBoletins, gerarPdfCertificados, gerarPdfDadosGerais,
@@ -23,7 +24,7 @@ import {
   type CertificadoDados, type DadosGeraisDados, type DeclaracaoDados, type FrequenciaDados, type HistoricoDados,
   type SituacaoTransferencia, type TransferenciaDados,
   type DecisaoReclassificacaoDocumento, type DiretorDocumento,
-  type EmissaoDocumento, type EscolaDocumento, type TurmaDocumento,
+  type EscolaDocumento, type ProcessoDocumento, type StatusDocumento, type TurmaDocumento,
 } from '../../lib/documentosApi';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import {
@@ -94,7 +95,7 @@ const DOCUMENTOS = [
   },
 ];
 
-type Etapa = 'turmas' | 'estudantes' | 'emitir' | 'historico';
+type Etapa = 'documentos' | 'turmas' | 'estudantes' | 'emitir' | 'historico';
 
 interface LinhaGradeHistorico {
   disciplina: string; notas: string[]; faltasPeriodos: string[]; carga: string;
@@ -113,6 +114,23 @@ const botaoPrincipal =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#0C326F] to-[#12A437] px-5 py-2.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(18,164,55,0.25)] transition hover:brightness-110 active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none';
 const botaoSecundario =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-extrabold text-slate-800 shadow-sm transition hover:border-[#12A437] hover:text-[#0C326F] active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
+
+const STATUS_DOCUMENTO: Record<StatusDocumento, {
+  rotulo: string; selo: string; barra: string; progresso: string; detalhe: string;
+}> = {
+  em_andamento: { rotulo: 'Em andamento', selo: 'bg-sky-100 text-sky-900', barra: 'bg-sky-600', progresso: 'w-3/5', detalhe: 'Emissão em andamento' },
+  pendente_inicio: { rotulo: 'Pendente de início', selo: 'bg-amber-100 text-amber-900', barra: 'bg-amber-500', progresso: 'w-1/5', detalhe: 'Aguardando início' },
+  concluido: { rotulo: 'Concluído', selo: 'bg-emerald-100 text-emerald-900', barra: 'bg-[#12A437]', progresso: 'w-full', detalhe: 'Documento emitido' },
+  aprovado: { rotulo: 'Aprovado', selo: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300', barra: 'bg-emerald-500', progresso: 'w-2/5', detalhe: 'Pedido aprovado, aguardando emissão' },
+  negado: { rotulo: 'Negado', selo: 'bg-red-100 text-red-900', barra: 'bg-red-500', progresso: 'w-full', detalhe: 'Pedido negado manualmente' },
+  cancelado: { rotulo: 'Cancelado', selo: 'bg-slate-100 text-slate-600', barra: 'bg-slate-400', progresso: 'w-full', detalhe: 'Cancelado manualmente' },
+};
+const CORES_AVATAR = ['bg-[#0C326F]', 'bg-[#12A437]', 'bg-violet-600', 'bg-sky-600', 'bg-rose-600', 'bg-amber-600'];
+const iniciaisNome = (nome: string) => nome.trim().split(/\s+/).slice(0, 2)
+  .map((parte) => parte.charAt(0)).join('').toLocaleUpperCase('pt-BR') || 'E';
+const corAvatar = (nome: string) => CORES_AVATAR[
+  [...nome].reduce((soma, letra) => soma + letra.charCodeAt(0), 0) % CORES_AVATAR.length
+];
 
 interface ArquivoEmitido {
   titulo: string;
@@ -801,9 +819,9 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
 };
 
 export const DocumentosPedagogico: React.FC<Props> = ({
-  activeSchool, anoLetivoPeriodoId, anoLetivo, onShowToast,
+  activeSchool, anoLetivoPeriodoId, anoLetivo, anoLetivoSituacao, onShowToast,
 }) => {
-  const [etapa, setEtapa] = useState<Etapa>('turmas');
+  const [etapa, setEtapa] = useState<Etapa>('documentos');
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [turmas, setTurmas] = useState<TurmaPedagogico[]>([]);
@@ -816,7 +834,16 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   );
   const [escola, setEscola] = useState<EscolaDocumento | null>(null);
   const [diretor, setDiretor] = useState<DiretorDocumento>({ nome: '', registro: '', gestores: 0 });
-  const [historico, setHistorico] = useState<EmissaoDocumento[]>([]);
+  const [processos, setProcessos] = useState<ProcessoDocumento[]>([]);
+  const [carregandoProcessos, setCarregandoProcessos] = useState(true);
+  const [buscaProcessos, setBuscaProcessos] = useState('');
+  const [filtroStatus, setFiltroStatus] = useState<'todos' | StatusDocumento>('todos');
+  const [filtroTurmaProcessos, setFiltroTurmaProcessos] = useState('todas');
+  const [ordemProcessos, setOrdemProcessos] = useState('recentes');
+  const [acaoManual, setAcaoManual] = useState<{
+    processo: ProcessoDocumento; status: 'cancelado' | 'negado'; justificativa: string;
+  } | null>(null);
+  const [salvandoStatus, setSalvandoStatus] = useState(false);
   const [emitindo, setEmitindo] = useState(false);
   const [codigos, setCodigos] = useState<Record<string, string>>({});
   const [decisoesReclassificacao, setDecisoesReclassificacao] =
@@ -879,10 +906,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   })), [turmas]);
   const filtroTurmas = useFiltroTurmas(turmasFiltraveis);
 
-  const carregarHistorico = useCallback(async () => {
-    const { data } = await fetchHistoricoEmissoes(activeSchool.id);
-    setHistorico(data);
-  }, [activeSchool.id]);
+  const carregarProcessos = useCallback(async () => {
+    setCarregandoProcessos(true);
+    const { data, error } = await fetchProcessosDocumentos(activeSchool.id, anoLetivo);
+    setCarregandoProcessos(false);
+    if (error) setErro(error);
+    else setProcessos(data);
+  }, [activeSchool.id, anoLetivo]);
 
   // Tela 1: seleção de turma, igual Turmas.
   useEffect(() => {
@@ -901,11 +931,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       if (resultadoEscola.error) setErro(resultadoEscola.error);
       else setEscola(resultadoEscola.data);
     })();
-    void carregarHistorico();
+    void carregarProcessos();
     return () => { ativo = false; };
-  }, [activeSchool.id, anoLetivoPeriodoId, carregarHistorico]);
+  }, [activeSchool.id, anoLetivoPeriodoId, carregarProcessos]);
 
-  const escolherTurma = async (escolhida: TurmaPedagogico, estudanteId?: string) => {
+  const escolherTurma = async (escolhida: TurmaPedagogico, estudanteId?: string, destino: Etapa = 'estudantes') => {
     if (!anoLetivo) {
       setErro('Selecione o ano letivo no cabeçalho antes de emitir.');
       return;
@@ -913,7 +943,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setSelecionados(new Set());
     setBuscaAluno('');
     setCodigos({});
-    setEtapa('estudantes');
+    setEtapa(destino);
     setErro('');
     setCarregando(true);
     const { data, error } = await fetchDadosEmissao(activeSchool.id, escolhida.id, anoLetivo);
@@ -1145,7 +1175,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       for (const estudante of alunosSelecionados) {
         if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
         if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
-        const pendencia = pendenciaCertificado(estudante, turma);
+        const pendencia = pendenciaCertificado(estudante, turma, anoLetivoSituacao);
         if (pendencia) lista.push(pendencia);
       }
     }
@@ -1165,7 +1195,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       }
     }
     return lista;
-  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querHistoricoEscolar, querDadosHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos, ignorarPendenciaHistorico]);
+  }, [anoLetivo, turma, diretor, secretario, alunosSelecionados, querDeclaracao, querBoletim, querHistorico, querHistoricoEscolar, querDadosHistorico, querTransferencia, querDadosGerais, querCertificado, querFrequencia, camposTransf, escola, erroBoletins, erroHistoricos, erroDadosGerais, erroFrequencias, carregandoHistoricos, historicos, ignorarPendenciaHistorico, anoLetivoSituacao]);
 
   // Boletim carrega notas/frequência oficiais ao entrar na tela 3.
   useEffect(() => {
@@ -1631,7 +1661,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     ];
     setEmitindo(true);
     try {
-      const { codigos: gerados, error } = await registrarEmissoes(activeSchool.id, anoLetivo, itens);
+      const { codigos: gerados, error } = await registrarEmissoes(activeSchool.id, anoLetivo, itens, turma?.id);
       if (error || gerados.length !== itens.length) {
         const motivo = error || 'resposta incompleta do servidor.';
         if (janela) {
@@ -1661,7 +1691,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           : 'Documento emitido, mas o navegador bloqueou a nova aba. Clique em Abrir visualizador.',
         abriu ? 'success' : 'error',
       );
-      void carregarHistorico();
+      void carregarProcessos();
     } finally {
       setEmitindo(false);
     }
@@ -1732,8 +1762,65 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     });
   };
 
+  const criarProcessosSelecionados = async (
+    documentos: string[] = [...documentosSelecionados],
+  ) => {
+    if (!anoLetivo || !turma || alunosSelecionados.length === 0 || documentos.length === 0) return true;
+    const itens = alunosSelecionados.flatMap((estudante) => documentos.map((documento) => ({
+      alunoId: estudante.id, turmaId: turma.id, documento,
+    })));
+    const { error } = await iniciarProcessosDocumentos(activeSchool.id, anoLetivo, itens);
+    if (error) {
+      onShowToast?.(error, 'erro');
+      return false;
+    }
+    void carregarProcessos();
+    return true;
+  };
+
+  const irParaEmitir = async () => {
+    if (await criarProcessosSelecionados()) setEtapa('emitir');
+  };
+
+  const continuarProcesso = async (processo: ProcessoDocumento) => {
+    const escolhida = turmas.find((t) => t.id === processo.turmaId);
+    if (!escolhida) {
+      onShowToast?.('Turma do documento não encontrada neste ano letivo.', 'erro');
+      return;
+    }
+    setDocumentosSelecionados(new Set([processo.documento]));
+    setMostrarNovo(false);
+    await escolherTurma(escolhida, processo.alunoId, 'emitir');
+  };
+
+  const confirmarAcaoManual = async () => {
+    if (!acaoManual) return;
+    if (acaoManual.status === 'negado' && acaoManual.justificativa.trim().length < 3) {
+      onShowToast?.('Informe a justificativa para negar o documento.', 'erro');
+      return;
+    }
+    setSalvandoStatus(true);
+    const { error } = await atualizarStatusDocumento(
+      activeSchool.id, acaoManual.processo.id, acaoManual.status,
+      acaoManual.justificativa.trim(),
+    );
+    setSalvandoStatus(false);
+    if (error) { onShowToast?.(error, 'erro'); return; }
+    setAcaoManual(null);
+    onShowToast?.(acaoManual.status === 'negado' ? 'Documento negado.' : 'Documento cancelado.', 'success');
+    void carregarProcessos();
+  };
+
+  const aprovarProcesso = async (processo: ProcessoDocumento) => {
+    const { error } = await atualizarStatusDocumento(activeSchool.id, processo.id, 'aprovado');
+    if (error) { onShowToast?.(error, 'erro'); return; }
+    onShowToast?.('Pedido aprovado. Agora é só continuar a emissão.', 'success');
+    void carregarProcessos();
+  };
+
   const alternarDocumento = (titulo: string) => {
     setCodigos({});
+    if (!documentosSelecionados.has(titulo)) void criarProcessosSelecionados([titulo]);
     setDocumentosSelecionados((atual) => {
       // Histórico Escolar é processo complexo: um documento só na
       // emissão, nunca junto de outro. Marcar outro documento
@@ -1763,6 +1850,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setIniciandoHistorico(false);
     if (error) { onShowToast?.(error, 'erro'); return; }
     setProcessosPendentes((atual) => new Set(atual).add(alunosSelecionados[0].id));
+    void carregarProcessos();
     setEtapa('historico');
   };
   const cancelarHistorico = async () => {
@@ -1773,11 +1861,192 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setProcessosPendentes((atual) => {
       const proximo = new Set(atual); proximo.delete(alunosSelecionados[0].id); return proximo;
     });
+    void carregarProcessos();
     setEtapa('emitir');
   };
 
+  const contagemStatus = (status: StatusDocumento) =>
+    processos.filter((processo) => processo.status === status).length;
+  const processosVisiveis = processos
+    .filter((processo) => filtroStatus === 'todos' || processo.status === filtroStatus)
+    .filter((processo) => filtroTurmaProcessos === 'todas' || processo.turmaId === filtroTurmaProcessos)
+    .filter((processo) => {
+      const termo = buscaProcessos.trim().toLocaleUpperCase('pt-BR');
+      if (!termo) return true;
+      return [processo.estudante, processo.matricula, processo.turma, processo.turmaNome,
+        processo.documento, STATUS_DOCUMENTO[processo.status].rotulo, processo.situacao]
+        .join(' ').toLocaleUpperCase('pt-BR').includes(termo);
+    })
+    .sort((a, b) => ordemProcessos === 'nome'
+      ? a.estudante.localeCompare(b.estudante, 'pt-BR')
+      : ordemProcessos === 'antigos'
+        ? a.atualizadoEm.localeCompare(b.atualizadoEm)
+        : b.atualizadoEm.localeCompare(a.atualizadoEm));
+
+  const avisosDocumentos = (
+    <>
+      <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <p>Para impressão da <strong>Declaração de Transferência</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong>.</p>
+      </div>
+      <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <p>Para impressão da <strong>Declaração de Conclusão</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong> e <strong>APROVADA</strong>, após a conclusão do ano letivo.</p>
+      </div>
+      <div className="flex gap-3 rounded-3xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold leading-relaxed text-sky-950 shadow-sm">
+        <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#0C326F]" />
+        <p>Para assinatura de documentos considera-se apenas a <strong>Declaração de Escolaridade</strong>, a <strong>Declaração de Conclusão</strong>, a <strong>Declaração de Transferência</strong> e a <strong>Ficha Individual do estudante</strong>.</p>
+      </div>
+    </>
+  );
+
+  const novoPainel = (
+      <section className={cartao}>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-black text-slate-900">Nova emissão</h2>
+            <p className="text-sm font-semibold text-slate-500">Pesquise o estudante direto ou vá pela turma.</p>
+          </div>
+          <button type="button" className={botaoPrincipal}
+            aria-expanded={mostrarNovo}
+            onClick={() => setMostrarNovo((atual) => !atual)}>
+            <Plus className="h-5 w-5" /> Novo
+          </button>
+        </div>
+        {mostrarNovo && (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button type="button"
+              className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'estudante' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+              onClick={() => setModoInicio('estudante')}>
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
+                <Search className="h-5 w-5" />
+              </span>
+              <span className="mt-3 block text-[15px] font-black text-slate-900">Pesquisar estudante</span>
+              <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Busque pelo nome ou matrícula em todas as turmas da escola conectada.</span>
+            </button>
+            <button type="button"
+              className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'turma' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+              onClick={() => { setModoInicio('turma'); setEtapa('turmas'); }}>
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
+                <Users className="h-5 w-5" />
+              </span>
+              <span className="mt-3 block text-[15px] font-black text-slate-900">Ir por turma</span>
+              <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Escolha a turma e depois o(s) estudante(s), como antes.</span>
+            </button>
+          </div>
+        )}
+        {mostrarNovo && modoInicio === 'estudante' && (
+          <div className="mt-4 space-y-3">
+            <form className="flex flex-col gap-2 sm:flex-row"
+              onSubmit={(e) => { e.preventDefault(); void pesquisarEstudanteGlobal(); }}>
+              <label className="relative flex-1">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
+                <input type="search" value={buscaGlobal}
+                  onChange={(e) => setBuscaGlobal(e.target.value)}
+                  placeholder="Nome ou matrícula do estudante"
+                  aria-label="Pesquisar estudante pelo nome ou matrícula"
+                  className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+              </label>
+              <button type="submit" className={botaoPrincipal} disabled={buscandoGlobal}>
+                <Search className="h-4 w-4" /> {buscandoGlobal ? 'Pesquisando...' : 'Pesquisar'}
+              </button>
+            </form>
+            {buscandoGlobal ? (
+              <CarregandoPadrao tela="Estudantes" className="my-4" />
+            ) : buscaGlobalFeita && resultadosGlobal.length === 0 ? (
+              <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-600">
+                Nenhum estudante encontrado nas turmas deste ano letivo.
+              </p>
+            ) : resultadosGlobal.length > 0 && (
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {resultadosGlobal.map(({ estudante, turma: turmaResultado }) => (
+                  <li key={`${turmaResultado.id}-${estudante.id}`}>
+                    <button type="button"
+                      className="relative h-full w-full overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#12A437] hover:shadow-lg cursor-pointer"
+                      onClick={() => void escolherTurma(turmaResultado, estudante.id)}>
+                      <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-[#0C326F] to-[#12A437]" />
+                      <span className="block break-words text-[15px] font-black leading-snug text-slate-900">{estudante.nome}</span>
+                      <span className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <span>
+                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Matrícula</span>
+                          <span className="block break-words font-extrabold text-slate-800">{estudante.idMatricula || 'Não informada'}</span>
+                        </span>
+                        <span>
+                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Turma</span>
+                          <span className="block break-words font-extrabold text-slate-800">
+                            {turmaResultado.nomeSimples || turmaResultado.nome}
+                            {turmaResultado.turno ? ` · ${turmaResultado.turno}` : ''}
+                          </span>
+                        </span>
+                        <span>
+                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Situação</span>
+                          <span className="block break-words font-extrabold text-slate-800">
+                            {estudante.situacaoEncerramento || estudante.situacaoMatricula || 'Sem matrícula neste ano'}
+                          </span>
+                        </span>
+                        <span>
+                          <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Documento</span>
+                          <span className="block font-extrabold text-[#12A437]">Toque para selecionar</span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+  );
+
+
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 pb-16">
+      {etapa === 'documentos' ? (
+        <header className="rounded-[2rem] border border-slate-200/80 bg-white p-5 shadow-[0_10px_35px_rgba(12,50,111,0.08)] sm:p-7">
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-black uppercase tracking-[0.22em] text-[#12A437]">Pedagógico</p>
+              <h1 className="text-3xl font-black tracking-tight text-[#0C326F]">Documentos</h1>
+              <p className="mt-1 text-sm font-semibold text-slate-500">
+                Acompanhe, crie e gerencie os documentos dos estudantes.
+              </p>
+            </div>
+            <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-black text-emerald-800 ring-1 ring-emerald-200">
+              {processos.length} documento(s){anoLetivo ? ` · ${anoLetivo}` : ''}
+            </span>
+          </div>
+          <div className="mt-5 flex flex-col gap-2 lg:flex-row">
+            <label className="relative flex-1">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
+              <input type="search" value={buscaProcessos}
+                onChange={(e) => setBuscaProcessos(e.target.value)}
+                placeholder="Pesquisar estudante ou ir por turma..."
+                aria-label="Pesquisar estudante, matrícula, turma ou documento"
+                className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+            </label>
+            <select value={filtroTurmaProcessos} aria-label="Filtrar por turma"
+              onChange={(e) => setFiltroTurmaProcessos(e.target.value)}
+              className="min-h-12 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 outline-none focus:border-[#12A437]">
+              <option value="todas">Todas as turmas</option>
+              {turmas.map((t) => (
+                <option key={t.id} value={t.id}>{t.nomeSimples || t.nome}{t.turno ? ` · ${t.turno}` : ''}</option>
+              ))}
+            </select>
+            <select value={ordemProcessos} aria-label="Ordenar documentos"
+              onChange={(e) => setOrdemProcessos(e.target.value)}
+              className="min-h-12 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-extrabold text-slate-800 outline-none focus:border-[#12A437]">
+              <option value="recentes">Mais recentes</option>
+              <option value="antigos">Mais antigos</option>
+              <option value="nome">Nome do estudante</option>
+            </select>
+            <button type="button" className={botaoPrincipal} aria-expanded={mostrarNovo}
+              onClick={() => setMostrarNovo((atual) => !atual)}>
+              <Plus className="h-5 w-5" /> Novo documento
+            </button>
+          </div>
+        </header>
+      ) : (
       <header className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0C326F] via-[#0C326F] to-[#12A437] p-5 text-white shadow-[0_18px_45px_rgba(12,50,111,0.28)] sm:p-8">
         <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
         <div aria-hidden className="pointer-events-none absolute -bottom-24 right-32 h-48 w-48 rounded-full bg-[#12A437]/30" />
@@ -1821,21 +2090,13 @@ export const DocumentosPedagogico: React.FC<Props> = ({
           })}
         </ol>
       </header>
+      )}
 
-      <section aria-label="Avisos de emissão" className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-          <p>Para impressão da <strong>Declaração de Transferência</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong>.</p>
-        </div>
-        <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-          <p>Para impressão da <strong>Declaração de Conclusão</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong> e <strong>APROVADA</strong>.</p>
-        </div>
-        <div className="flex gap-3 rounded-3xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold leading-relaxed text-sky-950 shadow-sm">
-          <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#0C326F]" />
-          <p>Para assinatura de documentos considera-se apenas a <strong>Declaração de Escolaridade</strong>, a <strong>Declaração de Conclusão</strong>, a <strong>Declaração de Transferência</strong> e a <strong>Ficha Individual do estudante</strong>.</p>
-        </div>
-      </section>
+      {etapa !== 'documentos' && (
+        <section aria-label="Avisos de emissão" className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          {avisosDocumentos}
+        </section>
+      )}
 
       {erro && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
@@ -1843,105 +2104,208 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         </div>
       )}
 
-      {etapa === 'turmas' && (
+      {etapa === 'documentos' && (
         <>
-          <section className={cartao}>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <h2 className="text-base font-black text-slate-900">Nova emissão</h2>
-                <p className="text-sm font-semibold text-slate-500">Pesquise o estudante direto ou vá pela turma.</p>
+          {mostrarNovo && novoPainel}
+
+          <section aria-label="Resumo dos documentos" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            {([
+              ['Total de documentos', processos.length, FileText, 'text-[#0C326F] bg-sky-50'],
+              ['Em andamento', contagemStatus('em_andamento'), Clock, 'text-sky-700 bg-sky-50'],
+              ['Concluídos', contagemStatus('concluido'), CheckCircle2, 'text-[#12A437] bg-emerald-50'],
+              ['Pendentes de início', contagemStatus('pendente_inicio'), AlertTriangle, 'text-amber-700 bg-amber-50'],
+              ['Aprovados', contagemStatus('aprovado'), BadgeCheck, 'text-emerald-700 bg-emerald-50'],
+            ] as const).map(([rotulo, total, Icon, cor]) => (
+              <div key={rotulo} className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(12,50,111,0.06)]">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-500">{rotulo}</p>
+                    <p className="mt-1 text-3xl font-black tracking-tight text-slate-900">{total}</p>
+                  </div>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${cor}`}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                </div>
               </div>
-              <button type="button" className={botaoPrincipal}
-                aria-expanded={mostrarNovo}
-                onClick={() => setMostrarNovo((atual) => !atual)}>
-                <Plus className="h-5 w-5" /> Novo
+            ))}
+          </section>
+
+          <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Filtrar por status">
+            <button type="button" onClick={() => setFiltroStatus('todos')}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition cursor-pointer ${filtroStatus === 'todos' ? 'bg-[#0C326F] text-white shadow-md' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-[#12A437]'}`}>
+              <SlidersHorizontal className="h-4 w-4" /> Todos
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs">{processos.length}</span>
+            </button>
+            {(Object.keys(STATUS_DOCUMENTO) as StatusDocumento[]).map((status) => (
+              <button key={status} type="button" onClick={() => setFiltroStatus(status)}
+                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition cursor-pointer ${filtroStatus === status ? 'bg-[#0C326F] text-white shadow-md' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-[#12A437]'}`}>
+                {STATUS_DOCUMENTO[status].rotulo}
+                <span className={`rounded-full px-2 py-0.5 text-xs ${filtroStatus === status ? 'bg-white/20' : 'bg-slate-100'}`}>
+                  {contagemStatus(status)}
+                </span>
               </button>
-            </div>
-            {mostrarNovo && (
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button type="button"
-                  className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'estudante' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
-                  onClick={() => setModoInicio('estudante')}>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
-                    <Search className="h-5 w-5" />
-                  </span>
-                  <span className="mt-3 block text-[15px] font-black text-slate-900">Pesquisar estudante</span>
-                  <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Busque pelo nome ou matrícula em todas as turmas da escola conectada.</span>
-                </button>
-                <button type="button"
-                  className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'turma' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
-                  onClick={() => setModoInicio('turma')}>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
-                    <Users className="h-5 w-5" />
-                  </span>
-                  <span className="mt-3 block text-[15px] font-black text-slate-900">Ir por turma</span>
-                  <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Escolha a turma e depois o(s) estudante(s), como antes.</span>
-                </button>
-              </div>
-            )}
-            {mostrarNovo && modoInicio === 'estudante' && (
-              <div className="mt-4 space-y-3">
-                <form className="flex flex-col gap-2 sm:flex-row"
-                  onSubmit={(e) => { e.preventDefault(); void pesquisarEstudanteGlobal(); }}>
-                  <label className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
-                    <input type="search" value={buscaGlobal}
-                      onChange={(e) => setBuscaGlobal(e.target.value)}
-                      placeholder="Nome ou matrícula do estudante"
-                      aria-label="Pesquisar estudante pelo nome ou matrícula"
-                      className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
-                  </label>
-                  <button type="submit" className={botaoPrincipal} disabled={buscandoGlobal}>
-                    <Search className="h-4 w-4" /> {buscandoGlobal ? 'Pesquisando...' : 'Pesquisar'}
-                  </button>
-                </form>
-                {buscandoGlobal ? (
-                  <CarregandoPadrao tela="Estudantes" className="my-4" />
-                ) : buscaGlobalFeita && resultadosGlobal.length === 0 ? (
-                  <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-600">
-                    Nenhum estudante encontrado nas turmas deste ano letivo.
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <section aria-label="Lista de documentos" className="space-y-3">
+              {carregandoProcessos ? (
+                <div className={cartao}><CarregandoPadrao tela="Documentos" className="my-6" /></div>
+              ) : processosVisiveis.length === 0 ? (
+                <div className={`${cartao} text-center`}>
+                  <FileText className="mx-auto h-10 w-10 text-[#0C326F]" />
+                  <p className="mt-3 text-base font-black text-slate-900">Nenhum documento aqui ainda.</p>
+                  <p className="mx-auto mt-1 max-w-md text-sm font-semibold text-slate-500">
+                    Toque em Novo documento, pesquise o estudante ou vá por turma para começar.
                   </p>
-                ) : resultadosGlobal.length > 0 && (
-                  <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {resultadosGlobal.map(({ estudante, turma: turmaResultado }) => (
-                      <li key={`${turmaResultado.id}-${estudante.id}`}>
-                        <button type="button"
-                          className="relative h-full w-full overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#12A437] hover:shadow-lg cursor-pointer"
-                          onClick={() => void escolherTurma(turmaResultado, estudante.id)}>
-                          <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-[#0C326F] to-[#12A437]" />
-                          <span className="block break-words text-[15px] font-black leading-snug text-slate-900">{estudante.nome}</span>
-                          <span className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                            <span>
-                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Matrícula</span>
-                              <span className="block break-words font-extrabold text-slate-800">{estudante.idMatricula || 'Não informada'}</span>
-                            </span>
-                            <span>
-                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Turma</span>
-                              <span className="block break-words font-extrabold text-slate-800">
-                                {turmaResultado.nomeSimples || turmaResultado.nome}
-                                {turmaResultado.turno ? ` · ${turmaResultado.turno}` : ''}
-                              </span>
-                            </span>
-                            <span>
-                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Situação</span>
-                              <span className="block break-words font-extrabold text-slate-800">
-                                {estudante.situacaoEncerramento || estudante.situacaoMatricula || 'Sem matrícula neste ano'}
-                              </span>
-                            </span>
-                            <span>
-                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Documento</span>
-                              <span className="block font-extrabold text-[#12A437]">Toque para selecionar</span>
-                            </span>
-                          </span>
+                  <button type="button" className={`${botaoPrincipal} mt-4`}
+                    onClick={() => setMostrarNovo(true)}>
+                    <Plus className="h-5 w-5" /> Novo documento
+                  </button>
+                </div>
+              ) : processosVisiveis.map((processo) => {
+                const status = STATUS_DOCUMENTO[processo.status];
+                const ativo = ['pendente_inicio', 'em_andamento', 'aprovado'].includes(processo.status);
+                const encerradoManual = ['cancelado', 'negado'].includes(processo.status);
+                return (
+                  <article key={processo.id}
+                    className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(12,50,111,0.06)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(12,50,111,0.12)] sm:p-5">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_110px_minmax(0,1fr)] md:items-center">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-black text-white shadow-md ${corAvatar(processo.estudante)}`}>
+                          {iniciaisNome(processo.estudante)}
+                        </span>
+                        <div className="min-w-0">
+                          <h2 className="break-words text-[15px] font-black leading-snug text-slate-900">{processo.estudante}</h2>
+                          <p className="mt-1 text-xs font-bold text-slate-500">
+                            Matrícula {processo.matricula || 'não informada'}
+                          </p>
+                          <p className="text-xs font-bold text-slate-500">
+                            Turma {processo.turma || 'não informada'}
+                            {processo.anoSerie ? ` · ${processo.anoSerie}` : ''}
+                            {processo.turno ? ` · ${processo.turno}` : ''}
+                          </p>
+                          <p className="mt-1 text-xs font-extrabold text-[#0C326F]">{processo.situacao}</p>
+                        </div>
+                      </div>
+                      <div className="min-w-0 rounded-2xl bg-slate-50 p-3">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Documento</p>
+                        <p className="mt-1 break-words text-sm font-black leading-snug text-slate-900">{processo.documento}</p>
+                        {processo.origem !== 'secretaria' && (
+                          <p className="mt-1 text-xs font-bold text-slate-500">
+                            Pedido via {processo.origem === 'sialuno' ? 'SIALUNO' : 'outra origem'}
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Início</p>
+                        <p className="mt-1 text-sm font-extrabold text-slate-800">{dataBr(processo.criadoEm) || '—'}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-black ${status.selo}`}>
+                          {processo.status === 'concluido' || processo.status === 'aprovado'
+                            ? <CheckCircle2 className="h-3.5 w-3.5" />
+                            : processo.status === 'negado' || processo.status === 'cancelado'
+                              ? <XCircle className="h-3.5 w-3.5" />
+                              : <Clock className="h-3.5 w-3.5" />}
+                          {status.rotulo}
+                        </span>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div className={`h-full rounded-full ${status.barra} ${status.progresso}`} />
+                        </div>
+                        <p className="mt-1.5 text-xs font-bold text-slate-500">
+                          {processo.status === 'concluido' && processo.concluidoEm
+                            ? `Concluído em ${dataHoraBr(processo.concluidoEm)}`
+                            : status.detalhe}
+                        </p>
+                        {encerradoManual && processo.justificativa && (
+                          <p className="mt-1 break-words text-xs font-bold text-red-700">
+                            Motivo: {processo.justificativa}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                      {ativo && (
+                        <button type="button" className={botaoPrincipal}
+                          onClick={() => void continuarProcesso(processo)}>
+                          <Eye className="h-4 w-4" /> Continuar
                         </button>
+                      )}
+                      {processo.status === 'concluido' && (
+                        <button type="button" className={botaoSecundario}
+                          onClick={() => void continuarProcesso(processo)}>
+                          <Plus className="h-4 w-4" /> Nova emissão
+                        </button>
+                      )}
+                      {processo.status === 'pendente_inicio' && processo.origem !== 'secretaria' && (
+                        <button type="button" className={botaoSecundario}
+                          onClick={() => void aprovarProcesso(processo)}>
+                          <BadgeCheck className="h-4 w-4" /> Aprovar pedido
+                        </button>
+                      )}
+                      {ativo && (
+                        <>
+                          <button type="button" className={botaoSecundario}
+                            onClick={() => setAcaoManual({ processo, status: 'cancelado', justificativa: '' })}>
+                            Cancelar
+                          </button>
+                          <button type="button"
+                            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white px-5 py-2.5 text-sm font-extrabold text-red-700 shadow-sm transition hover:bg-red-50 active:scale-[0.98] cursor-pointer"
+                            onClick={() => setAcaoManual({ processo, status: 'negado', justificativa: '' })}>
+                            Negar
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+
+            <aside className="space-y-4">
+              <section className={cartao} aria-label="Avisos">
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
+                  <AlertTriangle className="h-4 w-4 text-amber-600" /> Avisos
+                </h2>
+                <div className="space-y-3">{avisosDocumentos}</div>
+              </section>
+              <section className={cartao} aria-label="Acesso rápido">
+                <h2 className="mb-3 text-sm font-black text-slate-900">Acesso rápido</h2>
+                <div className="space-y-2">
+                  <button type="button" className={`${botaoSecundario} w-full justify-start`}
+                    onClick={() => { setMostrarNovo(true); setModoInicio('estudante'); }}>
+                    <Search className="h-4 w-4" /> Pesquisar estudante
+                  </button>
+                  <button type="button" className={`${botaoSecundario} w-full justify-start`}
+                    onClick={() => { setMostrarNovo(true); setModoInicio('turma'); setEtapa('turmas'); }}>
+                    <Users className="h-4 w-4" /> Ir por turma
+                  </button>
+                </div>
+                <div className="mt-4 border-t border-slate-100 pt-3">
+                  <p className="text-xs font-black uppercase tracking-wider text-slate-400">Status</p>
+                  <ul className="mt-2 grid grid-cols-2 gap-2 text-xs font-bold text-slate-600">
+                    {(Object.keys(STATUS_DOCUMENTO) as StatusDocumento[]).map((status) => (
+                      <li key={status} className="flex items-center gap-2">
+                        <span className={`h-2.5 w-2.5 rounded-full ${STATUS_DOCUMENTO[status].barra}`} />
+                        {STATUS_DOCUMENTO[status].rotulo}
                       </li>
                     ))}
                   </ul>
-                )}
-              </div>
-            )}
-          </section>
+                  <p className="mt-3 text-xs font-semibold leading-relaxed text-slate-500">
+                    Pendente, em andamento, aprovado e concluído mudam automaticamente.
+                    Cancelado e negado são manuais; negar exige justificativa.
+                  </p>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </>
+      )}
 
+      {etapa === 'turmas' && (
+        <>
+          {novoPainel}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-black text-slate-800">Turmas do ano letivo</span>
             <div className="ml-auto flex items-center gap-2">
@@ -1973,26 +2337,6 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </div>
           )}
 
-          <section className={cartao}>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-black text-slate-900">
-              <History className="h-4 w-4 text-[#0C326F]" />
-              Histórico de emissões
-            </h2>
-            {historico.length === 0 ? (
-              <p className="text-sm font-semibold text-slate-500">
-                Nenhuma emissão registrada ainda.
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {historico.map((emissao, indice) => (
-                  <li key={`${emissao.emitidoEm}-${indice}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <span className="text-sm font-bold text-slate-800">{emissao.documento}</span>
-                    <span className="text-sm font-semibold text-slate-500">{dataHoraBr(emissao.emitidoEm)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </>
       )}
 
@@ -2011,7 +2355,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               type="button"
               className={`${botaoPrincipal} ml-auto`}
               disabled={selecionados.size === 0}
-              onClick={() => setEtapa('emitir')}
+              onClick={() => void irParaEmitir()}
             >
               <Stamp className="h-4 w-4" />
               Emitir ({selecionados.size})
@@ -2807,6 +3151,54 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </div>
           )}
         </>
+      )}
+      {acaoManual && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"
+          role="dialog" aria-modal="true"
+          aria-label={acaoManual.status === 'negado' ? 'Negar documento' : 'Cancelar documento'}>
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[2rem] bg-white p-5 shadow-2xl sm:p-7">
+            <div className="flex items-start gap-3">
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${acaoManual.status === 'negado' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>
+                <XCircle className="h-6 w-6" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-black text-slate-900">
+                  {acaoManual.status === 'negado' ? 'Negar documento' : 'Cancelar documento'}
+                </h2>
+                <p className="mt-1 text-sm font-semibold text-slate-500">
+                  {acaoManual.processo.documento} · {acaoManual.processo.estudante}
+                </p>
+              </div>
+              <button type="button" aria-label="Fechar" className="rounded-full p-2 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                onClick={() => setAcaoManual(null)}>
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <label className="mt-5 block text-sm font-extrabold text-slate-800">
+              Justificativa{acaoManual.status === 'negado' ? ' (obrigatória)' : ' (opcional)'}
+              <textarea value={acaoManual.justificativa} rows={4} autoFocus
+                onChange={(e) => setAcaoManual({ ...acaoManual, justificativa: e.target.value })}
+                placeholder={acaoManual.status === 'negado'
+                  ? 'Escreva o motivo da negativa'
+                  : 'Escreva o motivo, se quiser'}
+                className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-800 outline-none focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+            </label>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" className={botaoSecundario} disabled={salvandoStatus}
+                onClick={() => setAcaoManual(null)}>
+                Voltar
+              </button>
+              <button type="button" disabled={salvandoStatus
+                || (acaoManual.status === 'negado' && acaoManual.justificativa.trim().length < 3)}
+                className={acaoManual.status === 'negado'
+                  ? 'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-red-700 active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50'
+                  : botaoPrincipal}
+                onClick={() => void confirmarAcaoManual()}>
+                {salvandoStatus ? 'Salvando...' : acaoManual.status === 'negado' ? 'Confirmar negativa' : 'Confirmar cancelamento'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

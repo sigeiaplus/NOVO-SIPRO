@@ -41,6 +41,12 @@ const SITUACOES_TRANSFERENCIA = [
 const SITUACOES = ["Cursando", "Aprovado/Transferido", "Concluinte"];
 // Situação que sai na validação pública do boletim: situação letiva
 // e final do aluno no ano, sem dado de nota ou frequência.
+const DOCUMENTOS_PROCESSO = [
+  DOCUMENTO_UNIFICADO, DOCUMENTO_BOLETIM, DOCUMENTO_HISTORICO,
+  DOCUMENTO_HISTORICO_ESCOLAR, DOCUMENTO_TRANSFERENCIA, DOCUMENTO_DADOS_GERAIS,
+  DOCUMENTO_CERTIFICADO, DOCUMENTO_FREQUENCIA,
+];
+const STATUS_PROCESSO_ATIVO = ["pendente_inicio", "em_andamento", "aprovado"];
 const SITUACOES_BOLETIM = [
   "Ativa · Cursando", "Encerrada · Aprovado", "Encerrada · Reprovado",
   "Encerrada · Concluída", "Encerrada · Transferida", "Encerrada",
@@ -86,6 +92,52 @@ function idMatriculaDocumento(matricula: unknown, codigoSimade: unknown): string
     } catch { candidato = ""; }
   }
   return limpo(candidato) || limpo(codigoSimade);
+}
+
+async function processoAtivo(admin: any, escolaId: string, alunoId: string,
+  anoLetivo: number, documento: string) {
+  const { data } = await admin.from("documentos_processos")
+    .select("*").eq("escola_id", escolaId).eq("aluno_id", alunoId)
+    .eq("ano_letivo", anoLetivo).eq("documento", documento)
+    .in("status", STATUS_PROCESSO_ATIVO)
+    .order("atualizado_em", { ascending: false }).limit(1).maybeSingle();
+  return data ?? null;
+}
+
+async function garantirProcesso(admin: any, escolaId: string, alunoId: string,
+  turmaId: string | null, anoLetivo: number, documento: string,
+  statusInicial: string, authUid: string) {
+  const existente = await processoAtivo(admin, escolaId, alunoId, anoLetivo, documento);
+  if (existente) {
+    // Aprovado (pedido futuro) e pendente viram em andamento ao iniciar;
+    // pendente de início só avança quando a emissão realmente começa.
+    if (statusInicial === "em_andamento" && existente.status !== "em_andamento") {
+      const { data, error } = await admin.from("documentos_processos")
+        .update({ status: "em_andamento", turma_id: turmaId ?? existente.turma_id,
+          atualizado_por_auth_uid: authUid })
+        .eq("id", existente.id).select("*").maybeSingle();
+      if (error) throw new Error("processo");
+      return data;
+    }
+    if (turmaId && existente.turma_id !== turmaId) {
+      await admin.from("documentos_processos").update({ turma_id: turmaId })
+        .eq("id", existente.id);
+    }
+    return existente;
+  }
+  const { data, error } = await admin.from("documentos_processos").insert({
+    escola_id: escolaId, aluno_id: alunoId, turma_id: turmaId,
+    ano_letivo: anoLetivo, documento, status: statusInicial,
+    origem: "secretaria", criado_por_auth_uid: authUid,
+    atualizado_por_auth_uid: authUid,
+  }).select("*").maybeSingle();
+  if (error) {
+    // Corrida com outro clique: o índice de ativo devolve o existente.
+    const retomado = await processoAtivo(admin, escolaId, alunoId, anoLetivo, documento);
+    if (retomado) return retomado;
+    throw new Error("processo");
+  }
+  return data;
 }
 
 Deno.serve(async (req) => {
@@ -186,17 +238,195 @@ Deno.serve(async (req) => {
         .eq("escola_id", escolaId).eq("aluno_id", alunoId)
         .eq("ano_letivo", anoLetivo).eq("situacao", "Pendente");
       if (error) return json({ erro: "Erro ao cancelar o processo do histórico." }, 500);
+      await admin.from("documentos_processos")
+        .update({ status: "cancelado", atualizado_por_auth_uid: user.id })
+        .eq("escola_id", escolaId).eq("aluno_id", alunoId)
+        .eq("ano_letivo", anoLetivo).eq("documento", DOCUMENTO_HISTORICO_ESCOLAR)
+        .in("status", STATUS_PROCESSO_ATIVO);
       return json({ ok: true });
     }
     const { data: existente } = await admin.from("historico_escolar_processos")
       .select("id").eq("escola_id", escolaId).eq("aluno_id", alunoId)
       .eq("ano_letivo", anoLetivo).eq("situacao", "Pendente").maybeSingle();
-    if (existente) return json({ ok: true, id: existente.id, retomado: true });
+    if (existente) {
+      try {
+        await garantirProcesso(admin, escolaId, alunoId, null, anoLetivo,
+          DOCUMENTO_HISTORICO_ESCOLAR, "em_andamento", user.id);
+      } catch { return json({ erro: "Erro ao iniciar o processo do documento." }, 500); }
+      return json({ ok: true, id: existente.id, retomado: true });
+    }
     const { data: criado, error } = await admin.from("historico_escolar_processos")
       .insert({ escola_id: escolaId, aluno_id: alunoId, ano_letivo: anoLetivo,
         iniciado_por_auth_uid: user.id }).select("id").maybeSingle();
     if (error) return json({ erro: "Erro ao iniciar o processo do histórico." }, 500);
+    try {
+      const processo = await garantirProcesso(admin, escolaId, alunoId, null, anoLetivo,
+        DOCUMENTO_HISTORICO_ESCOLAR, "em_andamento", user.id);
+      if (criado?.id && processo?.id) {
+        await admin.from("documentos_processos")
+          .update({ historico_processo_id: criado.id }).eq("id", processo.id);
+      }
+    } catch { return json({ erro: "Erro ao iniciar o processo do documento." }, 500); }
     return json({ ok: true, id: criado?.id ?? null });
+  }
+
+  // Painel de Documentos: cards com estudante, matrícula, turma,
+  // situação, documento e status. Só escola conectada e ano do
+  // cabeçalho; nada de outra escola.
+  if (acao === "listar_processos_documentos") {
+    const anoLetivo = Number(body.anoLetivo) || 0;
+    let consulta = admin.from("documentos_processos").select("*")
+      .eq("escola_id", escolaId)
+      .order("atualizado_em", { ascending: false }).limit(500);
+    if (anoLetivo) consulta = consulta.eq("ano_letivo", anoLetivo);
+    const { data: processos, error } = await consulta;
+    if (error) return json({ erro: "Erro ao carregar os documentos." }, 500);
+    const alunoIds = [...new Set((processos ?? []).map((x: any) => texto(x.aluno_id)))];
+    const turmaIds = [...new Set((processos ?? []).map((x: any) => texto(x.turma_id)).filter(uuid))];
+    const alunosPor = new Map<string, any>();
+    const turmasPor = new Map<string, any>();
+    const situacaoPor = new Map<string, string>();
+    if (alunoIds.length) {
+      const { data: alunos } = await admin.from("alunos")
+        .select("id,nome_completo,matricula,codigo_simade,turma_id")
+        .eq("escola_id", escolaId).in("id", alunoIds);
+      for (const a of alunos ?? []) alunosPor.set(String(a.id), a);
+      let mats = admin.from("matriculas").select("aluno_id,situacao,turma_id,atualizado_em")
+        .eq("escola_id", escolaId).in("aluno_id", alunoIds)
+        .order("atualizado_em", { ascending: false });
+      if (anoLetivo) mats = mats.eq("ano_letivo", anoLetivo);
+      const { data: linhasMat } = await mats;
+      for (const m of linhasMat ?? []) {
+        if (!situacaoPor.has(String(m.aluno_id))) situacaoPor.set(String(m.aluno_id), texto(m.situacao));
+      }
+      let encs = admin.from("encerramentos_ano_letivo")
+        .select("aluno_id,situacao_final,resultado_final_alterado,encerrado_em")
+        .eq("escola_id", escolaId).in("aluno_id", alunoIds)
+        .order("encerrado_em", { ascending: false });
+      if (anoLetivo) encs = encs.eq("ano_letivo", anoLetivo);
+      const { data: linhasEnc } = await encs;
+      const vistosEnc = new Set<string>();
+      for (const e of linhasEnc ?? []) {
+        const id = String(e.aluno_id);
+        if (vistosEnc.has(id)) continue;
+        vistosEnc.add(id);
+        const alterado = texto(e.resultado_final_alterado);
+        situacaoPor.set(id, /aprovado/i.test(alterado) ? "Encerrada · Aprovado"
+          : /reprovado/i.test(alterado) ? "Encerrada · Reprovado"
+          : texto(e.situacao_final) || situacaoPor.get(id) || "");
+      }
+    }
+    if (turmaIds.length) {
+      const { data: turmas } = await admin.from("turmas")
+        .select("id,nome,sigla,ano_serie,etapa_ensino,turno")
+        .eq("escola_id", escolaId).in("id", turmaIds);
+      for (const t of turmas ?? []) turmasPor.set(String(t.id), t);
+    }
+    return json({
+      processos: (processos ?? []).map((x: any) => {
+        const aluno = alunosPor.get(String(x.aluno_id)) ?? {};
+        const turma = turmasPor.get(texto(x.turma_id)) ?? {};
+        return {
+          id: String(x.id), alunoId: String(x.aluno_id),
+          estudante: texto(aluno.nome_completo),
+          matricula: idMatriculaDocumento(aluno.matricula, aluno.codigo_simade),
+          turmaId: texto(x.turma_id),
+          turma: texto(turma.sigla) || texto(turma.nome),
+          turmaNome: texto(turma.nome),
+          anoSerie: texto(turma.ano_serie) || texto(turma.etapa_ensino),
+          turno: texto(turma.turno),
+          situacao: situacaoPor.get(String(x.aluno_id)) || "Sem matrícula neste ano",
+          documento: texto(x.documento), status: texto(x.status),
+          origem: texto(x.origem), justificativa: texto(x.justificativa),
+          anoLetivo: Number(x.ano_letivo) || 0,
+          criadoEm: x.criado_em, atualizadoEm: x.atualizado_em,
+          concluidoEm: x.concluido_em,
+        };
+      }),
+    });
+  }
+
+  // Criar/retomar processo é automático ao selecionar estudante e
+  // documento: nasce pendente de início; Histórico nasce em andamento.
+  if (acao === "iniciar_processos_documentos") {
+    const anoLetivo = Number(body.anoLetivo) || 0;
+    const itens = Array.isArray(body.itens) ? body.itens.slice(0, 500) : [];
+    if (!anoLetivo || !itens.length) {
+      return json({ erro: "Estudante, documento ou ano letivo não informado." }, 400);
+    }
+    const alunoIds = [...new Set(itens.map((i: any) => texto(i?.alunoId)).filter(uuid))];
+    const turmaIds = [...new Set(itens.map((i: any) => texto(i?.turmaId)).filter(uuid))];
+    const { data: alunos } = await admin.from("alunos").select("id")
+      .eq("escola_id", escolaId).in("id", alunoIds);
+    if ((alunos ?? []).length !== alunoIds.length) {
+      return json({ erro: "Estudante não encontrado nesta escola." }, 404);
+    }
+    if (turmaIds.length) {
+      const { data: turmas } = await admin.from("turmas").select("id")
+        .eq("escola_id", escolaId).in("id", turmaIds);
+      if ((turmas ?? []).length !== turmaIds.length) {
+        return json({ erro: "Turma não encontrada nesta escola." }, 404);
+      }
+    }
+    const processos: any[] = [];
+    for (const item of itens) {
+      const documento = texto(item?.documento);
+      if (!uuid(item?.alunoId) || !DOCUMENTOS_PROCESSO.includes(documento)) {
+        return json({ erro: "Documento não reconhecido." }, 400);
+      }
+      try {
+        processos.push(await garantirProcesso(admin, escolaId, texto(item.alunoId),
+          uuid(item.turmaId) ? texto(item.turmaId) : null, anoLetivo, documento,
+          documento === DOCUMENTO_HISTORICO_ESCOLAR ? "em_andamento" : "pendente_inicio",
+          user.id));
+      } catch {
+        return json({ erro: "Erro ao iniciar o processo do documento." }, 500);
+      }
+    }
+    return json({ ok: true, processos: processos.map((x: any) => ({
+      id: String(x.id), alunoId: String(x.aluno_id), documento: texto(x.documento),
+      status: texto(x.status),
+    })) });
+  }
+
+  // Manual só cancelar e negar. Negar exige justificativa.
+  // Aprovar é para pedido futuro (SIALUNO/outros) ainda pendente.
+  if (acao === "atualizar_status_documento") {
+    const processoId = texto(body.processoId);
+    const status = texto(body.status);
+    const justificativa = texto(body.justificativa);
+    if (!uuid(processoId) || !["cancelado", "negado", "aprovado"].includes(status)) {
+      return json({ erro: "Status não permitido manualmente." }, 400);
+    }
+    if (status === "negado" && justificativa.length < 3) {
+      return json({ erro: "Informe a justificativa para negar o documento." }, 400);
+    }
+    const { data: processo } = await admin.from("documentos_processos")
+      .select("*").eq("id", processoId).eq("escola_id", escolaId).maybeSingle();
+    if (!processo) return json({ erro: "Documento não encontrado nesta escola." }, 404);
+    if (processo.status === "concluido") {
+      return json({ erro: "Documento concluído não pode ser cancelado nem negado." }, 400);
+    }
+    if (["cancelado", "negado"].includes(processo.status)) {
+      return json({ erro: "Este documento já está encerrado." }, 400);
+    }
+    if (status === "aprovado" &&
+        (processo.origem === "secretaria" || processo.status !== "pendente_inicio")) {
+      return json({ erro: "Só pedido pendente do SIALUNO ou de outra origem pode ser aprovado." }, 400);
+    }
+    const { data: atualizado, error } = await admin.from("documentos_processos")
+      .update({ status, justificativa: justificativa || processo.justificativa,
+        atualizado_por_auth_uid: user.id })
+      .eq("id", processoId).eq("escola_id", escolaId).select("*").maybeSingle();
+    if (error) return json({ erro: "Erro ao atualizar o status do documento." }, 500);
+    if (status === "cancelado" &&
+        processo.documento === DOCUMENTO_HISTORICO_ESCOLAR) {
+      await admin.from("historico_escolar_processos")
+        .update({ situacao: "Cancelado", atualizado_em: new Date().toISOString() })
+        .eq("escola_id", escolaId).eq("aluno_id", processo.aluno_id)
+        .eq("ano_letivo", processo.ano_letivo).eq("situacao", "Pendente");
+    }
+    return json({ ok: true, processo: atualizado });
   }
 
   if (acao === "listar_historico") {
@@ -1222,22 +1452,103 @@ Deno.serve(async (req) => {
       return json({ erro: "Aluno não encontrado nesta escola." }, 404);
     }
 
+    // Encerrado (matrícula) não é concluído (documento):
+    // transferência só com matrícula encerrada; conclusão só com
+    // matrícula encerrada, aprovada e ano letivo encerrado.
+    if (itens.some((i: any) => [DOCUMENTO_TRANSFERENCIA, DOCUMENTO_CERTIFICADO]
+        .includes(texto(i.documento)))) {
+      const { data: mats } = await admin.from("matriculas")
+        .select("aluno_id,situacao,atualizado_em").eq("escola_id", escolaId)
+        .eq("ano_letivo", anoLetivo).in("aluno_id", alunoIds)
+        .order("atualizado_em", { ascending: false });
+      const matriculaPor = new Map<string, string>();
+      for (const m of mats ?? []) {
+        if (!matriculaPor.has(String(m.aluno_id))) {
+          matriculaPor.set(String(m.aluno_id), texto(m.situacao));
+        }
+      }
+      const { data: encs } = await admin.from("encerramentos_ano_letivo")
+        .select("aluno_id,situacao_final,resultado_final_alterado")
+        .eq("escola_id", escolaId).eq("ano_letivo", anoLetivo)
+        .in("aluno_id", alunoIds);
+      const encerramentoPor = new Map<string, string>();
+      for (const e of encs ?? []) {
+        encerramentoPor.set(String(e.aluno_id),
+          texto(e.resultado_final_alterado) || texto(e.situacao_final));
+      }
+      const matriculaEncerrada = (alunoId: string) =>
+        Boolean(encerramentoPor.get(alunoId)) ||
+        /^(encerrada|conclu[ií]da|transferida|cancelada|abandono|falecido)$/i
+          .test(matriculaPor.get(alunoId) ?? "");
+      for (const item of itens) {
+        if (texto(item.documento) === DOCUMENTO_TRANSFERENCIA &&
+            !matriculaEncerrada(texto(item.alunoId))) {
+          return json({ erro: "Declaração de Transferência só com matrícula ENCERRADA." }, 400);
+        }
+        if (texto(item.documento) === DOCUMENTO_CERTIFICADO) {
+          if (!matriculaEncerrada(texto(item.alunoId)) ||
+              !/aprovado/i.test(encerramentoPor.get(texto(item.alunoId)) ?? "")) {
+            return json({ erro: "Conclusão só com matrícula ENCERRADA e APROVADA." }, 400);
+          }
+          const { data: periodos } = await admin.from("periodos_letivos")
+            .select("id,situacao,ano_administrativo")
+            .eq("escola_id", escolaId);
+          const periodoAno = (periodos ?? []).find((x: any) =>
+            Number(x.ano_administrativo) === anoLetivo);
+          let anoEncerrado = periodoAno?.situacao === "Encerrado";
+          if (!anoEncerrado && periodoAno?.id) {
+            const { data: encerrado } = await admin.from("anos_letivos_encerrados")
+              .select("id").eq("escola_id", escolaId)
+              .eq("periodo_letivo_id", periodoAno.id).maybeSingle();
+            const { data: reabertura } = encerrado
+              ? await admin.from("reaberturas_ano_letivo").select("id")
+                .eq("escola_id", escolaId).eq("periodo_letivo_id", periodoAno.id)
+                .is("fechado_em", null).maybeSingle()
+              : { data: null };
+            anoEncerrado = Boolean(encerrado && !reabertura);
+          }
+          if (!anoEncerrado) {
+            return json({ erro: "Conclusão só após a conclusão/encerramento do ano letivo." }, 400);
+          }
+        }
+      }
+    }
+    const turmaIdEmissao = uuid(body.turmaId) ? texto(body.turmaId) : null;
+    if (turmaIdEmissao) {
+      const { data: turmaEmissao } = await admin.from("turmas").select("id")
+        .eq("id", turmaIdEmissao).eq("escola_id", escolaId).maybeSingle();
+      if (!turmaEmissao) return json({ erro: "Turma não encontrada nesta escola." }, 404);
+    }
     const codigos: string[] = [];
     for (const item of itens) {
+      let processo: any = null;
+      try {
+        processo = await garantirProcesso(admin, escolaId, texto(item.alunoId),
+          turmaIdEmissao, anoLetivo, texto(item.documento), "em_andamento", user.id);
+      } catch {
+        return json({ erro: "Erro ao iniciar o processo do documento." }, 500);
+      }
       let gravado = false;
       for (let tentativa = 0; tentativa < 5 && !gravado; tentativa += 1) {
         const codigo = gerarCodigo();
-        const { error } = await admin.from("documentos_emissoes").insert({
+        const { data: emissao, error } = await admin.from("documentos_emissoes").insert({
           escola_id: escolaId,
           documento: texto(item.documento),
           situacao: texto(item.situacao),
           aluno_id: texto(item.alunoId),
           ano_letivo: anoLetivo,
           codigo_verificacao: codigo,
-        });
+        }).select("id").maybeSingle();
         if (!error) {
           codigos.push(codigo);
           gravado = true;
+          if (processo?.id) {
+            await admin.from("documentos_processos").update({
+              status: "concluido", emissao_id: emissao?.id ?? null,
+              concluido_em: new Date().toISOString(),
+              atualizado_por_auth_uid: user.id,
+            }).eq("id", processo.id).eq("escola_id", escolaId);
+          }
         } else if (!/duplicate|unique/i.test(String(error.message ?? ""))) {
           return json({ erro: "Erro ao registrar a emissão no histórico." }, 500);
         }

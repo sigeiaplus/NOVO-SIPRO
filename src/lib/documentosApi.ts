@@ -65,6 +65,31 @@ export interface EmissaoDocumento {
   emitidoEm: string;
 }
 
+export type StatusDocumento =
+  | 'pendente_inicio' | 'em_andamento' | 'concluido'
+  | 'cancelado' | 'aprovado' | 'negado';
+
+export interface ProcessoDocumento {
+  id: string;
+  alunoId: string;
+  estudante: string;
+  matricula: string;
+  turmaId: string;
+  turma: string;
+  turmaNome: string;
+  anoSerie: string;
+  turno: string;
+  situacao: string;
+  documento: string;
+  status: StatusDocumento;
+  origem: 'secretaria' | 'sialuno' | 'outros';
+  justificativa: string;
+  anoLetivo: number;
+  criadoEm: string;
+  atualizadoEm: string;
+  concluidoEm: string;
+}
+
 export interface DeclaracaoDados {
   escola: EscolaDocumento;
   alunoId: string;
@@ -185,6 +210,36 @@ export async function fetchHistoricoEmissoes(escolaId: string) {
   return { data: (data?.emissoes ?? []) as EmissaoDocumento[], error };
 }
 
+export async function fetchProcessosDocumentos(escolaId: string, anoLetivo?: number) {
+  const { data, error } = await chamarFuncao({
+    acao: 'listar_processos_documentos', escolaId, anoLetivo,
+  });
+  return { data: (data?.processos ?? []) as ProcessoDocumento[], error };
+}
+
+export async function iniciarProcessosDocumentos(
+  escolaId: string,
+  anoLetivo: number,
+  itens: Array<{ alunoId: string; turmaId?: string; documento: string }>,
+) {
+  const { data, error } = await chamarFuncao({
+    acao: 'iniciar_processos_documentos', escolaId, anoLetivo, itens,
+  });
+  return { data, error };
+}
+
+export async function atualizarStatusDocumento(
+  escolaId: string,
+  processoId: string,
+  status: 'cancelado' | 'negado' | 'aprovado',
+  justificativa = '',
+) {
+  const { data, error } = await chamarFuncao({
+    acao: 'atualizar_status_documento', escolaId, processoId, status, justificativa,
+  });
+  return { data, error };
+}
+
 /**
  * Dados reais da emissão, conferidos no servidor: turma, alunos com
  * filiação e situação da matrícula/encerramento, e diretor único.
@@ -255,9 +310,10 @@ export async function registrarEmissoes(
   escolaId: string,
   anoLetivo: number,
   itens: Array<{ alunoId: string; documento: string; situacao: string }>,
+  turmaId?: string,
 ) {
   const { data, error } = await chamarFuncao({
-    acao: 'registrar_emissao', escolaId, anoLetivo, itens,
+    acao: 'registrar_emissao', escolaId, anoLetivo, itens, turmaId,
   });
   return { codigos: (data?.codigos ?? []) as string[], error };
 }
@@ -2473,6 +2529,17 @@ export interface TransferenciaDados {
   urlValidacao: string;
 }
 
+/**
+ * Matrícula encerrada é diferente de documento concluído:
+ * transferência só imprime depois do encerramento da matrícula;
+ * conclusão/certificado só depois da conclusão do ano letivo.
+ */
+export function matriculaEncerradaDocumento(aluno: AlunoDocumento): boolean {
+  return Boolean(aluno.situacaoEncerramento)
+    || /^(encerrada|conclu[ií]da|transferida|cancelada|abandono|falecido)$/i
+      .test(aluno.situacaoMatricula.trim());
+}
+
 /** Situação escolhida confere com a matrícula/encerramento real? */
 export function pendenciaSituacaoTransferencia(
   aluno: AlunoDocumento,
@@ -2481,9 +2548,8 @@ export function pendenciaSituacaoTransferencia(
   if (!situacao) return '';
   const aprovado = /aprovado/i.test(aluno.situacaoEncerramento);
   const reprovado = /reprovado/i.test(aluno.situacaoEncerramento);
-  const ativa = /^ativa$/i.test(aluno.situacaoMatricula);
-  if (situacao === 'cursando' && !ativa) {
-    return `situação de ${aluno.nome}: cursando exige matrícula ativa no ano`;
+  if (!matriculaEncerradaDocumento(aluno)) {
+    return `transferência de ${aluno.nome}: impressão só com matrícula ENCERRADA`;
   }
   if (situacao === 'aprovado' && !aprovado) {
     return `situação de ${aluno.nome}: aprovado(a) exige encerramento aprovado no ano`;
@@ -2826,9 +2892,19 @@ export interface CertificadoDados {
   anoLetivo: number; dataEmissao: string; diretorNome: string;
   diretorRegistro: string; codigoVerificacao: string; urlValidacao: string;
 }
-export function pendenciaCertificado(aluno: AlunoDocumento, turma: TurmaDocumento): string {
+export function pendenciaCertificado(
+  aluno: AlunoDocumento,
+  turma: TurmaDocumento,
+  anoLetivoSituacao?: string,
+): string {
+  if (!matriculaEncerradaDocumento(aluno)) {
+    return `conclusão de ${aluno.nome}: impressão só com matrícula ENCERRADA`;
+  }
   if (!/aprovado/i.test(aluno.situacaoEncerramento)) {
-    return `certificado de ${aluno.nome}: exige encerramento aprovado como concluinte`;
+    return `conclusão de ${aluno.nome}: exige matrícula ENCERRADA e APROVADA`;
+  }
+  if (anoLetivoSituacao !== 'Encerrado') {
+    return `conclusão de ${aluno.nome}: só após a conclusão/encerramento do ano letivo`;
   }
   if (!ehUltimoDaEtapa(turma.anoSerie, turma.etapa)) {
     return `certificado de ${aluno.nome}: ${turma.anoSerie || 'ano/série'} não é a etapa final do ${turma.etapa || 'curso'}`;
