@@ -971,7 +971,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         dataEmissao: hojeBr(),
         diretorNome: diretor.nome,
         diretorRegistro: diretor.registro,
-        codigoVerificacao: codigos[`${DOCUMENTO_UNIFICADO}|${aluno.id}`] ?? '',
+        codigoVerificacao: codigos[`${DOCUMENTO_UNIFICADO}|${estudante.id}`] ?? '',
         urlValidacao,
       }];
     });
@@ -1009,7 +1009,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       dataEmissao: hojeBr(),
       diretorNome: diretor.nome,
       diretorRegistro: diretor.registro,
-      codigoVerificacao: codigos[`${DOCUMENTO_TRANSFERENCIA}|${aluno.id}`] ?? '',
+      codigoVerificacao: codigos[`${DOCUMENTO_TRANSFERENCIA}|${estudante.id}`] ?? '',
       urlValidacao,
     }));
   }, [escola, turma, anoLetivo, querTransferencia, camposTransf, alunosSelecionados, diretor, codigos, urlValidacao]);
@@ -1031,7 +1031,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       anoSerie: turma.anoSerie, etapaAgregada: turma.etapa,
       turmaNome: turma.nomeSimples || turma.nome, turno: turma.turno, anoLetivo,
       dataEmissao: hojeBr(), diretorNome: diretor.nome, diretorRegistro: diretor.registro,
-      codigoVerificacao: codigos[`${DOCUMENTO_CERTIFICADO}|${aluno.id}`] ?? '', urlValidacao,
+      codigoVerificacao: codigos[`${DOCUMENTO_CERTIFICADO}|${estudante.id}`] ?? '', urlValidacao,
     }));
   }, [escola, turma, anoLetivo, querCertificado, alunosSelecionados, diretor, codigos, urlValidacao]);
 
@@ -1055,8 +1055,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       else if (secretario.gestores > 1) lista.push(`secretário(a) único em Servidores (há ${secretario.gestores} ativos)`);
       else if (!secretario.registro) lista.push(`registro do(a) secretário(a) ${secretario.nome} em Servidores`);
       for (const estudante of alunosSelecionados) {
-        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
       }
       if (querHistoricoEscolar && !ignorarPendenciaHistorico) {
         for (const h of historicos) {
@@ -1075,8 +1075,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     }
     if (querDeclaracao && turma && anoLetivo) {
       for (const estudante of alunosSelecionados) {
-        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
         const resolvida = resolverSituacaoDeclaracao(estudante, turma, anoLetivo);
         if (resolvida.pendencia) lista.push(resolvida.pendencia);
       }
@@ -1097,32 +1097,32 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       if (!camposTransf.dataHistorico) lista.push('data de entrega do histórico escolar');
       if (!camposTransf.fundamento) lista.push('fundamento da entrega do histórico');
       for (const estudante of alunosSelecionados) {
-        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
         const pendencia = pendenciaSituacaoTransferencia(estudante, camposTransf.situacao);
         if (pendencia) lista.push(pendencia);
       }
     }
     if (querCertificado && turma) {
       for (const estudante of alunosSelecionados) {
-        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
         const pendencia = pendenciaCertificado(estudante, turma);
         if (pendencia) lista.push(pendencia);
       }
     }
     if (querFrequencia) {
       for (const estudante of alunosSelecionados) {
-        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
       }
     }
     if (querDadosGerais && anoLetivo) {
       for (const estudante of alunosSelecionados) {
-        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${aluno.nome}`);
-        if (!estudante.filiacao1) lista.push(`filiação de ${aluno.nome}`);
+        if (!estudante.dataNascimento) lista.push(`data de nascimento de ${estudante.nome}`);
+        if (!estudante.filiacao1) lista.push(`filiação de ${estudante.nome}`);
         if (!estudante.situacaoMatricula && !estudante.situacaoEncerramento) {
-          lista.push(`matrícula de ${aluno.nome} no ano letivo de ${anoLetivo} não encontrada`);
+          lista.push(`matrícula de ${estudante.nome} no ano letivo de ${anoLetivo} não encontrada`);
         }
       }
     }
@@ -1862,8 +1862,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                   type="search"
                   value={buscaAluno}
                   onChange={(e) => setBuscaAluno(e.target.value)}
-                  placeholder="Buscar aluno"
-                  aria-label="Buscar aluno"
+                  placeholder="Buscar estudante"
+                  aria-label="Buscar estudante"
                   className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-3 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F]"
                 />
               </label>
@@ -1892,7 +1892,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                           {estudante.situacaoEncerramento
                             || estudante.situacaoMatricula
                             || 'Sem matrícula neste ano'}
-                          {estudante.dataNascimento ? ` · Nascimento: ${aluno.dataNascimento}` : ' · Sem data de nascimento'}
+                          {estudante.dataNascimento ? ` · Nascimento: ${estudante.dataNascimento}` : ' · Sem data de nascimento'}
                           {processosPendentes.has(estudante.id) ? ' · Histórico pendente' : ''}
                         </span>
                       </span>
