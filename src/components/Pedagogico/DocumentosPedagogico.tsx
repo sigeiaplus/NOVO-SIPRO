@@ -917,7 +917,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       return;
     }
     setTurma(data.turma);
-    setAlunos(data.estudantes);
+    setAlunos(data.alunos ?? []);
     setDiretor(data.diretor);
     setDecisoesReclassificacao(data.decisoesReclassificacao);
     const proc = await fetchProcessosHistoricoPendentes(activeSchool.id, anoLetivo);
@@ -1140,7 +1140,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoBoletins(true);
     setErroBoletins('');
     void fetchBoletins({
-      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
       anoLetivo, decisoesReclassificacao, urlValidacao,
     }).then(({ data, error }) => {
       if (!ativo) return;
@@ -1162,7 +1162,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoHistoricos(true);
     setErroHistoricos('');
     void fetchHistoricos({
-      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
       anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
     }).then(({ data, error, secretario: sec }) => {
       if (!ativo) return;
@@ -1185,7 +1185,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoDadosGerais(true);
     setErroDadosGerais('');
     void fetchDadosGerais({
-      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
       anoLetivo, diretor, urlValidacao,
     }).then(({ data, error }) => {
       if (!ativo) return;
@@ -1207,7 +1207,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setCarregandoFrequencias(true);
     setErroFrequencias('');
     void fetchFrequencias({
-      escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
+      escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
       anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
     }).then(({ data, error }) => {
       if (!ativo) return;
@@ -1444,7 +1444,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       : `${salvas.length} séries vinculadas à mesma escola no Histórico Escolar.`, 'sucesso');
     if (escola && turma && anoLetivo) {
       const { data, error: erroRecarregar, secretario: sec } = await fetchHistoricos({
-        escola, escolaId: activeSchool.id, turma, estudantes: alunosSelecionados,
+        escola, escolaId: activeSchool.id, turma, alunos: alunosSelecionados,
         anoLetivo, decisoesReclassificacao, diretor, urlValidacao,
       });
       setSecretario(sec);

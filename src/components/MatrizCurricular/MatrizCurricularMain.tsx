@@ -14,6 +14,7 @@ import { ParametroList } from './ParametroList';
 import { MatrizCurricularList } from './MatrizCurricularList';
 import { ComponentesCurricularesManager } from './ComponentesCurricularesManager';
 import { AnoLetivoEncerramento } from './AnoLetivoEncerramento';
+import { CalendarioEscolar } from './CalendarioEscolar';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 
 interface Props {
@@ -29,7 +30,7 @@ interface Props {
 
 export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubView, activeSchool, currentUser, onNavigate, anoLetivoPeriodoId, anoLetivo, anoLetivoSituacao }) => {
   const [activeTab, setActiveTab] = useState<
-    'periodo' | 'ano' | 'divisao' | 'parametro' | 'matriz' | 'componente'
+    'periodo' | 'ano' | 'divisao' | 'parametro' | 'matriz' | 'componente' | 'calendario'
   >(currentSubView === 'matriz-ano-letivo' ? 'ano' : 'matriz');
   const [selectedMatrizIdForComponentes, setSelectedMatrizIdForComponentes] = useState<string>('');
 
@@ -40,6 +41,7 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
     else if (currentSubView === 'matriz-parametro') setActiveTab('parametro');
     else if (currentSubView === 'matriz-matriz') setActiveTab('matriz');
     else if (currentSubView === 'matriz-componentes') setActiveTab('componente');
+    else if (currentSubView === 'matriz-calendario') setActiveTab('calendario');
   }, [currentSubView]);
 
   const [loading, setLoading] = useState(true);
@@ -159,6 +161,16 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
               onRefresh={loadAllData}
               onShowToast={onShowToast}
               onManageComponentes={handleManageComponentesForMatriz}
+              anoLetivoPeriodoId={anoLetivoPeriodoId}
+              anoLetivo={anoLetivo}
+              anoLetivoSituacao={anoLetivoSituacao}
+            />
+          )}
+
+          {activeTab === 'calendario' && (
+            <CalendarioEscolar
+              activeSchool={activeSchool}
+              onShowToast={onShowToast}
               anoLetivoPeriodoId={anoLetivoPeriodoId}
               anoLetivo={anoLetivo}
               anoLetivoSituacao={anoLetivoSituacao}

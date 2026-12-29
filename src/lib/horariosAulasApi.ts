@@ -21,6 +21,7 @@ import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 // `aulas` (o mesmo registro lido pelo SIDED+ em `aulas.nome` / `aulas.descricao`).
 
 import { getSupabaseClient } from './supabase';
+import { fetchBloqueiosCalendario } from './calendarioEscolarApi';
 import type { Divisao } from '../types/matrizCurricular';
 
 // ─────────────────────────────────────────────
@@ -978,25 +979,16 @@ export async function excluirAula(
 export async function fetchCalendarioEscolar(
   escolaId: string
 ): Promise<{ data: CalendarioBloqueio[]; error: string | null }> {
-  const client = getSupabaseClient();
-  if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
-
-  let query = client
-    .from('calendario_escolar')
-    .select('data,data_fim,tipo,descricao')
-    .order('data', { ascending: true });
-
-  if (escolaId) query = query.eq('escola_id', escolaId);
-
-  const { data, error } = await query;
-  if (error) return { data: [], error: 'Erro ao consultar calendário escolar. Tente novamente.' };
-
+  // Tabela fechada: leitura só pela Edge admin-calendario.
+  if (!escolaId) return { data: [], error: null };
+  const res = await fetchBloqueiosCalendario(escolaId);
+  if (res.error) return { data: [], error: 'Erro ao consultar calendário escolar. Tente novamente.' };
   return {
-    data: (data ?? [])
-      .filter((c: any) => dataValida(c.data))
-      .map((c: any) => ({
+    data: [...res.bloqueios, ...res.liberacoes]
+      .filter((c) => dataValida(c.data))
+      .map((c) => ({
         data: String(c.data).slice(0, 10),
-        dataFim: dataValida(c.data_fim) ? String(c.data_fim).slice(0, 10) : null,
+        dataFim: dataValida(c.dataFim) ? String(c.dataFim).slice(0, 10) : null,
         tipo: c.tipo ?? '',
         descricao: c.descricao ?? null,
       })),

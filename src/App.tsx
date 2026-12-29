@@ -194,6 +194,7 @@ const parseHashRoute = (hash: string) => {
     if (sub === 'divisoes') return { view: 'matriz-divisao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'periodos') return { view: 'matriz-periodo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'ano-letivo') return { view: 'matriz-ano-letivo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'calendario' || sub === 'calendario-escolar') return { view: 'matriz-calendario', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
 
@@ -283,6 +284,8 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/matriz-curricular/periodos';
     case 'matriz-ano-letivo':
       return '/matriz-curricular/ano-letivo';
+    case 'matriz-calendario':
+      return '/matriz-curricular/calendario';
     default:
       return `/${view}`;
   }

@@ -15,6 +15,7 @@
 // explícita configurada no calendário).
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchBloqueiosCalendario } from './calendarioEscolarApi';
 
 export interface BloqueioCalendario {
   data: string;
@@ -97,14 +98,6 @@ export async function fetchCalendarioLetivo(params: {
 
   const avisos: string[] = [];
 
-  let consultaCalendario = client
-    .from('calendario_escolar')
-    .select('data,data_fim,tipo,descricao')
-    .order('data', { ascending: true });
-  if (params.escolaId) {
-    consultaCalendario = consultaCalendario.eq('escola_id', params.escolaId);
-  }
-
   let periodoLetivoId: string | null = null;
   if (params.turmaId) {
     const { data: turma, error: turmaError } = await client
@@ -119,7 +112,9 @@ export async function fetchCalendarioLetivo(params: {
   }
 
   const [calRes, periodoRes] = await Promise.all([
-    consultaCalendario,
+    params.escolaId
+      ? fetchBloqueiosCalendario(params.escolaId, params.turmaId)
+      : Promise.resolve({ bloqueios: [], liberacoes: [], error: null as string | null }),
     periodoLetivoId
       ? client
           .from('periodos_letivos')
@@ -142,11 +137,11 @@ export async function fetchCalendarioLetivo(params: {
     };
   }
 
-  const bloqueios: BloqueioCalendario[] = (calRes.data ?? [])
+  const bloqueios: BloqueioCalendario[] = [...calRes.bloqueios, ...calRes.liberacoes]
     .filter((c: any) => dataValida(c.data))
     .map((c: any) => ({
       data: String(c.data).slice(0, 10),
-      dataFim: dataValida(c.data_fim) ? String(c.data_fim).slice(0, 10) : null,
+      dataFim: dataValida(c.dataFim) ? String(c.dataFim).slice(0, 10) : null,
       tipo: String(c.tipo ?? ''),
       descricao: c.descricao ? String(c.descricao) : null,
     }));
@@ -168,7 +163,7 @@ export async function fetchCalendarioLetivo(params: {
   }
 
   if (bloqueios.length === 0) {
-    avisos.push('Nenhum feriado, recesso ou suspensão cadastrado em "calendario_escolar" para esta escola.');
+    avisos.push('Nenhum feriado, recesso ou suspensão cadastrado no Calendário Escolar para esta escola.');
   }
 
   return { data: { bloqueios, periodo, avisos }, error: null };
@@ -187,7 +182,10 @@ export function mapaDeBloqueios(calendario: CalendarioLetivo | null | undefined)
   const mapa = new Map<string, string>();
 
   for (const b of calendario.bloqueios) {
-    if (!tipoSuspendeAula(b.tipo)) continue;
+    // Bloqueio já vem filtrado (dia não letivo) da Edge; sábado
+    // letivo/reposição são liberação e não bloqueiam.
+    const tNorm = normalizar(b.tipo);
+    if (tNorm === 'sabadoletivo' || tNorm === 'reposicao') continue;
     const rotulo = descreverTipo(b.tipo);
     const detalhe = b.descricao ? ` — ${b.descricao}` : '';
     const inicio = b.data;
@@ -201,6 +199,20 @@ export function mapaDeBloqueios(calendario: CalendarioLetivo | null | undefined)
           `${rotulo.charAt(0).toUpperCase()}${rotulo.slice(1)} no calendário escolar${detalhe}`
         );
       }
+      if (cursor === fim) break;
+      cursor = diaSeguinte(cursor);
+      guarda += 1;
+    }
+  }
+  for (const b of calendario.bloqueios) {
+    const t = normalizar(b.tipo);
+    if (t !== 'sabadoletivo' && t !== 'reposicao') continue;
+    const inicio = b.data;
+    const fim = b.dataFim && b.dataFim > inicio ? b.dataFim : inicio;
+    let cursor = inicio;
+    let guarda = 0;
+    while (cursor <= fim && guarda < 400) {
+      mapa.delete(cursor);
       if (cursor === fim) break;
       cursor = diaSeguinte(cursor);
       guarda += 1;

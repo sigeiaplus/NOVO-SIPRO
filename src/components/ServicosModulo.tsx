@@ -83,6 +83,12 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: BookOpen,
       },
       {
+        titulo: 'Calendário Escolar',
+        descricao: '200 dias letivos, feriados, recessos, reposições e eventos do ano.',
+        view: 'matriz-calendario',
+        icon: CalendarDays,
+      },
+      {
         titulo: 'Renovação',
         descricao: 'Renova matrículas para o ano letivo seguinte, em lote.',
         view: 'matriz-renovacao',
