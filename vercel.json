@@ -1,4 +1,11 @@
 {
+  "redirects": [
+    {
+      "source": "/matriz-curricular/:path*",
+      "destination": "/programa-curricular/:path*",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

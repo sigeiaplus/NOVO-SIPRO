@@ -176,7 +176,7 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'aluno/cadastro-escolar' || clean === 'cadastro-escolar/cadastro' || clean === 'cadastro-escolar') {
     return { view: 'cadastro-escolar', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'matriz-curricular/renovacao' || clean === 'cadastro-escolar/renovacao' || clean === 'renovacao') {
+  if (clean === 'programa-curricular/renovacao' || clean === 'matriz-curricular/renovacao' || clean === 'cadastro-escolar/renovacao' || clean === 'renovacao') {
     return { view: 'matriz-renovacao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'modulo-cadastro-escolar') {
@@ -188,7 +188,9 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'redes-configuracoes') {
     return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
+  // Programa Curricular: URL nova /programa-curricular/...; a antiga
+  // /matriz-curricular/... continua abrindo e cai na URL nova.
+  if (clean.startsWith('programa-curricular/') || clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
     const sub = clean.split('/')[1] || clean;
     if (sub === 'componentes') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'parametros') return { view: 'matriz-parametro', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -267,26 +269,26 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'cadastro-escolar':
       return '/aluno/cadastro-escolar';
     case 'matriz-renovacao':
-      return '/matriz-curricular/renovacao';
+      return '/programa-curricular/renovacao';
     case 'ano-letivo-escolher':
       return '/ano-letivo';
     case 'fechamento-trimestres':
       return '/pedagogico/fechamento-periodo';
     case 'matriz-matriz':
     case 'matriz-curricular':
-      return '/matriz-curricular/programa';
+      return '/programa-curricular/programa';
     case 'matriz-componentes':
-      return '/matriz-curricular/componentes';
+      return '/programa-curricular/componentes';
     case 'matriz-parametro':
-      return '/matriz-curricular/parametros';
+      return '/programa-curricular/parametros';
     case 'matriz-divisao':
-      return '/matriz-curricular/divisoes';
+      return '/programa-curricular/divisoes';
     case 'matriz-periodo':
-      return '/matriz-curricular/periodos';
+      return '/programa-curricular/periodos';
     case 'matriz-ano-letivo':
-      return '/matriz-curricular/ano-letivo';
+      return '/programa-curricular/ano-letivo';
     case 'matriz-calendario':
-      return '/matriz-curricular/calendario';
+      return '/programa-curricular/calendario';
     default:
       return `/${view}`;
   }
