@@ -2003,7 +2003,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   return (
     <div className="mx-auto w-full max-w-7xl space-y-5 pb-16">
       {etapa === 'documentos' ? (
-        <header className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
+        <section aria-label="Documentos" className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
           <div className="flex flex-wrap items-start gap-4 bg-sky-900 p-4 text-white md:p-6">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Pedagógico</p>
@@ -2016,8 +2016,8 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               {processos.length} documento(s){anoLetivo ? ` · ${anoLetivo}` : ''}
             </span>
           </div>
-          <div className="flex flex-col gap-2 p-4 sm:p-5 lg:flex-row">
-            <label className="relative flex-1">
+          <div className="grid grid-cols-1 gap-2 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(18rem,1fr)_15rem_13rem_auto]">
+            <label className="relative min-w-0 sm:col-span-2 xl:col-span-1">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
               <input type="search" value={buscaProcessos}
                 onChange={(e) => setBuscaProcessos(e.target.value)}
@@ -2027,7 +2027,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </label>
             <select value={filtroTurmaProcessos} aria-label="Filtrar por turma"
               onChange={(e) => setFiltroTurmaProcessos(e.target.value)}
-              className="min-h-11 rounded-xl border border-sky-300 bg-white px-3 py-2.5 text-xs font-extrabold text-sky-950 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30">
+              className="min-h-11 w-full min-w-0 rounded-xl border border-sky-300 bg-white px-3 py-2.5 text-xs font-extrabold text-sky-950 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30">
               <option value="todas">Todas as turmas</option>
               {turmas.map((t) => (
                 <option key={t.id} value={t.id}>{t.nomeSimples || t.nome}{t.turno ? ` · ${t.turno}` : ''}</option>
@@ -2035,19 +2035,19 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             </select>
             <select value={ordemProcessos} aria-label="Ordenar documentos"
               onChange={(e) => setOrdemProcessos(e.target.value)}
-              className="min-h-11 rounded-xl border border-sky-300 bg-white px-3 py-2.5 text-xs font-extrabold text-sky-950 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30">
+              className="min-h-11 w-full min-w-0 rounded-xl border border-sky-300 bg-white px-3 py-2.5 text-xs font-extrabold text-sky-950 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/30">
               <option value="recentes">Mais recentes</option>
               <option value="antigos">Mais antigos</option>
               <option value="nome">Nome do estudante</option>
             </select>
-            <button type="button" className={botaoPrincipal} aria-expanded={mostrarNovo}
+            <button type="button" className={`${botaoPrincipal} w-full shrink-0 whitespace-nowrap px-5 sm:col-span-2 xl:col-span-1 xl:w-auto`} aria-expanded={mostrarNovo}
               onClick={() => setMostrarNovo((atual) => !atual)}>
               <Plus className="h-5 w-5" /> Novo documento
             </button>
           </div>
-        </header>
+        </section>
       ) : (
-      <header className="bg-sky-900 text-white p-4 md:p-6 rounded-xl border border-sky-800 shadow-xs overflow-hidden">
+      <section aria-label="Emissão de documentos" className="bg-sky-900 text-white p-4 md:p-6 rounded-xl border border-sky-800 shadow-xs overflow-hidden">
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/25">
             <FileText className="h-7 w-7" />
@@ -2087,7 +2087,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             );
           })}
         </ol>
-      </header>
+      </section>
       )}
 
       {etapa !== 'documentos' && (
