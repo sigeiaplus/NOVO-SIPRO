@@ -1877,11 +1877,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         processo.documento, STATUS_DOCUMENTO[processo.status].rotulo, processo.situacao]
         .join(' ').toLocaleUpperCase('pt-BR').includes(termo);
     })
+    // Ordem padrão: data do documento, do atual para o antigo.
+    // Usa a data de início (criadoEm), não a de atualização: os
+    // documentos antigos migrados têm a mesma data de atualização.
     .sort((a, b) => ordemProcessos === 'nome'
       ? a.estudante.localeCompare(b.estudante, 'pt-BR')
       : ordemProcessos === 'antigos'
-        ? a.atualizadoEm.localeCompare(b.atualizadoEm)
-        : b.atualizadoEm.localeCompare(a.atualizadoEm));
+        ? (a.criadoEm || a.atualizadoEm).localeCompare(b.criadoEm || b.atualizadoEm)
+        : (b.criadoEm || b.atualizadoEm).localeCompare(a.criadoEm || a.atualizadoEm));
 
   const avisosDocumentos = (
     <>
