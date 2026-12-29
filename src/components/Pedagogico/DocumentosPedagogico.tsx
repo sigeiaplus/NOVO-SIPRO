@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft, Award, BadgeCheck, CalendarCheck2, ClipboardList, Eye,
-  FileDown, FileText, History, IdCard, Search, Stamp, Users,
+  AlertTriangle, ArrowLeft, Award, BadgeCheck, CalendarCheck2, CheckCircle2, ClipboardList, Eye, Info,
+  FileDown, FileText, History, IdCard, Plus, Search, Stamp, Users,
 } from 'lucide-react';
 import type { School } from '../../types/student';
 import {
@@ -108,11 +108,11 @@ const COMPONENTES_PADRAO_HISTORICO = [
   'LÍNGUA INGLESA', 'EDUCAÇÃO FÍSICA', 'ENSINO RELIGIOSO', 'ARTE',
 ];
 
-const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
+const cartao = 'rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_10px_35px_rgba(12,50,111,0.08)] sm:p-6';
 const botaoPrincipal =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0C326F] px-4 py-2 text-sm font-extrabold text-white cursor-pointer hover:bg-[#12A437] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#0C326F] to-[#12A437] px-5 py-2.5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(18,164,55,0.25)] transition hover:brightness-110 active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none';
 const botaoSecundario =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-extrabold text-slate-800 cursor-pointer hover:border-[#0C326F] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-extrabold text-slate-800 shadow-sm transition hover:border-[#12A437] hover:text-[#0C326F] active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50';
 
 interface ArquivoEmitido {
   titulo: string;
@@ -863,6 +863,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     dataHistorico: '', fundamento: '',
   });
   const [layout, setLayout] = useLayoutTurmas();
+  const [mostrarNovo, setMostrarNovo] = useState(false);
+  const [modoInicio, setModoInicio] = useState<'turma' | 'estudante'>('turma');
+  const [buscaGlobal, setBuscaGlobal] = useState('');
+  const [buscandoGlobal, setBuscandoGlobal] = useState(false);
+  const [resultadosGlobal, setResultadosGlobal] = useState<Array<{
+    estudante: AlunoDocumento; turma: TurmaPedagogico;
+  }>>([]);
+  const [buscaGlobalFeita, setBuscaGlobalFeita] = useState(false);
 
   const turmasFiltraveis = useMemo(() => turmas.map((t) => ({
     ...t,
@@ -897,7 +905,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     return () => { ativo = false; };
   }, [activeSchool.id, anoLetivoPeriodoId, carregarHistorico]);
 
-  const escolherTurma = async (escolhida: TurmaPedagogico) => {
+  const escolherTurma = async (escolhida: TurmaPedagogico, estudanteId?: string) => {
     if (!anoLetivo) {
       setErro('Selecione o ano letivo no cabeçalho antes de emitir.');
       return;
@@ -918,10 +926,40 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     }
     setTurma(data.turma);
     setAlunos(data.alunos ?? []);
+    if (estudanteId) setSelecionados(new Set([estudanteId]));
     setDiretor(data.diretor);
     setDecisoesReclassificacao(data.decisoesReclassificacao);
     const proc = await fetchProcessosHistoricoPendentes(activeSchool.id, anoLetivo);
     if (!proc.error) setProcessosPendentes(new Set(proc.data));
+  };
+
+  const pesquisarEstudanteGlobal = async () => {
+    const termo = buscaGlobal.trim().toLocaleUpperCase('pt-BR');
+    if (termo.length < 2) {
+      setErro('Digite pelo menos 2 letras do nome ou da matrícula do estudante.');
+      return;
+    }
+    if (!anoLetivo) {
+      setErro('Selecione o ano letivo no cabeçalho antes de emitir.');
+      return;
+    }
+    setErro('');
+    setBuscandoGlobal(true);
+    setBuscaGlobalFeita(false);
+    try {
+      const respostas = await Promise.all(turmas.map(async (t) => {
+        const { data } = await fetchDadosEmissao(activeSchool.id, t.id, anoLetivo);
+        return (data?.alunos ?? [])
+          .filter((a) => a.nome.toLocaleUpperCase('pt-BR').includes(termo)
+            || (a.idMatricula || '').toLocaleUpperCase('pt-BR').includes(termo))
+          .map((estudante) => ({ estudante, turma: t }));
+      }));
+      setResultadosGlobal(respostas.flat()
+        .sort((a, b) => a.estudante.nome.localeCompare(b.estudante.nome, 'pt-BR')));
+    } finally {
+      setBuscandoGlobal(false);
+      setBuscaGlobalFeita(true);
+    }
   };
 
   const alunosVisiveis = useMemo(() => {
@@ -1739,19 +1777,65 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-5 pb-12">
-      <div className="space-y-1">
-        <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
-          <FileText className="h-6 w-6 shrink-0 text-[#12a437]" />
-          <span>Documentos</span>
-        </h1>
-        <p className="text-sm font-semibold text-slate-600">
-          {etapa === 'turmas' && '1. Selecione a turma.'}
-          {etapa === 'estudantes' && `2. Selecione o(s) estudante(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
-          {etapa === 'emitir' && '3. Emitir: escolha o(s) documento(s), confira e emita.'}
-          {etapa === 'historico' && 'Histórico Escolar: preencha os anos em branco, confira e emita.'}
-        </p>
-      </div>
+    <div className="mx-auto w-full max-w-7xl space-y-5 pb-16">
+      <header className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0C326F] via-[#0C326F] to-[#12A437] p-5 text-white shadow-[0_18px_45px_rgba(12,50,111,0.28)] sm:p-8">
+        <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-24 right-32 h-48 w-48 rounded-full bg-[#12A437]/30" />
+        <div className="relative flex flex-wrap items-start gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30 backdrop-blur">
+            <FileText className="h-7 w-7" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-200">Pedagógico</p>
+            <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Documentos</h1>
+            <p className="mt-1 max-w-2xl text-sm font-semibold text-white/85">
+              {etapa === 'turmas' && 'Selecione a turma para começar a emissão.'}
+              {etapa === 'estudantes' && `Selecione o(s) estudante(s) da turma ${turma?.nomeSimples || turma?.nome || ''}.`}
+              {etapa === 'emitir' && 'Escolha o(s) documento(s), confira a prévia e emita.'}
+              {etapa === 'historico' && 'Histórico Escolar: preencha os anos em branco, confira e emita.'}
+            </p>
+          </div>
+          {turma && (
+            <div className="rounded-2xl bg-white/12 px-4 py-3 ring-1 ring-white/25 backdrop-blur">
+              <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200">Turma</p>
+              <p className="text-lg font-black leading-tight">{turma.nomeSimples || turma.nome}</p>
+              <p className="text-xs font-bold text-white/80">{[turma.anoSerie, turma.turno].filter(Boolean).join(' · ')}</p>
+            </div>
+          )}
+        </div>
+        <ol className="relative mt-6 grid grid-cols-3 gap-2" aria-label="Etapas da emissão">
+          {([['turmas', '1', 'Turma'], ['estudantes', '2', 'Estudantes'], ['emitir', '3', 'Emitir']] as const).map(([valor, numero, rotulo]) => {
+            const ordem = ['turmas', 'estudantes', 'emitir'];
+            const atual = etapa === 'historico' ? 'emitir' : etapa;
+            const ativa = atual === valor;
+            const feita = ordem.indexOf(atual) > ordem.indexOf(valor);
+            return (
+              <li key={valor} aria-current={ativa ? 'step' : undefined}
+                className={`flex min-h-12 items-center justify-center gap-2 rounded-2xl px-2 py-2 text-center text-xs font-black ring-1 transition sm:text-sm ${ativa ? 'bg-white text-[#0C326F] ring-white' : feita ? 'bg-[#12A437] text-white ring-[#12A437]' : 'bg-white/10 text-white/75 ring-white/20'}`}>
+                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] ${ativa ? 'bg-[#12A437] text-white' : 'bg-white/20 text-white'}`}>
+                  {feita ? <CheckCircle2 className="h-4 w-4" /> : numero}
+                </span>
+                <span className="truncate">{rotulo}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </header>
+
+      <section aria-label="Avisos de emissão" className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>Para impressão da <strong>Declaração de Transferência</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong>.</p>
+        </div>
+        <div className="flex gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold leading-relaxed text-amber-950 shadow-sm">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>Para impressão da <strong>Declaração de Conclusão</strong> considera-se apenas estudantes com matrícula <strong>ENCERRADA</strong> e <strong>APROVADA</strong>.</p>
+        </div>
+        <div className="flex gap-3 rounded-3xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold leading-relaxed text-sky-950 shadow-sm">
+          <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#0C326F]" />
+          <p>Para assinatura de documentos considera-se apenas a <strong>Declaração de Escolaridade</strong>, a <strong>Declaração de Conclusão</strong>, a <strong>Declaração de Transferência</strong> e a <strong>Ficha Individual do estudante</strong>.</p>
+        </div>
+      </section>
 
       {erro && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
@@ -1761,6 +1845,103 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
       {etapa === 'turmas' && (
         <>
+          <section className={cartao}>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-black text-slate-900">Nova emissão</h2>
+                <p className="text-sm font-semibold text-slate-500">Pesquise o estudante direto ou vá pela turma.</p>
+              </div>
+              <button type="button" className={botaoPrincipal}
+                aria-expanded={mostrarNovo}
+                onClick={() => setMostrarNovo((atual) => !atual)}>
+                <Plus className="h-5 w-5" /> Novo
+              </button>
+            </div>
+            {mostrarNovo && (
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <button type="button"
+                  className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'estudante' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+                  onClick={() => setModoInicio('estudante')}>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
+                    <Search className="h-5 w-5" />
+                  </span>
+                  <span className="mt-3 block text-[15px] font-black text-slate-900">Pesquisar estudante</span>
+                  <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Busque pelo nome ou matrícula em todas as turmas da escola conectada.</span>
+                </button>
+                <button type="button"
+                  className={`rounded-3xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg cursor-pointer ${modoInicio === 'turma' ? 'border-[#12A437] bg-emerald-50 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
+                  onClick={() => setModoInicio('turma')}>
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-white">
+                    <Users className="h-5 w-5" />
+                  </span>
+                  <span className="mt-3 block text-[15px] font-black text-slate-900">Ir por turma</span>
+                  <span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">Escolha a turma e depois o(s) estudante(s), como antes.</span>
+                </button>
+              </div>
+            )}
+            {mostrarNovo && modoInicio === 'estudante' && (
+              <div className="mt-4 space-y-3">
+                <form className="flex flex-col gap-2 sm:flex-row"
+                  onSubmit={(e) => { e.preventDefault(); void pesquisarEstudanteGlobal(); }}>
+                  <label className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
+                    <input type="search" value={buscaGlobal}
+                      onChange={(e) => setBuscaGlobal(e.target.value)}
+                      placeholder="Nome ou matrícula do estudante"
+                      aria-label="Pesquisar estudante pelo nome ou matrícula"
+                      className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm" />
+                  </label>
+                  <button type="submit" className={botaoPrincipal} disabled={buscandoGlobal}>
+                    <Search className="h-4 w-4" /> {buscandoGlobal ? 'Pesquisando...' : 'Pesquisar'}
+                  </button>
+                </form>
+                {buscandoGlobal ? (
+                  <CarregandoPadrao tela="Estudantes" className="my-4" />
+                ) : buscaGlobalFeita && resultadosGlobal.length === 0 ? (
+                  <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-bold text-slate-600">
+                    Nenhum estudante encontrado nas turmas deste ano letivo.
+                  </p>
+                ) : resultadosGlobal.length > 0 && (
+                  <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {resultadosGlobal.map(({ estudante, turma: turmaResultado }) => (
+                      <li key={`${turmaResultado.id}-${estudante.id}`}>
+                        <button type="button"
+                          className="relative h-full w-full overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#12A437] hover:shadow-lg cursor-pointer"
+                          onClick={() => void escolherTurma(turmaResultado, estudante.id)}>
+                          <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-[#0C326F] to-[#12A437]" />
+                          <span className="block break-words text-[15px] font-black leading-snug text-slate-900">{estudante.nome}</span>
+                          <span className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                            <span>
+                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Matrícula</span>
+                              <span className="block break-words font-extrabold text-slate-800">{estudante.idMatricula || 'Não informada'}</span>
+                            </span>
+                            <span>
+                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Turma</span>
+                              <span className="block break-words font-extrabold text-slate-800">
+                                {turmaResultado.nomeSimples || turmaResultado.nome}
+                                {turmaResultado.turno ? ` · ${turmaResultado.turno}` : ''}
+                              </span>
+                            </span>
+                            <span>
+                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Situação</span>
+                              <span className="block break-words font-extrabold text-slate-800">
+                                {estudante.situacaoEncerramento || estudante.situacaoMatricula || 'Sem matrícula neste ano'}
+                              </span>
+                            </span>
+                            <span>
+                              <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Documento</span>
+                              <span className="block font-extrabold text-[#12A437]">Toque para selecionar</span>
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-black text-slate-800">Turmas do ano letivo</span>
             <div className="ml-auto flex items-center gap-2">
@@ -1857,14 +2038,14 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 {selecionados.size} de {estudantes.length} selecionado(s)
               </span>
               <label className="relative ml-auto w-full sm:w-72">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#0C326F]" />
                 <input
                   type="search"
                   value={buscaAluno}
                   onChange={(e) => setBuscaAluno(e.target.value)}
                   placeholder="Buscar estudante"
                   aria-label="Buscar estudante"
-                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-3 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F]"
+                  className="min-h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 py-2.5 pl-11 pr-3 text-base font-semibold text-slate-800 shadow-inner outline-none transition focus:border-[#12A437] focus:bg-white focus:ring-4 focus:ring-[#12A437]/15 sm:text-sm"
                 />
               </label>
             </div>
@@ -1876,32 +2057,65 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 Nenhum estudante enturmado nesta turma.
               </p>
             ) : (
-              <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {alunosVisiveis.map((estudante) => (
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {alunosVisiveis.map((estudante) => {
+                  const selecionado = selecionados.has(estudante.id);
+                  const historicoPendente = processosPendentes.has(estudante.id);
+                  const situacao = estudante.situacaoEncerramento
+                    || estudante.situacaoMatricula || 'Sem matrícula neste ano';
+                  const iniciais = estudante.nome.trim().split(/\s+/).slice(0, 2)
+                    .map((parte) => parte.charAt(0)).join('').toLocaleUpperCase('pt-BR');
+                  return (
                   <li key={estudante.id}>
-                    <label className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 ${selecionados.has(estudante.id) ? 'border-[#12A437] bg-emerald-50' : 'border-slate-200 bg-white'}`}>
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 shrink-0 accent-[#12A437]"
-                        checked={selecionados.has(estudante.id)}
-                        onChange={() => alternarAluno(estudante.id)}
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-bold text-slate-900">{estudante.nome}</span>
-                        <span className="block text-xs font-semibold text-slate-500">
-                          {estudante.situacaoEncerramento
-                            || estudante.situacaoMatricula
-                            || 'Sem matrícula neste ano'}
-                          {estudante.dataNascimento ? ` · Nascimento: ${estudante.dataNascimento}` : ' · Sem data de nascimento'}
-                          {processosPendentes.has(estudante.id) ? ' · Histórico pendente' : ''}
+                    <label className={`group relative flex h-full cursor-pointer gap-3 overflow-hidden rounded-3xl border p-4 transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(12,50,111,0.12)] ${selecionado ? 'border-[#12A437] bg-emerald-50/70 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}>
+                      <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${selecionado ? 'bg-[#12A437]' : 'bg-gradient-to-b from-[#0C326F] to-[#12A437] opacity-70'}`} />
+                      <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0C326F] to-[#12A437] text-sm font-black text-white shadow-md">
+                        {iniciais || 'E'}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-start gap-2">
+                          <span className="min-w-0 flex-1 break-words text-[15px] font-black leading-snug text-slate-900">{estudante.nome}</span>
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar ${estudante.nome}`}
+                            className="mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-[#12A437]"
+                            checked={selecionado}
+                            onChange={() => alternarAluno(estudante.id)}
+                          />
+                        </span>
+                        <span className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                          <span>
+                            <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Matrícula</span>
+                            <span className="block break-words font-extrabold text-slate-800">{estudante.idMatricula || 'Não informada'}</span>
+                          </span>
+                          <span>
+                            <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Turma</span>
+                            <span className="block break-words font-extrabold text-slate-800">
+                              {turma?.nomeSimples || turma?.nome || '—'}
+                              {turma?.anoSerie ? ` · ${turma.anoSerie}` : ''}
+                              {turma?.turno ? ` · ${turma.turno}` : ''}
+                            </span>
+                          </span>
+                          <span>
+                            <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Situação</span>
+                            <span className="block break-words font-extrabold text-slate-800">{situacao}</span>
+                          </span>
+                          <span>
+                            <span className="block text-[10px] font-black uppercase tracking-wider text-slate-400">Nascimento</span>
+                            <span className="block font-extrabold text-slate-800">{estudante.dataNascimento || 'Não informado'}</span>
+                          </span>
+                        </span>
+                        <span className="mt-3 flex flex-wrap gap-1.5">
+                          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black ${historicoPendente ? 'bg-amber-100 text-amber-900' : selecionado ? 'bg-[#12A437] text-white' : 'bg-slate-100 text-slate-600'}`}>
+                            {selecionado && !historicoPendente && <BadgeCheck className="h-3.5 w-3.5" />}
+                            {historicoPendente ? 'Documento: Histórico pendente' : selecionado ? 'Documento: selecionado para emitir' : 'Documento: aguardando seleção'}
+                          </span>
                         </span>
                       </span>
-                      {selecionados.has(estudante.id) && (
-                        <BadgeCheck className="ml-auto h-5 w-5 shrink-0 text-[#12A437]" />
-                      )}
                     </label>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -2400,16 +2614,16 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                 return (
                   <label
                     key={documento.titulo}
-                    className={`space-y-3 rounded-2xl border bg-white p-4 ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437]' : 'border-slate-200'}`}
+                    className={`group relative space-y-3 overflow-hidden rounded-3xl border p-5 transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_rgba(12,50,111,0.12)] ${documento.funcional ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'} ${marcado ? 'border-[#12A437] bg-emerald-50/70 ring-2 ring-[#12A437]/30' : 'border-slate-200 bg-white'}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="sirede-servico-icone p-3">
+                      <div className={`flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-md ${marcado ? 'bg-[#12A437]' : 'bg-gradient-to-br from-[#0C326F] to-[#12A437]'}`}>
                         <Icon className="h-6 w-6" />
                       </div>
                       {documento.funcional ? (
                         <input
                           type="checkbox"
-                          className="mt-1 h-5 w-5 accent-[#12A437]"
+                          className="mt-1 h-6 w-6 shrink-0 cursor-pointer accent-[#12A437]"
                           checked={marcado}
                           onChange={() => alternarDocumento(documento.titulo)}
                           aria-label={documento.titulo}
@@ -2421,7 +2635,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                       )}
                     </div>
                     <div className="space-y-1">
-                      <p className="text-sm font-black text-slate-900">{documento.titulo}</p>
+                      <p className="text-[15px] font-black leading-snug text-slate-900">{documento.titulo}</p>
                       <p className="text-xs font-medium leading-relaxed text-slate-500">{documento.descricao}</p>
                     </div>
                   </label>
