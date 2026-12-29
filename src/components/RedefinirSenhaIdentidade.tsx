@@ -90,7 +90,7 @@ export const RedefinirSenhaIdentidade: React.FC<{ token: string }> = ({ token })
     <div className="flex min-h-screen items-start justify-center bg-[#eef4fb] p-4 font-sans antialiased sm:items-center">
       <main className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
         <div className="flex items-center gap-3">
-          <img src="/sipro_logo.svg" alt="SIREDE" className="h-12 w-12 object-contain" />
+          <img src="/sipro_logo.svg?v=azul-verde-20261229" alt="SIREDE" className="h-12 w-12 object-contain" />
           <div>
             <h1 className="text-lg font-black tracking-tight text-slate-900">
               Redefinir senha do SIGEIA

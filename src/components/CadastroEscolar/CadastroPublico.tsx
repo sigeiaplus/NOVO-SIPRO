@@ -337,7 +337,7 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
     <div className="min-h-screen bg-[#eef4fb] px-3 py-6 font-sans antialiased sm:px-4 sm:py-10">
       <div className="mx-auto w-full max-w-3xl space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
         <div className="space-y-2 text-center">
-          <img src="/sipro_logo.svg" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
+          <img src="/sipro_logo.svg?v=azul-verde-20261229" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
           <h1 className="text-xl font-black tracking-tight text-slate-900">Cadastro Escolar</h1>
           {info && !comprovante && (
             <p className="text-sm font-semibold text-slate-600">

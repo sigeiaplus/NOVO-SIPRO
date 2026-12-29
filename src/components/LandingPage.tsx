@@ -120,7 +120,7 @@ export const LandingPage: React.FC = () => (
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:gap-4 sm:px-6 lg:px-8">
         <a href="#inicio" className="flex min-w-0 items-center gap-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#84a9d4] rounded-xl">
           <img
-            src="/sipro_logo.svg"
+            src="/sipro_logo.svg?v=azul-verde-20261229"
             alt="SIREDE"
             className="h-12 w-12 shrink-0 rounded-2xl border border-[#b9d0ea] bg-[#eef4fb] object-contain p-1.5"
           />
@@ -206,7 +206,7 @@ export const LandingPage: React.FC = () => (
             <div className="p-8 sm:p-10">
               <div className="flex items-center gap-4">
                 <img
-                  src="/sipro_logo.svg"
+                  src="/sipro_logo.svg?v=azul-verde-20261229"
                   alt=""
                   aria-hidden="true"
                   className="h-20 w-20 rounded-3xl bg-white object-contain p-2"
@@ -357,7 +357,7 @@ export const LandingPage: React.FC = () => (
         <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
           <div className="flex items-center gap-4">
             <img
-              src="/sipro_logo.svg"
+              src="/sipro_logo.svg?v=azul-verde-20261229"
               alt=""
               aria-hidden="true"
               className="h-14 w-14 rounded-2xl bg-white object-contain p-1.5"

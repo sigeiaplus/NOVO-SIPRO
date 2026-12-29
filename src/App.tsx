@@ -949,7 +949,7 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] font-sans antialiased">
         <div className="text-center">
-          <img src="/sipro_logo.svg" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
+          <img src="/sipro_logo.svg?v=azul-verde-20261229" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
           <CarregandoPadrao tela="SIREDE" className="mt-4 border-0 bg-transparent" />
         </div>
       </div>

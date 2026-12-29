@@ -38,7 +38,7 @@ export const ValidarDocumento: React.FC<{ codigoInicial?: string }> = ({ codigoI
     <div className="flex min-h-screen items-center justify-center bg-[#eef4fb] px-4 py-10 font-sans antialiased">
       <div className="w-full max-w-md space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="space-y-2 text-center">
-          <img src="/sipro_logo.svg" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
+          <img src="/sipro_logo.svg?v=azul-verde-20261229" alt="SIREDE" className="mx-auto h-16 w-16 object-contain" />
           <h1 className="text-xl font-black tracking-tight text-slate-900">
             Checar autenticidade do boletim
           </h1>
