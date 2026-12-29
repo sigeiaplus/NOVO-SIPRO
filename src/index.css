@@ -1487,3 +1487,26 @@ a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
   .sirede-skeleton-titulo, .sirede-skeleton-busca, .sirede-skeleton-card, .sirede-skeleton-linha { animation: none; }
   .sirede-progresso-navegacao { animation-duration: .01s; }
 }
+
+/* Melhoria de front geral (Henrique, 2026-12-29), sem redesenhar:
+   foco visível no teclado, selo sem corte, campo sem borda dupla,
+   texto de select sem estourar e respeito a movimento reduzido. */
+:focus-visible {
+  outline: 3px solid rgb(18 164 55 / 0.45);
+  outline-offset: 2px;
+}
+select {
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+input, select, textarea, button { min-width: 0; }
+img, svg { max-width: 100%; }
+button:not(:disabled) { cursor: pointer; }
+::placeholder { opacity: 0.75; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

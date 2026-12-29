@@ -43,7 +43,7 @@ interface BlocoTurma {
 
 const campoInvalido = (i: boolean) => i ? ' border-red-500 ring-2 ring-red-100' : '';
 const campo =
-  'min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-800 shadow-[0_1px_2px_rgba(12,50,111,0.06)] outline-none transition focus:border-[#12A437] focus:ring-4 focus:ring-[#12A437]/15 disabled:bg-slate-100 disabled:text-slate-500 sm:text-sm';
+  'min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-800 outline-none transition focus:border-[#12A437] focus:ring-4 focus:ring-[#12A437]/15 disabled:bg-slate-100 disabled:text-slate-500 sm:text-sm';
 const rotulo = 'mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-600';
 const cartao = 'rounded-3xl border border-[#0C326F]/10 bg-white p-4 shadow-[0_10px_30px_rgba(12,50,111,0.08)] sm:p-5';
 
@@ -108,6 +108,17 @@ let sequenciaLinha = 0;
 const novaChave = () => `linha-${Date.now()}-${++sequenciaLinha}`;
 
 /**
+ * Nome limpo da disciplina: sem sufixo de nível (Fundamental I/II) e
+ * sem código, para dedupe. "Matemática (Fundamental I)" e
+ * "MATEMÁTICA - MAT" são a mesma disciplina.
+ */
+const nomeLimpoDisciplina = (nome?: string) => (nome ?? '')
+  .replace(/\s*[-–·]\s*[A-Z]{2,5}\s*$/i, '')
+  .replace(/\s*\(?\s*fundamental\s*(i{1,2}|1|2)\s*\)?\s*$/i, '')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .trim().toLocaleLowerCase('pt-BR');
+
+/**
  * Linhas de uma turma: vínculos existentes + uma linha vazia para cada
  * componente do programa ainda sem vínculo (turma sem vínculo aparece
  * como bloco com os componentes vazios, prontos para preencher).
@@ -119,25 +130,35 @@ const montarLinhasTurma = (
   escolaId: string,
   periodoLetivoId: string,
 ): LinhaVinculo[] => {
+  // Vínculo encerrado é histórico (aparece no Histórico da turma),
+  // não linha da lista principal: ele gerava uma linha vazia da mesma
+  // disciplina ao lado, duplicando tudo na tela (vídeo 29/12).
+  const vistosExistentes = new Set<string>();
   const existentes = todosVinculos
-    .filter((v) => v.turmaId === turma.id)
-    .sort((a, b) => `${a.componenteNome}|${a.dataInicio}`
-      .localeCompare(`${b.componenteNome}|${b.dataInicio}`, 'pt-BR'))
+    .filter((v) => v.turmaId === turma.id && v.situacao !== 'Encerrado')
+    .filter((v) => {
+      const chave = [
+        nomeLimpoDisciplina(v.componenteNome), v.servidorId,
+        v.dataInicio, v.dataFim,
+      ].join('|');
+      if (vistosExistentes.has(chave)) return false;
+      vistosExistentes.add(chave);
+      return true;
+    })
     .map((v) => ({
       ...v, chave: v.id, remover: false, justificativaRemocao: '',
     }));
   const disciplinasComVinculo = new Set(
-    existentes.filter((v) => v.situacao !== 'Encerrado')
-      .map((v) => v.disciplinaId),
+    existentes.map((v) => nomeLimpoDisciplina(v.componenteNome)),
   );
   const vistos = new Set<string>();
   const vazias = todosComponentes
     .filter((c) => c.turmaId === turma.id)
     .filter((c) => {
-      const chave = `${c.componenteId}|${c.disciplinaId}`;
-      if (vistos.has(chave)) return false;
+      const chave = nomeLimpoDisciplina(c.nome);
+      if (!chave || vistos.has(chave)) return false;
       vistos.add(chave);
-      return !disciplinasComVinculo.has(c.disciplinaId);
+      return !disciplinasComVinculo.has(chave);
     })
     .map((c) => ({
       ...vinculoProfessorVazio(),
@@ -152,7 +173,10 @@ const montarLinhasTurma = (
       remover: false,
       justificativaRemocao: '',
     }));
-  return [...existentes, ...vazias];
+  return [...existentes, ...vazias].sort((a, b) =>
+    nomeLimpoDisciplina(a.componenteNome)
+      .localeCompare(nomeLimpoDisciplina(b.componenteNome), 'pt-BR')
+    || (a.dataInicio || '').localeCompare(b.dataInicio || ''));
 };
 
 const blocoDe = (linhas: LinhaVinculo[]): BlocoTurma => ({
@@ -383,14 +407,21 @@ export const VinculosProfessores: React.FC<Props> = ({
   useEffect(() => { void carregar(); }, [carregar]);
 
   const componentesDaTurma = useCallback((idTurma: string) => {
-    const vistos = new Set<string>();
-    return componentes.filter((c) => {
-      if (c.turmaId !== idTurma) return false;
-      const chave = `${c.componenteId}|${c.disciplinaId}`;
-      if (vistos.has(chave)) return false;
-      vistos.add(chave);
-      return true;
-    });
+    // Uma opção por disciplina (nome limpo), preferindo a que tem
+    // disciplina ligada: duplicada por nível/código some da lista.
+    const porNome = new Map<string, OpcaoComponenteVinculo>();
+    for (const c of componentes) {
+      if (c.turmaId !== idTurma) continue;
+      const chave = nomeLimpoDisciplina(c.nome);
+      if (!chave) continue;
+      const atual = porNome.get(chave);
+      if (!atual || (!atual.disciplinaId && c.disciplinaId)) {
+        porNome.set(chave, c);
+      }
+    }
+    return [...porNome.values()].sort((a, b) =>
+      nomeLimpoDisciplina(a.nome)
+        .localeCompare(nomeLimpoDisciplina(b.nome), 'pt-BR'));
   }, [componentes]);
 
   const turmasFiltradas = useMemo(() => {
@@ -555,21 +586,21 @@ export const VinculosProfessores: React.FC<Props> = ({
     return (
       <article
         key={linha.chave}
-        className={`relative overflow-hidden rounded-3xl border p-3.5 pl-4 shadow-[0_6px_20px_rgba(12,50,111,0.06)] transition sm:p-4 sm:pl-5 ${
+        className={`relative rounded-3xl border p-3.5 pl-4 shadow-[0_6px_20px_rgba(12,50,111,0.06)] transition sm:p-4 sm:pl-5 ${
           linha.remover
             ? 'border-red-200 bg-red-50/70 before:bg-red-500'
             : 'border-[#0C326F]/10 bg-gradient-to-br from-white to-[#eef6ff] before:bg-[#12A437]'
-        } before:absolute before:inset-y-0 before:left-0 before:w-1.5`}
+        } before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:rounded-l-3xl`}
       >
         <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
           <strong className="min-w-0 truncate text-sm text-[#0C326F]">
             {linha.componenteNome || 'Novo vínculo'}
           </strong>
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${seloSituacao(situacao)}`}>
+          <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-black ${seloSituacao(situacao)}`}>
             {situacao}
           </span>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_44px] lg:items-end">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_minmax(8.5rem,auto)] lg:items-end">
           <label>
             <span className={`${rotulo} lg:sr-only`}>Componente curricular</span>
             <select
@@ -692,7 +723,7 @@ export const VinculosProfessores: React.FC<Props> = ({
                 <Trash2 className="h-4 w-4" />
               </span>
             )}
-            <span className={`hidden rounded-full px-2 py-0.5 text-[10px] font-black lg:inline ${seloSituacao(situacao)}`}>
+            <span className={`hidden shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-black lg:inline-flex ${seloSituacao(situacao)}`}>
               {situacao}
             </span>
           </div>
@@ -849,7 +880,7 @@ export const VinculosProfessores: React.FC<Props> = ({
               )}
 
               {bloco.linhas.length > 0 && (
-                <div className="hidden grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_44px] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
+                <div className="hidden grid-cols-[1.15fr_1.35fr_0.8fr_0.8fr_minmax(8.5rem,auto)] gap-3 px-3 text-[11px] font-black uppercase tracking-wide text-slate-500 lg:grid">
                   <span>Componente curricular</span>
                   <span>Professor(a)</span>
                   <span>Data de início</span>
