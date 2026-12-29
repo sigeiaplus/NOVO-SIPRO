@@ -1510,3 +1510,19 @@ button:not(:disabled) { cursor: pointer; }
     scroll-behavior: auto !important;
   }
 }
+
+/* Lupa sobrepondo texto (Henrique, 2026-12-29): a regra global de
+   campo usa padding curto com seletor mais forte e vencia o
+   padding-left da busca. Seletor reforçado abaixo vence em todo
+   canto: qualquer campo com lupa absoluta ao lado ganha respiro. */
+.relative.relative.relative:has(> svg.absolute) > input,
+.relative.relative.relative > input.pl-8.pl-8,
+.relative.relative.relative > input.pl-9.pl-9,
+.relative.relative.relative > input.pl-10.pl-10,
+.relative.relative.relative > input.pl-11.pl-11 {
+  padding-left: 2.75rem !important;
+}
+.relative > svg.absolute {
+  pointer-events: none !important;
+  z-index: 2 !important;
+}
