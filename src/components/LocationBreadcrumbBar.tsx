@@ -81,7 +81,7 @@ export function caminhoDaPagina(
     case 'pedagogico-turmas':
       return ['Início', 'Pedagógico', 'Turmas'];
     case 'pedagogico-vinculos-professores':
-      return ['Início', 'Pedagógico', 'Vincular Professores às Turmas'];
+      return ['Início', 'Pedagógico', 'Atribuir Professores'];
     case 'pedagogico-documentos':
       return ['Início', 'Pedagógico', 'Documentos'];
     case 'horarios-aulas':

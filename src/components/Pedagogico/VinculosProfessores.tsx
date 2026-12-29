@@ -43,9 +43,9 @@ interface BlocoTurma {
 
 const campoInvalido = (i: boolean) => i ? ' border-red-500 ring-2 ring-red-100' : '';
 const campo =
-  'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F] disabled:bg-slate-100 disabled:text-slate-500';
+  'min-h-12 w-full rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-800 shadow-[0_1px_2px_rgba(12,50,111,0.06)] outline-none transition focus:border-[#12A437] focus:ring-4 focus:ring-[#12A437]/15 disabled:bg-slate-100 disabled:text-slate-500 sm:text-sm';
 const rotulo = 'mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-600';
-const cartao = 'rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5';
+const cartao = 'rounded-3xl border border-[#0C326F]/10 bg-white p-4 shadow-[0_10px_30px_rgba(12,50,111,0.08)] sm:p-5';
 
 const dataBr = (iso?: string) => {
   if (!iso) return 'sem data de término';
@@ -528,7 +528,7 @@ export const VinculosProfessores: React.FC<Props> = ({
   };
 
   if (carregando) {
-    return <CarregandoPadrao tela="Vincular Professores às Turmas" className="my-6" />;
+    return <CarregandoPadrao tela="Atribuir Professores" className="my-6" />;
   }
 
   const dadoTurma = (rotuloDado: string, valor?: string) => (
@@ -555,11 +555,11 @@ export const VinculosProfessores: React.FC<Props> = ({
     return (
       <article
         key={linha.chave}
-        className={`rounded-2xl border p-3 ${
+        className={`relative overflow-hidden rounded-3xl border p-3.5 pl-4 shadow-[0_6px_20px_rgba(12,50,111,0.06)] transition sm:p-4 sm:pl-5 ${
           linha.remover
-            ? 'border-red-200 bg-red-50/70'
-            : 'border-slate-200 bg-slate-50/70'
-        }`}
+            ? 'border-red-200 bg-red-50/70 before:bg-red-500'
+            : 'border-[#0C326F]/10 bg-gradient-to-br from-white to-[#eef6ff] before:bg-[#12A437]'
+        } before:absolute before:inset-y-0 before:left-0 before:w-1.5`}
       >
         <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
           <strong className="min-w-0 truncate text-sm text-[#0C326F]">
@@ -774,8 +774,8 @@ export const VinculosProfessores: React.FC<Props> = ({
       },
     ];
     return (
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <header className="bg-[#0C326F] px-4 py-3 text-white sm:px-5">
+      <section className="overflow-hidden rounded-[1.75rem] border border-[#0C326F]/10 bg-white shadow-[0_16px_40px_rgba(12,50,111,0.12)]">
+        <header className="bg-gradient-to-r from-[#0C326F] via-[#0C326F] to-[#12A437] px-4 py-4 text-white sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -807,7 +807,7 @@ export const VinculosProfessores: React.FC<Props> = ({
         </header>
 
         <div className="space-y-4 p-4 sm:p-5">
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 rounded-3xl border border-[#0C326F]/10 bg-[#f4f8fd] p-3 sm:gap-3 sm:p-4 lg:grid-cols-4">
             {dadoTurma('Código', turma.codigo)}
             {dadoTurma('Etapa', turma.anoSerieEtapa)}
             {dadoTurma('Nível de ensino', turma.nivel)}
@@ -823,7 +823,7 @@ export const VinculosProfessores: React.FC<Props> = ({
 
           {!conferencia ? (
             <div className="space-y-3">
-              <p className="rounded-xl bg-[#eef4fb] p-3 text-xs font-semibold text-[#0C326F]">
+              <p className="rounded-2xl border border-[#12A437]/20 bg-[#eefaf1] p-3.5 text-xs font-semibold leading-relaxed text-[#0C326F]">
                 Depois da data de término, a turma simplesmente some para o
                 professor. Antes do início, também não aparece. Remover
                 vínculo salvo exige justificativa.
@@ -963,7 +963,7 @@ export const VinculosProfessores: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-slate-100 bg-white py-3">
+          <div className="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-3xl border border-[#0C326F]/10 bg-white/95 p-3 shadow-[0_12px_32px_rgba(12,50,111,0.16)] backdrop-blur">
             <span className="min-w-0 flex-1 text-xs font-semibold text-slate-600">
               {alterado && pendencias.length > 0
                 ? `${pendencias.length} pendência(s) para corrigir antes de confirmar.`
@@ -976,7 +976,7 @@ export const VinculosProfessores: React.FC<Props> = ({
                 type="button"
                 disabled={!alterado || Boolean(salvandoTurmaId) || anoEncerrado}
                 onClick={() => setConferencia(true)}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#12A437] px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(18,164,55,0.35)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none sm:flex-none"
               >
                 <Save className="h-4 w-4" />
                 {`Salvar ${nomeTurma(turma)}`}
@@ -995,7 +995,7 @@ export const VinculosProfessores: React.FC<Props> = ({
                   disabled={!alterado || pendencias.length > 0
                     || Boolean(salvandoTurmaId) || anoEncerrado}
                   onClick={() => void salvarTurma(turma)}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#12A437] px-5 text-xs font-extrabold text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-[#12A437] px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(18,164,55,0.35)] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none sm:flex-none"
                 >
                   <Save className="h-4 w-4" />
                   {salvandoEsta ? 'Salvando…' : 'Confirmar e salvar'}
@@ -1012,15 +1012,19 @@ export const VinculosProfessores: React.FC<Props> = ({
 
   return (
     <div className="space-y-4 pb-6">
-      <div className="min-w-0">
-        <h1 className="flex items-center gap-2 text-xl font-black tracking-tight text-slate-900">
-          <Link2 className="h-5 w-5 shrink-0 text-[#12A437]" />
-          Vincular Professores às Turmas
+      <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#0C326F] via-[#103f85] to-[#12A437] px-4 py-5 text-white shadow-[0_16px_40px_rgba(12,50,111,0.22)] sm:px-6">
+        <div aria-hidden className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-[#12A437]/30" />
+        <h1 className="relative flex items-center gap-2.5 text-2xl font-black tracking-tight">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/15">
+            <Link2 className="h-5 w-5 text-white" />
+          </span>
+          Atribuir Professores
         </h1>
-        <p className="text-xs font-semibold text-slate-600">
+        <p className="relative mt-2 max-w-2xl text-sm font-semibold leading-relaxed text-white/85">
           {turmaSelecionada
             ? `Vínculos de ${nomeTurma(turmaSelecionada)}`
-            : 'Selecione a turma para vincular os professores'}
+            : 'Selecione a turma e atribua cada componente ao professor, com início e término.'}
           {anoLetivo ? ` · Ano Letivo ${anoLetivo}` : ''}
           {!turmaSelecionada && turmas.length > 0
             ? ` · ${turmasFiltradas.length} de ${turmas.length} turma(s)`
@@ -1067,7 +1071,7 @@ export const VinculosProfessores: React.FC<Props> = ({
           {turmas.length === 0 ? (
             <section className={cartao}>
               <p className="text-sm font-bold text-slate-700">
-                Nenhuma turma neste ano letivo para vincular professores.
+                Nenhuma turma neste ano letivo para atribuir professores.
               </p>
             </section>
           ) : turmasFiltradas.length === 0 ? (
@@ -1096,7 +1100,7 @@ export const VinculosProfessores: React.FC<Props> = ({
                     apenasCard
                     onSelecionar={() => abrirTurma(turma.id)}
                     onEditar={() => abrirTurma(turma.id)}
-                    tituloEditar="Vincular professores"
+                    tituloEditar="Atribuir professores"
                   />
                 );
               })}

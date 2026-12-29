@@ -144,7 +144,7 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'pedagogico/turmas' || clean === 'pedagogico-turmas') {
     return { view: 'pedagogico-turmas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  if (clean === 'pedagogico/vincular-professores' || clean === 'pedagogico-vinculos-professores') {
+  if (clean === 'pedagogico/atribuir-professores' || clean === 'pedagogico/vincular-professores' || clean === 'pedagogico-vinculos-professores') {
     return { view: 'pedagogico-vinculos-professores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
@@ -249,7 +249,7 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
     case 'pedagogico-turmas':
       return '/pedagogico/turmas';
     case 'pedagogico-vinculos-professores':
-      return '/pedagogico/vincular-professores';
+      return '/pedagogico/atribuir-professores';
     case 'pedagogico-documentos':
       return '/pedagogico/documentos';
     case 'administrativo-servidores':

@@ -795,7 +795,7 @@ Deno.serve(async (req) => {
     });
   }
 
-  // --- Vincular Professores às Turmas ---
+  // --- Atribuir Professores ---
   // Pessoa de Servidores com cargo Professor(a) + turma + componente
   // + início/fim. O histórico fica em vinculos_professor_turma
   // (fechada); turma_disciplinas.professor_id é o espelho vigente

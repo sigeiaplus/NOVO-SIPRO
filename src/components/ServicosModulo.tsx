@@ -141,7 +141,7 @@ export const MODULOS: Record<string, ModuloInfo> = {
         icon: Users,
       },
       {
-        titulo: 'Vincular Professores às Turmas',
+        titulo: 'Atribuir Professores',
         descricao: 'Professor, turma, componente e período do vínculo.',
         view: 'pedagogico-vinculos-professores',
         icon: Users,

@@ -299,7 +299,7 @@ export async function gerarLinkRedefinicao(escolaId: string, usuarioId: string) 
   };
 }
 
-// --- Vincular Professores às Turmas ---
+// --- Atribuir Professores ---
 // Professor é a pessoa de Servidores com cargo Professor(a). O
 // histórico com início/fim fica no servidor; fora do período a
 // turma deixa de aparecer/operar para ele, sem apagar o vínculo.
