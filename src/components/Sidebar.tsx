@@ -41,7 +41,7 @@ export const moduloDaView = (view: string): string => {
   }
   if (
     view === 'modulo-administrativo' ||
-    ['administrativo-servidores', 'administrativo-usuarios', 'administrativo-configuracoes'].includes(view)
+    ['administrativo-pessoas-e-acessos', 'administrativo-configuracoes'].includes(view)
   ) {
     return 'modulo-administrativo';
   }

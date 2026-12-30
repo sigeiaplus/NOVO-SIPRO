@@ -105,10 +105,8 @@ export function caminhoDaPagina(
       return ['Início', 'Escola', 'Transporte Escolar'];
     case 'modulo-administrativo':
       return ['Início', 'Administrativo'];
-    case 'administrativo-servidores':
-      return ['Início', 'Administrativo', 'Servidores'];
-    case 'administrativo-usuarios':
-      return ['Início', 'Administrativo', 'Usuários'];
+    case 'administrativo-pessoas-e-acessos':
+      return ['Início', 'Administrativo', 'Pessoas e Acessos'];
     case 'ano-letivo-escolher':
       return ['Início', 'Ano Letivo'];
     case 'pedagogico-relatorios':

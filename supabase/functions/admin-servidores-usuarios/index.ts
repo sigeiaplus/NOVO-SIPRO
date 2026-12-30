@@ -1,11 +1,17 @@
-// Edge Function: Servidores e Usuários do SIREDE.
+// Edge Function: Pessoas e Acessos do SIREDE (Servidores + Usuários
+// numa tela só desde 2026-12-29; as tabelas continuam separadas).
 //
 // As tabelas `servidores` e `usuarios_acesso` são fechadas (RLS sem
 // policy). Aqui o servidor confere sessão, papel e escola antes de
 // qualquer leitura/escrita. O acesso ao SIGEIA continua em
-// perfil/perfil_usuario; senha nunca passa por aqui, e o link de
-// redefinição é gerado pelo Auth e devolvido uma única vez para a
-// secretaria copiar e enviar.
+// perfil/perfil_usuario. O link de redefinição é devolvido uma única
+// vez para a secretaria copiar e enviar. A senha temporária também:
+// é gerada aqui no servidor (aleatória forte, nunca logada nem
+// gravada em texto puro), a conta Auth nasce/atualiza com
+// app_metadata.trocar_senha_primeiro_acesso = true e o SIGEIA-AUTH
+// pede a troca no primeiro acesso (com "Mais tarde"); ao trocar, o
+// próprio usuário chama confirmar_troca_senha e a flag limpa. A
+// consulta INEP lê a base nacional fechada escola_inep_consulta.
 //
 // Publicada junto da migration 20261226_turmas_servidores_usuarios.sql,
 // com autorização de Henrique em 2026-12-26.
@@ -164,6 +170,55 @@ function tokenAleatorio(): string {
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+
+// Senha temporária forte, gerada no servidor com crypto: 14
+// caracteres com maiúscula, minúscula, número e símbolo das regras
+// do SIGEIA (# - @ ! & *), sem caracteres que confundem (O/0/I/l/1).
+// Nunca previsível, nunca logada, nunca gravada em texto puro.
+function senhaTemporariaAleatoria(): string {
+  const grupos = [
+    "ABCDEFGHJKLMNPQRSTUVWXYZ",
+    "abcdefghjkmnpqrstuvwxyz",
+    "23456789",
+    "#!@&*",
+  ];
+  const todos = grupos.join("");
+  const sorteio = (limite: number) => {
+    const bytes = new Uint32Array(1);
+    crypto.getRandomValues(bytes);
+    return bytes[0] % limite;
+  };
+  const chars = grupos.map((g) => g[sorteio(g.length)]);
+  while (chars.length < 14) chars.push(todos[sorteio(todos.length)]);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = sorteio(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
+// Mesmo identificador interno invisível do redefinir-senha-identidade:
+// conta sem e-mail real nasce com ele; nunca mostrado nem usado para
+// mensagem. Ao cadastrar e-mail real, troca na mesma conta.
+const DOMINIO_INTERNO_BASE = "@interno.sigeia.invalid";
+async function identificadorInterno(cpf: string): Promise<string> {
+  return `u${(await sha256Hex(`sigeia:${cpf}`)).slice(0, 32)}${DOMINIO_INTERNO_BASE}`;
+}
+
+// Consulta INEP na base nacional (Censo Escolar) importada em
+// public.escola_inep_consulta: tabela fechada (RLS sem policy), só
+// esta leitura no servidor, devolvendo nome/município/UF.
+async function consultarInepBase(admin: any, codigo: string) {
+  const { data } = await admin.from("escola_inep_consulta")
+    .select("codigo_inep,nome_escola,municipio,sigla_uf")
+    .eq("codigo_inep", codigo).maybeSingle();
+  if (data) return data;
+  // Código pode estar gravado como número (sem zero à esquerda).
+  const { data: numerico } = await admin.from("escola_inep_consulta")
+    .select("codigo_inep,nome_escola,municipio,sigla_uf")
+    .eq("codigo_inep", Number(codigo)).maybeSingle();
+  return numerico ?? null;
+}
 
 // Identificador interno invisível (conta criada sem e-mail real pelo
 // link de identidade): nunca mostrado nem usado para mensagem. Ao
@@ -341,6 +396,29 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const acao = texto(body.acao);
+
+  // Confirmar a troca da senha temporária: ação do PRÓPRIO usuário,
+  // depois de trocar a senha no SIGEIA-AUTH. Vale o JWT de quem
+  // chama; só limpa a flag da própria conta, sem escola/papel de
+  // secretaria (professor do SIDEGE também troca a dele).
+  if (acao === "confirmar_troca_senha") {
+    const { data: conta } = await admin.auth.admin.getUserById(user.id);
+    const appMetadata = { ...(conta?.user?.app_metadata ?? {}) };
+    if (appMetadata.trocar_senha_primeiro_acesso !== true) {
+      return json({ ok: true, jaEstavaLimpa: true });
+    }
+    appMetadata.trocar_senha_primeiro_acesso = false;
+    const { error } = await admin.auth.admin.updateUserById(user.id, {
+      app_metadata: appMetadata,
+    } as any);
+    if (error) {
+      console.error("confirmar_troca_senha falhou",
+        (error as any)?.code ?? "", texto((error as any)?.message));
+      return json({ erro: "Não foi possível confirmar a troca de senha. Tente novamente." }, 400);
+    }
+    return json({ ok: true });
+  }
+
   const escolaId = texto(body.escolaId);
   if (!escolaId) return json({ erro: "Escola não informada." }, 400);
 
@@ -560,6 +638,181 @@ Deno.serve(async (req) => {
     const { data, error } = await query.select("*").single();
     if (error) return erroBanco(error);
     return json({ usuario: mapearUsuario(data, servidor), aviso });
+  }
+
+  if (acao === "consultar_escola_inep") {
+    const codigo = digitos(body.codigoInep);
+    if (!/^\d{8}$/.test(codigo)) {
+      return json({ erro: "Informe o código INEP com 8 dígitos." }, 400);
+    }
+    const achada = await consultarInepBase(admin, codigo);
+    if (!achada) {
+      return json({
+        encontrada: false, codigoInep: codigo,
+        aviso: "Escola não encontrada na base do INEP. Confira o código ou complete os dados.",
+      });
+    }
+    return json({
+      encontrada: true,
+      escola: {
+        nome: maiusculas(achada.nome_escola),
+        codigoInep: digitos(achada.codigo_inep).padStart(8, "0"),
+        municipio: maiusculas(achada.municipio),
+        uf: maiusculas(achada.sigla_uf).slice(0, 2),
+      },
+    });
+  }
+
+  if (acao === "gerar_senha_temporaria") {
+    const usuarioId = texto(body.usuarioId);
+    const { data: acesso, error } = await admin
+      .from("usuarios_acesso")
+      .select("*")
+      .eq("id", usuarioId)
+      .eq("escola_id", escolaId)
+      .maybeSingle();
+    if (error) return erroBanco(error);
+    if (!acesso) return json({ erro: "Usuário não encontrado nesta escola." }, 404);
+    if (acesso.situacao !== "Ativo") {
+      return json({ erro: "Usuário não está ativo. Ative antes de gerar a senha temporária." }, 400);
+    }
+    const { data: servidor } = acesso.servidor_id
+      ? await admin.from("servidores").select("*").eq("id", acesso.servidor_id).eq("escola_id", escolaId).maybeSingle()
+      : { data: null as any };
+    if (!servidor) {
+      return json({ erro: "Pessoa não encontrada em Pessoas e Acessos nesta escola. Confira o cadastro." }, 404);
+    }
+    const documentoPessoa = digitos(servidor.documento || acesso.documento);
+    if (documentoPessoa.length !== 11) {
+      return json({ erro: "Falta o CPF da pessoa. Complete o CPF em Pessoas e Acessos e gere a senha de novo. Sem CPF não há login no SIGEIA-AUTH." }, 400);
+    }
+    const sistemasAcesso = lista(acesso.sistemas).filter((x) => ["SIREDE", "SIDEGE"].includes(x));
+    const sistemas = sistemasAcesso.length ? sistemasAcesso : sistemasPeloCargo(servidor.cargos);
+    if (sistemas.length === 0) {
+      return json({ erro: "Falta o sistema de acesso (SIREDE, SIDEGE ou os dois). Edite a pessoa, marque o sistema e gere a senha de novo." }, 400);
+    }
+    const vinculo = await vincularPerfilPessoa(admin, escolaId, servidor, sistemas, acesso.situacao);
+    if (vinculo.erro) return json({ erro: vinculo.erro }, 400);
+    if (!vinculo.userId) {
+      return json({ erro: "Não foi possível vincular o perfil da pessoa. Confira CPF e sistema em Pessoas e Acessos." }, 400);
+    }
+    if (acesso.user_id !== vinculo.userId || digitos(acesso.documento) !== documentoPessoa) {
+      await admin.from("usuarios_acesso").update({
+        user_id: vinculo.userId,
+        nome: servidor.nome,
+        documento: documentoPessoa,
+        data_nascimento: servidor.data_nascimento || acesso.data_nascimento,
+        sistemas,
+      }).eq("id", acesso.id).eq("escola_id", escolaId);
+      acesso.user_id = vinculo.userId;
+    }
+
+    const { data: pessoa } = await admin
+      .from("users").select("nome,email,cpf").eq("id", acesso.user_id).maybeSingle();
+    const emailCadastrado = texto(pessoa?.email).toLowerCase();
+    const emailReal = ehIdentificadorInterno(emailCadastrado)
+      ? texto(servidor.email).toLowerCase()
+      : texto(emailCadastrado || servidor.email).toLowerCase();
+    const interno = await identificadorInterno(documentoPessoa);
+    const emailLogin = emailReal || interno;
+    const telefoneDigitos = digitos(servidor.telefone1);
+    const telefone = [10, 11].includes(telefoneDigitos.length)
+      ? `+55${telefoneDigitos}` : "";
+
+    // Conta Auth: vínculo existente, ou conta pelo identificador
+    // (real/interno/telefone), ou primeira ativação agora.
+    let authUid: string | null = null;
+    const { data: vinculosPessoa } = await admin
+      .from("perfil_usuario").select("id,auth_uid")
+      .eq("user_id", acesso.user_id).eq("ativo", true);
+    authUid = (vinculosPessoa ?? []).find((v: any) => v.auth_uid)?.auth_uid ?? null;
+    if (!authUid) {
+      const { data: listaContas } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      authUid = (listaContas?.users ?? []).find(
+        (u: any) => [emailLogin, interno].includes(texto(u.email).toLowerCase())
+          || (telefone && digitos(u.phone) === digitos(telefone)),
+      )?.id ?? null;
+    }
+
+    const senhaTemporaria = senhaTemporariaAleatoria();
+    let emailFinalConta = emailLogin;
+    if (authUid) {
+      const { data: contaAtual } = await admin.auth.admin.getUserById(authUid);
+      const emailAtual = texto(contaAtual?.user?.email).toLowerCase();
+      emailFinalConta = emailAtual || interno;
+      const appMetadata = {
+        ...(contaAtual?.user?.app_metadata ?? {}),
+        trocar_senha_primeiro_acesso: true,
+      };
+      const { error: erroUpdate } = await admin.auth.admin.updateUserById(authUid, {
+        password: senhaTemporaria,
+        app_metadata: appMetadata,
+      } as any);
+      if (erroUpdate) {
+        console.error("gerar_senha_temporaria: updateUserById falhou",
+          (erroUpdate as any)?.code ?? "", texto((erroUpdate as any)?.message));
+        return json({ erro: "Não foi possível gerar a senha temporária. Tente novamente." }, 400);
+      }
+    } else {
+      let { data: criado, error: erroCriar } = await admin.auth.admin.createUser({
+        email: emailLogin,
+        email_confirm: true,
+        ...(telefone ? { phone: telefone, phone_confirm: true } : {}),
+        password: senhaTemporaria,
+        user_metadata: { nome: texto(pessoa?.nome || acesso.nome) },
+        app_metadata: {
+          identificador_interno: !emailReal,
+          trocar_senha_primeiro_acesso: true,
+        },
+      } as any);
+      if ((erroCriar || !criado?.user) && emailLogin !== interno) {
+        // E-mail real já em outra conta: cria com o identificador
+        // interno invisível em vez de travar a ativação.
+        const retry = await admin.auth.admin.createUser({
+          email: interno,
+          email_confirm: true,
+          password: senhaTemporaria,
+          user_metadata: { nome: texto(pessoa?.nome || acesso.nome) },
+          app_metadata: {
+            identificador_interno: true,
+            trocar_senha_primeiro_acesso: true,
+          },
+        } as any);
+        criado = retry.data;
+        erroCriar = retry.error;
+        if (!erroCriar && criado?.user) emailFinalConta = interno;
+      }
+      if (erroCriar || !criado?.user) {
+        console.error("gerar_senha_temporaria: createUser falhou",
+          (erroCriar as any)?.code ?? "", texto((erroCriar as any)?.message));
+        return json({ erro: "Não foi possível criar a conta de acesso com a senha temporária. Confira o cadastro e tente novamente." }, 400);
+      }
+      authUid = criado.user.id;
+    }
+
+    if (emailCadastrado !== emailFinalConta) {
+      await admin.from("users").update({ email: emailFinalConta }).eq("id", acesso.user_id);
+    }
+    await admin.from("perfil_usuario")
+      .update({ auth_uid: authUid })
+      .eq("user_id", acesso.user_id)
+      .is("auth_uid", null);
+    // Senha nova destrava bloqueio do questionário/login, como no link.
+    await admin.from("tentativas_login").delete()
+      .eq("cpf_hash", await sha256Hex(documentoPessoa));
+    await admin.from("recuperacao_senha_questionario").update({
+      tentativas: 0, bloqueado_ate: null, desafio_hash: null, desafio_expira_em: null,
+    }).eq("user_id", acesso.user_id);
+
+    const nome = texto(pessoa?.nome || acesso.nome);
+    return json({
+      senhaTemporaria,
+      mensagem:
+        `Olá, ${nome}. Sua senha temporária do SIGEIA é: ${senhaTemporaria}\n` +
+        "Entre pelo seu CPF no SIGEIA-AUTH. No primeiro acesso, o sistema pede " +
+        "para você trocar essa senha por uma sua (dá para adiar com \"Mais tarde\"). " +
+        "Não compartilhe com ninguém. Se não foi você que pediu, procure a secretaria da escola.",
+    });
   }
 
   if (acao === "gerar_link_redefinicao") {

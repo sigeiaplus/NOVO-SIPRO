@@ -465,15 +465,39 @@ Deno.serve(async (req) => {
       "&Action=Navigate&P0=1&P1=eq&P2=" +
       encodeURIComponent('"F - Catalogo Escola"."Código Entidade"') +
       `&P3="${codigo}"`;
-    if (!encontrada) {
+    if (encontrada) {
+      return json({ encontrada: true, catalogoUrl, escola: {
+        nome: texto(encontrada.nome), codigoInep: texto(encontrada.codigo_inep),
+        municipio: texto(encontrada.municipio), uf: texto(encontrada.uf),
+        endereco: [texto(encontrada.endereco), texto(encontrada.numero), texto(encontrada.bairro)]
+          .filter(Boolean).join(", "),
+      }});
+    }
+    // Base nacional do Censo Escolar (escola_inep_consulta, tabela
+    // fechada): preenche nome/município/UF da escola anterior no
+    // Histórico mesmo quando ela não está cadastrada no SIGEIA.
+    // Leitura só aqui no servidor, com sessão/papel/escola já
+    // conferidos acima; nada de leitura pública.
+    const maiusculasInep = (v: unknown) => texto(v).toLocaleUpperCase("pt-BR");
+    let { data: baseNacional } = await admin.from("escola_inep_consulta")
+      .select("codigo_inep,nome_escola,municipio,sigla_uf")
+      .eq("codigo_inep", codigo).maybeSingle();
+    if (!baseNacional) {
+      const numerico = await admin.from("escola_inep_consulta")
+        .select("codigo_inep,nome_escola,municipio,sigla_uf")
+        .eq("codigo_inep", Number(codigo)).maybeSingle();
+      baseNacional = numerico.data;
+    }
+    if (!baseNacional) {
       return json({ encontrada: false, codigoInep: codigo, catalogoUrl,
-        aviso: "Escola não cadastrada. Confira no Catálogo de Escolas do INEP e complete os dados." });
+        aviso: "Escola não encontrada na base do INEP. Confira o código no Catálogo de Escolas do INEP e complete os dados." });
     }
     return json({ encontrada: true, catalogoUrl, escola: {
-      nome: texto(encontrada.nome), codigoInep: texto(encontrada.codigo_inep),
-      municipio: texto(encontrada.municipio), uf: texto(encontrada.uf),
-      endereco: [texto(encontrada.endereco), texto(encontrada.numero), texto(encontrada.bairro)]
-        .filter(Boolean).join(", "),
+      nome: maiusculasInep(baseNacional.nome_escola),
+      codigoInep: texto(baseNacional.codigo_inep).replace(/\D/g, "").padStart(8, "0"),
+      municipio: maiusculasInep(baseNacional.municipio),
+      uf: maiusculasInep(baseNacional.sigla_uf).slice(0, 2),
+      endereco: "",
     }});
   }
 

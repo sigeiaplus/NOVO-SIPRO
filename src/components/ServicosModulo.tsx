@@ -14,7 +14,6 @@ import {
   GraduationCap,
   Layers3,
   ListChecks,
-  ShieldCheck,
   Search,
   Settings,
   Users,
@@ -194,16 +193,10 @@ export const MODULOS: Record<string, ModuloInfo> = {
     titulo: 'Administrativo',
     servicos: [
       {
-        titulo: 'Servidores',
-        descricao: 'Secretários, professores e demais servidores da escola.',
-        view: 'administrativo-servidores',
+        titulo: 'Pessoas e Acessos',
+        descricao: 'Servidores, cargos, sistema designado e acesso ao SIGEIA numa tela só.',
+        view: 'administrativo-pessoas-e-acessos',
         icon: Users,
-      },
-      {
-        titulo: 'Usuários',
-        descricao: 'Acesso ao SIGEIA, situação e link de redefinição de senha.',
-        view: 'administrativo-usuarios',
-        icon: ShieldCheck,
       },
       {
         titulo: 'Configurações',

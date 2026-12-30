@@ -289,6 +289,35 @@ export async function salvarUsuario(usuario: UsuarioAcesso) {
   };
 }
 
+// Senha temporária: gerada no servidor (Edge), devolvida uma única
+// vez para a secretaria copiar. A conta Auth nasce/atualiza com
+// app_metadata.trocar_senha_primeiro_acesso = true e o SIGEIA-AUTH
+// pede a troca no primeiro acesso (com "Mais tarde").
+export async function gerarSenhaTemporaria(escolaId: string, usuarioId: string) {
+  const { data, error } = await chamarFuncao({ acao: 'gerar_senha_temporaria', escolaId, usuarioId });
+  return {
+    success: !error,
+    error,
+    senhaTemporaria: (data?.senhaTemporaria ?? '') as string,
+    mensagem: (data?.mensagem ?? '') as string,
+  };
+}
+
+// Consulta INEP na base nacional (escola_inep_consulta, tabela
+// fechada): leitura só pelo servidor, com sessão/papel/escola.
+export async function consultarEscolaInepConsulta(escolaId: string, codigoInep: string) {
+  const { data, error } = await chamarFuncao({
+    acao: 'consultar_escola_inep', escolaId, codigoInep: somenteDigitos(codigoInep),
+  });
+  return {
+    encontrada: Boolean(data?.encontrada),
+    escola: (data?.escola ?? null) as
+      { nome: string; codigoInep: string; municipio: string; uf: string } | null,
+    aviso: (data?.aviso ?? null) as string | null,
+    error,
+  };
+}
+
 export async function gerarLinkRedefinicao(escolaId: string, usuarioId: string) {
   const { data, error } = await chamarFuncao({ acao: 'gerar_link_redefinicao', escolaId, usuarioId });
   return {

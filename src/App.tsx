@@ -68,10 +68,8 @@ const carregarVinculosProfessores = () => import('./components/Pedagogico/Vincul
 const VinculosProfessores = React.lazy(carregarVinculosProfessores);
 const carregarDocumentosPedagogico = () => import('./components/Pedagogico/DocumentosPedagogico').then((m) => ({ default: m.DocumentosPedagogico }));
 const DocumentosPedagogico = React.lazy(carregarDocumentosPedagogico);
-const carregarServidoresMain = () => import('./components/Secretaria/ServidoresMain').then((m) => ({ default: m.ServidoresMain }));
-const ServidoresMain = React.lazy(carregarServidoresMain);
-const carregarUsuariosMain = () => import('./components/Secretaria/UsuariosMain').then((m) => ({ default: m.UsuariosMain }));
-const UsuariosMain = React.lazy(carregarUsuariosMain);
+const carregarPessoasAcessosMain = () => import('./components/Secretaria/PessoasAcessosMain').then((m) => ({ default: m.PessoasAcessosMain }));
+const PessoasAcessosMain = React.lazy(carregarPessoasAcessosMain);
 const carregarCadastroEscolarMain = () => import('./components/CadastroEscolar/CadastroEscolarMain').then((m) => ({ default: m.CadastroEscolarMain }));
 const CadastroEscolarMain = React.lazy(carregarCadastroEscolarMain);
 
@@ -94,8 +92,7 @@ const PREFETCH_POR_TELA: Record<string, () => Promise<unknown>> = {
   'pedagogico-turmas': carregarTurmasPedagogico,
   'pedagogico-vinculos-professores': carregarVinculosProfessores,
   'pedagogico-documentos': carregarDocumentosPedagogico,
-  'administrativo-servidores': carregarServidoresMain,
-  'administrativo-usuarios': carregarUsuariosMain,
+  'administrativo-pessoas-e-acessos': carregarPessoasAcessosMain,
   'cadastro-escolar': carregarCadastroEscolarMain,
   'matriz-renovacao': carregarCadastroEscolarMain,
 };
@@ -153,13 +150,14 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
     return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  // Administrativo: Servidores/Usuários saíram do antigo módulo
-  // Secretaria; link antigo cai na rota limpa nova.
-  if (clean === 'administrativo/servidores' || clean === 'administrativo-servidores' || clean === 'secretaria/servidores' || clean === 'secretaria-servidores') {
-    return { view: 'administrativo-servidores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
-  }
-  if (clean === 'administrativo/usuarios' || clean === 'administrativo-usuarios' || clean === 'secretaria/usuarios' || clean === 'secretaria-usuarios') {
-    return { view: 'administrativo-usuarios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  // Administrativo: Servidores e Usuários viraram Pessoas e Acessos
+  // (2026-12-29); as rotas antigas caem na tela única nova.
+  if (clean === 'administrativo/pessoas-e-acessos' || clean === 'administrativo-pessoas-e-acessos'
+    || clean === 'administrativo/servidores' || clean === 'administrativo-servidores'
+    || clean === 'secretaria/servidores' || clean === 'secretaria-servidores'
+    || clean === 'administrativo/usuarios' || clean === 'administrativo-usuarios'
+    || clean === 'secretaria/usuarios' || clean === 'secretaria-usuarios') {
+    return { view: 'administrativo-pessoas-e-acessos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (clean === 'pedagogico/relatorios' || clean === 'pedagogico-relatorios' || clean === 'secretaria/relatorios' || clean === 'relatorios') {
     return { view: 'pedagogico-relatorios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -258,10 +256,8 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/pedagogico/atribuir-professores';
     case 'pedagogico-documentos':
       return '/pedagogico/documentos';
-    case 'administrativo-servidores':
-      return '/administrativo/servidores';
-    case 'administrativo-usuarios':
-      return '/administrativo/usuarios';
+    case 'administrativo-pessoas-e-acessos':
+      return '/administrativo/pessoas-e-acessos';
     case 'pedagogico-relatorios':
       return '/pedagogico/relatorios';
     case 'administrativo-configuracoes':
@@ -1188,10 +1184,8 @@ export default function App() {
               abaInicial={currentView === 'matriz-renovacao' ? 'renovacao' : 'cadastro'}
               onShowToast={showToast}
             />
-          ) : currentView === 'administrativo-servidores' ? (
-            <ServidoresMain activeSchool={activeSchool} onShowToast={showToast} />
-          ) : currentView === 'administrativo-usuarios' ? (
-            <UsuariosMain activeSchool={activeSchool} onShowToast={showToast} />
+          ) : currentView === 'administrativo-pessoas-e-acessos' ? (
+            <PessoasAcessosMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'aulas-distribuicao' ? (
             <HorariosAulasMain activeSchool={activeSchool} onShowToast={showToast} />
           ) : currentView === 'aulas-lancamento' || currentView === 'aulas-dadas' ? (
