@@ -309,6 +309,17 @@ function montarPergunta(
 // perfil_usuario) pelo CPF. Usado ao salvar o usuário e também ao
 // gerar o link: pessoa migrada que completou o CPF depois em
 // Servidores não precisa salvar o usuário de novo para ativar.
+// Erro de vínculo nunca vai cru para a tela: código fica no log do
+// servidor e a secretaria lê o motivo em português claro.
+function erroVinculo(error: any, contexto: string): string {
+  console.error("vincularPerfilPessoa falhou", contexto,
+    error?.code ?? "", String(error?.message || error || ""));
+  const msg = String(error?.message || "");
+  if (error?.code === "23505" || /duplicate key|unique/i.test(msg)) {
+    return "Esta pessoa já tem um vínculo de acesso igual nesta escola. Confira em Pessoas e Acessos antes de tentar de novo.";
+  }
+  return "Não foi possível vincular esta pessoa ao acesso agora. Tente novamente em instantes.";
+}
 async function vincularPerfilPessoa(
   admin: any, escolaId: string, servidor: any,
   sistemas: string[], situacao: string,
@@ -342,7 +353,7 @@ async function vincularPerfilPessoa(
         escola_id: escolaId,
       })
       .select("id").single();
-    if (erroCriar) return { userId: null, erro: String(erroCriar.message || erroCriar) };
+    if (erroCriar) return { userId: null, erro: erroVinculo(erroCriar, "criar usuario") };
     userId = criado.id;
   }
   const codigos = sistemas.map((x) => x === "SIREDE" ? "secretaria" : "professor");
@@ -365,7 +376,7 @@ async function vincularPerfilPessoa(
       vinculo,
       { onConflict: "user_id,perfil_id,escola_id" },
     );
-    if (error) return { userId: null, erro: String(error.message || error) };
+    if (error) return { userId: null, erro: erroVinculo(error, "vincular perfil") };
   }
   const aviso = (perfis ?? []).length < codigos.length
     ? "Acesso registrado, mas algum perfil padrão não foi encontrado para vincular."
