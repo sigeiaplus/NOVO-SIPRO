@@ -44,23 +44,24 @@ export function caminhoDaPagina(
     case 'inicio':
     case 'dashboard':
       return ['Início'];
+    case 'modulo-programa-pedagogico':
     case 'modulo-matriz':
-      return ['Início', 'Programa Curricular'];
+      return ['Início', 'Programa Pedagógico'];
     case 'matriz-matriz':
     case 'matriz-curricular':
-      return ['Início', 'Programa Curricular'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Programa Curricular'];
     case 'matriz-componentes':
-      return ['Início', 'Programa Curricular', 'Componentes Curriculares'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Componentes Curriculares'];
     case 'matriz-parametro':
-      return ['Início', 'Programa Curricular', 'Parâmetros'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Parâmetros'];
     case 'matriz-divisao':
-      return ['Início', 'Programa Curricular', 'Períodos'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Períodos'];
     case 'matriz-periodo':
-      return ['Início', 'Programa Curricular', 'Ano Letivo'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Ano Letivo'];
     case 'matriz-ano-letivo':
-      return ['Início', 'Programa Curricular', 'Encerramento geral'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Encerramento geral'];
     case 'matriz-calendario':
-      return ['Início', 'Programa Curricular', 'Calendário Escolar'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Calendário Escolar'];
     case 'modulo-estudantes':
       return ['Início', 'Estudantes'];
     case 'pesquisar-aluno':
@@ -79,27 +80,27 @@ export function caminhoDaPagina(
       return ['Início', 'Estudantes', 'Encerramento'];
     case 'modulo-pedagogico':
     case 'modulo-aulas':
-      return ['Início', 'Pedagógico'];
+      return ['Início', 'Programa Pedagógico'];
     case 'pedagogico-turmas':
-      return ['Início', 'Pedagógico', 'Turmas'];
+      return ['Início', 'Programa Pedagógico', 'Turmas'];
     case 'pedagogico-vinculos-professores':
-      return ['Início', 'Pedagógico', 'Atribuir Professores'];
+      return ['Início', 'Programa Pedagógico', 'Atribuir Professores'];
     case 'pedagogico-planejamento-habilidades':
-      return ['Início', 'Pedagógico', 'Planejamento', 'Habilidades'];
+      return ['Início', 'Programa Pedagógico', 'Planejamento', 'Habilidades'];
     case 'pedagogico-documentos':
-      return ['Início', 'Pedagógico', 'Documentos'];
+      return ['Início', 'Programa Pedagógico', 'Documentos'];
     case 'horarios-aulas':
     case 'aulas-distribuicao':
-      return ['Início', 'Pedagógico', 'Distribuição Semanal'];
+      return ['Início', 'Programa Pedagógico', 'Distribuição Semanal'];
     case 'fechamento-trimestres':
-      return ['Início', 'Pedagógico', 'Fechamento de Período'];
+      return ['Início', 'Programa Pedagógico', 'Fechamento de Período'];
     case 'aulas-lancamento':
     case 'aulas-dadas':
       return ['Início', 'Estudantes', 'Aulas e Notas'];
     case 'cadastro-escolar':
       return ['Início', 'Estudantes', 'Cadastro Escolar'];
     case 'matriz-renovacao':
-      return ['Início', 'Programa Curricular', 'Renovação'];
+      return ['Início', 'Programa Pedagógico', 'Ano letivo e regras', 'Renovação'];
     case 'modulo-escola':
       return ['Início', 'Escola'];
     case 'transporte-escolar':
@@ -112,7 +113,7 @@ export function caminhoDaPagina(
     case 'ano-letivo-escolher':
       return ['Início', 'Ano Letivo'];
     case 'pedagogico-relatorios':
-      return ['Início', 'Pedagógico', 'Relatórios'];
+      return ['Início', 'Programa Pedagógico', 'Relatórios'];
     case 'administrativo-configuracoes':
       return ['Início', 'Administrativo', 'Configurações'];
     default:
@@ -136,12 +137,8 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   // barra lateral. Balão na tela (Início › Módulo › Tela): mostra as
   // outras telas daquele módulo, mais "Ver todos" para os cards dele.
   const balaoNaTela = crumbs.length >= 3;
-  // Planejamento é submódulo do Pedagógico: o balão lista as telas dele.
-  const moduloAtual = isFormOpen
-    ? 'modulo-estudantes'
-    : currentView === 'pedagogico-planejamento-habilidades'
-      ? 'modulo-pedagogico'
-      : moduloDaView(currentView);
+  // Programa Pedagógico tem submódulos; o balão lista as telas dele.
+  const moduloAtual = isFormOpen ? 'modulo-estudantes' : moduloDaView(currentView);
   const outrasTelas = balaoNaTela
     ? (MODULOS[moduloAtual]?.servicos ?? []).filter(
         (servico) => servico.view !== currentView && servico.titulo !== crumbs[crumbs.length - 1],
@@ -177,8 +174,9 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
 
   const clicarCrumbAnterior = (idx: number) => {
     if (idx === 0) onNavigate('inicio');
-    // Pedagógico › Planejamento › Habilidades: Planejamento abre na
-    // própria tela de Habilidades, Pedagógico volta aos cards do módulo.
+    // Programa Pedagógico › Planejamento › Habilidades: Planejamento
+    // abre na própria tela de Habilidades. Nos demais submódulos e no
+    // módulo, o clique volta aos cards do Programa Pedagógico.
     else if (currentView === 'pedagogico-planejamento-habilidades' && idx === 2) {
       onNavigate('pedagogico-planejamento-habilidades');
     }

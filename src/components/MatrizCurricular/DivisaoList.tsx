@@ -446,106 +446,47 @@ export const DivisaoList: React.FC<Props> = ({ divisoes, onRefresh, onShowToast,
         </div>
       )}
 
-      {/* Datatable */}
-      <div className="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-sky-900 text-white font-extrabold text-[11px] uppercase tracking-wider">
-                <th className="py-2.5 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.length === filtered.length && filtered.length > 0}
-                    onChange={toggleSelectAll}
-                    className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                  />
-                </th>
-                <th className="py-2.5 px-3">Nome do Período</th>
-                <th className="py-2.5 px-3">Tipo</th>
-                <th className="py-2.5 px-3 text-center">Ordem</th>
-                <th className="py-2.5 px-3 text-center">Rec. Final</th>
-                <th className="py-2.5 px-3 text-center">Conceito Final</th>
-                <th className="py-2.5 px-3 text-center">Maior Nota</th>
-                <th className="py-2.5 px-3 text-center">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 font-medium">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhum período encontrada.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
-                  return (
-                    <tr
-                      key={item.id}
-                      className={`transition-all ${
-                        isSelected ? 'bg-sky-100/70 hover:bg-sky-100' : 'hover:bg-sky-50/60'
-                      }`}
-                    >
-                      <td className="py-2.5 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectRow(item.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3 font-bold text-sky-950">{item.nome}</td>
-                      <td className="py-2.5 px-3 text-slate-700">{item.tipo}</td>
-                      <td className="py-2.5 px-3 text-center font-mono font-bold text-sky-900">{item.ordem}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span className={`font-bold ${item.recuperacaoFinal ? 'text-amber-700' : 'text-slate-400'}`}>
-                        {item.recuperacaoFinal ? 'Sim' : 'Não'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span className={`font-bold ${item.conceitoFinal ? 'text-indigo-700' : 'text-slate-400'}`}>
-                        {item.conceitoFinal ? 'Sim' : 'Não'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span className={`font-bold ${item.considerarMaiorNota ? 'text-emerald-700' : 'text-slate-400'}`}>
-                        {item.considerarMaiorNota ? 'Sim' : 'Não'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center justify-center space-x-1">
-                        <button
-                          onClick={() => handleOpenModal('VISUALIZAR', item)}
-                          title="Visualizar"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleOpenModal('EDITAR', item)}
-                          title="Alterar"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-900 transition-all"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => pedirExclusao(item)}
-                          title="Excluir"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-            </tbody>
-          </table>
+      {/* Cards em forma de lista */}
+      <div className="sirede-lista-cards">
+        <div className="sirede-lista-cabecalho">
+          <label className="sirede-item-lista-selecao">
+            <input type="checkbox" checked={selectedIds.length === filtered.length && filtered.length > 0} onChange={toggleSelectAll} />
+            Selecionar todos
+          </label>
+          <span className="text-xs font-bold">{filtered.length} período(s)</span>
         </div>
+        {filtered.length === 0 ? (
+          <div className="sirede-lista-vazia">Nenhum período encontrado.</div>
+        ) : filtered.map((item) => {
+          const isSelected = selectedIds.includes(item.id);
+          return (
+            <article key={item.id} className={`sirede-item-lista-card ${isSelected ? 'sirede-item-lista-card-selecionado' : ''}`}>
+              <label className="sirede-item-lista-selecao" aria-label={`Selecionar ${item.nome}`}>
+                <input type="checkbox" checked={isSelected} onChange={() => toggleSelectRow(item.id)} />
+              </label>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="sirede-item-lista-titulo">{item.nome}</span>
+                  {item.recuperacaoFinal && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 border border-amber-300">Rec. Final</span>}
+                  {item.conceitoFinal && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800 border border-indigo-300">Conceito Final</span>}
+                  {item.considerarMaiorNota && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 border border-emerald-300">Maior Nota</span>}
+                </div>
+                <div className="sirede-item-lista-detalhes">
+                  <span>Tipo <strong>{item.tipo}</strong></span>
+                  <span>Ordem <strong>{item.ordem}</strong></span>
+                  <span>Rec. Final <strong>{item.recuperacaoFinal ? 'Sim' : 'Não'}</strong></span>
+                  <span>Conceito Final <strong>{item.conceitoFinal ? 'Sim' : 'Não'}</strong></span>
+                  <span>Maior Nota <strong>{item.considerarMaiorNota ? 'Sim' : 'Não'}</strong></span>
+                </div>
+              </div>
+              <div className="sirede-item-lista-acoes">
+                <button type="button" onClick={() => handleOpenModal('VISUALIZAR', item)} title="Visualizar"><Eye className="w-4 h-4" /> Visualizar</button>
+                <button type="button" onClick={() => handleOpenModal('EDITAR', item)} title="Alterar"><Edit3 className="w-4 h-4" /> Alterar</button>
+                <button type="button" className="sirede-acao-excluir" onClick={() => pedirExclusao(item)} title="Excluir"><Trash2 className="w-4 h-4" /> Excluir</button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
     </div>

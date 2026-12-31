@@ -1,5 +1,6 @@
 import React from 'react';
-import { BookOpen, Building2, Home, Layers3, School, Users, X } from 'lucide-react';
+import { BookOpen, Building2, Home, School, Users, X } from 'lucide-react';
+import { VERSAO_ATUAL } from '../lib/versao';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -15,9 +16,8 @@ interface SidebarProps {
  */
 export const MODULOS_MENU = [
   { titulo: 'Início', icon: Home, id: 'inicio' },
-  { titulo: 'Programa Curricular', icon: Layers3, id: 'modulo-matriz' },
+  { titulo: 'Programa Pedagógico', icon: BookOpen, id: 'modulo-programa-pedagogico' },
   { titulo: 'Estudantes', icon: Users, id: 'modulo-estudantes' },
-  { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
   { titulo: 'Administrativo', icon: Building2, id: 'modulo-administrativo' },
 ];
@@ -25,16 +25,21 @@ export const MODULOS_MENU = [
 /** Qual módulo do menu fica marcado para cada tela aberta. */
 export const moduloDaView = (view: string): string => {
   if (view === 'inicio' || view === 'dashboard') return 'inicio';
-  if (view === 'modulo-matriz' || view.startsWith('matriz')) return 'modulo-matriz';
+  if (
+    view === 'modulo-programa-pedagogico' || view === 'modulo-matriz' ||
+    view === 'modulo-pedagogico' || view === 'modulo-aulas' ||
+    view.startsWith('matriz') || view.startsWith('pedagogico-') ||
+    view === 'aulas-distribuicao' || view === 'horarios-aulas' ||
+    view === 'fechamento-trimestres'
+  ) {
+    return 'modulo-programa-pedagogico';
+  }
   if (
     view === 'modulo-estudantes' ||
     ['pesquisar-aluno', 'aluno', 'matriculas', 'matricula', 'enturmar', 'turma', 'enturmacao',
      'avaliacao-frequencia', 'encerramento-ano-letivo', 'cadastro-escolar'].includes(view)
   ) {
     return 'modulo-estudantes';
-  }
-  if (view === 'modulo-pedagogico' || view === 'modulo-aulas' || view === 'pedagogico-turmas' || view === 'pedagogico-vinculos-professores' || view === 'pedagogico-documentos' || view === 'pedagogico-relatorios' || view === 'aulas-distribuicao' || view === 'horarios-aulas' || view === 'fechamento-trimestres') {
-    return 'modulo-pedagogico';
   }
   if (view === 'modulo-escola' || view === 'transporte-escolar' || view === 'transporte') {
     return 'modulo-escola';
@@ -105,9 +110,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-orange-200 bg-orange-100/70 text-[11px] text-orange-800">
-          <p className="font-extrabold text-orange-950">SIREDE v2.5</p>
-          <p className="text-[10px] text-orange-700 mt-0.5">Secretaria Escolar</p>
+        {/* Rodapé fixo do menu: versão atual vinda da fonte única
+            (src/versao.json). A lista de módulos rola acima dele. */}
+        <div className="shrink-0 p-3.5 border-t border-[#b9d0ea] bg-[#eef4fb] text-[11px] text-[#0c326f]">
+          <p className="font-extrabold">SIREDE</p>
+          <p className="font-bold text-[#12a437]">Versão {VERSAO_ATUAL}</p>
+          <p className="text-[10px] text-slate-600 mt-0.5">Secretaria Escolar</p>
         </div>
       </aside>
     </>

@@ -2131,7 +2131,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
         <section aria-label="Documentos" className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
           <div className="flex flex-wrap items-start gap-4 bg-sky-900 p-4 text-white md:p-6">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Pedagógico</p>
+              <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Programa Pedagógico</p>
               <h1 className="text-2xl font-black tracking-tight">Documentos</h1>
               <p className="mt-1 text-sm font-semibold text-sky-100">
                 Acompanhe, crie e gerencie os documentos dos estudantes.
@@ -2178,7 +2178,7 @@ export const DocumentosPedagogico: React.FC<Props> = ({
             <FileText className="h-7 w-7" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Pedagógico</p>
+            <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">Programa Pedagógico</p>
             <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Documentos</h1>
             <p className="mt-1 max-w-2xl text-sm font-semibold text-sky-100">
               {etapa === 'turmas' && 'Selecione a turma para começar a emissão.'}

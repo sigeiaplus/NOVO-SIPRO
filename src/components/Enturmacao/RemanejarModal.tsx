@@ -4,6 +4,8 @@ import { X, ArrowRightLeft, AlertTriangle, CheckCircle2, ShieldCheck, Calendar, 
 import { Student, School as SchoolType } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
 import { validarRemanejamento } from '../../lib/enturmacaoApi';
+import { EnturmacaoRecord } from '../../types/enturmacao';
+import { capacidadeDaTurma, textoVagas } from '../../lib/vagasTurma';
 
 interface RemanejarModalProps {
   isOpen: boolean;
@@ -12,6 +14,7 @@ interface RemanejarModalProps {
   availableTurmas: Turma[];
   activeSchool: SchoolType;
   periodoLetivo: { id: string; nome: string };
+  currentEnturmacoes: EnturmacaoRecord[];
   currentUser: string;
   onConfirm: (
     turmaOrigem: { id: string; nome: string },
@@ -21,22 +24,7 @@ interface RemanejarModalProps {
   ) => Promise<void>;
 }
 
-const DEFAULT_COMPONENTES = [
-  'ARTE',
-  'BIOLOGIA',
-  'CONEXÕES MATEMÁTICAS',
-  'EDUCAÇÃO DIGITAL',
-  'EDUCAÇÃO FÍSICA',
-  'FILOSOFIA',
-  'FÍSICA',
-  'GEOGRAFIA',
-  'HISTÓRIA',
-  'LÍNGUA INGLESA',
-  'LÍNGUA PORTUGUESA',
-  'MATEMÁTICA',
-  'QUÍMICA',
-  'SOCIOLOGIA',
-];
+
 
 export const RemanejarModal: React.FC<RemanejarModalProps> = ({
   isOpen,
@@ -45,6 +33,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
   availableTurmas,
   activeSchool,
   periodoLetivo,
+  currentEnturmacoes,
   currentUser,
   onConfirm,
 }) => {
@@ -53,12 +42,12 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
   const [dataRemanejamento, setDataRemanejamento] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
-  const [motivo, setMotivo] = useState<string>('Adequação de Turno / Horário');
+  const [motivo, setMotivo] = useState<string>('');
   const [observacoes, setObservacoes] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const turmaAtualNome = student?.matricula?.turma || '1º EM REG 9';
+  const turmaAtualNome = student?.matricula?.turma || 'Turma atual';
   const turmaAtualId = student?.matricula?.turmaId || '';
 
   // Filter available turmas for destination
@@ -81,6 +70,10 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
       return;
     }
 
+    if (!motivo.trim()) {
+      setValidationError('Informe a justificativa do remanejamento.');
+      return;
+    }
     const val = validarRemanejamento(student, selectedTurma, activeSchool.id, periodoLetivo.id);
     if (!val.valido) {
       setValidationError(val.mensagem || 'Validação falhou.');
@@ -95,7 +88,8 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
         motivo,
         observacoes
       );
-      onClose();
+      // Quem fecha é o fluxo do pai: modal fecha, entra o Atenção e,
+      // se cancelar ou der erro, o modal volta com tudo preenchido.
     } catch (err: any) {
       setValidationError(limparMensagemTecnica(err?.message || 'Erro ao realizar remanejamento.'));
     } finally {
@@ -166,7 +160,7 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
                   ) : (
                     turmasDestinoFiltradas.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.nome} - {t.enderecoEscola || activeSchool.name} - Enturmados: {t.alunosIds?.length || 0} - Capacidade: 35
+                        {t.nome} - {textoVagas(currentEnturmacoes.filter((e) => e.turmaId === t.id).length, capacidadeDaTurma(t))}{capacidadeDaTurma(t) ? '' : ' · sem limite cadastrado'}
                       </option>
                     ))
                   )}
@@ -187,36 +181,26 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
               </div>
             </div>
 
-            {/* Target Class Parameters Table */}
+            {/* Resumo real da turma de destino, sem tabela nem número fixo. */}
             {selectedTurma && (
-              <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                <table className="w-full text-xs text-center border-collapse">
-                  <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold">
-                    <tr>
-                      <th className="p-2 border-r border-sky-800">Ano Letivo</th>
-                      <th className="p-2 border-r border-sky-800">Ano Letivo</th>
-                      <th className="p-2 border-r border-sky-800">Tipo de Ensino</th>
-                      <th className="p-2 border-r border-sky-800">Nível</th>
-                      <th className="p-2 border-r border-sky-800">Etapa</th>
-                      <th className="p-2 border-r border-sky-800">Número da Dependência Física</th>
-                      <th className="p-2 border-r border-sky-800">Capacidade da Sala</th>
-                      <th className="p-2">Número de Estudantes Ativos</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-slate-50 text-slate-800 font-medium text-[11px]">
-                    <tr>
-                      <td className="p-2 border-r border-slate-200">{selectedTurma.anoLetivo || '2026'}</td>
-                      <td className="p-2 border-r border-slate-200">2026</td>
-                      <td className="p-2 border-r border-slate-200">{selectedTurma.tipoEnsino || 'ENSINO REGULAR'}</td>
-                      <td className="p-2 border-r border-slate-200">{selectedTurma.nivel || 'ENSINO MÉDIO'}</td>
-                      <td className="p-2 border-r border-slate-200">{selectedTurma.etapa || '1º'}</td>
-                      <td className="p-2 border-r border-slate-200">15</td>
-                      <td className="p-2 border-r border-slate-200">35</td>
-                      <td className="p-2 font-bold text-emerald-700">{selectedTurma.alunosIds?.length || 0}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+                {[
+                  ['Ano letivo', selectedTurma.anoLetivo || '—'],
+                  ['Tipo de ensino', selectedTurma.tipoEnsino || '—'],
+                  ['Etapa agregada', selectedTurma.etapaAgregada || selectedTurma.nivel || '—'],
+                  ['Etapa de ensino', selectedTurma.etapaEnsino || selectedTurma.etapa || '—'],
+                  ['Turno', selectedTurma.turno || '—'],
+                  ['Estudantes', textoVagas(
+                    currentEnturmacoes.filter((e) => e.turmaId === selectedTurma.id).length,
+                    capacidadeDaTurma(selectedTurma),
+                  )],
+                ].map(([rotulo, valor]) => (
+                  <div key={rotulo} className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                    <dt className="text-[10px] font-black uppercase tracking-wider text-slate-500">{rotulo}</dt>
+                    <dd className="mt-0.5 font-bold text-slate-800 break-words">{valor}</dd>
+                  </div>
+                ))}
+              </dl>
             )}
           </div>
 
@@ -228,56 +212,51 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
             </div>
           </div>
 
-          {/* Section: Componentes Curriculares do Programa Curricular */}
+          {/* Componentes reais da turma de destino. */}
           <div className="space-y-3">
             <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Componentes Curriculares do Programa Curricular:
+              Componentes Curriculares da turma de destino:
             </h4>
-            <p className="text-xs text-slate-600">
-              Lista dos Componentes Curriculares da turma de origem e da turma de destino do estudante.
-            </p>
+            {selectedTurma?.disciplinas?.length ? (
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {selectedTurma.disciplinas.map((disciplina) => (
+                  <li key={disciplina.id || disciplina.nome} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-800 break-words">
+                    {disciplina.nome}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-600">
+                Nenhum componente carregado para esta turma.
+              </p>
+            )}
+          </div>
 
-            <div className="border border-slate-200 rounded-lg overflow-hidden max-h-60 overflow-y-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold">
-                  <tr>
-                    <th className="p-2 border-r border-sky-800 w-2/5">TURMA DE ORIGEM</th>
-                    <th className="p-2 border-r border-sky-800 w-2/5">TURMA DE DESTINO</th>
-                    <th className="p-2 text-center w-1/5" colSpan={2}>CÓPIA DOS LANÇAMENTOS</th>
-                  </tr>
-                  <tr className="bg-[#0c326f] text-sky-200 border-t border-sky-800 text-[9px]">
-                    <th className="p-1 border-r border-sky-800">
-                      {turmaAtualNome}
-                    </th>
-                    <th className="p-1 border-r border-sky-800">
-                      {selectedTurma?.nome || 'Turma Destino'}
-                    </th>
-                    <th className="p-1 border-r border-sky-800 text-center">Avaliação</th>
-                    <th className="p-1 text-center">Frequência</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 font-medium text-[11px] text-slate-800">
-                  {DEFAULT_COMPONENTES.map((comp) => (
-                    <tr key={comp} className="hover:bg-slate-50">
-                      <td className="p-2 border-r border-slate-200 font-semibold">{comp}</td>
-                      <td className="p-2 border-r border-slate-200">{comp}</td>
-                      <td className="p-1 border-r border-slate-200 text-center">
-                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px]">
-                          <Check className="w-3 h-3" />
-                          <span>Copiado</span>
-                        </span>
-                      </td>
-                      <td className="p-1 text-center">
-                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px]">
-                          <Check className="w-3 h-3" />
-                          <span>Copiado</span>
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1" htmlFor="remanejar-justificativa">
+              Justificativa *
+            </label>
+            <textarea
+              id="remanejar-justificativa"
+              value={motivo}
+              onChange={(e) => { setMotivo(e.target.value); setValidationError(null); }}
+              placeholder="Informe o motivo do remanejamento"
+              rows={2}
+              className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1" htmlFor="remanejar-observacoes">
+              Observações (opcional)
+            </label>
+            <textarea
+              id="remanejar-observacoes"
+              value={observacoes}
+              onChange={(e) => setObservacoes(e.target.value)}
+              rows={2}
+              className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0c326f]"
+            />
           </div>
 
           {/* Validation Error */}
@@ -293,17 +272,18 @@ export const RemanejarModal: React.FC<RemanejarModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg transition-all cursor-pointer"
+              className="min-h-11 px-4 py-2 border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg transition-all cursor-pointer"
             >
               CANCELAR
             </button>
             <button
               type="submit"
-              disabled={loading || !selectedTurma}
-              className="px-6 py-2.5 bg-[#0c326f] hover:bg-[#0c326f] text-white text-xs font-bold rounded-lg shadow-md transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+              data-sirede-confirmacao-propria="true"
+              disabled={loading || !selectedTurma || !motivo.trim()}
+              className="min-h-11 px-6 py-2.5 bg-[#0c326f] hover:bg-[#12a437] text-white text-xs font-bold rounded-lg shadow-md transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               <ArrowRightLeft className="w-4 h-4" />
-              <span>{loading ? 'REMANEJANDO...' : 'REMANEJAR ALUNO'}</span>
+              <span>{loading ? 'REMANEJANDO...' : 'REMANEJAR ESTUDANTE'}</span>
             </button>
           </div>
 

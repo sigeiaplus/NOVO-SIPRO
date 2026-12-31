@@ -50,8 +50,9 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
     setLoading(true);
     setErrorMsg(null);
     try {
+      // Quem fecha é o fluxo do pai: modal fecha, entra o Atenção e,
+      // se cancelar ou der erro, o modal volta com tudo preenchido.
       await onConfirm(motivo, observacoes);
-      onClose();
     } catch (err: any) {
       setErrorMsg(limparMensagemTecnica(err?.message || 'Erro ao cancelar enturmação.'));
     } finally {
@@ -170,14 +171,15 @@ export const CancelarModal: React.FC<CancelarModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="min-h-11 px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
             >
               Manter Enturmação
             </button>
             <button
               type="submit"
+              data-sirede-confirmacao-propria="true"
               disabled={loading}
-              className="px-5 py-2.5 text-xs font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-xl shadow-xs transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="min-h-11 px-5 py-2.5 text-xs font-bold text-white bg-rose-700 hover:bg-rose-800 rounded-xl shadow-xs transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               <UserX className="w-4 h-4" />
               <span>{loading ? 'Processando...' : 'Confirmar Cancelamento'}</span>

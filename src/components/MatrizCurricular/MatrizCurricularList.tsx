@@ -666,144 +666,50 @@ export const MatrizCurricularList: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Datatable */}
-      <div className="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-sky-900 text-white font-extrabold text-[11px] uppercase tracking-wider">
-                <th className="py-2.5 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.length === filtered.length && filtered.length > 0}
-                    onChange={toggleSelectAll}
-                    className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                  />
-                </th>
-                <th className="py-2.5 px-3">Código</th>
-                <th className="py-2.5 px-3">Programa Curricular</th>
-                <th className="py-2.5 px-3">Nível / Etapa</th>
-                <th className="py-2.5 px-3">Turno</th>
-                <th className="py-2.5 px-3">Ano Letivo</th>
-                <th className="py-2.5 px-3">Parâmetro Utilizado</th>
-                <th className="py-2.5 px-3 text-center">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 font-medium">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhuma programa curricular encontrada.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
-                  return (
-                    <tr
-                      key={item.id}
-                      className={`transition-all ${
-                        isSelected ? 'bg-sky-100/70 hover:bg-sky-100' : 'hover:bg-sky-50/60'
-                      }`}
-                    >
-                      <td className="py-2.5 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectRow(item.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-sky-900">{item.codigo || item.id}</td>
-                    <td className="py-2.5 px-3">
-                      <p className="font-bold text-sky-950">{item.nome}</p>
-                      <p className="text-[10px] text-slate-500">{item.tipoEnsino} - {item.curso}</p>
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-700">
-                      <p className="font-semibold">{item.nivel}</p>
-                      <p className="text-[10px] text-slate-500">{item.etapa}</p>
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-700">{item.turno}</td>
-                    <td className="py-2.5 px-3 text-slate-700 font-semibold">{item.periodoLetivoNome}</td>
-                    <td className="py-2.5 px-3 text-slate-700 font-semibold">{item.parametroDescricao}</td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center justify-center space-x-1">
-                        {onManageComponentes && (
-                          <button
-                            type="button"
-                            onClick={() => onManageComponentes(item.id)}
-                            title="Gerenciar Grade Curricular e Disciplinas"
-                            className="px-2 py-1 rounded bg-sky-800 text-white hover:bg-sky-900 transition-all text-[10px] font-black flex items-center space-x-1 shadow-2xs"
-                          >
-                            <BookOpen className="w-3 h-3" />
-                            <span>Disciplinas</span>
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => handleOpenModal('VISUALIZAR', item)}
-                          title="Visualizar Programa"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleOpenModal('EDITAR', item)}
-                          title="Alterar Programa"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-900 transition-all"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleCopyMatriz(item)}
-                          title="Copiar Programa Curricular"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleExportPDF(item)}
-                          title="Exportar PDF"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleExportExcel(item)}
-                          title="Exportar Excel"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-emerald-100 hover:text-emerald-900 transition-all"
-                        >
-                          <FileSpreadsheet className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => pedirSituacao(item)}
-                          title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => pedirExclusao(item)}
-                          title="Excluir Programa"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-            </tbody>
-          </table>
+      {/* Cards em forma de lista */}
+      <div className="sirede-lista-cards">
+        <div className="sirede-lista-cabecalho">
+          <label className="sirede-item-lista-selecao">
+            <input type="checkbox" checked={selectedIds.length === filtered.length && filtered.length > 0} onChange={toggleSelectAll} />
+            Selecionar todos
+          </label>
+          <span className="text-xs font-bold">{filtered.length} programa(s)</span>
         </div>
+        {filtered.length === 0 ? (
+          <div className="sirede-lista-vazia">Nenhum programa curricular encontrado.</div>
+        ) : filtered.map((item) => {
+          const isSelected = selectedIds.includes(item.id);
+          return (
+            <article key={item.id} className={`sirede-item-lista-card ${isSelected ? 'sirede-item-lista-card-selecionado' : ''}`}>
+              <label className="sirede-item-lista-selecao" aria-label={`Selecionar ${item.nome}`}>
+                <input type="checkbox" checked={isSelected} onChange={() => toggleSelectRow(item.id)} />
+              </label>
+              <div className="min-w-0 flex-1">
+                <div className="sirede-item-lista-titulo">{item.nome}</div>
+                <div className="sirede-item-lista-detalhes">
+                  <span>Código <strong>{item.codigo || item.id}</strong></span>
+                  <span>{item.tipoEnsino} - {item.curso}</span>
+                  <span>Nível/Etapa <strong>{item.nivel}{item.etapa ? ` · ${item.etapa}` : ''}</strong></span>
+                  <span>Turno <strong>{item.turno}</strong></span>
+                  <span>Ano letivo <strong>{item.periodoLetivoNome}</strong></span>
+                  <span>Parâmetro <strong>{item.parametroDescricao}</strong></span>
+                </div>
+              </div>
+              <div className="sirede-item-lista-acoes">
+                {onManageComponentes && (
+                  <button type="button" onClick={() => onManageComponentes(item.id)} title="Gerenciar Grade Curricular e Disciplinas"><BookOpen className="w-4 h-4" /> Disciplinas</button>
+                )}
+                <button type="button" onClick={() => handleOpenModal('VISUALIZAR', item)} title="Visualizar Programa"><Eye className="w-4 h-4" /> Visualizar</button>
+                <button type="button" onClick={() => handleOpenModal('EDITAR', item)} title="Alterar Programa"><Edit3 className="w-4 h-4" /> Alterar</button>
+                <button type="button" onClick={() => handleCopyMatriz(item)} title="Copiar Programa Curricular"><Copy className="w-4 h-4" /> Copiar</button>
+                <button type="button" onClick={() => handleExportPDF(item)} title="Exportar PDF"><FileText className="w-4 h-4" /> PDF</button>
+                <button type="button" onClick={() => handleExportExcel(item)} title="Exportar Excel"><FileSpreadsheet className="w-4 h-4" /> Excel</button>
+                <button type="button" onClick={() => pedirSituacao(item)} title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}><Power className="w-4 h-4" /> {item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}</button>
+                <button type="button" className="sirede-acao-excluir" onClick={() => pedirExclusao(item)} title="Excluir Programa"><Trash2 className="w-4 h-4" /> Excluir</button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
     </div>

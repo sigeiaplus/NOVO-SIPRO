@@ -406,8 +406,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
               </p>
               <p>
                 A tela de Encerramento geral (confirmação) só aparece depois de
-                resolver <strong>todas</strong> as pendências abaixo. Use o botão da coluna
-                Ação para ir direto à função que resolve cada uma, resolva e clique em
+                resolver <strong>todas</strong> as pendências abaixo. Use o botão em cada pendência para ir direto à função que resolve cada uma, resolva e clique em
                 Atualizar conferência.
               </p>
             </div>
@@ -423,38 +422,27 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
                 {status.pendencias.length} pendência(s)
               </span>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[640px]">
-                <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider">
-                  <tr>
-                    <th className="text-left px-4 py-2.5 font-extrabold">Componente Curricular</th>
-                    <th className="text-left px-4 py-2.5 font-extrabold">Pendência</th>
-                    <th className="text-right px-4 py-2.5 font-extrabold">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {status.pendencias.map((pendencia) => (
-                    <tr key={pendencia.id} className="hover:bg-amber-50/40 align-top [content-visibility:auto] [contain-intrinsic-size:auto_56px]">
-                      <td className="px-4 py-3 font-extrabold text-slate-800 whitespace-nowrap">
-                        {pendencia.componente_curricular}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700 font-semibold">{pendencia.pendencia}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => resolverPendencia(pendencia)}
-                            className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-sky-600 text-white hover:bg-sky-700 cursor-pointer whitespace-nowrap"
-                          >
-                            <Wrench className="w-3.5 h-3.5" />
-                            {pendencia.acao_label}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="sirede-lista-cards p-3">
+              {status.pendencias.map((pendencia) => (
+                <article key={pendencia.id} className="sirede-item-lista-card [content-visibility:auto] [contain-intrinsic-size:auto_72px]">
+                  <div className="min-w-0 flex-1">
+                    <div className="sirede-item-lista-titulo">{pendencia.componente_curricular}</div>
+                    <div className="sirede-item-lista-detalhes">
+                      <span>{pendencia.pendencia}</span>
+                    </div>
+                  </div>
+                  <div className="sirede-item-lista-acoes">
+                    <button
+                      type="button"
+                      onClick={() => resolverPendencia(pendencia)}
+                      className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-sky-600 text-white hover:bg-sky-700 cursor-pointer whitespace-nowrap"
+                    >
+                      <Wrench className="w-3.5 h-3.5" />
+                      {pendencia.acao_label}
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
           </div>
         </>
@@ -492,7 +480,7 @@ export const AnoLetivoEncerramento: React.FC<Props> = ({ activeSchool, onNavigat
               <div>
                 <h3 className="text-base font-black text-[#0C326F]">Pendências da escola</h3>
                 <p className="text-xs font-medium text-slate-500">
-                  Situação conferida mostra OK. Pendência tem botão na coluna Ação para a tela certa.
+                  Situação conferida mostra OK. Pendência tem botão para a tela certa.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 self-start rounded-xl bg-green-50 px-3 py-1.5 text-xs font-black text-[#0e8a2e]">

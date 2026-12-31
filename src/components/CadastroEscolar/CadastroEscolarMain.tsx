@@ -422,50 +422,37 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                   Limpar seleção
                 </button>
               </div>
-              <div className="max-h-[55vh] overflow-auto rounded-2xl border border-slate-200">
-                <table className="w-full min-w-[640px] text-left text-sm">
-                  <thead className="sticky top-0 bg-[#eef4fb] text-xs font-black uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5">Renovar</th>
-                      <th className="px-3 py-2.5">Estudante</th>
-                      <th className="px-3 py-2.5">Resultado {anoOrigem}</th>
-                      <th className="px-3 py-2.5">Etapa {anoOrigem}</th>
-                      <th className="px-3 py-2.5">Pré-enturmação {anoDestino}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {previa.map((item) => (
-                      <tr key={item.matriculaOrigemId} className={item.elegivel ? '' : 'opacity-60'}>
-                        <td className="px-3 py-2.5">
-                          <input
-                            type="checkbox"
-                            className="h-5 w-5 accent-[#12A437]"
-                            disabled={!item.elegivel}
-                            checked={selecionados.has(item.alunoId)}
-                            onChange={(e) => {
-                              const novo = new Set(selecionados);
-                              if (e.target.checked) novo.add(item.alunoId);
-                              else novo.delete(item.alunoId);
-                              setSelecionados(novo);
-                            }}
-                            aria-label={`Renovar ${item.alunoNome}`}
-                          />
-                        </td>
-                        <td className="px-3 py-2.5 font-black text-slate-900">{item.alunoNome}</td>
-                        <td className="px-3 py-2.5 font-semibold text-slate-700">
+              <div className="sirede-lista-cards max-h-[55vh] overflow-auto pr-1">
+                {previa.map((item) => (
+                  <article key={item.matriculaOrigemId} className={`sirede-item-lista-card ${selecionados.has(item.alunoId) ? 'sirede-item-lista-card-selecionado' : ''} ${item.elegivel ? '' : 'opacity-60'}`}>
+                    <label className="sirede-item-lista-selecao" aria-label={`Renovar ${item.alunoNome}`}>
+                      <input
+                        type="checkbox"
+                        disabled={!item.elegivel}
+                        checked={selecionados.has(item.alunoId)}
+                        onChange={(e) => {
+                          const novo = new Set(selecionados);
+                          if (e.target.checked) novo.add(item.alunoId);
+                          else novo.delete(item.alunoId);
+                          setSelecionados(novo);
+                        }}
+                      />
+                    </label>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="sirede-item-lista-titulo">{item.alunoNome}</span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-100 text-sky-900 border border-sky-200">
                           {item.resultado || item.situacaoOrigem}
-                          {!item.elegivel && <span className="block text-xs text-slate-500">{item.motivo}</span>}
-                        </td>
-                        <td className="px-3 py-2.5 font-semibold text-slate-700">
-                          {item.etapaEnsinoOrigem || '—'}{item.turno ? ` · ${item.turno}` : ''}
-                        </td>
-                        <td className="px-3 py-2.5 font-semibold text-slate-700">
-                          {item.elegivel ? `${item.etapaEnsinoDestino}${item.turno ? ` · ${item.turno}` : ''}` : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </span>
+                      </div>
+                      <div className="sirede-item-lista-detalhes">
+                        <span>Etapa {anoOrigem} <strong>{item.etapaEnsinoOrigem || '—'}{item.turno ? ` · ${item.turno}` : ''}</strong></span>
+                        <span>Pré-enturmação {anoDestino} <strong>{item.elegivel ? `${item.etapaEnsinoDestino}${item.turno ? ` · ${item.turno}` : ''}` : '—'}</strong></span>
+                        {!item.elegivel && item.motivo && <span>{item.motivo}</span>}
+                      </div>
+                    </div>
+                  </article>
+                ))}
               </div>
               <button
                 type="button"

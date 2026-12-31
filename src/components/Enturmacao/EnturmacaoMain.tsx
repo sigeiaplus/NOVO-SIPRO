@@ -1,28 +1,13 @@
 import { ordenarAlunos } from '../../lib/ordenacao';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search,
-  Filter,
-  RefreshCw,
-  UserPlus,
   ArrowRightLeft,
   XCircle,
-  FileText,
   History,
-  CheckCircle2,
   AlertTriangle,
   ChevronLeft,
-  Users,
-  Building2,
-  Calendar,
-  Layers,
-  GraduationCap,
-  Sparkles,
-  Edit,
-  Trash2,
-  Check,
-  Eraser,
-  BookOpen
+  UserPlus,
 } from 'lucide-react';
 import { Student, School as SchoolType } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
@@ -30,20 +15,38 @@ import { EnturmacaoRecord, EnturmacaoAuditLog } from '../../types/enturmacao';
 import {
   fetchEnturmacoes,
   fetchEnturmacaoHistory,
-  enturmarAluno,
   remanejarAluno,
   cancelarEnturmacao,
   enturmarAlunosLote,
 } from '../../lib/enturmacaoApi';
-import { fetchTurmasFromSupabase, saveTurmaToSupabase, getSupabaseClient } from '../../lib/supabase';
+import { fetchTurmasFromSupabase, saveTurmaToSupabase } from '../../lib/supabase';
 import { EnturmarModal } from './EnturmarModal';
 import { RemanejarModal } from './RemanejarModal';
 import { CancelarModal } from './CancelarModal';
 import { HistoricoModal } from './HistoricoModal';
 import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas, useFiltroTurmas, useLayoutTurmas } from '../ui/TurmaCardQuadrado';
+import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
 import { periodoAnoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
+import { capacidadeDaTurma, textoVagas } from '../../lib/vagasTurma';
+import {
+  confirmarAcao,
+  iniciarProcessando,
+  mostrarToast,
+  pararProcessando,
+} from '../../lib/toastGlobal';
+
+/**
+ * Enturmação em cards de forma LISTA, igual ao modo Lista de Aulas e
+ * Notas: dentro da turma não há tabela nem rolagem de lado, é um card
+ * por estudante, um embaixo do outro, largura toda.
+ *
+ * Regras iguais às de antes: matrícula é pré-enturmação, enturmar e
+ * remanejar só mesma etapa de ensino e turno, com vaga real quando a
+ * turma tem limite cadastrado, justificativa no remanejar/cancelar e
+ * encerrado não reativa. Quem manda continua sendo o servidor.
+ */
 
 interface EnturmacaoMainProps {
   activeSchool: SchoolType;
@@ -53,6 +56,20 @@ interface EnturmacaoMainProps {
   currentUser?: { nome: string } | null;
 }
 
+const normalizar = (valor?: string | null) =>
+  (valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+const combinaBusca = (student: Student, busca: string) => {
+  const termo = normalizar(busca);
+  if (!termo) return true;
+  return [student.nomeCompleto, student.codigoSimade, student.codigoInep]
+    .some((campo) => normalizar(campo).includes(termo));
+};
+
 export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   activeSchool,
   allStudents,
@@ -60,26 +77,22 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   onSaveStudentGlobal,
   currentUser,
 }) => {
-  // State for Turmas & Data
   const [turmas, setTurmas] = useState<Turma[]>([]);
   const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
   useEffect(() => { fetchAlunosEncerrados(activeSchool.id).then(setAlunosEncerrados); }, [activeSchool.id]);
   const [enturmacoes, setEnturmacoes] = useState<EnturmacaoRecord[]>([]);
-  const [historyLogs, setHistoryLogs] = useState<EnturmacaoAuditLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [erroCarga, setErroCarga] = useState<string>('');
 
-  // View Mode: 'SEARCH_TURMAS' | 'MANAGE_TURMA'
   const [selectedTurma, setSelectedTurma] = useState<Turma | null>(null);
+  const selectedTurmaIdRef = useRef<string>('');
+  selectedTurmaIdRef.current = selectedTurma?.id || '';
 
-  // Search Filters for Turmas (Phase 1)
-
-
-  // Selection states
   const [selectedSemEnturmacaoIds, setSelectedSemEnturmacaoIds] = useState<string[]>([]);
-  const [selectedEnturmadosIds, setSelectedEnturmadosIds] = useState<string[]>([]);
+  const [buscaSemEnturmacao, setBuscaSemEnturmacao] = useState('');
+  const [buscaEnturmados, setBuscaEnturmados] = useState('');
 
-  // Modals state
   const [isEnturmarModalOpen, setIsEnturmarModalOpen] = useState<boolean>(false);
   const [selectedStudentsForEnturmar, setSelectedStudentsForEnturmar] = useState<Student[]>([]);
 
@@ -95,32 +108,34 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
   const userName = currentUser?.nome || 'Secretaria (SIGEIA+)';
 
-  // Load Turmas & Hydrate Students
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: supaTurmas } = await fetchTurmasFromSupabase(activeSchool.id);
-      const loadedTurmas: Turma[] = supaTurmas || [];
-
-      setTurmas(loadedTurmas);
-
-      const { data: entData } = await fetchEnturmacoes(activeSchool.id);
-      setEnturmacoes(entData || []);
-
-      const { data: histData } = await fetchEnturmacaoHistory(undefined, activeSchool.id);
-      setHistoryLogs(histData || []);
-    } catch (err) {
-      console.warn('Erro ao carregar dados de enturmação:', err);
+      const [turmasRes, entRes] = await Promise.all([
+        fetchTurmasFromSupabase(activeSchool.id),
+        fetchEnturmacoes(activeSchool.id),
+      ]);
+      const erro = turmasRes.error || entRes.error || '';
+      setErroCarga(erro);
+      if (!erro) {
+        setTurmas(turmasRes.data || []);
+        setEnturmacoes(entRes.data || []);
+        const turmaAberta = (turmasRes.data || []).find(
+          (turma) => turma.id === selectedTurmaIdRef.current,
+        );
+        if (turmaAberta) setSelectedTurma(turmaAberta);
+      }
+    } catch {
+      setErroCarga('Não foi possível carregar a enturmação. Tente novamente.');
     } finally {
       setLoading(false);
     }
   }, [activeSchool.id]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  // Hydrate school students with turma information
   const schoolStudentsWithTurma = useMemo(() => {
     const studentsInSchool = allStudents.filter(
       (s) => s.escolaAtualId === activeSchool.id || s.escolaOriginalId === activeSchool.id || s.matricula?.escolaOrigem === activeSchool.id
@@ -130,13 +145,11 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       let turmaId = s.matricula?.turmaId;
       let turmaNome = s.matricula?.turma;
 
-      // Match against turmas list
       if (!turmaNome && turmaId) {
         const matched = turmas.find((t) => t.id === turmaId || t.codigo === turmaId);
         if (matched) turmaNome = matched.nome;
       }
 
-      // Check if student ID is in any turma's alunosIds
       if (!turmaId || !turmaNome) {
         const matchedTurma = turmas.find((t) => t.alunosIds?.includes(s.id));
         if (matchedTurma) {
@@ -158,7 +171,15 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
   const { filtradas: filteredTurmas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
 
-  // Students for currently selected Turma (Phase 2)
+  /** Ocupadas reais: enturmações gravadas, não a lista antiga da turma. */
+  const ocupadasPorTurma = useMemo(() => {
+    const mapa = new Map<string, number>();
+    enturmacoes.forEach((registro) => {
+      if (registro.turmaId) mapa.set(registro.turmaId, (mapa.get(registro.turmaId) || 0) + 1);
+    });
+    return mapa;
+  }, [enturmacoes]);
+
   const alunosEnturmados = useMemo(() => {
     if (!selectedTurma) return [];
     return ordenarAlunos(enturmacoes.filter((e) => e.turmaId === selectedTurma.id)
@@ -168,23 +189,54 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       } as unknown as Student)));
   }, [selectedTurma, schoolStudentsWithTurma, enturmacoes]);
 
-  // Students without class (Phase 2)
-  const alunosSemEnturmacao = useMemo(() => {
-    if (!selectedTurma) return [];
-    const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const etapaTurma = (selectedTurma as any).etapaEnsino || selectedTurma.etapa || '';
-    return ordenarAlunos(enturmacoes.filter((e: any) => !e.turmaId && ['Ativa', 'Pendente'].includes(e.situacaoMatricula || 'Ativa') && !alunosEncerrados.has(e.alunoId)
-      && (!e.etapaEnsino || !etapaTurma || norm(e.etapaEnsino) === norm(etapaTurma) || norm(etapaTurma).startsWith(norm(e.etapaEnsino)))
-      && (!e.turno || !selectedTurma.turno || norm(e.turno) === norm(selectedTurma.turno)))
-      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId)).filter(Boolean) as Student[]);
-  }, [schoolStudentsWithTurma, enturmacoes, selectedTurma, alunosEncerrados]);
+  const registrosSemEnturmacao = useMemo(() => {
+    if (!selectedTurma) return [] as Array<EnturmacaoRecord & Record<string, any>>;
+    const etapaTurma = selectedTurma.etapaEnsino || selectedTurma.etapa || '';
+    return enturmacoes.filter((e: any) => !e.turmaId
+      && ['Ativa', 'Pendente'].includes(e.situacaoMatricula || 'Ativa')
+      && !alunosEncerrados.has(e.alunoId)
+      && (!e.etapaEnsino || !etapaTurma
+        || normalizar(e.etapaEnsino) === normalizar(etapaTurma)
+        || normalizar(etapaTurma).startsWith(normalizar(e.etapaEnsino)))
+      && (!e.turno || !selectedTurma.turno
+        || normalizar(e.turno) === normalizar(selectedTurma.turno))) as Array<EnturmacaoRecord & Record<string, any>>;
+  }, [enturmacoes, selectedTurma, alunosEncerrados]);
 
-  // Handlers for selection in Section 1 (Sem Enturmação)
+  const alunosSemEnturmacao = useMemo(
+    () => ordenarAlunos(
+      registrosSemEnturmacao
+        .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId))
+        .filter(Boolean) as Student[],
+    ),
+    [registrosSemEnturmacao, schoolStudentsWithTurma],
+  );
+
+  const registroSemPorAluno = useMemo(
+    () => new Map(registrosSemEnturmacao.map((registro) => [registro.alunoId, registro])),
+    [registrosSemEnturmacao],
+  );
+
+  const semEnturmacaoVisiveis = useMemo(
+    () => alunosSemEnturmacao.filter((student) => combinaBusca(student, buscaSemEnturmacao)),
+    [alunosSemEnturmacao, buscaSemEnturmacao],
+  );
+  const enturmadosVisiveis = useMemo(
+    () => alunosEnturmados.filter((student) => combinaBusca(student, buscaEnturmados)),
+    [alunosEnturmados, buscaEnturmados],
+  );
+
+  const todosVisiveisSelecionados = semEnturmacaoVisiveis.length > 0
+    && semEnturmacaoVisiveis.every((student) => selectedSemEnturmacaoIds.includes(student.id));
+
   const handleToggleSelectAllSemEnturmacao = () => {
-    if (selectedSemEnturmacaoIds.length === alunosSemEnturmacao.length) {
-      setSelectedSemEnturmacaoIds([]);
+    if (todosVisiveisSelecionados) {
+      const visiveis = new Set(semEnturmacaoVisiveis.map((student) => student.id));
+      setSelectedSemEnturmacaoIds((prev) => prev.filter((id) => !visiveis.has(id)));
     } else {
-      setSelectedSemEnturmacaoIds(alunosSemEnturmacao.map((s) => s.id));
+      setSelectedSemEnturmacaoIds((prev) => Array.from(new Set([
+        ...prev,
+        ...semEnturmacaoVisiveis.map((student) => student.id),
+      ])));
     }
   };
 
@@ -194,27 +246,19 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     );
   };
 
-  // Handlers for selection in Section 2 (Enturmados)
-  const handleToggleSelectAllEnturmados = () => {
-    if (selectedEnturmadosIds.length === alunosEnturmados.length) {
-      setSelectedEnturmadosIds([]);
-    } else {
-      setSelectedEnturmadosIds(alunosEnturmados.map((s) => s.id));
-    }
+  const abrirTurma = (turma: Turma) => {
+    setSelectedTurma(turma);
+    setSelectedSemEnturmacaoIds([]);
+    setBuscaSemEnturmacao('');
+    setBuscaEnturmados('');
   };
 
-  const handleToggleSelectEnturmado = (id: string) => {
-    setSelectedEnturmadosIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
-  };
-
-  // Action: Abrir modal de enturmação para estudantes selecionados
   const handleOpenEnturmarModal = (studentsToEnturmar?: Student[]) => {
-    const targetStudents = studentsToEnturmar || alunosSemEnturmacao.filter((s) => selectedSemEnturmacaoIds.includes(s.id));
+    const targetStudents = studentsToEnturmar
+      || alunosSemEnturmacao.filter((s) => selectedSemEnturmacaoIds.includes(s.id));
 
     if (targetStudents.length === 0) {
-      onShowToast('Selecione ao menos um aluno na lista de "Estudantes sem enturmação".', 'info');
+      onShowToast('Selecione ao menos um estudante na lista de estudantes sem enturmação.', 'info');
       return;
     }
 
@@ -222,11 +266,29 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     setIsEnturmarModalOpen(true);
   };
 
-  // Action: Confirmar enturmação vinda do modal com busca de turmas
+  /**
+   * Confirmação no padrão da casa, sem card sobre card: o modal fecha,
+   * entra o Atenção, depois o Processando e o Sucesso/Erro. Cancelar
+   * no Atenção ou dar erro volta para o modal com tudo preenchido.
+   */
   const handleConfirmEnturmarModal = async (turmaDestino: Turma, observacoes: string) => {
     if (selectedStudentsForEnturmar.length === 0) return;
+    setIsEnturmarModalOpen(false);
 
-    setLoading(true);
+    const nomes = selectedStudentsForEnturmar.map((student) => student.nomeCompleto);
+    const resposta = await confirmarAcao({
+      mensagem: selectedStudentsForEnturmar.length === 1
+        ? `Enturmar ${nomes[0]} na turma ${turmaDestino.nome}?`
+        : `Enturmar ${selectedStudentsForEnturmar.length} estudantes na turma ${turmaDestino.nome}?`,
+      detalhes: selectedStudentsForEnturmar.length > 1 ? nomes : undefined,
+      rotuloConfirmar: 'Confirmar enturmação',
+    });
+    if (!resposta.confirmado) {
+      setIsEnturmarModalOpen(true);
+      return;
+    }
+
+    iniciarProcessando();
     try {
       const res = await enturmarAlunosLote({
         alunos: selectedStudentsForEnturmar,
@@ -240,485 +302,497 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       });
 
       if (res.successCount > 0) {
-        onShowToast(`${res.successCount} estudante(s) enturmado(s) na turma ${turmaDestino.nome} com sucesso!`, 'success');
+        const newAlunosIds = Array.from(new Set([
+          ...(turmaDestino.alunosIds || []),
+          ...selectedStudentsForEnturmar.map((s) => s.id),
+        ]));
+        await saveTurmaToSupabase({ ...turmaDestino, alunosIds: newAlunosIds });
         setSelectedSemEnturmacaoIds([]);
-
-        const newAlunosIds = Array.from(new Set([...(turmaDestino.alunosIds || []), ...selectedStudentsForEnturmar.map((s) => s.id)]));
-        const updatedTurma = { ...turmaDestino, alunosIds: newAlunosIds };
-        if (selectedTurma && selectedTurma.id === turmaDestino.id) {
-          setSelectedTurma(updatedTurma);
-        }
-        await saveTurmaToSupabase(updatedTurma);
         await loadData();
+      }
+      pararProcessando();
+
+      if (res.successCount > 0 && res.errors.length === 0) {
+        onShowToast(
+          `${res.successCount} estudante(s) enturmado(s) na turma ${turmaDestino.nome} com sucesso!`,
+          'success',
+        );
+      } else if (res.successCount > 0) {
+        mostrarToast(
+          `${res.successCount} estudante(s) enturmado(s). Não foi possível enturmar: ${res.errors.join(' · ')}`,
+          'warning',
+          'Atenção',
+        );
       } else {
-        onShowToast('Falha ao enturmar alunos.', 'error');
+        mostrarToast(res.errors.join(' · ') || 'Não foi possível enturmar.', 'error', 'Erro');
+        setIsEnturmarModalOpen(true);
       }
     } catch (e: any) {
-      onShowToast(e?.message || 'Erro durante enturmação.', 'error');
-    } finally {
-      setLoading(false);
+      pararProcessando();
+      mostrarToast(e?.message || 'Erro durante a enturmação.', 'error', 'Erro');
+      setIsEnturmarModalOpen(true);
     }
   };
 
-  const handleEnturmarAlunosSemEnturmacao = async (studentsToEnturmar?: Student[]) => {
-    handleOpenEnturmarModal(studentsToEnturmar);
-  };
-
-  // Confirm Remanejamento
   const handleConfirmRemanejar = async (
     turmaOrigem: { id: string; nome: string },
     turmaDestino: Turma,
     motivo: string,
-    observacoes?: string
+    observacoes?: string,
   ) => {
     if (!selectedStudentForRemanejar) return;
+    const student = selectedStudentForRemanejar;
+    setIsRemanejarModalOpen(false);
 
-    const res = await remanejarAluno({
-      aluno: selectedStudentForRemanejar,
-      turmaOrigem: turmaOrigem,
-      turmaDestino: turmaDestino,
-      escolaId: activeSchool.id,
-      periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
-      periodoLetivoNome: '',
-      motivo: motivo,
-      observacoes: observacoes,
-      usuario: userName,
-      onSaveStudentCallback: onSaveStudentGlobal,
+    const resposta = await confirmarAcao({
+      mensagem: `Remanejar ${student.nomeCompleto} para a turma ${turmaDestino.nome}?`,
+      detalhes: [`Justificativa: ${motivo}`],
+      rotuloConfirmar: 'Confirmar remanejamento',
     });
+    if (!resposta.confirmado) {
+      setIsRemanejarModalOpen(true);
+      return;
+    }
 
-    if (res.success) {
-      onShowToast(
-        `Estudante ${selectedStudentForRemanejar.nomeCompleto} remanejado com sucesso para ${turmaDestino.nome}!`,
-        'success'
-      );
+    iniciarProcessando();
+    try {
+      const res = await remanejarAluno({
+        aluno: student,
+        turmaOrigem,
+        turmaDestino,
+        escolaId: activeSchool.id,
+        periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
+        periodoLetivoNome: '',
+        motivo,
+        observacoes,
+        usuario: userName,
+        onSaveStudentCallback: onSaveStudentGlobal,
+      });
 
-      // Remove student from selectedTurma
-      if (selectedTurma) {
-        const newAlunosIds = (selectedTurma.alunosIds || []).filter((id) => id !== selectedStudentForRemanejar.id);
-        const updatedTurma = { ...selectedTurma, alunosIds: newAlunosIds };
-        setSelectedTurma(updatedTurma);
-        await saveTurmaToSupabase(updatedTurma);
+      if (res.success) {
+        if (selectedTurma) {
+          const newAlunosIds = (selectedTurma.alunosIds || []).filter((id) => id !== student.id);
+          await saveTurmaToSupabase({ ...selectedTurma, alunosIds: newAlunosIds });
+        }
+        await loadData();
+        pararProcessando();
+        onShowToast(
+          `Estudante ${student.nomeCompleto} remanejado com sucesso para ${turmaDestino.nome}!`,
+          'success',
+        );
+      } else {
+        pararProcessando();
+        mostrarToast(res.error || 'Erro ao realizar o remanejamento.', 'error', 'Erro');
+        setIsRemanejarModalOpen(true);
       }
-
-      await loadData();
-    } else {
-      onShowToast(res.error || 'Erro ao realizar remanejamento.', 'error');
+    } catch (e: any) {
+      pararProcessando();
+      mostrarToast(e?.message || 'Erro ao realizar o remanejamento.', 'error', 'Erro');
+      setIsRemanejarModalOpen(true);
     }
   };
 
-  // Confirm Cancelamento
   const handleConfirmCancelar = async (motivo: string, observacoes?: string) => {
     if (!selectedStudentForCancelar) return;
+    const student = selectedStudentForCancelar;
+    setIsCancelarModalOpen(false);
 
-    const res = await cancelarEnturmacao({
-      aluno: selectedStudentForCancelar,
-      escolaId: activeSchool.id,
-      periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
-      motivo: motivo,
-      observacoes: observacoes,
-      usuario: userName,
-      onSaveStudentCallback: onSaveStudentGlobal,
+    const resposta = await confirmarAcao({
+      mensagem: `Cancelar a enturmação de ${student.nomeCompleto}?`,
+      detalhes: [`Motivo: ${motivo}`],
+      rotuloConfirmar: 'Confirmar cancelamento',
+      variante: 'vermelho',
     });
+    if (!resposta.confirmado) {
+      setIsCancelarModalOpen(true);
+      return;
+    }
 
-    if (res.success) {
-      onShowToast(`Enturmação de ${selectedStudentForCancelar.nomeCompleto} cancelada com sucesso.`, 'info');
+    iniciarProcessando();
+    try {
+      const res = await cancelarEnturmacao({
+        aluno: student,
+        escolaId: activeSchool.id,
+        periodoLetivoId: periodoAnoLetivoSelecionado(activeSchool.id),
+        motivo,
+        observacoes,
+        usuario: userName,
+        onSaveStudentCallback: onSaveStudentGlobal,
+      });
 
-      // Remove student from selectedTurma.alunosIds
-      if (selectedTurma) {
-        const newAlunosIds = (selectedTurma.alunosIds || []).filter((id) => id !== selectedStudentForCancelar.id);
-        const updatedTurma = { ...selectedTurma, alunosIds: newAlunosIds };
-        setSelectedTurma(updatedTurma);
-        await saveTurmaToSupabase(updatedTurma);
+      if (res.success) {
+        if (selectedTurma) {
+          const newAlunosIds = (selectedTurma.alunosIds || []).filter((id) => id !== student.id);
+          await saveTurmaToSupabase({ ...selectedTurma, alunosIds: newAlunosIds });
+        }
+        await loadData();
+        pararProcessando();
+        onShowToast(`Enturmação de ${student.nomeCompleto} cancelada com sucesso.`, 'success');
+      } else {
+        pararProcessando();
+        mostrarToast(res.error || 'Erro ao cancelar a enturmação.', 'error', 'Erro');
+        setIsCancelarModalOpen(true);
       }
-
-      await loadData();
-    } else {
-      onShowToast(res.error || 'Erro ao cancelar enturmação.', 'error');
+    } catch (e: any) {
+      pararProcessando();
+      mostrarToast(e?.message || 'Erro ao cancelar a enturmação.', 'error', 'Erro');
+      setIsCancelarModalOpen(true);
     }
   };
 
   const handleOpenHistorico = async (student: Student) => {
+    const { data: logs, error } = await fetchEnturmacaoHistory(student.id, activeSchool.id);
+    if (error) {
+      mostrarToast(error, 'error', 'Erro');
+      return;
+    }
     setSelectedStudentForHistorico(student);
-    const { data: logs } = await fetchEnturmacaoHistory(student.id, activeSchool.id);
     setStudentHistoryLogs(logs || []);
     setIsHistoricoModalOpen(true);
   };
 
+  const erroCard = erroCarga ? (
+    <div className="rounded-2xl border border-rose-200 bg-white p-5 text-center space-y-3" role="alert">
+      <AlertTriangle className="mx-auto h-6 w-6 text-rose-600" aria-hidden="true" />
+      <p className="text-sm font-bold text-slate-800">{erroCarga}</p>
+      <button
+        type="button"
+        onClick={() => void loadData()}
+        className="min-h-11 rounded-xl bg-[#12a437] px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer"
+      >
+        Tentar de novo
+      </button>
+    </div>
+  ) : null;
+
+  if (loading && turmas.length === 0 && !selectedTurma) {
+    return <CarregandoPadrao tela="enturmação" className="my-6" />;
+  }
+
+  const ocupadasSelecionada = selectedTurma
+    ? (ocupadasPorTurma.get(selectedTurma.id) ?? alunosEnturmados.length)
+    : 0;
+  const capacidadeSelecionada = selectedTurma ? capacidadeDaTurma(selectedTurma) : null;
 
   return (
     <div className="space-y-6">
-
-      {/* PHASE 1: SEARCH & TURMA LISTING */}
       {!selectedTurma && (
         <div className="space-y-6">
-          
           <FiltroTurmas filtro={filtroTurmas} />
 
-          <div className="w-full">
-            {filteredTurmas.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500 font-semibold">
-                Nenhuma turma encontrada nesta escola para esse filtro.
-              </div>
-            ) : (
-              <><div className="flex justify-end mb-3"><TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} /></div><div className={classeLayoutTurmas(layoutTurmas)}>
-                {filteredTurmas.map((turma) => (
-                  <TurmaCardQuadrado key={turma.id} nome={turma.nome} codigo={turma.codigo}
-                    etapa={turma.etapa} turno={turma.turno}
-                    detalhe={`${turma.alunosIds?.length || 0} estudante(s)`}
-                    relatorio={[
-                      ['Tipo de ensino', turma.tipoEnsino || '-'],
-                      ['Nível', turma.nivel || '-'],
-                      ['Estudantes', String(turma.alunosIds?.length || 0)],
-                    ]}
-                    onEditar={() => setSelectedTurma(turma)}
-                    onEnturmar={() => setSelectedTurma(turma)}
-                    enturmados={schoolStudentsWithTurma
-                      .filter((st) => st.matricula?.turmaId === turma.id || st.matricula?.turmaId === turma.codigo || st.matricula?.turma === turma.nome || turma.alunosIds?.includes(st.id))
-                      .map((st) => st.nomeCompleto)
-                      .sort((a, b) => a.localeCompare(b, 'pt-BR'))} />
-                ))}
-              </div></>
-            )}
-            <p className="mt-3 text-xs text-slate-600 font-medium">{filteredTurmas.length} turma(s) nesta escola</p>
-          </div>
+          {erroCard}
 
+          {!erroCarga && (
+            <div className="w-full">
+              {filteredTurmas.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500 font-semibold">
+                  Nenhuma turma encontrada nesta escola para esse filtro.
+                </div>
+              ) : (
+                <>
+                  <div className="flex justify-end mb-3">
+                    <TurmasLayoutToggle layout={layoutTurmas} onTrocar={setLayoutTurmas} />
+                  </div>
+                  <div className={classeLayoutTurmas(layoutTurmas)}>
+                    {filteredTurmas.map((turma) => {
+                      const ocupadas = ocupadasPorTurma.get(turma.id) ?? 0;
+                      return (
+                        <TurmaCardQuadrado
+                          key={turma.id}
+                          nome={turma.nome}
+                          codigo={turma.codigo}
+                          etapa={turma.etapaEnsino || turma.etapa}
+                          turno={turma.turno}
+                          detalhe={textoVagas(ocupadas, capacidadeDaTurma(turma))}
+                          relatorio={[
+                            ['Tipo de ensino', turma.tipoEnsino || '-'],
+                            ['Etapa agregada', turma.etapaAgregada || turma.nivel || '-'],
+                            ['Etapa de ensino', turma.etapaEnsino || turma.etapa || '-'],
+                            ['Estudantes', String(ocupadas)],
+                          ]}
+                          onEditar={() => abrirTurma(turma)}
+                          onEnturmar={() => abrirTurma(turma)}
+                          enturmados={schoolStudentsWithTurma
+                            .filter((st) => st.matricula?.turmaId === turma.id || st.matricula?.turmaId === turma.codigo || st.matricula?.turma === turma.nome || turma.alunosIds?.includes(st.id))
+                            .map((st) => st.nomeCompleto)
+                            .sort((a, b) => a.localeCompare(b, 'pt-BR'))}
+                        />
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              <p className="mt-3 text-xs text-slate-600 font-medium">
+                {filteredTurmas.length} turma(s) nesta escola
+              </p>
+            </div>
+          )}
         </div>
       )}
 
-      {/* PHASE 2: SELECTED TURMA DETAILED MANAGEMENT */}
       {selectedTurma && (
-        <div className="space-y-6">
-
-          {/* Return Button */}
+        <div className="space-y-6 pb-24">
           <div>
             <button
+              type="button"
               onClick={() => setSelectedTurma(null)}
-              className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#0c326f] hover:text-blue-900 bg-white hover:bg-sky-50 px-3.5 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer"
+              className="inline-flex min-h-11 items-center space-x-1.5 text-xs font-bold text-[#0c326f] hover:text-blue-900 bg-white hover:bg-sky-50 px-3.5 py-2 rounded-xl border border-slate-300 transition-all cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
               <span>Voltar para Turmas</span>
             </button>
           </div>
 
-          {/* Selected Turma Summary Bar */}
-          <div className="bg-[#0c326f] text-white rounded-xl shadow-md overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse text-center">
-                <thead className="bg-[#0c326f] uppercase text-[10px] font-bold text-sky-200 border-b border-sky-800">
-                  <tr>
-                    <th className="p-2.5 text-left border-r border-sky-800 min-w-[280px]">Turma</th>
-                    <th className="p-2.5 border-r border-sky-800">Turno</th>
-                    <th className="p-2.5 border-r border-sky-800">Ano Admin.</th>
-                    <th className="p-2.5 border-r border-sky-800">Ano Letivo</th>
-                    <th className="p-2.5 border-r border-sky-800">Tipo de Ensino</th>
-                    <th className="p-2.5 border-r border-sky-800">Etapa agregada</th>
-                    <th className="p-2.5 border-r border-sky-800">Etapa de ensino</th>
-                    <th className="p-2.5 border-r border-sky-800">Dependência</th>
-                    <th className="p-2.5 border-r border-sky-800">Capacidade</th>
-                    <th className="p-2.5">Estudantes Ativos</th>
-                  </tr>
-                </thead>
-                <tbody className="font-semibold text-[11px] text-white">
-                  <tr>
-                    <td className="p-2.5 text-left border-r border-sky-800 truncate font-bold">
-                      {selectedTurma.codigo} - {selectedTurma.nome} - {selectedTurma.enderecoEscola || activeSchool.name}
-                    </td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.turno}</td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.anoLetivo || "—"}</td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.anoLetivo || "—"}</td>
-                    <td className="p-2.5 border-r border-sky-800">{selectedTurma.tipoEnsino || 'Regular'}</td>
-                    <td className="p-2.5 border-r border-sky-800">{(selectedTurma as any).etapaAgregada || selectedTurma.nivel || '—'}</td>
-                    <td className="p-2.5 border-r border-sky-800">{(selectedTurma as any).etapaEnsino || selectedTurma.etapa || '—'}</td>
-                    <td className="p-2.5 border-r border-sky-800">—</td>
-                    <td className="p-2.5 border-r border-sky-800">{(selectedTurma as any).capacidade ?? (selectedTurma as any).numeroMaximoAlunos ?? "—"}</td>
-                    <td className="p-2.5 font-bold text-amber-300 text-sm">{alunosEnturmados.length}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+          {erroCard}
 
-          {/* SECTION 1: ALUNOS SEM ENTURMAÇÃO */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-100 border-b border-slate-200">
-              <h3 className="font-bold text-[#0c326f] text-sm tracking-tight">
-                Estudantes sem enturmação
-              </h3>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold tracking-wider">
-                  <tr>
-                    <th className="p-2.5 w-10 text-center border-r border-sky-800">
-                      <input
-                        type="checkbox"
-                        checked={selectedSemEnturmacaoIds.length > 0 && selectedSemEnturmacaoIds.length === alunosSemEnturmacao.length}
-                        onChange={handleToggleSelectAllSemEnturmacao}
-                        className="rounded border-slate-300 text-[#0c326f] focus:ring-sky-500 cursor-pointer"
-                      />
-                    </th>
-                    <th className="p-2.5 border-r border-sky-800">CÓDIGO</th>
-                    <th className="p-2.5 border-r border-sky-800">NOME DO ALUNO</th>
-                    <th className="p-2.5 border-r border-sky-800 text-center">SEXO</th>
-                    <th className="p-2.5 border-r border-sky-800 text-center">TURNO</th>
-                    <th className="p-2.5 text-center">AÇÕES</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 font-medium text-slate-800 text-[11px]">
-                  {alunosSemEnturmacao.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="p-6 text-center text-slate-400 italic">
-                        Não há dados disponíveis de estudantes aguardando enturmação.
-                      </td>
-                    </tr>
-                  ) : (
-                    alunosSemEnturmacao.map((student) => {
-                      const isSelected = selectedSemEnturmacaoIds.includes(student.id);
-                      return (
-                        <tr key={student.id} className={`hover:bg-sky-50/50 ${isSelected ? 'bg-sky-50/80' : ''}`}>
-                          <td className="p-2.5 text-center border-r border-slate-200">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => handleToggleSelectSemEnturmacao(student.id)}
-                              className="rounded border-slate-300 text-[#0c326f] focus:ring-sky-500 cursor-pointer"
-                            />
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 font-bold text-slate-800">
-                            {student.codigoSimade || 'N/A'}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span>{student.nomeCompleto}</span>
-                              {student.remanejado && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider shadow-2xs">
-                                  REMANEJADO
-                                </span>
-                              )}
-                            </div>
-                            {student.matricula?.anoSeriePretendida && (
-                              <span className="text-[10px] text-slate-500 font-normal">
-                                ({student.matricula.anoSeriePretendida})
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 text-center">
-                            {student.sexo || '-'}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 text-center uppercase font-medium">
-                            {student.matricula?.turnoPreferencial || selectedTurma.turno}
-                          </td>
-                          <td className="p-2.5 text-center">
-                            <button
-                              onClick={() => handleEnturmarAlunosSemEnturmacao([student])}
-                              className="px-2.5 py-1 bg-[#0c326f] hover:bg-[#0c326f] text-white text-[10px] font-bold rounded transition-all cursor-pointer"
-                            >
-                              Enturmar
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Footer Bar */}
-            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="space-x-4 font-semibold text-slate-700">
-                <span>Quantidade de estudantes: <strong className="text-slate-900">{alunosSemEnturmacao.length}</strong></span>
-                <span>Estudantes Selecionados: <strong className="text-[#0c326f]">{selectedSemEnturmacaoIds.length}</strong></span>
+          {/* Resumo da turma: card largo, sem tabela. */}
+          <section className="rounded-2xl bg-[#0c326f] text-white shadow-md p-5 space-y-4" aria-label="Resumo da turma">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-black leading-snug break-words">
+                  {selectedTurma.codigo} - {selectedTurma.nome}
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-sky-200 break-words">
+                  {selectedTurma.enderecoEscola || activeSchool.name}
+                </p>
               </div>
-
-              <button
-                disabled={selectedSemEnturmacaoIds.length === 0}
-                onClick={() => handleEnturmarAlunosSemEnturmacao()}
-                className="px-4 py-2 bg-[#12a437] hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-xs uppercase rounded-lg shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
-              >
-                <span>ENTURMAR ALUNOS</span>
-                <span>+</span>
-              </button>
+              <span className="rounded-full bg-[#12a437] px-3 py-1.5 text-xs font-black text-white">
+                {textoVagas(ocupadasSelecionada, capacidadeSelecionada)}
+              </span>
             </div>
-          </div>
+            <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
+              {[
+                ['Turno', selectedTurma.turno || '—'],
+                ['Ano letivo', selectedTurma.anoLetivo || '—'],
+                ['Tipo de ensino', selectedTurma.tipoEnsino || '—'],
+                ['Etapa agregada', selectedTurma.etapaAgregada || selectedTurma.nivel || '—'],
+                ['Etapa de ensino', selectedTurma.etapaEnsino || selectedTurma.etapa || '—'],
+                ['Estudantes ativos', String(alunosEnturmados.length)],
+              ].map(([rotulo, valor]) => (
+                <div key={rotulo} className="min-w-0 rounded-xl bg-white/10 px-3 py-2.5">
+                  <dt className="text-[10px] font-black uppercase tracking-wider text-sky-200">{rotulo}</dt>
+                  <dd className="mt-0.5 font-bold break-words">{valor}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
-          {/* SECTION 2: ALUNOS ENTURMADOS */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-100 border-b border-slate-200">
-              <h3 className="font-bold text-[#0c326f] text-sm tracking-tight">
+          {/* Estudantes sem enturmação: cards em lista. */}
+          <section className="space-y-3" aria-label="Estudantes sem enturmação">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h3 className="font-black text-[#0c326f] text-base tracking-tight">
+                  Estudantes sem enturmação
+                </h3>
+                <p className="text-xs font-semibold text-slate-500">
+                  {alunosSemEnturmacao.length} estudante(s)
+                  {buscaSemEnturmacao.trim()
+                    ? ` · ${semEnturmacaoVisiveis.length} na busca`
+                    : ''}
+                  {' · '}{selectedSemEnturmacaoIds.length} selecionado(s)
+                </p>
+              </div>
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-extrabold text-[#0c326f]">
+                <input
+                  type="checkbox"
+                  checked={todosVisiveisSelecionados}
+                  disabled={semEnturmacaoVisiveis.length === 0}
+                  onChange={handleToggleSelectAllSemEnturmacao}
+                  className="h-5 w-5 accent-[#12a437] cursor-pointer"
+                />
+                Selecionar todos
+              </label>
+            </div>
+
+            <div className="sirede-enturmacao-busca">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                value={buscaSemEnturmacao}
+                onChange={(e) => setBuscaSemEnturmacao(e.target.value)}
+                placeholder="Buscar por nome ou código"
+                aria-label="Buscar estudante sem enturmação por nome ou código"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#0c326f]"
+              />
+            </div>
+
+            {semEnturmacaoVisiveis.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm font-semibold text-slate-500">
+                {alunosSemEnturmacao.length === 0
+                  ? 'Nenhum estudante aguardando enturmação nesta etapa e turno.'
+                  : 'Nenhum estudante encontrado para essa busca.'}
+              </div>
+            ) : (
+              <div className="sirede-enturmacao-lista">
+                {semEnturmacaoVisiveis.map((student) => {
+                  const isSelected = selectedSemEnturmacaoIds.includes(student.id);
+                  const registro = registroSemPorAluno.get(student.id);
+                  const etapaPretendida = registro?.etapaEnsino
+                    || student.matricula?.anoSeriePretendida
+                    || selectedTurma.etapaEnsino
+                    || selectedTurma.etapa
+                    || '—';
+                  return (
+                    <article
+                      key={student.id}
+                      className={`sirede-estudante-lista-card${isSelected ? ' sirede-estudante-lista-card-selecionado' : ''}`}
+                    >
+                      <label className="sirede-estudante-lista-selecao" aria-label={`Selecionar ${student.nomeCompleto}`}>
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleSelectSemEnturmacao(student.id)}
+                        />
+                      </label>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="font-black text-slate-900 break-words">{student.nomeCompleto}</h4>
+                          {student.remanejado && (
+                            <span className="rounded bg-[#12a437] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                              REMANEJADO
+                            </span>
+                          )}
+                        </div>
+                        <div className="sirede-estudante-lista-detalhes">
+                          <span>Código <strong>{student.codigoSimade || 'Não informado'}</strong></span>
+                          <span>Sexo <strong>{student.sexo || '—'}</strong></span>
+                          <span>Turno <strong>{registro?.turno || student.matricula?.turnoPreferencial || selectedTurma.turno || '—'}</strong></span>
+                          <span>Etapa <strong>{etapaPretendida}</strong></span>
+                        </div>
+                      </div>
+                      <div className="sirede-estudante-lista-acoes">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEnturmarModal([student])}
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#0c326f] px-4 py-2.5 text-xs font-extrabold text-white cursor-pointer hover:bg-[#12a437]"
+                        >
+                          <UserPlus className="h-4 w-4" aria-hidden="true" />
+                          Enturmar
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Estudantes enturmados: cards em lista, ações individuais. */}
+          <section className="space-y-3" aria-label="Estudantes enturmados">
+            <div>
+              <h3 className="font-black text-[#0c326f] text-base tracking-tight">
                 Estudantes enturmados
               </h3>
+              <p className="text-xs font-semibold text-slate-500">
+                {alunosEnturmados.length} estudante(s)
+                {buscaEnturmados.trim() ? ` · ${enturmadosVisiveis.length} na busca` : ''}
+              </p>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
-                <thead className="bg-[#0c326f] text-white uppercase text-[10px] font-bold tracking-wider">
-                  <tr>
-                    <th className="p-2.5 w-10 text-center border-r border-sky-800">
-                      <input
-                        type="checkbox"
-                        checked={selectedEnturmadosIds.length > 0 && selectedEnturmadosIds.length === alunosEnturmados.length}
-                        onChange={handleToggleSelectAllEnturmados}
-                        className="rounded border-slate-300 text-[#0c326f] focus:ring-sky-500 cursor-pointer"
-                      />
-                    </th>
-                    <th className="p-2.5 border-r border-sky-800 text-center">SITUAÇÃO</th>
-                    <th className="p-2.5 border-r border-sky-800">MATRÍCULA</th>
-                    <th className="p-2.5 border-r border-sky-800">CÓDIGO INEP</th>
-                    <th className="p-2.5 border-r border-sky-800">NOME DO ALUNO + ETAPA DA MATRÍCULA</th>
-                    <th className="p-2.5 border-r border-sky-800 text-center">DATA DE NASCIMENTO</th>
-                    <th className="p-2.5 border-r border-sky-800">FILIAÇÃO 1</th>
-                    <th className="p-2.5 text-center">AÇÕES</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 font-medium text-slate-800 text-[11px]">
-                  {alunosEnturmados.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="p-6 text-center text-slate-400 italic">
-                        Nenhum estudante enturmado nesta turma até o momento.
-                      </td>
-                    </tr>
-                  ) : (
-                    alunosEnturmados.map((student) => {
-                      const isSelected = selectedEnturmadosIds.includes(student.id);
-                      const mae = student.filiacao?.find((f) => (f.tipo as string) === 'Mãe' || (f.tipo as string) === 'MÃE')?.nome || student.filiacao?.[0]?.nome || '-';
-
-                      return (
-                        <tr key={student.id} className={`hover:bg-sky-50/50 ${isSelected ? 'bg-sky-50/80' : ''}`}>
-                          <td className="p-2.5 text-center border-r border-slate-200">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => handleToggleSelectEnturmado(student.id)}
-                              className="rounded border-slate-300 text-[#0c326f] focus:ring-sky-500 cursor-pointer"
-                            />
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 text-center">
-                            {alunosEncerrados.has(student.id) ? (
-                              <span className="px-2 py-0.5 bg-slate-300 text-slate-700 text-[10px] font-bold rounded">ENCERRADO</span>
-                            ) : (
-                              <span className="px-2 py-0.5 bg-emerald-500 text-white text-[10px] font-bold rounded">Ativo</span>
-                            )}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900">
-                            {student.codigoSimade || 'Não informado'}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 font-medium text-slate-600">
-                            {student.codigoInep || '-'}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 font-bold text-slate-900 uppercase">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span>{student.nomeCompleto}</span>
-                              {student.remanejado && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider shadow-2xs">
-                                  REMANEJADO
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 text-center font-medium">
-                            {student.dataNascimento ? formatDateToDisplay(student.dataNascimento) : '-'}
-                          </td>
-                          <td className="p-2.5 border-r border-slate-200 font-medium text-slate-700 uppercase">
-                            {mae}
-                          </td>
-                          <td className="p-2.5 text-center">
-                            <div className="flex items-center justify-center space-x-2">
-                              <button
-                                onClick={() => {
-                                  setSelectedStudentForRemanejar(student);
-                                  setIsRemanejarModalOpen(true);
-                                }}
-                                className="p-1 text-sky-700 hover:text-sky-900 hover:bg-sky-100 rounded transition-all cursor-pointer"
-                                title="Remanejar Estudante"
-                              >
-                                <ArrowRightLeft className="w-4 h-4" />
-                              </button>
-
-                              <button
-                                onClick={() => {
-                                  setSelectedStudentForCancelar(student);
-                                  setIsCancelarModalOpen(true);
-                                }}
-                                className="p-1 text-rose-600 hover:text-rose-800 hover:bg-rose-100 rounded transition-all cursor-pointer"
-                                title="Cancelar Enturmação"
-                              >
-                                <XCircle className="w-4 h-4" />
-                              </button>
-
-                              <button
-                                onClick={() => handleOpenHistorico(student)}
-                                className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-all cursor-pointer"
-                                title="Histórico de Enturmação"
-                              >
-                                <History className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+            <div className="sirede-enturmacao-busca">
+              <Search aria-hidden="true" />
+              <input
+                type="search"
+                value={buscaEnturmados}
+                onChange={(e) => setBuscaEnturmados(e.target.value)}
+                placeholder="Buscar por nome ou código"
+                aria-label="Buscar estudante enturmado por nome ou código"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#0c326f]"
+              />
             </div>
 
-            {/* Footer Bar */}
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <div className="space-x-4 font-semibold text-slate-700">
-                  <span>Quantidade de estudantes: <strong className="text-slate-900">{alunosEnturmados.length}</strong></span>
-                  <span>Estudantes Selecionados: <strong className="text-[#0c326f]">{selectedEnturmadosIds.length}</strong></span>
-                </div>
+            {enturmadosVisiveis.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm font-semibold text-slate-500">
+                {alunosEnturmados.length === 0
+                  ? 'Nenhum estudante enturmado nesta turma até o momento.'
+                  : 'Nenhum estudante encontrado para essa busca.'}
               </div>
-
-              {/* Warning Banner */}
-              <div className="p-2.5 bg-amber-400 text-amber-950 font-bold text-xs rounded-lg flex items-center space-x-2 shadow-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-900 shrink-0" />
-                <span>Para as turmas do Ensino Médio não é permitido remanejar mais de um estudante por vez.</span>
+            ) : (
+              <div className="sirede-enturmacao-lista">
+                {enturmadosVisiveis.map((student) => {
+                  const encerrado = alunosEncerrados.has(student.id);
+                  const filiacao1 = student.filiacao?.find(
+                    (f) => (f.tipo as string) === 'Mãe' || (f.tipo as string) === 'MÃE',
+                  )?.nome || student.filiacao?.[0]?.nome || '—';
+                  return (
+                    <article key={student.id} className="sirede-estudante-lista-card">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="font-black text-slate-900 break-words">{student.nomeCompleto}</h4>
+                          <span className={`rounded px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${encerrado ? 'bg-slate-300 text-slate-700' : 'bg-[#12a437] text-white'}`}>
+                            {encerrado ? 'ENCERRADO' : 'Ativo'}
+                          </span>
+                          {student.remanejado && (
+                            <span className="rounded bg-[#0c326f] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                              REMANEJADO
+                            </span>
+                          )}
+                        </div>
+                        <div className="sirede-estudante-lista-detalhes">
+                          <span>Matrícula <strong>{student.codigoSimade || 'Não informado'}</strong></span>
+                          <span>INEP <strong>{student.codigoInep || '—'}</strong></span>
+                          <span>Nascimento <strong>{student.dataNascimento ? formatDateToDisplay(student.dataNascimento) : '—'}</strong></span>
+                          <span>Filiação 1 <strong>{filiacao1}</strong></span>
+                        </div>
+                      </div>
+                      <div className="sirede-estudante-lista-acoes">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentForRemanejar(student);
+                            setIsRemanejarModalOpen(true);
+                          }}
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#0c326f]/30 bg-white px-3.5 py-2.5 text-xs font-extrabold text-[#0c326f] cursor-pointer hover:bg-[#eef4fb]"
+                        >
+                          <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />
+                          Remanejar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentForCancelar(student);
+                            setIsCancelarModalOpen(true);
+                          }}
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-300 bg-white px-3.5 py-2.5 text-xs font-extrabold text-rose-700 cursor-pointer hover:bg-rose-50"
+                        >
+                          <XCircle className="h-4 w-4" aria-hidden="true" />
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenHistorico(student)}
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-extrabold text-slate-700 cursor-pointer hover:bg-slate-50"
+                        >
+                          <History className="h-4 w-4" aria-hidden="true" />
+                          Histórico
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
+            )}
+          </section>
 
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end space-x-3 pt-1">
-                <button
-                  disabled={selectedEnturmadosIds.length === 0}
-                  onClick={() => {
-                    const studentToRemanejar = alunosEnturmados.find((s) => selectedEnturmadosIds.includes(s.id)) || alunosEnturmados[0];
-                    if (studentToRemanejar) {
-                      setSelectedStudentForRemanejar(studentToRemanejar);
-                      setIsRemanejarModalOpen(true);
-                    }
-                  }}
-                  className="px-4 py-2 bg-slate-300 hover:bg-slate-400 disabled:opacity-40 text-slate-800 font-bold text-xs uppercase rounded-lg transition-all cursor-pointer flex items-center space-x-1"
-                >
-                  <span>REMANEJAR ALUNOS</span>
-                  <ArrowRightLeft className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  disabled={selectedEnturmadosIds.length === 0}
-                  onClick={() => {
-                    const studentToCancel = alunosEnturmados.find((s) => selectedEnturmadosIds.includes(s.id)) || alunosEnturmados[0];
-                    if (studentToCancel) {
-                      setSelectedStudentForCancelar(studentToCancel);
-                      setIsCancelarModalOpen(true);
-                    }
-                  }}
-                  className="px-4 py-2 bg-slate-300 hover:bg-slate-400 disabled:opacity-40 text-slate-800 font-bold text-xs uppercase rounded-lg transition-all cursor-pointer flex items-center space-x-1"
-                >
-                  <span>REMANEJAR ALUNOS: OPTATIVAS</span>
-                  <ArrowRightLeft className="w-3.5 h-3.5" />
-                </button>
-              </div>
+          {/* Rodapé da ação em lote, só com seleção. */}
+          {selectedSemEnturmacaoIds.length > 0 && (
+            <div className="sirede-enturmacao-rodape flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#b9d0ea] bg-white p-3.5 shadow-lg">
+              <p className="text-xs font-bold text-slate-700">
+                {selectedSemEnturmacaoIds.length} estudante(s) selecionado(s)
+              </p>
+              <button
+                type="button"
+                onClick={() => handleOpenEnturmarModal()}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#12a437] px-5 py-2.5 text-xs font-black uppercase tracking-wide text-white cursor-pointer hover:bg-[#0e8a2e]"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                Enturmar estudantes
+              </button>
             </div>
-
-          </div>
-
+          )}
         </div>
       )}
 
-      {/* MODALS */}
       <EnturmarModal
         isOpen={isEnturmarModalOpen}
         onClose={() => setIsEnturmarModalOpen(false)}
@@ -738,6 +812,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         availableTurmas={turmas}
         activeSchool={activeSchool}
         periodoLetivo={{ id: periodoAnoLetivoSelecionado(activeSchool.id), nome: '' }}
+        currentEnturmacoes={enturmacoes}
         currentUser={userName}
         onConfirm={handleConfirmRemanejar}
       />
@@ -758,7 +833,6 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         student={selectedStudentForHistorico}
         logs={studentHistoryLogs}
       />
-
     </div>
   );
 };

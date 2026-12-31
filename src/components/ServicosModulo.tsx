@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  BookOpenCheck,
   Building2,
   Bus,
   CalendarCheck2,
@@ -23,10 +24,15 @@ import {
 /**
  * Tela de serviços de um módulo principal.
  *
- * O menu lateral só tem os módulos (Início, Programa Curricular, Alunos,
- * Pedagógico, Escola e Administrativo). Ao clicar num módulo, abre esta tela com
- * cards clicáveis: ícone, nome e uma linha do que cada um faz. Sem botão dentro do
- * card — o card inteiro clica e navega.
+ * O menu lateral só tem os módulos (Início, Programa Pedagógico,
+ * Estudantes, Escola e Administrativo). Ao clicar num módulo, abre
+ * esta tela com cards clicáveis: ícone, nome e uma linha do que cada
+ * um faz. Sem botão dentro do card — o card inteiro clica e navega.
+ *
+ * Programa Pedagógico junta os antigos Programa Curricular e
+ * Pedagógico, com submódulos: Ano letivo e regras, Planejamento e
+ * depois as demais telas. Só a navegação mudou; telas, regras,
+ * dados e links atuais continuam os mesmos.
  */
 
 interface ServicoCard {
@@ -37,62 +43,153 @@ interface ServicoCard {
   emBreve?: boolean;
 }
 
-interface ModuloInfo {
-  titulo: string;
+interface SecaoModulo {
+  titulo?: string;
+  descricao?: string;
   servicos: ServicoCard[];
 }
 
-export const MODULOS: Record<string, ModuloInfo> = {
-  'modulo-matriz': {
+interface ModuloInfo {
+  titulo: string;
+  servicos: ServicoCard[];
+  secoes?: SecaoModulo[];
+}
+
+const ANO_LETIVO_E_REGRAS: ServicoCard[] = [
+  {
+    titulo: 'Ano Letivo',
+    descricao: 'Anos letivos, datas de início e término.',
+    view: 'matriz-periodo',
+    icon: CalendarDays,
+  },
+  {
+    titulo: 'Períodos',
+    descricao: 'Trimestres e demais períodos do ano letivo.',
+    view: 'matriz-divisao',
+    icon: ListChecks,
+  },
+  {
+    titulo: 'Parâmetros',
+    descricao: 'Regras do programa, datas dos períodos, média e frequência mínima.',
+    view: 'matriz-parametro',
+    icon: ClipboardList,
+  },
+  {
+    titulo: 'Componentes Curriculares',
+    descricao: 'Disciplinas de cada programa, com carga horária.',
+    view: 'matriz-componentes',
+    icon: BookOpen,
+  },
+  {
     titulo: 'Programa Curricular',
+    descricao: 'Os programas da escola, organizados por etapa e ano.',
+    view: 'matriz-matriz',
+    icon: Layers3,
+  },
+  {
+    titulo: 'Calendário Escolar',
+    descricao: '200 dias letivos, feriados, recessos, reposições e eventos do ano.',
+    view: 'matriz-calendario',
+    icon: CalendarDays,
+  },
+  {
+    titulo: 'Encerramento geral',
+    descricao: 'Situações conferidas, pendências e encerramento do ano.',
+    view: 'matriz-ano-letivo',
+    icon: CalendarCheck2,
+  },
+  {
+    titulo: 'Renovação',
+    descricao: 'Renova matrículas para o ano letivo seguinte, em lote.',
+    view: 'matriz-renovacao',
+    icon: CalendarCheck2,
+  },
+];
+
+const PLANEJAMENTO: ServicoCard[] = [
+  {
+    titulo: 'Habilidades',
+    descricao: 'Consulte e crie habilidades por etapa agregada, etapa e componente.',
+    view: 'pedagogico-planejamento-habilidades',
+    icon: ListChecks,
+  },
+  {
+    titulo: 'Plano de Ensino',
+    descricao: 'O que será trabalhado ao longo do ano letivo, por etapa e componente.',
+    view: 'pedagogico-planejamento-habilidades',
+    icon: BookOpenCheck,
+    emBreve: true,
+  },
+  {
+    titulo: 'Plano de Aula',
+    descricao: 'As aulas planejadas pelo professor, ligadas às habilidades.',
+    view: 'pedagogico-planejamento-habilidades',
+    icon: NotebookPen,
+    emBreve: true,
+  },
+];
+
+const PROGRAMA_PEDAGOGICO_DEMAIS: ServicoCard[] = [
+  {
+    titulo: 'Turmas',
+    descricao: 'Criar e editar turmas do ano letivo escolhido.',
+    view: 'pedagogico-turmas',
+    icon: Users,
+  },
+  {
+    titulo: 'Atribuir Professores',
+    descricao: 'Professor, turma, componente e período do vínculo.',
+    view: 'pedagogico-vinculos-professores',
+    icon: Users,
+  },
+  {
+    titulo: 'Documentos',
+    descricao: 'Declarações e documentos escolares dos estudantes.',
+    view: 'pedagogico-documentos',
+    icon: FileText,
+  },
+  {
+    titulo: 'Relatórios',
+    descricao: 'Vida escolar, desempenho, frequência e resultados, em construção.',
+    view: 'pedagogico-relatorios',
+    icon: FileText,
+    emBreve: true,
+  },
+  {
+    titulo: 'Distribuição Semanal',
+    descricao: 'Quantas aulas de cada disciplina em cada dia.',
+    view: 'aulas-distribuicao',
+    icon: CalendarDays,
+  },
+  {
+    titulo: 'Fechamento de Período',
+    descricao: 'Fecha o período por turma e disciplina.',
+    view: 'fechamento-trimestres',
+    icon: ClipboardCheck,
+  },
+];
+
+export const MODULOS: Record<string, ModuloInfo> = {
+  'modulo-programa-pedagogico': {
+    titulo: 'Programa Pedagógico',
     servicos: [
+      ...ANO_LETIVO_E_REGRAS,
+      PLANEJAMENTO[0],
+      ...PROGRAMA_PEDAGOGICO_DEMAIS,
+    ],
+    secoes: [
       {
-        titulo: 'Ano Letivo',
-        descricao: 'Anos letivos, datas de início e término.',
-        view: 'matriz-periodo',
-        icon: CalendarDays,
+        titulo: 'Ano letivo e regras',
+        descricao: 'Ano letivo, períodos, parâmetros, componentes e programa curricular.',
+        servicos: ANO_LETIVO_E_REGRAS,
       },
       {
-        titulo: 'Encerramento geral',
-        descricao: 'Situações conferidas, pendências e encerramento do ano.',
-        view: 'matriz-ano-letivo',
-        icon: CalendarCheck2,
+        titulo: 'Planejamento',
+        descricao: 'Habilidades, plano de ensino e plano de aula.',
+        servicos: PLANEJAMENTO,
       },
       {
-        titulo: 'Períodos',
-        descricao: 'Trimestres e demais períodos do ano letivo.',
-        view: 'matriz-divisao',
-        icon: ListChecks,
-      },
-      {
-        titulo: 'Parâmetros',
-        descricao: 'Regras do programa, datas dos períodos, média e frequência mínima.',
-        view: 'matriz-parametro',
-        icon: ClipboardList,
-      },
-      {
-        titulo: 'Programa Curricular',
-        descricao: 'Os programas da escola, organizados por etapa e ano.',
-        view: 'matriz-matriz',
-        icon: Layers3,
-      },
-      {
-        titulo: 'Componentes Curriculares',
-        descricao: 'Disciplinas de cada programa, com carga horária.',
-        view: 'matriz-componentes',
-        icon: BookOpen,
-      },
-      {
-        titulo: 'Calendário Escolar',
-        descricao: '200 dias letivos, feriados, recessos, reposições e eventos do ano.',
-        view: 'matriz-calendario',
-        icon: CalendarDays,
-      },
-      {
-        titulo: 'Renovação',
-        descricao: 'Renova matrículas para o ano letivo seguinte, em lote.',
-        view: 'matriz-renovacao',
-        icon: CalendarCheck2,
+        servicos: PROGRAMA_PEDAGOGICO_DEMAIS,
       },
     ],
   },
@@ -137,54 +234,6 @@ export const MODULOS: Record<string, ModuloInfo> = {
       },
     ],
   },
-  'modulo-pedagogico': {
-    titulo: 'Pedagógico',
-    servicos: [
-      {
-        titulo: 'Turmas',
-        descricao: 'Criar e editar turmas do ano letivo escolhido.',
-        view: 'pedagogico-turmas',
-        icon: Users,
-      },
-      {
-        titulo: 'Atribuir Professores',
-        descricao: 'Professor, turma, componente e período do vínculo.',
-        view: 'pedagogico-vinculos-professores',
-        icon: Users,
-      },
-      {
-        titulo: 'Planejamento',
-        descricao: 'Habilidades, plano de ensino e plano de aula.',
-        view: 'pedagogico-planejamento-habilidades',
-        icon: NotebookPen,
-      },
-      {
-        titulo: 'Documentos',
-        descricao: 'Declarações e documentos escolares dos estudantes.',
-        view: 'pedagogico-documentos',
-        icon: FileText,
-      },
-      {
-        titulo: 'Relatórios',
-        descricao: 'Vida escolar, desempenho, frequência e resultados, em construção.',
-        view: 'pedagogico-relatorios',
-        icon: FileText,
-        emBreve: true,
-      },
-      {
-        titulo: 'Distribuição Semanal',
-        descricao: 'Quantas aulas de cada disciplina em cada dia.',
-        view: 'aulas-distribuicao',
-        icon: CalendarDays,
-      },
-      {
-        titulo: 'Fechamento de Período',
-        descricao: 'Fecha o período por turma e disciplina.',
-        view: 'fechamento-trimestres',
-        icon: ClipboardCheck,
-      },
-    ],
-  },
   'modulo-escola': {
     titulo: 'Escola',
     servicos: [
@@ -225,8 +274,60 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
   const info = MODULOS[modulo];
   if (!info) return null;
 
+  const secoes: SecaoModulo[] = info.secoes?.length
+    ? info.secoes
+    : [{ servicos: info.servicos }];
+
+  const renderCard = (servico: ServicoCard) => {
+    const Icon = servico.icon;
+    const conteudo = (
+      <>
+        <div className="flex items-start justify-between gap-2">
+          <div className="sirede-servico-icone p-3">
+            <Icon className="w-6 h-6" />
+          </div>
+          {servico.emBreve && (
+            <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
+              Em breve
+            </span>
+          )}
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm font-black text-slate-900">{servico.titulo}</p>
+          <p className="text-xs font-medium text-slate-500 leading-relaxed">{servico.descricao}</p>
+        </div>
+      </>
+    );
+
+    // Card em breve dentro do Planejamento não clica: nada de tela
+    // morta. Relatórios continua abrindo a tela honesta de em breve.
+    if (servico.emBreve && servico.view === 'pedagogico-planejamento-habilidades'
+      && servico.titulo !== 'Habilidades') {
+      return (
+        <div
+          key={servico.titulo}
+          aria-disabled="true"
+          className="sirede-servico-card text-left bg-white p-5 space-y-3"
+        >
+          {conteudo}
+        </div>
+      );
+    }
+
+    return (
+      <button
+        key={`${servico.view}-${servico.titulo}`}
+        type="button"
+        onClick={() => onNavigate(servico.view)}
+        className="sirede-servico-card text-left bg-white p-5 cursor-pointer space-y-3"
+      >
+        {conteudo}
+      </button>
+    );
+  };
+
   return (
-    <div className={`space-y-5 pb-12 sirede-modulo ${modulo}`}>
+    <div className={`space-y-6 pb-12 sirede-modulo ${modulo}`}>
       <div className="space-y-1">
         <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2">
           <Building2 className="w-6 h-6 text-[#12a437] shrink-0" />
@@ -237,34 +338,21 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {info.servicos.map((servico) => {
-          const Icon = servico.icon;
-          return (
-            <button
-              key={servico.view}
-              type="button"
-              onClick={() => onNavigate(servico.view)}
-              className="sirede-servico-card text-left bg-white p-5 cursor-pointer space-y-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="sirede-servico-icone p-3">
-                  <Icon className="w-6 h-6" />
-                </div>
-                {servico.emBreve && (
-                  <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded-md">
-                    Em breve
-                  </span>
-                )}
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-black text-slate-900">{servico.titulo}</p>
-                <p className="text-xs font-medium text-slate-500 leading-relaxed">{servico.descricao}</p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      {secoes.map((secao, indice) => (
+        <section key={secao.titulo || `secao-${indice}`} className="sirede-submodulo space-y-3.5">
+          {secao.titulo && (
+            <div>
+              <h2 className="sirede-submodulo-titulo">{secao.titulo}</h2>
+              {secao.descricao && (
+                <p className="sirede-submodulo-descricao">{secao.descricao}</p>
+              )}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {secao.servicos.map(renderCard)}
+          </div>
+        </section>
+      ))}
     </div>
   );
 };
@@ -279,7 +367,7 @@ interface TelaEmBreveProps {
 /** Tela honesta para serviço que ainda não existe (Relatórios, Configurações). */
 export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, modulo, moduloTitulo, onNavigate }) => (
   <div className="bg-white rounded-3xl border border-slate-200 shadow-xs p-8 sm:p-10 my-6 max-w-2xl mx-auto text-center space-y-4 animate-fade-in">
-    <div className="w-16 h-16 bg-orange-50 text-[#0e8a2e] rounded-3xl flex items-center justify-center mx-auto border border-orange-200/80">
+    <div className="w-16 h-16 bg-[#eef4fb] text-[#0e8a2e] rounded-3xl flex items-center justify-center mx-auto border border-[#b9d0ea]">
       <Construction className="w-8 h-8" />
     </div>
     <div className="space-y-2">
@@ -293,7 +381,7 @@ export const TelaEmBreve: React.FC<TelaEmBreveProps> = ({ titulo, modulo, modulo
     <button
       type="button"
       onClick={() => onNavigate(modulo)}
-      className="inline-flex items-center gap-2 px-4 py-2.5 bg-orange-100 hover:bg-orange-200 text-[#08234d] font-extrabold text-xs rounded-xl transition-all cursor-pointer"
+      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#eef4fb] hover:bg-[#dbe7f5] text-[#08234d] font-extrabold text-xs rounded-xl transition-all cursor-pointer"
     >
       <ArrowLeft className="w-4 h-4" />
       <span>Voltar para {moduloTitulo}</span>

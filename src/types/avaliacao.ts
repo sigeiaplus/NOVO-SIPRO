@@ -27,6 +27,13 @@ export interface Turma {
   matrizCurricular: string;
   disciplinas: Disciplina[];
   alunosIds: string[];
+  /** Etapa agregada e de ensino separadas, como no cadastro da turma. */
+  etapaAgregada?: string;
+  etapaEnsino?: string;
+  /** Limite cadastrado da turma; sem limite, vagas não são prometidas. */
+  capacidade?: number | null;
+  numeroMaximoAlunos?: number | null;
+  limiteVagas?: number | null;
 }
 
 /**

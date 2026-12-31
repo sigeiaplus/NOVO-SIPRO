@@ -27,9 +27,9 @@ import {
 } from '../../lib/toastGlobal';
 
 /**
- * Pedagógico › Planejamento › Habilidades.
+ * Programa Pedagógico › Planejamento › Habilidades.
  *
- * Submódulo Planejamento dentro do Pedagógico: Habilidades é a tela
+ * Submódulo Planejamento dentro do Programa Pedagógico: Habilidades é a tela
  * pronta; Plano de Ensino e Plano de Aula aparecem como espaço em
  * breve, sem clique para tela morta. Secretaria cria habilidade nova;
  * professor só consulta (podeCriar vem do servidor e pode ser travado
@@ -286,11 +286,11 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
         </div>
         <button
           type="button"
-          onClick={() => onNavigate('modulo-pedagogico')}
+          onClick={() => onNavigate('modulo-programa-pedagogico')}
           className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-[#0C326F]/25 bg-white px-3.5 py-2 text-xs font-extrabold text-[#0C326F] transition-colors hover:bg-[#eef4fb]"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Voltar para Pedagógico</span>
+          <span>Voltar para Programa Pedagógico</span>
         </button>
       </div>
 

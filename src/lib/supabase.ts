@@ -948,7 +948,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     if (!escolaId) return { data: [], error: null };
     let query = client
       .from('turmas')
-      .select('id,codigo,nome,nome_simples,ano,nivel,etapa_ensino,ano_serie,turno,escola_id,periodo_letivo_id')
+      .select('id,codigo,nome,nome_simples,ano,nivel,etapa_agregada,etapa_ensino,etapa_ensino_inep,ano_serie,turno,escola_id,periodo_letivo_id,numero_maximo_alunos,limite_vagas,tipo_ensino_sigla')
       .eq('escola_id', escolaId);
     const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
     if (periodoAnoLetivo) {
@@ -1044,9 +1044,14 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
         anoLetivo: periodo?.ano_administrativo ? String(periodo.ano_administrativo) : '',
         periodoLetivo: periodo?.nome || '',
         periodoLetivoId: item.periodo_letivo_id || undefined,
-        tipoEnsino: '',
+        tipoEnsino: item.tipo_ensino_sigla || '',
         nivel: item.nivel || '',
-        etapa: item.ano_serie || item.etapa_ensino || item.ano || '',
+        etapa: item.ano_serie || item.etapa_ensino_inep || item.etapa_ensino || item.ano || '',
+        etapaAgregada: item.etapa_agregada || item.nivel || '',
+        etapaEnsino: item.etapa_ensino_inep || item.etapa_ensino || item.ano_serie || '',
+        capacidade: item.numero_maximo_alunos ?? item.limite_vagas ?? null,
+        numeroMaximoAlunos: item.numero_maximo_alunos ?? null,
+        limiteVagas: item.limite_vagas ?? null,
         turno: item.turno || '',
         tipoTurma: '',
         situacao: periodo?.situacao === 'Encerrado' ? 'Encerrado' : 'Ativo',

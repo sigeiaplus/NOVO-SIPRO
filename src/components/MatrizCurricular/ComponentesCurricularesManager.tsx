@@ -809,11 +809,13 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Componentes List Table */}
-      <div className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
-        {loading ? (
+      {/* Componentes em cards de lista */}
+      {loading ? (
+        <div className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
           <CarregandoPadrao tela="componentes curriculares" />
-        ) : filteredComponentes.length === 0 ? (
+        </div>
+      ) : filteredComponentes.length === 0 ? (
+        <div className="bg-white rounded-xl border border-sky-200 shadow-xs overflow-hidden">
           <div className="p-10 text-center space-y-3">
             <FileSpreadsheet className="w-10 h-10 text-slate-300 mx-auto" />
             <p className="text-xs font-black text-slate-700 uppercase">
@@ -823,145 +825,53 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
               Clique em <strong className="text-purple-800">"Carregar Programa Padrão BNCC"</strong> para preencher com as 10 disciplinas oficiais (Língua Portuguesa, Matemática, Ciências, etc.) ou inclua disciplinas manualmente.
             </p>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-sky-900 text-white text-[11px] font-black uppercase tracking-wider">
-                  <th className="py-3 px-3 text-center w-10">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.length === filteredComponentes.length && filteredComponentes.length > 0}
-                      onChange={toggleSelectAll}
-                      className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                    />
-                  </th>
-                  <th className="py-3 px-3 text-center w-12">#</th>
-                  <th className="py-3 px-4">Disciplina / Componente</th>
-                  <th className="py-3 px-4">Área de Conhecimento</th>
-                  <th className="py-3 px-4">Tipo</th>
-                  <th className="py-3 px-3 text-center">Aulas / Sem</th>
-                  <th className="py-3 px-3 text-center">Aulas / Ano</th>
-                  <th className="py-3 px-3 text-center">Carga Horária (HH:MM:SS)</th>
-                  <th className="py-3 px-3 text-center">Obrig.</th>
-                  <th className="py-3 px-3 text-center">Situação</th>
-                  <th className="py-3 px-4 text-center">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-xs font-semibold">
-                {filteredComponentes.map((comp) => {
-                  const isSelected = selectedIds.includes(comp.id);
-                  return (
-                    <tr
-                      key={comp.id}
-                      className={`transition-all ${
-                        isSelected ? 'bg-sky-100/70 hover:bg-sky-100' : 'hover:bg-sky-50/50'
-                      }`}
-                    >
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectRow(comp.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-3 px-3 text-center font-extrabold text-slate-500">
-                        {comp.ordemExibicao}
-                      </td>
-
-                    <td className="py-3 px-4">
-                      <div className="font-extrabold text-slate-900">{comp.disciplinaNome}</div>
-                      {comp.codigoDisciplina && (
-                        <span className="text-[10px] text-slate-500 font-mono font-bold">
-                          Cód: {comp.codigoDisciplina}
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3 px-4 text-slate-700">{comp.areaConhecimento}</td>
-
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-block text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                          comp.tipoComponente === 'BNCC'
-                            ? 'bg-sky-100 text-sky-900 border border-sky-200'
-                            : 'bg-purple-100 text-purple-900 border border-purple-200'
-                        }`}
-                      >
-                        {comp.tipoComponente}
-                      </span>
-                    </td>
-
-                    <td className="py-3 px-3 text-center font-black text-slate-800">
-                      {comp.cargaHorariaSemanal}a
-                    </td>
-
-                    <td className="py-3 px-3 text-center font-black text-indigo-900">
-                      {comp.aulasAnuais || 0}a
-                    </td>
-
-                    <td className="py-3 px-3 text-center font-black font-mono text-emerald-900">
-                      {comp.cargaHorariaAnual}
-                    </td>
-
-                    <td className="py-3 px-3 text-center">
-                      {comp.obrigatoria ? (
-                        <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          Sim
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                          Optativa
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3 px-3 text-center">
-                      <span
-                        className={`inline-block text-[10px] px-2.5 py-0.5 rounded-full font-bold ${
-                          comp.situacao === 'Ativo'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {comp.situacao}
-                      </span>
-                    </td>
-
-                    <td className="py-3 px-4 text-center">
-                      <div className="flex items-center justify-center space-x-1">
-                        <button
-                          onClick={() => handleOpenModal('VISUALIZAR', comp)}
-                          className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-sky-900 transition-all cursor-pointer"
-                          title="Visualizar"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleOpenModal('EDITAR', comp)}
-                          className="p-1.5 rounded-lg text-sky-700 hover:bg-sky-100 transition-all cursor-pointer"
-                          title="Editar"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => pedirExclusao(comp)}
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
-                          title="Excluir"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            </table>
+        </div>
+      ) : (
+        <div className="sirede-lista-cards">
+          <div className="sirede-lista-cabecalho">
+            <label className="sirede-item-lista-selecao">
+              <input type="checkbox" checked={selectedIds.length === filteredComponentes.length && filteredComponentes.length > 0} onChange={toggleSelectAll} />
+              Selecionar todos
+            </label>
+            <span className="text-xs font-bold">{filteredComponentes.length} componente(s)</span>
           </div>
-        )}
-      </div>
+          {filteredComponentes.map((comp) => {
+            const isSelected = selectedIds.includes(comp.id);
+            return (
+              <article key={comp.id} className={`sirede-item-lista-card ${isSelected ? 'sirede-item-lista-card-selecionado' : ''}`}>
+                <label className="sirede-item-lista-selecao" aria-label={`Selecionar ${comp.disciplinaNome}`}>
+                  <input type="checkbox" checked={isSelected} onChange={() => toggleSelectRow(comp.id)} />
+                </label>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-500">#{comp.ordemExibicao}</span>
+                    <span className="sirede-item-lista-titulo">{comp.disciplinaNome}</span>
+                    <span className={`inline-block text-[10px] px-2 py-0.5 rounded-full font-bold ${comp.tipoComponente === 'BNCC' ? 'bg-sky-100 text-sky-900 border border-sky-200' : 'bg-purple-100 text-purple-900 border border-purple-200'}`}>{comp.tipoComponente}</span>
+                    {comp.obrigatoria ? (
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">Obrigatória</span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">Optativa</span>
+                    )}
+                    <span className={`inline-block text-[10px] px-2.5 py-0.5 rounded-full font-bold ${comp.situacao === 'Ativo' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>{comp.situacao}</span>
+                  </div>
+                  <div className="sirede-item-lista-detalhes">
+                    {comp.codigoDisciplina && <span>Cód <strong>{comp.codigoDisciplina}</strong></span>}
+                    <span>Área <strong>{comp.areaConhecimento}</strong></span>
+                    <span>Aulas/semana <strong>{comp.cargaHorariaSemanal}a</strong></span>
+                    <span>Aulas/ano <strong>{comp.aulasAnuais || 0}a</strong></span>
+                    <span>Carga horária <strong>{comp.cargaHorariaAnual}</strong></span>
+                  </div>
+                </div>
+                <div className="sirede-item-lista-acoes">
+                  <button type="button" onClick={() => handleOpenModal('VISUALIZAR', comp)} title="Visualizar"><Eye className="w-4 h-4" /> Visualizar</button>
+                  <button type="button" onClick={() => handleOpenModal('EDITAR', comp)} title="Editar"><Edit3 className="w-4 h-4" /> Editar</button>
+                  <button type="button" className="sirede-acao-excluir" onClick={() => pedirExclusao(comp)} title="Excluir"><Trash2 className="w-4 h-4" /> Excluir</button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
 
     </div>
   );

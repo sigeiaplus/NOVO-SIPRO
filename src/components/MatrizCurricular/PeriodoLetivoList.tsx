@@ -469,119 +469,50 @@ export const PeriodoLetivoList: React.FC<Props> = ({ periodos, onRefresh, onShow
         </div>
       )}
 
-      {/* Datatable */}
-      <div className="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-sky-900 text-white font-extrabold text-[11px] uppercase tracking-wider">
-                <th className="py-2.5 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.length === filtered.length && filtered.length > 0}
-                    onChange={toggleSelectAll}
-                    className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                  />
-                </th>
-                <th className="py-2.5 px-3">Nome</th>
-                <th className="py-2.5 px-3">Ano Letivo</th>
-                <th className="py-2.5 px-3">Data Inicial</th>
-                <th className="py-2.5 px-3">Data Final</th>
-                <th className="py-2.5 px-3 text-center">Situação</th>
-                <th className="py-2.5 px-3 text-center">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 font-medium">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhum ano letivo encontrado com os filtros aplicados.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
-                  return (
-                    <tr
-                      key={item.id}
-                      className={`transition-all ${
-                        isSelected ? 'bg-sky-100/70 hover:bg-sky-100' : 'hover:bg-sky-50/60'
-                      }`}
-                    >
-                      <td className="py-2.5 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectRow(item.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3 font-bold text-sky-950">
-                        {item.nome}
-                        {item.id === anoLetivoPeriodoId && (
-                          <span className="ml-2 rounded-full bg-[#0C326F] px-2 py-0.5 text-[10px] font-extrabold text-white">No filtro</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-slate-700">{item.anoLetivo}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600">{formatDateToDisplay(item.dataInicial) || '—'}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600">{formatDateToDisplay(item.dataFinal) || '—'}</td>
-                      <td className="py-2.5 px-3 text-center">
-                        <span
-                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                            item.situacao === 'Ativo'
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                              : 'bg-slate-100 text-slate-600 border border-slate-300'
-                          }`}
-                        >
-                          {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <XCircle className="w-3 h-3 text-slate-400" />}
-                          <span>{item.situacao}</span>
-                        </span>
-                      </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center justify-center space-x-1">
-                        <button
-                          onClick={() => handleOpenModal('VISUALIZAR', item)}
-                          title="Visualizar Detalhes"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          disabled={item.situacao === 'Encerrado'}
-                          onClick={() => handleOpenModal('EDITAR', item)}
-                          title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado: somente consulta' : 'Alterar Ano Letivo'}
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-900 transition-all"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          disabled={item.situacao === 'Encerrado'}
-                          onClick={() => pedirSituacao(item)}
-                          title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado' : item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          disabled={item.situacao === 'Encerrado'}
-                          onClick={() => pedirExclusao(item)}
-                          title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado' : 'Excluir Ano Letivo'}
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-            </tbody>
-          </table>
+      {/* Cards em forma de lista */}
+      <div className="sirede-lista-cards">
+        <div className="sirede-lista-cabecalho">
+          <label className="sirede-item-lista-selecao">
+            <input type="checkbox" checked={selectedIds.length === filtered.length && filtered.length > 0} onChange={toggleSelectAll} />
+            Selecionar todos
+          </label>
+          <span className="text-xs font-bold">{filtered.length} ano(s) letivo(s)</span>
         </div>
+        {filtered.length === 0 ? (
+          <div className="sirede-lista-vazia">Nenhum ano letivo encontrado com os filtros aplicados.</div>
+        ) : filtered.map((item) => {
+          const isSelected = selectedIds.includes(item.id);
+          return (
+            <article key={item.id} className={`sirede-item-lista-card ${isSelected ? 'sirede-item-lista-card-selecionado' : ''}`}>
+              <label className="sirede-item-lista-selecao" aria-label={`Selecionar ${item.nome}`}>
+                <input type="checkbox" checked={isSelected} onChange={() => toggleSelectRow(item.id)} />
+              </label>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="sirede-item-lista-titulo">{item.nome}</span>
+                  {item.id === anoLetivoPeriodoId && (
+                    <span className="rounded-full bg-[#0C326F] px-2 py-0.5 text-[10px] font-extrabold text-white">No filtro</span>
+                  )}
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.situacao === 'Ativo' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-600 border border-slate-300'}`}>
+                    {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <XCircle className="w-3 h-3 text-slate-400" />}
+                    {item.situacao}
+                  </span>
+                </div>
+                <div className="sirede-item-lista-detalhes">
+                  <span>Ano letivo <strong>{item.anoLetivo}</strong></span>
+                  <span>Início <strong>{formatDateToDisplay(item.dataInicial) || '—'}</strong></span>
+                  <span>Fim <strong>{formatDateToDisplay(item.dataFinal) || '—'}</strong></span>
+                </div>
+              </div>
+              <div className="sirede-item-lista-acoes">
+                <button type="button" onClick={() => handleOpenModal('VISUALIZAR', item)} title="Visualizar Detalhes"><Eye className="w-4 h-4" /> Visualizar</button>
+                <button type="button" disabled={item.situacao === 'Encerrado'} onClick={() => handleOpenModal('EDITAR', item)} title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado: somente consulta' : 'Alterar Ano Letivo'}><Edit3 className="w-4 h-4" /> Alterar</button>
+                <button type="button" disabled={item.situacao === 'Encerrado'} onClick={() => pedirSituacao(item)} title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado' : item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}><Power className="w-4 h-4" /> {item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}</button>
+                <button type="button" className="sirede-acao-excluir" disabled={item.situacao === 'Encerrado'} onClick={() => pedirExclusao(item)} title={item.situacao === 'Encerrado' ? 'Ano letivo encerrado' : 'Excluir Ano Letivo'}><Trash2 className="w-4 h-4" /> Excluir</button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
     </div>

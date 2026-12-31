@@ -378,7 +378,7 @@ export const CalendarioEscolar: React.FC<Props> = ({
         </button>
         <div>
           <span className="text-[10px] font-black uppercase text-sky-300 tracking-wider">
-            Programa Curricular › Calendário Escolar
+            Programa Pedagógico › Ano letivo e regras › Calendário Escolar
           </span>
           <h2 className="text-base md:text-lg font-black text-white uppercase tracking-wide flex items-center space-x-2">
             <CalendarDays className="w-5 h-5 text-sky-300" />
@@ -916,67 +916,35 @@ export const CalendarioEscolar: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse min-w-[640px]">
-              <thead>
-                <tr className="bg-sky-900 text-white font-extrabold text-[11px] uppercase tracking-wider">
-                  <th className="py-2.5 px-3">Data</th>
-                  <th className="py-2.5 px-3">Título</th>
-                  <th className="py-2.5 px-3">Tipo</th>
-                  <th className="py-2.5 px-3">Horário</th>
-                  <th className="py-2.5 px-3 text-center">Dia letivo</th>
-                  <th className="py-2.5 px-3 text-center">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 font-medium">
-                {eventosFiltrados.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 font-bold">
-                      Nenhuma data neste calendário ainda. Clique num dia do mês para incluir.
-                    </td>
-                  </tr>
-                ) : eventosFiltrados.map((e) => (
-                  <tr key={e.id} className="hover:bg-sky-50/60 transition-all">
-                    <td className="py-2.5 px-3 font-bold text-sky-950 whitespace-nowrap">
-                      {br(e.data)}{e.dataFim && e.dataFim !== e.data ? ` a ${br(e.dataFim)}` : ''}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">{e.titulo}</td>
-                    <td className="py-2.5 px-3 text-slate-700">{rotuloTipoCalendario(e.tipo)}</td>
-                    <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
-                      {e.horaInicio ? `${e.horaInicio}${e.horaFim ? ` às ${e.horaFim}` : ''}` : '—'}
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      {e.diaLetivo
-                        ? <span className="inline-flex items-center gap-1 font-bold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" />Sim</span>
-                        : <span className="font-bold text-rose-700">Não</span>}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center justify-center space-x-1">
-                        <button type="button" title="Visualizar" onClick={() => abrirEditar(e, true)}
-                          className="p-1.5 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all cursor-pointer">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        {!encerrado && (
-                          <>
-                            <button type="button" title="Editar" onClick={() => abrirEditar(e)}
-                              className="p-1.5 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all cursor-pointer">
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button type="button" title="Excluir" data-sirede-confirmacao-propria="true"
-                              onClick={() => excluir(e)}
-                              className="p-1.5 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-700 transition-all cursor-pointer">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="sirede-lista-cards">
+          {eventosFiltrados.length === 0 ? (
+            <div className="sirede-lista-vazia">Nenhuma data neste calendário ainda. Clique num dia do mês para incluir.</div>
+          ) : eventosFiltrados.map((e) => (
+            <article key={e.id} className="sirede-item-lista-card">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="sirede-item-lista-titulo">{e.titulo}</span>
+                  {e.diaLetivo
+                    ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300"><CheckCircle2 className="w-3 h-3" /> Dia letivo: Sim</span>
+                    : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300">Dia letivo: Não</span>}
+                </div>
+                <div className="sirede-item-lista-detalhes">
+                  <span>Data <strong>{br(e.data)}{e.dataFim && e.dataFim !== e.data ? ` a ${br(e.dataFim)}` : ''}</strong></span>
+                  <span>Tipo <strong>{rotuloTipoCalendario(e.tipo)}</strong></span>
+                  <span>Horário <strong>{e.horaInicio ? `${e.horaInicio}${e.horaFim ? ` às ${e.horaFim}` : ''}` : '—'}</strong></span>
+                </div>
+              </div>
+              <div className="sirede-item-lista-acoes">
+                <button type="button" title="Visualizar" onClick={() => abrirEditar(e, true)}><Eye className="w-4 h-4" /> Visualizar</button>
+                {!encerrado && (
+                  <>
+                    <button type="button" title="Editar" onClick={() => abrirEditar(e)}><Edit3 className="w-4 h-4" /> Editar</button>
+                    <button type="button" className="sirede-acao-excluir" title="Excluir" data-sirede-confirmacao-propria="true" onClick={() => excluir(e)}><Trash2 className="w-4 h-4" /> Excluir</button>
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       </div>
     );

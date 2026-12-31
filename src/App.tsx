@@ -7,6 +7,7 @@ import { CalendarioProprioGlobal } from './components/CalendarioProprioGlobal';
 import { AnoLetivoEscolher } from './components/AnoLetivoEscolher';
 import { LocationBreadcrumbBar, caminhoDaPagina } from './components/LocationBreadcrumbBar';
 import { ServicosModulo, TelaEmBreve } from './components/ServicosModulo';
+import { AtualizacaoCard } from './components/AtualizacaoCard';
 import { ToastGlobalHost } from './components/ui/ToastPadrao';
 import { confirmarAcao, iniciarProcessando, mostrarToast, TipoToast } from './lib/toastGlobal';
 import { LandingPage } from './components/LandingPage';
@@ -153,10 +154,29 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
     return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  // Planejamento é submódulo do Pedagógico; abre nas Habilidades.
-  if (clean === 'pedagogico/planejamento/habilidades' || clean === 'pedagogico/planejamento'
+  // Planejamento é submódulo do Programa Pedagógico; abre nas Habilidades.
+  if (clean === 'programa-pedagogico/planejamento/habilidades' || clean === 'programa-pedagogico/planejamento'
+    || clean === 'pedagogico/planejamento/habilidades' || clean === 'pedagogico/planejamento'
     || clean === 'pedagogico-planejamento-habilidades' || clean === 'pedagogico-planejamento') {
     return { view: 'pedagogico-planejamento-habilidades', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'programa-pedagogico/turmas') {
+    return { view: 'pedagogico-turmas', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'programa-pedagogico/atribuir-professores' || clean === 'programa-pedagogico/vincular-professores') {
+    return { view: 'pedagogico-vinculos-professores', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'programa-pedagogico/documentos') {
+    return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'programa-pedagogico/relatorios') {
+    return { view: 'pedagogico-relatorios', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'programa-pedagogico/fechamento-periodo') {
+    return { view: 'fechamento-trimestres', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'programa-pedagogico/distribuicao-semanal') {
+    return { view: 'aulas-distribuicao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   // Administrativo: Servidores e Usuários viraram Pessoas e Acessos
   // (2026-12-29); as rotas antigas caem na tela única nova.
@@ -176,7 +196,7 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'administrativo' || clean === 'modulo-administrativo' || clean === 'secretaria' || clean === 'modulo-secretaria') {
     return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  // Cadastro Escolar fica em Alunos e Renovação em Programa Curricular.
+  // Cadastro Escolar fica em Estudantes e Renovação em Ano letivo e regras.
   // Rotas antigas do módulo Cadastro Escolar caem nas rotas limpas novas;
   // o link público /cadastro-escolar?token=... continua o mesmo.
   if (clean === 'aluno/cadastro-escolar' || clean === 'cadastro-escolar/cadastro' || clean === 'cadastro-escolar') {
@@ -207,9 +227,16 @@ const parseHashRoute = (hash: string) => {
     return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
 
+  // Programa Pedagógico junta os antigos Programa Curricular e
+  // Pedagógico: links antigos dos dois módulos caem nos cards novos.
   if (
-    clean === 'modulo-matriz' || clean === 'modulo-estudantes' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas' ||
-    clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
+    clean === 'modulo-programa-pedagogico' || clean === 'programa-pedagogico' ||
+    clean === 'modulo-matriz' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas'
+  ) {
+    return { view: 'modulo-programa-pedagogico', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (
+    clean === 'modulo-estudantes' || clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
     clean === 'aulas-distribuicao' || clean === 'aulas-lancamento' || clean === 'aulas-dadas'
   ) {
     return { view: clean, isFormOpen: false, formMode: 'INCLUIR' as FormMode };
@@ -247,10 +274,12 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/escola/transporte-escolar';
     case 'horarios-aulas':
       return '/escola/horarios-aulas';
+    case 'modulo-programa-pedagogico':
     case 'modulo-matriz':
-    case 'modulo-estudantes':
     case 'modulo-pedagogico':
     case 'modulo-aulas':
+      return '/programa-pedagogico';
+    case 'modulo-estudantes':
     case 'modulo-escola':
     case 'aulas-distribuicao':
     case 'aulas-lancamento':
@@ -991,7 +1020,7 @@ export default function App() {
     return caminho.length > 1 ? caminho.slice(1).join(' › ') : 'Início';
   };
 
-  // Aba do navegador acompanha, curta: "Programa Curricular › Períodos | SIREDE".
+  // Aba do navegador acompanha, curta: "Programa Pedagógico › Ano letivo e regras › Períodos | SIREDE".
   useEffect(() => {
     document.title = currentUser ? `${getPageTitle()} | SIREDE` : 'SIREDE | SIGEIA+';
   }, [currentView, isFormOpen, formMode, currentUser]);
@@ -1149,7 +1178,7 @@ export default function App() {
               dadosIniciais={inicioDados?.escolaId === activeSchool.id ? inicioDados : null}
             />
           ) : currentView.startsWith('modulo-') ? (
-            <ServicosModulo modulo={currentView === 'modulo-aulas' ? 'modulo-pedagogico' : currentView} onNavigate={handleNavigateView} />
+            <ServicosModulo modulo={['modulo-aulas', 'modulo-matriz', 'modulo-pedagogico'].includes(currentView) ? 'modulo-programa-pedagogico' : currentView} onNavigate={handleNavigateView} />
           ) : currentView === 'ano-letivo-escolher' ? (
             <AnoLetivoEscolher
               opcoes={anosLetivos}
@@ -1206,7 +1235,7 @@ export default function App() {
           ) : currentView === 'aulas-lancamento' || currentView === 'aulas-dadas' ? (
             <AvaliacaoFrequenciaMain activeSchool={activeSchool} students={students} onShowToast={showToast} currentUser={currentUser} />
           ) : currentView === 'pedagogico-relatorios' ? (
-            <TelaEmBreve titulo="Relatórios" modulo="modulo-pedagogico" moduloTitulo="Pedagógico" onNavigate={handleNavigateView} />
+            <TelaEmBreve titulo="Relatórios" modulo="modulo-programa-pedagogico" moduloTitulo="Programa Pedagógico" onNavigate={handleNavigateView} />
           ) : currentView === 'administrativo-configuracoes' ? (
             <TelaEmBreve titulo="Configurações" modulo="modulo-administrativo" moduloTitulo="Administrativo" onNavigate={handleNavigateView} />
           ) : currentView === 'transporte-escolar' || currentView === 'transporte' ? (
@@ -1298,6 +1327,7 @@ export default function App() {
 
 
 
+      <AtualizacaoCard currentView={currentView} />
       <ToastGlobalHost />
 
     </div>

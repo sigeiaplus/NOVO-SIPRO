@@ -751,126 +751,52 @@ export const ParametroList: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Datatable */}
-      <div className="bg-white rounded-xl border border-sky-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-sky-900 text-white font-extrabold text-[11px] uppercase tracking-wider">
-                <th className="py-2.5 px-3 w-10 text-center">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.length === filtered.length && filtered.length > 0}
-                    onChange={toggleSelectAll}
-                    className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                  />
-                </th>
-                <th className="py-2.5 px-3">Código</th>
-                <th className="py-2.5 px-3">Descrição do Parâmetro</th>
-                <th className="py-2.5 px-3">Organização</th>
-                <th className="py-2.5 px-3">Medida</th>
-                <th className="py-2.5 px-3">Tipo Período</th>
-                <th className="py-2.5 px-3 text-center">Períodos Vinc.</th>
-                <th className="py-2.5 px-3 text-center">Situação</th>
-                <th className="py-2.5 px-3 text-center">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 font-medium">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400 font-bold">
-                    Nenhum parâmetro encontrado.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((item) => {
-                  const isSelected = selectedIds.includes(item.id);
-                  return (
-                    <tr
-                      key={item.id}
-                      className={`transition-all ${
-                        isSelected ? 'bg-sky-100/70 hover:bg-sky-100' : 'hover:bg-sky-50/60'
-                      }`}
-                    >
-                      <td className="py-2.5 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelectRow(item.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-sky-900">{item.codigo || item.id}</td>
-                    <td className="py-2.5 px-3 font-bold text-sky-950">{item.descricao}</td>
-                    <td className="py-2.5 px-3 text-slate-700">{item.organizacaoCurso}</td>
-                    <td className="py-2.5 px-3 text-slate-700">{item.medida}</td>
-                    <td className="py-2.5 px-3 text-slate-700">{item.tipoDivisao}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      <div className="flex flex-col items-center space-y-1">
-                        <span className="inline-block px-2 py-0.5 bg-sky-100 text-sky-900 font-bold rounded-full text-[11px]">
-                          {item.divisoes.length} Períodos
-                        </span>
-                        {item.divisoes.some((d) => d.dataInicio) && (
-                          <span className="text-[10px] font-medium text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                            Com datas de vigência
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span
-                        className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          item.situacao === 'Ativo'
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'bg-slate-100 text-slate-600 border border-slate-300'
-                        }`}
-                      >
-                        {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <XCircle className="w-3 h-3 text-slate-400" />}
-                        <span>{item.situacao}</span>
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center justify-center space-x-1">
-                        <button
-                          onClick={() => handleOpenModal('VISUALIZAR', item)}
-                          title="Visualizar Parâmetro"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-sky-100 hover:text-sky-900 transition-all"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleOpenModal('EDITAR', item)}
-                          title="Alterar Parâmetro"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-900 transition-all"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => pedirSituacao(item)}
-                          title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-900 transition-all"
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => pedirExclusao(item)}
-                          title="Excluir Parâmetro"
-                          className="p-1 rounded bg-slate-100 text-slate-700 hover:bg-rose-100 hover:text-rose-900 transition-all"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-            </tbody>
-          </table>
+      {/* Cards em forma de lista */}
+      <div className="sirede-lista-cards">
+        <div className="sirede-lista-cabecalho">
+          <label className="sirede-item-lista-selecao">
+            <input type="checkbox" checked={selectedIds.length === filtered.length && filtered.length > 0} onChange={toggleSelectAll} />
+            Selecionar todos
+          </label>
+          <span className="text-xs font-bold">{filtered.length} parâmetro(s)</span>
         </div>
+        {filtered.length === 0 ? (
+          <div className="sirede-lista-vazia">Nenhum parâmetro encontrado.</div>
+        ) : filtered.map((item) => {
+          const isSelected = selectedIds.includes(item.id);
+          return (
+            <article key={item.id} className={`sirede-item-lista-card ${isSelected ? 'sirede-item-lista-card-selecionado' : ''}`}>
+              <label className="sirede-item-lista-selecao" aria-label={`Selecionar ${item.descricao}`}>
+                <input type="checkbox" checked={isSelected} onChange={() => toggleSelectRow(item.id)} />
+              </label>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="sirede-item-lista-titulo">{item.descricao}</span>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.situacao === 'Ativo' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-600 border border-slate-300'}`}>
+                    {item.situacao === 'Ativo' ? <CheckCircle2 className="w-3 h-3 text-emerald-600" /> : <XCircle className="w-3 h-3 text-slate-400" />}
+                    {item.situacao}
+                  </span>
+                  <span className="px-2 py-0.5 bg-sky-100 text-sky-900 font-bold rounded-full text-[11px]">{item.divisoes.length} Períodos</span>
+                  {item.divisoes.some((d) => d.dataInicio) && (
+                    <span className="text-[10px] font-medium text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">Com datas de vigência</span>
+                  )}
+                </div>
+                <div className="sirede-item-lista-detalhes">
+                  <span>Código <strong>{item.codigo || item.id}</strong></span>
+                  <span>Organização <strong>{item.organizacaoCurso}</strong></span>
+                  <span>Medida <strong>{item.medida}</strong></span>
+                  <span>Tipo de período <strong>{item.tipoDivisao}</strong></span>
+                </div>
+              </div>
+              <div className="sirede-item-lista-acoes">
+                <button type="button" onClick={() => handleOpenModal('VISUALIZAR', item)} title="Visualizar Parâmetro"><Eye className="w-4 h-4" /> Visualizar</button>
+                <button type="button" onClick={() => handleOpenModal('EDITAR', item)} title="Alterar Parâmetro"><Edit3 className="w-4 h-4" /> Alterar</button>
+                <button type="button" onClick={() => pedirSituacao(item)} title={item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}><Power className="w-4 h-4" /> {item.situacao === 'Ativo' ? 'Inativar' : 'Ativar'}</button>
+                <button type="button" className="sirede-acao-excluir" onClick={() => pedirExclusao(item)} title="Excluir Parâmetro"><Trash2 className="w-4 h-4" /> Excluir</button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
     </div>

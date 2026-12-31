@@ -1539,3 +1539,114 @@ button:not(:disabled) { cursor: pointer; }
   pointer-events: none !important;
   z-index: 2 !important;
 }
+
+/* ---------- Programa Pedagógico: submódulos nos cards ---------- */
+.sirede-submodulo { min-width: 0; }
+.sirede-submodulo-titulo {
+  display: flex; align-items: center; gap: .55rem; flex-wrap: wrap;
+  font-size: 1rem; font-weight: 900; color: #0c326f; letter-spacing: -.01em;
+}
+.sirede-submodulo-titulo::after {
+  content: ""; flex: 1 1 3rem; height: 1px; background: #b9d0ea;
+}
+.sirede-submodulo-descricao {
+  margin-top: .2rem; font-size: .8125rem; font-weight: 600; color: #475569;
+}
+
+/* ---------- Enturmação: cards em forma de lista ---------- */
+.sirede-enturmacao-lista, .sirede-lista-cards { display: grid; grid-template-columns: 1fr; gap: .65rem; }
+.sirede-estudante-lista-card, .sirede-item-lista-card {
+  display: flex; align-items: center; gap: .85rem; width: 100%; min-width: 0;
+  background: #fff; border: 1px solid #b9d0ea; border-radius: 1rem;
+  padding: .8rem .9rem;
+}
+.sirede-estudante-lista-card-selecionado, .sirede-item-lista-card-selecionado {
+  border-color: #12a437; box-shadow: 0 0 0 3px rgb(18 164 55 / .18);
+}
+.sirede-estudante-lista-selecao, .sirede-item-lista-selecao {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.75rem; height: 2.75rem; flex: 0 0 auto; cursor: pointer;
+}
+.sirede-estudante-lista-selecao input, .sirede-item-lista-selecao input {
+  width: 1.45rem; height: 1.45rem; accent-color: #12a437; cursor: pointer;
+}
+.sirede-estudante-lista-detalhes, .sirede-item-lista-detalhes {
+  display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .3rem;
+  font-size: .75rem; font-weight: 600; color: #475569;
+}
+.sirede-estudante-lista-detalhes strong, .sirede-item-lista-detalhes strong { color: #0f172a; }
+.sirede-estudante-lista-acoes, .sirede-item-lista-acoes {
+  display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end;
+  margin-left: auto; flex: 0 1 auto;
+}
+.sirede-enturmacao-busca { position: relative; min-width: 0; }
+.sirede-enturmacao-busca > svg {
+  position: absolute; left: .85rem; top: 50%; transform: translateY(-50%);
+  width: 1rem; height: 1rem; color: #0c326f; pointer-events: none; z-index: 2;
+}
+.sirede-enturmacao-busca > input { padding-left: 2.6rem !important; }
+.sirede-enturmacao-rodape {
+  position: sticky; bottom: .75rem; z-index: 20;
+}
+@media (max-width: 640px) {
+  .sirede-estudante-lista-card, .sirede-item-lista-card { align-items: flex-start; flex-wrap: wrap; }
+  .sirede-estudante-lista-acoes, .sirede-item-lista-acoes { width: 100%; margin-left: 0; justify-content: stretch; }
+  .sirede-estudante-lista-acoes > button, .sirede-item-lista-acoes > button { flex: 1 1 8rem; }
+}
+
+
+/* ---------- Programa Pedagógico: tabelas viram cards de lista ---------- */
+.sirede-lista-cabecalho {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem;
+  padding: .7rem .9rem; background: #0c326f; color: #fff; border-radius: 1rem;
+}
+.sirede-lista-cabecalho .sirede-item-lista-selecao { width: auto; height: auto; gap: .5rem; font-size: .75rem; font-weight: 800; }
+.sirede-lista-cabecalho .sirede-item-lista-selecao input { accent-color: #12a437; }
+.sirede-item-lista-titulo { font-size: .9rem; font-weight: 900; color: #0c326f; overflow-wrap: anywhere; }
+.sirede-item-lista-acoes > button {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 2.5rem;
+  padding: .45rem .7rem; border-radius: .65rem; font-size: .72rem; font-weight: 800;
+  background: #eef4fb; color: #0c326f; border: 1px solid #b9d0ea; cursor: pointer;
+}
+.sirede-item-lista-acoes > button:hover:not(:disabled) { background: #dcebfb; }
+.sirede-item-lista-acoes > button:disabled { opacity: .45; cursor: not-allowed; }
+.sirede-item-lista-acoes > button.sirede-acao-excluir { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
+.sirede-lista-vazia {
+  background: #fff; border: 1px dashed #b9d0ea; border-radius: 1rem;
+  padding: 2rem 1rem; text-align: center; font-size: .8rem; font-weight: 700; color: #64748b;
+}
+
+/* ---------- Card de atualização (igual ao do Buraco em função) ---------- */
+.sirede-atualizacao-card {
+  position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%);
+  z-index: 9990; width: min(430px, calc(100vw - 1.5rem));
+  display: flex; flex-direction: column; gap: .7rem;
+  background: #fff; border: 1px solid #b9d0ea; border-radius: 1.1rem;
+  box-shadow: 0 18px 40px rgb(8 35 77 / .24); padding: .9rem 1rem;
+  font-family: var(--font-sans);
+}
+.sirede-atualizacao-titulo {
+  display: flex; align-items: center; gap: .45rem;
+  font-size: .95rem; font-weight: 900; color: #0c326f;
+}
+.sirede-atualizacao-mensagem {
+  margin-top: .25rem; font-size: .8125rem; line-height: 1.45;
+  font-weight: 600; color: #334155;
+}
+.sirede-atualizacao-aviso { color: #b91c1c; font-weight: 800; }
+.sirede-atualizacao-botoes { display: flex; gap: .6rem; }
+.sirede-atualizacao-botoes > button {
+  flex: 1 1 0; min-height: 2.75rem; border-radius: .85rem;
+  font-size: .875rem; font-weight: 900; cursor: pointer;
+}
+.sirede-atualizacao-atualizar {
+  border: 1px solid #12a437; background: #12a437; color: #fff;
+}
+.sirede-atualizacao-atualizar:hover { background: #0e8a2e; }
+.sirede-atualizacao-depois {
+  border: 1px solid #b9d0ea; background: #fff; color: #0c326f;
+}
+.sirede-atualizacao-depois:hover { background: #eef4fb; }
+@media (prefers-reduced-motion: reduce) {
+  .sirede-atualizacao-card { animation: none; }
+}

@@ -5,6 +5,7 @@ import { Student, School as SchoolType } from '../../types/student';
 import { Turma } from '../../types/avaliacao';
 import { EnturmacaoRecord } from '../../types/enturmacao';
 import { validarEnturmacao } from '../../lib/enturmacaoApi';
+import { capacidadeDaTurma, textoVagas } from '../../lib/vagasTurma';
 
 interface EnturmarModalProps {
   isOpen: boolean;
@@ -75,8 +76,9 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
 
     setLoading(true);
     try {
+      // Quem fecha é o fluxo do pai: modal fecha, entra o Atenção e,
+      // se cancelar ou der erro, o modal volta com tudo preenchido.
       await onConfirm(selectedTurma, observacoes);
-      onClose();
     } catch (err: any) {
       setValidationError(limparMensagemTecnica(err?.message || 'Erro ao efetuar enturmação.'));
     } finally {
@@ -114,7 +116,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
           
-          {/* Aluno(s) Info */}
+          {/* Estudante(s) */}
           <div className="p-4 bg-sky-50/80 rounded-xl border border-sky-100 flex items-start space-x-3">
             <div className="p-2 bg-sky-100 rounded-lg text-sky-700 mt-0.5">
               <User className="w-5 h-5" />
@@ -123,7 +125,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
               {isBatch ? (
                 <div>
                   <span className="font-bold text-slate-800 block">
-                    Alunos Selecionados ({selectedStudents.length}):
+                    Estudantes selecionados ({selectedStudents.length}):
                   </span>
                   <p className="text-xs text-slate-600 mt-1 line-clamp-2">
                     {selectedStudents.map((s) => s.nomeCompleto).join(', ')}
@@ -137,7 +139,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 mt-1">
                     <span>Matrícula: <strong className="text-slate-800">{singleStudent.codigoSimade || 'N/A'}</strong></span>
                     <span>Série: <strong className="text-slate-800">{singleStudent.matricula?.anoSeriePretendida || 'Não inf.'}</strong></span>
-                    <span>Turma Atual: <strong className="text-slate-800">{singleStudent.matricula?.turma || 'Sem Turma'}</strong></span>
+                    <span>Turma atual: <strong className="text-slate-800">{singleStudent.matricula?.turma || 'Sem turma'}</strong></span>
                   </div>
                 </div>
               )}
@@ -162,9 +164,9 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
                 </p>
               ) : (
                 availableTurmas.map((t) => {
-                  const occupied = t.alunosIds ? t.alunosIds.length : 0;
-                  const capacity = 35;
-                  const vagas = Math.max(0, capacity - occupied);
+                  const occupied = currentEnturmacoes.filter((e) => e.turmaId === t.id).length;
+                  const capacity = capacidadeDaTurma(t);
+                  const vagas = capacity ? Math.max(0, capacity - occupied) : null;
                   const isSelected = selectedTurmaId === t.id;
 
                   return (
@@ -193,13 +195,17 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
 
                       <div className="text-right">
                         <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                          vagas > 5
+                          vagas === null
+                            ? 'bg-slate-100 text-slate-700'
+                            : vagas > 5
                             ? 'bg-emerald-100 text-emerald-800'
                             : vagas > 0
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-rose-100 text-rose-800'
                         }`}>
-                          {occupied}/{capacity} Alunos ({vagas} vagas)
+                          {vagas === null
+                            ? `${textoVagas(occupied, capacity)} · sem limite cadastrado`
+                            : `${textoVagas(occupied, capacity)}`}
                         </span>
                       </div>
                     </div>
@@ -248,14 +254,15 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="min-h-11 px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
+              data-sirede-confirmacao-propria="true"
               disabled={loading || !selectedTurmaId || !!validationError}
-              className="px-5 py-2.5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl shadow-xs transition-all flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="min-h-11 px-5 py-2.5 text-xs font-bold text-white bg-[#0c326f] hover:bg-[#12a437] rounded-xl shadow-xs transition-all flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{loading ? 'Enturmando...' : isBatch ? `Confirmar ${selectedStudents.length} Enturmações` : 'Confirmar Enturmação'}</span>

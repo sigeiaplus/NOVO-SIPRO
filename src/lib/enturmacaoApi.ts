@@ -25,6 +25,7 @@ async function dados(escolaId: string) {
 export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?: string): Promise<{ data: EnturmacaoRecord[]; error: string | null }> {
   if (!escolaId) return { data: [], error: null };
   const { matriculas, error } = await dados(escolaId);
+  if (error) return { data: [], error };
   // Enturmados do ano incluem Concluída (ano encerrado): a turma continua
   // mostrando quem foi enturmado nela. Sem enturmação segue só pré-enturmação
   // Ativa/Pendente sem turma, filtrada na tela.
@@ -50,6 +51,7 @@ export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?:
 export async function fetchEnturmacaoHistory(alunoId?: string, escolaId?: string): Promise<{ data: EnturmacaoAuditLog[]; error: string | null }> {
   if (!escolaId) return { data: [], error: null };
   const { matriculas, error } = await dados(escolaId);
+  if (error) return { data: [], error };
   const logs: EnturmacaoAuditLog[] = [];
   for (const m of matriculas.filter((x) => !alunoId || x.alunoId === alunoId)) {
     for (const h of (m.historico ?? [])) logs.push({
@@ -68,15 +70,15 @@ export async function fetchEnturmacaoHistory(alunoId?: string, escolaId?: string
 const norm = (v?: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export function validarEnturmacao(aluno: Student, turmaDestino: Turma, escolaId: string, _p?: string, current: EnturmacaoRecord[] = []) {
   if (turmaDestino.escolaId && turmaDestino.escolaId !== escolaId) return { valido: false, mensagem: 'Turma de outra escola.' };
-  if (current.some((e) => e.alunoId === aluno.id && e.turmaId === turmaDestino.id)) return { valido: false, mensagem: 'Aluno já está nesta turma.' };
+  if (current.some((e) => e.alunoId === aluno.id && e.turmaId === turmaDestino.id)) return { valido: false, mensagem: 'Estudante já está nesta turma.' };
   const pre = current.find((e) => e.alunoId === aluno.id && ['Ativa', 'Pendente'].includes((e as any).situacaoMatricula || 'Ativa')) as any;
-  if (!pre) return { valido: false, mensagem: 'Aluno sem pré-enturmação neste ano letivo. Faça a matrícula primeiro.' };
+  if (!pre) return { valido: false, mensagem: 'Estudante sem pré-enturmação neste ano letivo. Faça a matrícula primeiro.' };
   const etapaTurma = (turmaDestino as any).etapaEnsino || turmaDestino.etapa || '';
   if (pre.etapaEnsino && etapaTurma && norm(pre.etapaEnsino) !== norm(etapaTurma) && !norm(etapaTurma).startsWith(norm(pre.etapaEnsino)))
     return { valido: false, mensagem: `Pré-enturmação é ${pre.etapaEnsino}; turma é ${etapaTurma}.` };
   if (pre.turno && turmaDestino.turno && norm(pre.turno) !== norm(turmaDestino.turno))
     return { valido: false, mensagem: `Pré-enturmação é ${pre.turno}; turma é ${turmaDestino.turno}.` };
-  const capacidade = Number((turmaDestino as any).capacidade ?? (turmaDestino as any).numeroMaximoAlunos ?? 0);
+  const capacidade = Number((turmaDestino as any).capacidade ?? (turmaDestino as any).numeroMaximoAlunos ?? (turmaDestino as any).limiteVagas ?? 0);
   const ocupadas = current.filter((e) => e.turmaId === turmaDestino.id).length;
   if (capacidade > 0 && ocupadas >= capacidade) return { valido: false, mensagem: `Turma sem vaga: ${ocupadas}/${capacidade}.` };
   return { valido: true };
