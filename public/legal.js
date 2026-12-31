@@ -1,14 +1,63 @@
 // SIGEIA+ - Termos, coleta de dados e cookies (banner + rodapé).
+// Medição (Google Analytics): só carrega na página inicial pública
+// (landing, "/") e somente depois do Aceitar no aviso de cookies.
+// Nunca carrega na área logada da secretaria nem nas demais telas.
 (function () {
   'use strict';
   var CHAVE = 'sigeia_cookies_escolha';
   var GA_ID = 'G-ZVSKPD01N1';
+  var medicaoCarregada = false;
 
   function escolha() {
     try { return localStorage.getItem(CHAVE); } catch (e) { return null; }
   }
   function salvar(valor) {
     try { localStorage.setItem(CHAVE, valor); } catch (e) {}
+  }
+  // Landing pública é só a raiz, sem tela interna no endereço e sem
+  // retorno de login (handoff) ou redefinição de senha na URL.
+  function ehLandingPublica() {
+    if (location.pathname !== '/' || (location.hash && location.hash !== '#')) return false;
+    return !/[?&](handoff|redefinir|token)=/.test(location.search);
+  }
+  // Ao sair da landing para qualquer tela interna (sem recarregar a
+  // página), a medição é desligada na hora; ao voltar, religa só se
+  // a pessoa tiver aceitado.
+  function vigiarRota() {
+    var conferir = function () {
+      if (!ehLandingPublica()) window['ga-disable-' + GA_ID] = true;
+      else if (escolha() === 'aceitos') { window['ga-disable-' + GA_ID] = false; carregarMedicao(); }
+    };
+    ['pushState', 'replaceState'].forEach(function (metodo) {
+      var original = history[metodo];
+      history[metodo] = function () {
+        var resultado = original.apply(this, arguments);
+        conferir();
+        return resultado;
+      };
+    });
+    window.addEventListener('popstate', conferir);
+    window.addEventListener('hashchange', conferir);
+  }
+  // Páginas públicas onde o aviso pode aparecer (sem área logada).
+  function ehPaginaPublica() {
+    return ehLandingPublica() ||
+      location.pathname === '/termos.html' ||
+      location.pathname === '/coleta-de-dados.html' ||
+      location.pathname === '/cookies.html';
+  }
+  function carregarMedicao() {
+    if (medicaoCarregada || !ehLandingPublica() || escolha() !== 'aceitos') return;
+    medicaoCarregada = true;
+    window['ga-disable-' + GA_ID] = false;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    window.gtag('js', new Date());
+    window.gtag('config', GA_ID);
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+    document.head.appendChild(script);
   }
   function desligarMedicao() {
     window['ga-disable-' + GA_ID] = true;
@@ -24,6 +73,8 @@
     });
   }
   if (escolha() === 'recusados') desligarMedicao();
+  vigiarRota();
+  carregarMedicao();
 
   function fecharBanner() {
     var b = document.getElementById('sigeia-cookies-banner');
@@ -38,15 +89,15 @@
     banner.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9990;max-width:720px;margin:0 auto;background:#fff;color:#17233b;border:1px solid #cbd6e6;border-radius:14px;box-shadow:0 10px 32px rgba(12,50,111,.22);padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5';
     banner.innerHTML =
       '<strong style="color:#0C326F">Cookies</strong>' +
-      '<p style="margin:6px 0 12px">Usamos cookies necessários para o sistema funcionar e, com a sua permissão, cookies de medição para contar visitas. ' +
+      '<p style="margin:6px 0 12px">Usamos cookies necessários para o sistema funcionar e, com a sua permissão, cookies de medição para contar visitas à página inicial. A medição não é usada na área da secretaria. ' +
       '<a href="/cookies.html" style="color:#0C326F;font-weight:700">Saiba mais</a></p>' +
       '<div style="display:flex;flex-wrap:wrap;gap:10px">' +
-      '<button type="button" id="sigeia-cookies-aceitar" style="flex:1;min-width:130px;min-height:44px;border:0;border-radius:10px;background:#12A437;color:#fff;font-weight:700;font-size:15px;cursor:pointer">Aceitar</button>' +
+      '<button type="button" id="sigeia-cookies-aceitar" style="flex:1;min-width:130px;min-height:44px;border:0;border-radius:10px;background:#0B7226;color:#fff;font-weight:700;font-size:15px;cursor:pointer">Aceitar</button>' +
       '<button type="button" id="sigeia-cookies-recusar" style="flex:1;min-width:130px;min-height:44px;border:1px solid #0C326F;border-radius:10px;background:#fff;color:#0C326F;font-weight:700;font-size:15px;cursor:pointer">Recusar</button>' +
       '</div>';
     document.body.appendChild(banner);
     document.getElementById('sigeia-cookies-aceitar').addEventListener('click', function () {
-      salvar('aceitos'); fecharBanner();
+      salvar('aceitos'); fecharBanner(); carregarMedicao();
     });
     document.getElementById('sigeia-cookies-recusar').addEventListener('click', function () {
       salvar('recusados'); desligarMedicao(); fecharBanner();
@@ -68,7 +119,7 @@
 
   function iniciar() {
     rodape();
-    if (!escolha()) mostrarBanner();
+    if (!escolha() && ehPaginaPublica()) mostrarBanner();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
   else iniciar();

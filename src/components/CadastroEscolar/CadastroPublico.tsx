@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Info, Search, Send, XCircle } from 'lucide-react';
 import {
   ETAPAS_AGREGADAS, ETAPAS_ENSINO, TURNOS_CADASTRO, UFS,
@@ -27,20 +27,47 @@ const filiacaoVazia = (): FiliacaoCadastro => ({
   endereco: '', enderecoEstruturado: enderecoVazio(), parentesco: '', telefone: '',
 });
 
+/** O campo tem input/select/textarea dentro (mesmo com botão ao lado)? */
+const temControle = (no: React.ReactNode): boolean => {
+  if (!React.isValidElement(no)) return false;
+  if (no.type === 'input' || no.type === 'select' || no.type === 'textarea') return true;
+  const filhos = (no.props as { children?: React.ReactNode }).children;
+  return React.Children.toArray(filhos).some(temControle);
+};
+
+/** Liga o rótulo ao primeiro campo, gerando o id que o label aponta. */
+const injetarId = (no: React.ReactNode, id: string, feito: { valor: boolean }): React.ReactNode => {
+  if (feito.valor || !React.isValidElement(no)) return no;
+  if (no.type === 'input' || no.type === 'select' || no.type === 'textarea') {
+    feito.valor = true;
+    return React.cloneElement(no as React.ReactElement<{ id?: string }>, { id });
+  }
+  const filhos = (no.props as { children?: React.ReactNode }).children;
+  if (!filhos) return no;
+  return React.cloneElement(
+    no as React.ReactElement<{ children?: React.ReactNode }>,
+    undefined,
+    React.Children.map(filhos, (filho) => injetarId(filho, id, feito)),
+  );
+};
+
 const Campo: React.FC<{
   rotulo: string;
   ajuda: string;
   children: React.ReactNode;
 }> = ({ rotulo, ajuda, children }) => {
   const [aberto, setAberto] = useState(false);
-  return (
-    <div className="block">
+  const campoId = `campo-${useId().replace(/:/g, '')}`;
+  const comControle = temControle(children);
+  const conteudo = (
+    <>
       <span className="mb-1 flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-500">
         {rotulo}
         <button
           type="button"
           aria-label={`Pra que serve: ${rotulo}`}
-          onClick={() => setAberto((v) => !v)}
+          aria-expanded={aberto}
+          onClick={(e) => { e.preventDefault(); setAberto((v) => !v); }}
           className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eef4fb] text-[#0C326F] cursor-pointer"
         >
           <Info className="h-3.5 w-3.5" />
@@ -51,8 +78,15 @@ const Campo: React.FC<{
           {ajuda}
         </span>
       )}
-      {children}
-    </div>
+      {comControle ? injetarId(children, campoId, { valor: false }) : children}
+    </>
+  );
+  // Com campo: label ligado por htmlFor/id. Sem campo (botões Sim/Não):
+  // grupo nomeado, para o leitor de tela anunciar o rótulo.
+  return comControle ? (
+    <label className="block" htmlFor={campoId}>{conteudo}</label>
+  ) : (
+    <div className="block" role="group" aria-label={rotulo}>{conteudo}</div>
   );
 };
 
@@ -68,6 +102,7 @@ const SimNao: React.FC<{
       <button
         key={op.r}
         type="button"
+        aria-pressed={valor === op.v}
         onClick={() => onChange(op.v)}
         className={`min-h-11 flex-1 rounded-xl border px-3 py-2.5 text-sm font-extrabold cursor-pointer ${
           valor === op.v
@@ -230,6 +265,7 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
   const [irmao, setIrmao] = useState({ escola: '', dataNascimento: '', serieAtual: '', cpf: '', necessidade: '' });
   const [observacao, setObservacao] = useState('');
 
+  const [ciencia, setCiencia] = useState(false);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmacaoSenha, setConfirmacaoSenha] = useState('');
@@ -264,6 +300,10 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
 
   const enviar = async () => {
     if (enviando) return;
+    if (!ciencia) {
+      setErroConta('Marque a caixa de ciência para enviar a solicitação.');
+      return;
+    }
     const emailLimpo = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailLimpo)) {
       setErroConta('Informe um e-mail válido do responsável (ex.: nome@exemplo.com).');
@@ -505,6 +545,32 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
 
             {erro && caixaErro(erro)}
 
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <label htmlFor="cadastro-ciencia" className="flex cursor-pointer items-start gap-3 text-sm font-semibold text-slate-700">
+                <input
+                  id="cadastro-ciencia"
+                  type="checkbox"
+                  checked={ciencia}
+                  onChange={(e) => setCiencia(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#0C326F]"
+                />
+                <span>
+                  Declaro ciência de que os dados informados serão usados pela
+                  escola para analisar esta solicitação de cadastro escolar,
+                  conforme os{' '}
+                  <a href="/termos.html" target="_blank" rel="noopener noreferrer" className="font-bold text-[#0C326F] underline">
+                    Termos de Serviço e Uso
+                  </a>{' '}
+                  e a{' '}
+                  <a href="/coleta-de-dados.html" target="_blank" rel="noopener noreferrer" className="font-bold text-[#0C326F] underline">
+                    Declaração de Coleta de Dados
+                  </a>
+                  , e que sou responsável pelas informações prestadas, inclusive
+                  as do estudante menor de idade. *
+                </span>
+              </label>
+            </div>
+
             <div className="flex flex-col gap-2 sm:flex-row">
               <button
                 type="button"
@@ -516,7 +582,7 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
               </button>
               <button
                 type="button"
-                disabled={enviando}
+                disabled={enviando || !ciencia}
                 onClick={() => void enviar()}
                 className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0C326F] px-4 py-3 text-sm font-extrabold text-white cursor-pointer hover:bg-[#12A437] disabled:cursor-not-allowed disabled:opacity-50"
               >
