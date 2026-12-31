@@ -84,6 +84,8 @@ export function caminhoDaPagina(
       return ['Início', 'Pedagógico', 'Turmas'];
     case 'pedagogico-vinculos-professores':
       return ['Início', 'Pedagógico', 'Atribuir Professores'];
+    case 'pedagogico-planejamento-habilidades':
+      return ['Início', 'Pedagógico', 'Planejamento', 'Habilidades'];
     case 'pedagogico-documentos':
       return ['Início', 'Pedagógico', 'Documentos'];
     case 'horarios-aulas':
@@ -134,7 +136,12 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
   // barra lateral. Balão na tela (Início › Módulo › Tela): mostra as
   // outras telas daquele módulo, mais "Ver todos" para os cards dele.
   const balaoNaTela = crumbs.length >= 3;
-  const moduloAtual = isFormOpen ? 'modulo-estudantes' : moduloDaView(currentView);
+  // Planejamento é submódulo do Pedagógico: o balão lista as telas dele.
+  const moduloAtual = isFormOpen
+    ? 'modulo-estudantes'
+    : currentView === 'pedagogico-planejamento-habilidades'
+      ? 'modulo-pedagogico'
+      : moduloDaView(currentView);
   const outrasTelas = balaoNaTela
     ? (MODULOS[moduloAtual]?.servicos ?? []).filter(
         (servico) => servico.view !== currentView && servico.titulo !== crumbs[crumbs.length - 1],
@@ -170,6 +177,11 @@ export const LocationBreadcrumbBar: React.FC<LocationBreadcrumbBarProps> = ({
 
   const clicarCrumbAnterior = (idx: number) => {
     if (idx === 0) onNavigate('inicio');
+    // Pedagógico › Planejamento › Habilidades: Planejamento abre na
+    // própria tela de Habilidades, Pedagógico volta aos cards do módulo.
+    else if (currentView === 'pedagogico-planejamento-habilidades' && idx === 2) {
+      onNavigate('pedagogico-planejamento-habilidades');
+    }
     else if (moduloAtual) onNavigate(moduloAtual);
     else onNavigate('modulo-estudantes');
   };

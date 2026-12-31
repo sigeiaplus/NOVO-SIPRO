@@ -68,6 +68,8 @@ const carregarVinculosProfessores = () => import('./components/Pedagogico/Vincul
 const VinculosProfessores = React.lazy(carregarVinculosProfessores);
 const carregarDocumentosPedagogico = () => import('./components/Pedagogico/DocumentosPedagogico').then((m) => ({ default: m.DocumentosPedagogico }));
 const DocumentosPedagogico = React.lazy(carregarDocumentosPedagogico);
+const carregarPlanejamentoHabilidades = () => import('./components/Pedagogico/PlanejamentoHabilidades').then((m) => ({ default: m.PlanejamentoHabilidades }));
+const PlanejamentoHabilidades = React.lazy(carregarPlanejamentoHabilidades);
 const carregarPessoasAcessosMain = () => import('./components/Secretaria/PessoasAcessosMain').then((m) => ({ default: m.PessoasAcessosMain }));
 const PessoasAcessosMain = React.lazy(carregarPessoasAcessosMain);
 const carregarCadastroEscolarMain = () => import('./components/CadastroEscolar/CadastroEscolarMain').then((m) => ({ default: m.CadastroEscolarMain }));
@@ -92,6 +94,7 @@ const PREFETCH_POR_TELA: Record<string, () => Promise<unknown>> = {
   'pedagogico-turmas': carregarTurmasPedagogico,
   'pedagogico-vinculos-professores': carregarVinculosProfessores,
   'pedagogico-documentos': carregarDocumentosPedagogico,
+  'pedagogico-planejamento-habilidades': carregarPlanejamentoHabilidades,
   'administrativo-pessoas-e-acessos': carregarPessoasAcessosMain,
   'cadastro-escolar': carregarCadastroEscolarMain,
   'matriz-renovacao': carregarCadastroEscolarMain,
@@ -149,6 +152,11 @@ const parseHashRoute = (hash: string) => {
   }
   if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
     return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  // Planejamento é submódulo do Pedagógico; abre nas Habilidades.
+  if (clean === 'pedagogico/planejamento/habilidades' || clean === 'pedagogico/planejamento'
+    || clean === 'pedagogico-planejamento-habilidades' || clean === 'pedagogico-planejamento') {
+    return { view: 'pedagogico-planejamento-habilidades', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   // Administrativo: Servidores e Usuários viraram Pessoas e Acessos
   // (2026-12-29); as rotas antigas caem na tela única nova.
@@ -256,6 +264,8 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/pedagogico/atribuir-professores';
     case 'pedagogico-documentos':
       return '/pedagogico/documentos';
+    case 'pedagogico-planejamento-habilidades':
+      return '/pedagogico/planejamento/habilidades';
     case 'administrativo-pessoas-e-acessos':
       return '/administrativo/pessoas-e-acessos';
     case 'pedagogico-relatorios':
@@ -1175,6 +1185,11 @@ export default function App() {
               anoLetivo={anoLetivoAtual?.ano}
               anoLetivoSituacao={anoLetivoAtual?.situacao}
               onShowToast={showToast}
+            />
+          ) : currentView === 'pedagogico-planejamento-habilidades' ? (
+            <PlanejamentoHabilidades
+              escolaId={activeSchool.id}
+              onNavigate={handleNavigateView}
             />
           ) : currentView === 'cadastro-escolar' || currentView === 'matriz-renovacao' ? (
             <CadastroEscolarMain

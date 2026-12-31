@@ -14,6 +14,7 @@ import {
   GraduationCap,
   Layers3,
   ListChecks,
+  NotebookPen,
   Search,
   Settings,
   Users,
@@ -150,6 +151,12 @@ export const MODULOS: Record<string, ModuloInfo> = {
         descricao: 'Professor, turma, componente e período do vínculo.',
         view: 'pedagogico-vinculos-professores',
         icon: Users,
+      },
+      {
+        titulo: 'Planejamento',
+        descricao: 'Habilidades, plano de ensino e plano de aula.',
+        view: 'pedagogico-planejamento-habilidades',
+        icon: NotebookPen,
       },
       {
         titulo: 'Documentos',
