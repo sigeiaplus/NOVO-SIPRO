@@ -48,6 +48,45 @@ const POR_PAGINA = 20;
 
 const maiusculas = (valor: string) => valor.toLocaleUpperCase('pt-BR');
 
+/** Etapa agregada gravada -> nome na tela. Sem citar origem. */
+const ROTULO_ETAPA_AGREGADA: Record<string, string> = {
+  educacao_infantil: 'Educação Infantil',
+  ensino_fundamental: 'Ensino Fundamental',
+  ensino_medio: 'Ensino Médio',
+};
+const rotuloEtapaAgregada = (valor: string) =>
+  ROTULO_ETAPA_AGREGADA[valor] ?? valor.replace(/_/g, ' ');
+
+/** Etapas (anos) de cada etapa agregada, na ordem: 1º, 2º, ... */
+const ETAPAS_POR_AGREGADA: Record<string, number[]> = {
+  educacao_infantil: [1, 2, 3],
+  ensino_fundamental: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  ensino_medio: [1, 2, 3],
+};
+const rotuloEtapaAno = (agregada: string, numero: number) =>
+  agregada === 'educacao_infantil' ? `${numero}º` : `${numero}º ano`;
+
+const rotuloComponente = (valor: string) => {
+  const conhecido: Record<string, string> = {
+    lingua_portuguesa: 'Língua Portuguesa',
+    lingua_inglesa: 'Língua Inglesa',
+    educacao_fisica: 'Educação Física',
+    ensino_religioso: 'Ensino Religioso',
+    matematica: 'Matemática',
+    ciencias: 'Ciências',
+    historia: 'História',
+    geografia: 'Geografia',
+    arte: 'Arte',
+    computacao: 'Computação',
+  };
+  if (conhecido[valor]) return conhecido[valor];
+  const texto = valor.replace(/_/g, ' ').trim();
+  return texto ? texto.charAt(0).toLocaleUpperCase('pt-BR') + texto.slice(1) : valor;
+};
+
+const comContagem = (rotulo: string, total?: number) =>
+  total ? `${rotulo} (${total.toLocaleString('pt-BR')})` : rotulo;
+
 const classeCampo =
   'w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-[#0C326F] focus:ring-2 focus:ring-[#0C326F]/15';
 const classeRotulo = 'block text-[11px] font-black uppercase tracking-wider text-slate-500';
@@ -75,10 +114,13 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
 }) => {
   const [etapas, setEtapas] = useState<string[]>([]);
   const [componentes, setComponentes] = useState<string[]>([]);
+  const [contagensAgregada, setContagensAgregada] = useState<Record<string, number>>({});
+  const [contagensEtapa, setContagensEtapa] = useState<Record<string, number>>({});
   const [podeCriarServidor, setPodeCriarServidor] = useState(false);
   const podeCriar = (podeCriarProp ?? true) && podeCriarServidor;
 
   const [etapa, setEtapa] = useState('');
+  const [etapaAno, setEtapaAno] = useState('');
   const [componente, setComponente] = useState('');
   const [buscaDigitada, setBuscaDigitada] = useState('');
   const [busca, setBusca] = useState('');
@@ -114,6 +156,8 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
       if (cancelado || res.error || !res.data) return;
       setEtapas(res.data.etapas);
       setComponentes(res.data.componentes);
+      setContagensAgregada(res.data.contagensEtapaAgregada);
+      setContagensEtapa(res.data.contagensEtapa);
       setPodeCriarServidor(res.data.podeCriar);
     });
     return () => { cancelado = true; };
@@ -125,6 +169,7 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
     setCarregando(true);
     const res = await listarHabilidades(escolaId, {
       etapa,
+      etapaAno,
       componente,
       busca,
       pagina,
@@ -147,17 +192,21 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
     if (res.data.total > 0 && pagina > res.data.totalPaginas) {
       setPagina(res.data.totalPaginas);
     }
-  }, [escolaId, etapa, componente, busca, pagina]);
+  }, [escolaId, etapa, etapaAno, componente, busca, pagina]);
 
   useEffect(() => { void carregarLista(); }, [carregarLista, recarregar]);
 
-  const temFiltro = Boolean(etapa || componente || buscaDigitada.trim());
+  const temFiltro = Boolean(etapa || etapaAno || componente || buscaDigitada.trim());
   const limparFiltros = () => {
     setEtapa('');
+    setEtapaAno('');
     setComponente('');
     setBuscaDigitada('');
     setPagina(1);
   };
+  // Etapas (anos) da agregada escolhida; sem agregada, o seletor
+  // espera a escolha para não misturar 1º do Fundamental com 1º do Médio.
+  const etapasAno = etapa ? (ETAPAS_POR_AGREGADA[etapa] ?? []) : [];
 
   const formValido = Boolean(
     form.codigo.trim() && form.descricao.trim() && form.etapa.trim()
@@ -210,6 +259,7 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
     setForm(FORM_VAZIO);
     // Cai na lista já filtrada pela habilidade criada, para ela aparecer.
     setEtapa(nova.etapa);
+    setEtapaAno('');
     setComponente(nova.componente);
     setBuscaDigitada('');
     setBusca('');
@@ -259,7 +309,7 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
           <div className="space-y-1">
             <p className="text-sm font-black text-slate-900">Habilidades</p>
             <p className="text-xs font-medium leading-relaxed text-slate-500">
-              Consulte por etapa, componente, código ou texto
+              Consulte por etapa agregada, etapa, componente, código ou texto
               {total > 0 ? ` — ${total} ${total === 1 ? 'habilidade' : 'habilidades'} no filtro atual` : ''}.
             </p>
           </div>
@@ -326,18 +376,40 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
         </div>
 
         {/* Filtros: select simples, substituído pelo seletor próprio global. */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_auto]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.8fr_1fr_1.4fr_auto]">
+          <div className="space-y-1.5">
+            <label htmlFor="planejamento-etapa-agregada" className={classeRotulo}>Etapa agregada</label>
+            <select
+              id="planejamento-etapa-agregada"
+              value={etapa}
+              onChange={(e) => { setEtapa(e.target.value); setEtapaAno(''); setPagina(1); }}
+              className={classeCampo}
+            >
+              <option value="">Todas as etapas agregadas</option>
+              {etapas.map((opcao) => (
+                <option key={opcao} value={opcao}>
+                  {comContagem(rotuloEtapaAgregada(opcao), contagensAgregada[opcao])}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="space-y-1.5">
             <label htmlFor="planejamento-etapa" className={classeRotulo}>Etapa</label>
             <select
               id="planejamento-etapa"
-              value={etapa}
-              onChange={(e) => { setEtapa(e.target.value); setPagina(1); }}
-              className={classeCampo}
+              value={etapaAno}
+              disabled={!etapa}
+              onChange={(e) => { setEtapaAno(e.target.value); setPagina(1); }}
+              className={`${classeCampo} disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400`}
             >
-              <option value="">Todas as etapas</option>
-              {etapas.map((opcao) => (
-                <option key={opcao} value={opcao}>{opcao}</option>
+              <option value="">{etapa ? 'Todas as etapas' : 'Escolha a etapa agregada'}</option>
+              {etapasAno.map((numero) => (
+                <option key={numero} value={String(numero)}>
+                  {comContagem(
+                    rotuloEtapaAno(etapa, numero),
+                    contagensEtapa[`${etapa}|${numero}`],
+                  )}
+                </option>
               ))}
             </select>
           </div>
@@ -351,7 +423,7 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
             >
               <option value="">Todos os componentes</option>
               {componentes.map((opcao) => (
-                <option key={opcao} value={opcao}>{opcao}</option>
+                <option key={opcao} value={opcao}>{rotuloComponente(opcao)}</option>
               ))}
             </select>
           </div>
@@ -403,7 +475,7 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
           <div className="rounded-2xl border border-dashed border-slate-300 p-6 text-center">
             <p className="text-sm font-black text-slate-800">Nenhuma habilidade encontrada</p>
             <p className="mt-1 text-xs font-medium text-slate-500">
-              Ajuste a etapa, o componente ou o texto da busca.
+              Ajuste a etapa agregada, a etapa, o componente ou o texto da busca.
             </p>
           </div>
         ) : (
@@ -411,10 +483,16 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
             {habilidades.map((habilidade) => {
               const aberto = detalheId === habilidade.id;
               const meta = [
-                habilidade.etapa,
-                habilidade.anos.join(', '),
-                habilidade.componente,
-                habilidade.area,
+                habilidade.etapa ? rotuloEtapaAgregada(habilidade.etapa) : '',
+                habilidade.anos
+                  .map((ano) => {
+                    const numero = Number(String(ano).match(/\d+/)?.[0]);
+                    return numero
+                      ? rotuloEtapaAno(habilidade.etapa, numero)
+                      : ano;
+                  })
+                  .join(', '),
+                habilidade.componente ? rotuloComponente(habilidade.componente) : '',
               ].filter(Boolean).join(' · ');
               return (
                 <li
@@ -582,7 +660,7 @@ export const PlanejamentoHabilidades: React.FC<PlanejamentoHabilidadesProps> = (
                     >
                       <option value="">Selecione a etapa</option>
                       {etapas.map((opcao) => (
-                        <option key={opcao} value={opcao}>{opcao}</option>
+                        <option key={opcao} value={opcao}>{rotuloEtapaAgregada(opcao)}</option>
                       ))}
                     </select>
                   ) : (

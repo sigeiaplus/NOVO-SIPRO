@@ -28,8 +28,13 @@ export interface NovaHabilidade {
 }
 
 export interface FiltrosHabilidades {
+  /** Etapas agregadas gravadas (educacao_infantil, ensino_fundamental, ensino_medio). */
   etapas: string[];
   componentes: string[];
+  /** Contagem por etapa agregada, para mostrar no seletor. */
+  contagensEtapaAgregada: Record<string, number>;
+  /** Contagem por etapa (ano) dentro da agregada, chave "etapa|numero". */
+  contagensEtapa: Record<string, number>;
   podeCriar: boolean;
 }
 
@@ -83,10 +88,19 @@ const normalizarHabilidade = (bruta: any): Habilidade => ({
 
 export async function fetchFiltrosHabilidades(escolaId: string) {
   const res = await chamar({ acao: 'filtros', escolaId });
+  const contagens = (valor: unknown): Record<string, number> =>
+    valor && typeof valor === 'object'
+      ? Object.fromEntries(
+          Object.entries(valor as Record<string, unknown>)
+            .map(([chave, total]) => [chave, Number(total) || 0]),
+        )
+      : {};
   const data: FiltrosHabilidades | null = res.data
     ? {
-        etapas: comoLista(res.data.etapas),
+        etapas: comoLista(res.data.etapasAgregadas ?? res.data.etapas),
         componentes: comoLista(res.data.componentes),
+        contagensEtapaAgregada: contagens(res.data.contagensEtapaAgregada),
+        contagensEtapa: contagens(res.data.contagensEtapa),
         podeCriar: Boolean(res.data.podeCriar),
       }
     : null;
@@ -96,7 +110,10 @@ export async function fetchFiltrosHabilidades(escolaId: string) {
 export async function listarHabilidades(
   escolaId: string,
   filtros: {
+    /** Etapa agregada (educacao_infantil, ensino_fundamental, ensino_medio). */
     etapa?: string;
+    /** Etapa dentro da agregada: número do ano (1º, 2º, ...). */
+    etapaAno?: string;
     componente?: string;
     busca?: string;
     pagina?: number;
@@ -106,7 +123,8 @@ export async function listarHabilidades(
   const res = await chamar({
     acao: 'listar',
     escolaId,
-    etapa: filtros.etapa ?? '',
+    etapaAgregada: filtros.etapa ?? '',
+    etapaAno: filtros.etapaAno ?? '',
     componente: filtros.componente ?? '',
     busca: filtros.busca ?? '',
     pagina: filtros.pagina ?? 1,

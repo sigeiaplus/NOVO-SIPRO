@@ -37,6 +37,21 @@ const listaTexto = (v: unknown, transformar: (s: string) => string) => {
   return [...new Set(itens.map((i) => transformar(texto(i))).filter(Boolean))]
     .slice(0, 50);
 };
+// Etapa (ano) dentro da etapa agregada: catálogo grava "1".."9" e,
+// na Educação Infantil, "01".."03"; habilidade criada na escola pode
+// vir "8º ANO". O filtro aceita o número e casa todas as grafias.
+const numeroAno = (v: unknown) => {
+  const m = texto(v).match(/\d+/);
+  return m ? String(Number(m[0])) : "";
+};
+const variantesAno = (v: unknown) => {
+  const n = numeroAno(v);
+  if (!n) return [];
+  return [...new Set([
+    n, n.padStart(2, "0"), `${n}º`, `${n}ª`, `${n}º ANO`, `${n}ª ANO`,
+    `${n}º ano`, `${n}ª ano`, `${n} ANO`, `${n} ano`,
+  ])];
+};
 
 // Colunas públicas da habilidade: nada de origem/fonte aqui.
 const COLUNAS =
@@ -137,10 +152,12 @@ Deno.serve(async (req) => {
     consulta.or(`escola_id.is.null,escola_id.eq.${escolaId}`);
 
   if (acao === "listar") {
-    const etapa = slug(body.etapa);
+    // Etapa agregada (Educação Infantil / Ensino Fundamental /
+    // Ensino Médio) e, dentro dela, a etapa (1º, 2º, ...).
+    const etapa = slug(body.etapaAgregada ?? body.etapa);
     const componente = slug(body.componente);
     const area = slug(body.areaConhecimento);
-    const ano = texto(body.ano).slice(0, 10);
+    const ano = numeroAno(body.etapaAno ?? body.ano);
     const busca = texto(body.busca).replace(/[%_,()\\]/g, " ").trim().slice(0, 120);
     const porPagina = Math.min(100, Math.max(1,
       Math.round(Number(body.porPagina) || 50)));
@@ -153,7 +170,7 @@ Deno.serve(async (req) => {
     if (etapa) consulta = consulta.eq("etapa", etapa);
     if (componente) consulta = consulta.eq("componente", componente);
     if (area) consulta = consulta.eq("area_conhecimento", area);
-    if (ano) consulta = consulta.contains("anos", [ano]);
+    if (ano) consulta = consulta.overlaps("anos", variantesAno(ano));
     if (busca) {
       const padrao = `%${busca}%`;
       consulta = consulta.or(
@@ -192,6 +209,10 @@ Deno.serve(async (req) => {
     const componentes = new Set<string>();
     const areas = new Set<string>();
     const anos = new Set<string>();
+    // Contagens para o filtro: por etapa agregada e por etapa (ano)
+    // dentro dela, chave "etapa|numero".
+    const contagensEtapaAgregada: Record<string, number> = {};
+    const contagensEtapa: Record<string, number> = {};
     const lote = 1000;
     for (let inicio = 0; ; inicio += lote) {
       const { data, error } = await visivel(
@@ -200,19 +221,37 @@ Deno.serve(async (req) => {
       ).order("codigo", { ascending: true }).range(inicio, inicio + lote - 1);
       if (error) return erroBanco(error);
       for (const r of data ?? []) {
-        if (r.etapa) etapas.add(r.etapa);
+        if (r.etapa) {
+          etapas.add(r.etapa);
+          contagensEtapaAgregada[r.etapa] =
+            (contagensEtapaAgregada[r.etapa] ?? 0) + 1;
+        }
         if (r.componente) componentes.add(r.componente);
         if (r.area_conhecimento) areas.add(r.area_conhecimento);
-        for (const a of Array.isArray(r.anos) ? r.anos : []) anos.add(String(a));
+        const numeros = new Set<string>();
+        for (const a of Array.isArray(r.anos) ? r.anos : []) {
+          anos.add(String(a));
+          const n = numeroAno(a);
+          if (n) numeros.add(n);
+        }
+        if (r.etapa) {
+          for (const n of numeros) {
+            const chave = `${r.etapa}|${n}`;
+            contagensEtapa[chave] = (contagensEtapa[chave] ?? 0) + 1;
+          }
+        }
       }
       if (!data || data.length < lote) break;
     }
     const ordenar = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b, "pt-BR"));
     return json({
       etapas: ordenar(etapas),
+      etapasAgregadas: ordenar(etapas),
       componentes: ordenar(componentes),
       areasConhecimento: ordenar(areas),
       anos: ordenar(anos),
+      contagensEtapaAgregada,
+      contagensEtapa,
       podeCriar,
       papel,
     });
