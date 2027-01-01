@@ -280,7 +280,10 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { success: false, error: 'Sistema indisponível no momento. Tente novamente.' };
   const row: Record<string, unknown> = {
-    codigo: turma.codigo || null,
+    // Coluna antiga obrigatória no servidor: ano/série da turma vem
+    // da etapa de ensino escolhida. Sem mandar, criar turma nova era
+    // recusado sem a tela saber dizer o campo.
+    ano: (turma.etapaEnsino || turma.anoSerie || turma.tipoTurma).trim(),
     nome: maiusculasBanco(turma.nome.trim()),
     sigla: turma.nomeSimples.trim() ? maiusculasBanco(turma.nomeSimples.trim()) : null,
     coordenador_servidor_id: turma.coordenadorServidorId || null,
@@ -333,6 +336,10 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
     ordem_turma: turma.ordemTurma.trim() ? maiusculasBanco(turma.ordemTurma.trim()) : null,
     status: turma.status || 'Ativo',
   };
+  // Código do Censo só entra quando existe. Turma nova ainda sem
+  // código fica com o campo vazio, sem inventar código falso e sem
+  // apagar o código de turma existente ao editar.
+  if (turma.codigo.trim()) row.codigo = turma.codigo.trim();
   const query = turma.id
     ? client.from('turmas').update(row).eq('id', turma.id).eq('escola_id', turma.escolaId)
     : client.from('turmas').insert(row);
@@ -393,6 +400,46 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
     }
     if (/permission denied|42501|row-level security/i.test(bruto)) {
       return especifico('Sem permissão para salvar esta turma com o seu acesso. Nada foi salvo.');
+    }
+    if (/Programa Curricular de outra escola/i.test(bruto)) {
+      return especifico('Programa Curricular é de outra escola. Selecione o programa desta escola na Identificação. Nada foi salvo.');
+    }
+    if (/Ano letivo de outra escola/i.test(bruto)) {
+      return especifico('Ano letivo é de outra escola. Escolha o ano letivo desta escola no cabeçalho. Nada foi salvo.');
+    }
+    if (/Coordenador\(a\) de outra escola/i.test(bruto)) {
+      return especifico('Coordenador(a)/Supervisor(a) é de outra escola. Selecione alguém de Servidores desta escola na Identificação. Nada foi salvo.');
+    }
+    if (/carga_horaria_semanal_minutos_check/i.test(bruto)) {
+      return especifico('Horários de funcionamento inválidos: confira dias, início, fim e intervalo. Nada foi salvo.');
+    }
+    if (/carga_horaria_total_curso_check/i.test(bruto)) {
+      return especifico('Carga horária total do curso inválida. Informe um número maior que zero na Estrutura. Nada foi salvo.');
+    }
+    // Campo obrigatório recusado: dizer qual campo, em português
+    // simples, nunca o nome técnico da coluna.
+    const obrigatorio = bruto.match(/null value in column "([a-z_]+)"/i)?.[1];
+    if (obrigatorio) {
+      const campos: Record<string, string> = {
+        ano: 'etapa de ensino', nome: 'nome da turma', codigo: 'código da turma',
+        escola_id: 'escola', turno: 'turno', sigla: 'nome simples',
+        periodo_letivo_id: 'ano letivo', programa_curricular_id: 'Programa Curricular',
+        coordenador_servidor_id: 'Coordenador(a)/Supervisor(a)',
+      };
+      const campo = campos[obrigatorio];
+      return especifico(campo
+        ? `Falta preencher: ${campo}. Nada foi salvo; confira esse campo e salve de novo.`
+        : 'Falta preencher um campo obrigatório da turma. Nada foi salvo; confira a Identificação, o Funcionamento e a Estrutura.');
+    }
+    const repetido = bruto.match(/duplicate key value violates unique constraint "([a-z_]+)"/i)?.[1];
+    if (repetido) {
+      if (/nome_simples|sigla/i.test(repetido)) {
+        return especifico(`Já existe turma com nome simples ${turma.nomeSimples} neste ano letivo. Troque o nome simples na Estrutura.`);
+      }
+      if (/codigo/i.test(repetido)) {
+        return especifico('Já existe turma com esse código. Confira o código da turma.');
+      }
+      return especifico(`Já existe a turma ${turma.nome} neste ano letivo. Confira etapa, tipo de ensino e turno.`);
     }
     const limpa = limparMensagemTecnica(String(error.message || ''));
     return especifico(limpa && limpa !== 'Algo deu errado. Tente novamente.'
