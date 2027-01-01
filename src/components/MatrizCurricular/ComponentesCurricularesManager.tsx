@@ -277,14 +277,6 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const toggleSelectAll = () => {
-    if (selectedIds.length === filteredComponentes.length && filteredComponentes.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredComponentes.map((item) => item.id));
-    }
-  };
-
   const toggleSelectRow = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -828,13 +820,6 @@ export const ComponentesCurricularesManager: React.FC<Props> = ({
         </div>
       ) : (
         <div className="sirede-lista-cards">
-          <div className="sirede-lista-cabecalho">
-            <label className="sirede-item-lista-selecao">
-              <input type="checkbox" checked={selectedIds.length === filteredComponentes.length && filteredComponentes.length > 0} onChange={toggleSelectAll} />
-              Selecionar todos
-            </label>
-            <span className="text-xs font-bold">{filteredComponentes.length} componente(s)</span>
-          </div>
           {filteredComponentes.map((comp) => {
             const isSelected = selectedIds.includes(comp.id);
             return (

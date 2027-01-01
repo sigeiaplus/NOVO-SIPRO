@@ -142,11 +142,6 @@ export const MatrizCurricularMain: React.FC<Props> = ({ onShowToast, currentSubV
                     <div className="rounded-xl bg-[#eef4fb] p-3 text-[#0C326F]">
                       <Icon className="h-6 w-6" />
                     </div>
-                    {ativo && (
-                      <span className="rounded-md bg-[#12A437] px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-                        Você está aqui
-                      </span>
-                    )}
                   </div>
                   <div className="space-y-1">
                     <p className="text-sm font-black text-slate-900">{card.titulo}</p>
