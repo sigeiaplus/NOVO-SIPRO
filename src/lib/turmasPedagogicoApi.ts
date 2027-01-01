@@ -385,7 +385,7 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
     if (/ano letivo encerrado/i.test(bruto)) {
       return especifico('Ano letivo encerrado: somente consulta. Reabra temporariamente para editar esta turma.');
     }
-    if (/column|schema cache|does not exist/i.test(bruto)) {
+    if (/42703|PGRST204|column .* does not exist|schema cache/i.test(bruto)) {
       return especifico('Os campos novos da turma ainda dependem da migration aprovada. Nada foi salvo pela metade.');
     }
     if (/invalid input syntax|invalid.*uuid|22P02/i.test(bruto)) {
@@ -575,3 +575,4 @@ export async function fetchContagensTurmas(escolaId: string, periodoLetivoId: st
   }
   return { data: (data?.contagens ?? []) as ContagensTurma[], error: null };
 }
+
