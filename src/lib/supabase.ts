@@ -948,7 +948,7 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     if (!escolaId) return { data: [], error: null };
     let query = client
       .from('turmas')
-      .select('id,codigo,nome,nome_simples,ano,nivel,etapa_agregada,etapa_ensino,etapa_ensino_inep,ano_serie,turno,escola_id,periodo_letivo_id,numero_maximo_alunos,limite_vagas,tipo_ensino_sigla')
+      .select('id,codigo,nome,nome_simples:sigla,ano,nivel,etapa_agregada,etapa_ensino,etapa_ensino_inep,ano_serie,turno,escola_id,periodo_letivo_id,numero_maximo_alunos,limite_vagas,tipo_ensino_sigla')
       .eq('escola_id', escolaId);
     const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
     if (periodoAnoLetivo) {

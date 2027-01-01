@@ -58,7 +58,7 @@ export async function fetchTurmasDaEscola(
   if (!client || !escolaId) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   let consulta = client
     .from('turmas')
-    .select('id, nome, nome_simples, codigo, etapa_agregada, etapa_ensino, etapa_ensino_inep, ano_serie, nivel, turno, escola_id, periodo_letivo_id, numero_maximo_alunos, limite_vagas, tipo_ensino_sigla')
+    .select('id, nome, nome_simples:sigla, codigo, etapa_agregada, etapa_ensino, etapa_ensino_inep, ano_serie, nivel, turno, escola_id, periodo_letivo_id, numero_maximo_alunos, limite_vagas, tipo_ensino_sigla')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);

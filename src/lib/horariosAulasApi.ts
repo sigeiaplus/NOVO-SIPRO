@@ -166,7 +166,7 @@ export async function fetchTurmasDaEscolaHorarios(
 
   let consulta = client
     .from('turmas')
-    .select('id,nome,nome_simples,codigo,turno,escola_id,periodo_letivo_id')
+    .select('id,nome,nome_simples:sigla,codigo,turno,escola_id,periodo_letivo_id')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);

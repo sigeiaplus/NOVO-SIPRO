@@ -155,7 +155,7 @@ export async function fetchTurmasDisciplinas(
     return { data: [], error: 'Não foi possível carregar as turmas. Tente novamente.' };
   }
 
-  let consulta = client.from('turmas').select('id,nome,nome_simples,codigo,ano,nivel,etapa_ensino,ano_serie,turno,status,escola_id,periodo_letivo_id').order('nome');
+  let consulta = client.from('turmas').select('id,nome,nome_simples:sigla,codigo,ano,nivel,etapa_ensino,ano_serie,turno,status,escola_id,periodo_letivo_id').order('nome');
   if (escolaId) consulta = consulta.eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);

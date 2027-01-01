@@ -325,7 +325,7 @@ export async function fetchTurmasAtivasEncerramento(
 
   let consulta = client
     .from('turmas')
-    .select('id,nome,nome_simples,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
+    .select('id,nome,nome_simples:sigla,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
     .eq('escola_id', escolaId);
   const periodoAnoLetivo = periodoAnoLetivoSelecionado(escolaId);
   if (periodoAnoLetivo) consulta = consulta.eq('periodo_letivo_id', periodoAnoLetivo);
@@ -487,7 +487,7 @@ export async function analisarTurmaEncerramento(
   // Turma e ano letivo
   const { data: turmaRow, error: turmaError } = await client
     .from('turmas')
-    .select('id,nome,nome_simples,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
+    .select('id,nome,nome_simples:sigla,codigo,ano,turno,nivel,etapa_ensino,ano_serie,status,periodo_letivo_id,escola_id')
     .eq('id', turmaId)
     .maybeSingle();
   if (turmaError) return { data: null, error: `Erro ao consultar turma: ${turmaError.message}` };
