@@ -24,15 +24,16 @@ import {
 /**
  * Tela de serviços de um módulo principal.
  *
- * O menu lateral só tem os módulos (Início, Programa Pedagógico,
- * Estudantes, Escola e Administrativo). Ao clicar num módulo, abre
- * esta tela com cards clicáveis: ícone, nome e uma linha do que cada
- * um faz. Sem botão dentro do card — o card inteiro clica e navega.
+ * O menu lateral só tem os módulos (Início, Programa Curricular,
+ * Estudantes, Pedagógico, Escola e Administrativo). Ao clicar num
+ * módulo, abre esta tela com cards clicáveis: ícone, nome e uma
+ * linha do que cada um faz. Sem botão dentro do card — o card
+ * inteiro clica e navega.
  *
- * Programa Pedagógico junta os antigos Programa Curricular e
- * Pedagógico, com submódulos: Ano letivo e regras, Planejamento e
- * depois as demais telas. Só a navegação mudou; telas, regras,
- * dados e links atuais continuam os mesmos.
+ * Programa Curricular e Pedagógico são módulos separados. Ano
+ * letivo e regras é card de entrada do Programa Curricular;
+ * Planejamento é card do Pedagógico. Só a navegação mudou; telas,
+ * regras, dados e links atuais continuam os mesmos.
  */
 
 interface ServicoCard {
@@ -75,17 +76,20 @@ const ANO_LETIVO_E_REGRAS: ServicoCard[] = [
     icon: ClipboardList,
   },
   {
-    titulo: 'Componentes Curriculares',
-    descricao: 'Disciplinas de cada programa, com carga horária.',
-    view: 'matriz-componentes',
-    icon: BookOpen,
-  },
-  {
     titulo: 'Programa Curricular',
     descricao: 'Os programas da escola, organizados por etapa e ano.',
     view: 'matriz-matriz',
     icon: Layers3,
   },
+  {
+    titulo: 'Componentes Curriculares',
+    descricao: 'Disciplinas de cada programa, com carga horária.',
+    view: 'matriz-componentes',
+    icon: BookOpen,
+  },
+];
+
+const PROGRAMA_CURRICULAR_DEMAIS: ServicoCard[] = [
   {
     titulo: 'Calendário Escolar',
     descricao: '200 dias letivos, feriados, recessos, reposições e eventos do ano.',
@@ -129,7 +133,7 @@ const PLANEJAMENTO: ServicoCard[] = [
   },
 ];
 
-const PROGRAMA_PEDAGOGICO_DEMAIS: ServicoCard[] = [
+const PEDAGOGICO_DEMAIS: ServicoCard[] = [
   {
     titulo: 'Turmas',
     descricao: 'Criar e editar turmas do ano letivo escolhido.',
@@ -141,6 +145,12 @@ const PROGRAMA_PEDAGOGICO_DEMAIS: ServicoCard[] = [
     descricao: 'Professor, turma, componente e período do vínculo.',
     view: 'pedagogico-vinculos-professores',
     icon: Users,
+  },
+  {
+    titulo: 'Planejamento',
+    descricao: 'Habilidades, plano de ensino e plano de aula.',
+    view: 'pedagogico-planejamento-habilidades',
+    icon: NotebookPen,
   },
   {
     titulo: 'Documentos',
@@ -169,29 +179,30 @@ const PROGRAMA_PEDAGOGICO_DEMAIS: ServicoCard[] = [
   },
 ];
 
+const ANO_LETIVO_E_REGRAS_ENTRADA: ServicoCard = {
+  titulo: 'Ano letivo e regras',
+  descricao: 'Ano letivo, períodos, parâmetros, programa curricular e componentes curriculares.',
+  view: 'matriz-ano-letivo-regras',
+  icon: CalendarDays,
+};
+
 export const MODULOS: Record<string, ModuloInfo> = {
-  'modulo-programa-pedagogico': {
-    titulo: 'Programa Pedagógico',
+  'modulo-matriz': {
+    titulo: 'Programa Curricular',
     servicos: [
+      ANO_LETIVO_E_REGRAS_ENTRADA,
       ...ANO_LETIVO_E_REGRAS,
-      PLANEJAMENTO[0],
-      ...PROGRAMA_PEDAGOGICO_DEMAIS,
+      ...PROGRAMA_CURRICULAR_DEMAIS,
     ],
     secoes: [
       {
-        titulo: 'Ano letivo e regras',
-        descricao: 'Ano letivo, períodos, parâmetros, componentes e programa curricular.',
-        servicos: ANO_LETIVO_E_REGRAS,
-      },
-      {
-        titulo: 'Planejamento',
-        descricao: 'Habilidades, plano de ensino e plano de aula.',
-        servicos: PLANEJAMENTO,
-      },
-      {
-        servicos: PROGRAMA_PEDAGOGICO_DEMAIS,
+        servicos: [ANO_LETIVO_E_REGRAS_ENTRADA, ...PROGRAMA_CURRICULAR_DEMAIS],
       },
     ],
+  },
+  'modulo-pedagogico': {
+    titulo: 'Pedagógico',
+    servicos: [...PEDAGOGICO_DEMAIS, PLANEJAMENTO[0]],
   },
   'modulo-estudantes': {
     titulo: 'Estudantes',

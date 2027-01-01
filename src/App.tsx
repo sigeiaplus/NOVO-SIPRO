@@ -154,7 +154,7 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'pedagogico/documentos' || clean === 'pedagogico-documentos') {
     return { view: 'pedagogico-documentos', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  // Planejamento é submódulo do Programa Pedagógico; abre nas Habilidades.
+  // Planejamento é submódulo do Pedagógico; abre nas Habilidades.
   if (clean === 'programa-pedagogico/planejamento/habilidades' || clean === 'programa-pedagogico/planejamento'
     || clean === 'pedagogico/planejamento/habilidades' || clean === 'pedagogico/planejamento'
     || clean === 'pedagogico-planejamento-habilidades' || clean === 'pedagogico-planejamento') {
@@ -196,7 +196,7 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'administrativo' || clean === 'modulo-administrativo' || clean === 'secretaria' || clean === 'modulo-secretaria') {
     return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
-  // Cadastro Escolar fica em Estudantes e Renovação em Ano letivo e regras.
+  // Cadastro Escolar fica em Estudantes e Renovação em Programa Curricular.
   // Rotas antigas do módulo Cadastro Escolar caem nas rotas limpas novas;
   // o link público /cadastro-escolar?token=... continua o mesmo.
   if (clean === 'aluno/cadastro-escolar' || clean === 'cadastro-escolar/cadastro' || clean === 'cadastro-escolar') {
@@ -214,26 +214,52 @@ const parseHashRoute = (hash: string) => {
   if (clean === 'redes-configuracoes') {
     return { view: 'modulo-administrativo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
+  // Ano letivo e regras é submódulo do Programa Curricular, igual ao
+  // Planejamento no Pedagógico: card de entrada e os 5 cards dentro.
+  // A rota antiga da fusão continua abrindo e cai na URL nova.
+  if (
+    clean === 'programa-curricular/ano-letivo-e-regras' ||
+    clean === 'programa-pedagogico/ano-letivo-e-regras' ||
+    clean === 'matriz-ano-letivo-regras'
+  ) {
+    return { view: 'matriz-ano-letivo-regras', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (
+    clean.startsWith('programa-curricular/ano-letivo-e-regras/') ||
+    clean.startsWith('programa-pedagogico/ano-letivo-e-regras/')
+  ) {
+    const sub = clean.split('/')[2] || '';
+    if (sub === 'ano-letivo') return { view: 'matriz-periodo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'periodos') return { view: 'matriz-divisao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'parametros') return { view: 'matriz-parametro', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'programa-curricular' || sub === 'programa') return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'componentes-curriculares' || sub === 'componentes') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    return { view: 'matriz-ano-letivo-regras', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
   // Programa Curricular: URL nova /programa-curricular/...; a antiga
   // /matriz-curricular/... continua abrindo e cai na URL nova.
   if (clean.startsWith('programa-curricular/') || clean.startsWith('matriz-curricular/') || clean.startsWith('matriz')) {
     const sub = clean.split('/')[1] || clean;
-    if (sub === 'componentes') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'componentes' || sub === 'componentes-curriculares') return { view: 'matriz-componentes', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'parametros') return { view: 'matriz-parametro', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'divisoes') return { view: 'matriz-divisao', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'periodos') return { view: 'matriz-periodo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
-    if (sub === 'ano-letivo') return { view: 'matriz-ano-letivo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    if (sub === 'ano-letivo' || sub === 'encerramento-geral') return { view: 'matriz-ano-letivo', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     if (sub === 'calendario' || sub === 'calendario-escolar') return { view: 'matriz-calendario', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
     return { view: 'matriz-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
 
-  // Programa Pedagógico junta os antigos Programa Curricular e
-  // Pedagógico: links antigos dos dois módulos caem nos cards novos.
+  // Programa Curricular e Pedagógico são módulos separados. O link
+  // antigo da fusão cai nos cards do Programa Curricular; as telas
+  // antigas dele já foram redirecionadas acima, cada uma no seu módulo.
   if (
     clean === 'modulo-programa-pedagogico' || clean === 'programa-pedagogico' ||
-    clean === 'modulo-matriz' || clean === 'modulo-pedagogico' || clean === 'modulo-aulas'
+    clean === 'modulo-matriz' || clean === 'programa-curricular'
   ) {
-    return { view: 'modulo-programa-pedagogico', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+    return { view: 'modulo-matriz', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
+  }
+  if (clean === 'modulo-pedagogico' || clean === 'modulo-aulas' || clean === 'pedagogico') {
+    return { view: 'modulo-pedagogico', isFormOpen: false, formMode: 'INCLUIR' as FormMode };
   }
   if (
     clean === 'modulo-estudantes' || clean === 'modulo-escola' || clean === 'modulo-administrativo' ||
@@ -274,11 +300,12 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/escola/transporte-escolar';
     case 'horarios-aulas':
       return '/escola/horarios-aulas';
-    case 'modulo-programa-pedagogico':
     case 'modulo-matriz':
+    case 'modulo-programa-pedagogico':
+      return '/programa-curricular';
     case 'modulo-pedagogico':
     case 'modulo-aulas':
-      return '/programa-pedagogico';
+      return '/pedagogico';
     case 'modulo-estudantes':
     case 'modulo-escola':
     case 'aulas-distribuicao':
@@ -309,21 +336,23 @@ const buildPathRoute = (view: string, isFormOpen: boolean, formMode?: FormMode) 
       return '/ano-letivo';
     case 'fechamento-trimestres':
       return '/pedagogico/fechamento-periodo';
+    case 'matriz-ano-letivo-regras':
+      return '/programa-curricular/ano-letivo-e-regras';
+    case 'matriz-periodo':
+      return '/programa-curricular/ano-letivo-e-regras/ano-letivo';
+    case 'matriz-divisao':
+      return '/programa-curricular/ano-letivo-e-regras/periodos';
+    case 'matriz-parametro':
+      return '/programa-curricular/ano-letivo-e-regras/parametros';
     case 'matriz-matriz':
     case 'matriz-curricular':
-      return '/programa-curricular/programa';
+      return '/programa-curricular/ano-letivo-e-regras/programa-curricular';
     case 'matriz-componentes':
-      return '/programa-curricular/componentes';
-    case 'matriz-parametro':
-      return '/programa-curricular/parametros';
-    case 'matriz-divisao':
-      return '/programa-curricular/divisoes';
-    case 'matriz-periodo':
-      return '/programa-curricular/periodos';
+      return '/programa-curricular/ano-letivo-e-regras/componentes-curriculares';
     case 'matriz-ano-letivo':
-      return '/programa-curricular/ano-letivo';
+      return '/programa-curricular/encerramento-geral';
     case 'matriz-calendario':
-      return '/programa-curricular/calendario';
+      return '/programa-curricular/calendario-escolar';
     default:
       return `/${view}`;
   }
@@ -441,7 +470,9 @@ export default function App() {
       const savedRoute = localStorage.getItem('sipro_current_route');
       if (savedRoute) {
         const parsed = JSON.parse(savedRoute);
-        if (parsed.view) return parsed.view;
+        if (parsed.view) {
+          return parsed.view === 'modulo-programa-pedagogico' ? 'modulo-matriz' : parsed.view;
+        }
       }
     } catch {}
     return 'inicio';
@@ -564,7 +595,8 @@ export default function App() {
     syncRouteToWindow(currentView, isFormOpen, formMode);
   }, [currentView, isFormOpen, formMode, syncRouteToWindow]);
 
-  const handleNavigateView = (viewId: string) => {
+  const handleNavigateView = (viewIdBruto: string) => {
+    const viewId = viewIdBruto === 'modulo-programa-pedagogico' ? 'modulo-matriz' : viewIdBruto;
     if (viewId === currentView && !isFormOpen) return;
     // Feedback no clique: barra de progresso e prefetch da tela antes
     // mesmo de ela montar; a troca de tela continua imediata.
@@ -1020,7 +1052,7 @@ export default function App() {
     return caminho.length > 1 ? caminho.slice(1).join(' › ') : 'Início';
   };
 
-  // Aba do navegador acompanha, curta: "Programa Pedagógico › Ano letivo e regras › Períodos | SIREDE".
+  // Aba do navegador acompanha, curta: "Programa Curricular › Ano letivo e regras › Períodos | SIREDE".
   useEffect(() => {
     document.title = currentUser ? `${getPageTitle()} | SIREDE` : 'SIREDE | SIGEIA+';
   }, [currentView, isFormOpen, formMode, currentUser]);
@@ -1178,7 +1210,7 @@ export default function App() {
               dadosIniciais={inicioDados?.escolaId === activeSchool.id ? inicioDados : null}
             />
           ) : currentView.startsWith('modulo-') ? (
-            <ServicosModulo modulo={['modulo-aulas', 'modulo-matriz', 'modulo-pedagogico'].includes(currentView) ? 'modulo-programa-pedagogico' : currentView} onNavigate={handleNavigateView} />
+            <ServicosModulo modulo={currentView === 'modulo-aulas' ? 'modulo-pedagogico' : currentView === 'modulo-programa-pedagogico' ? 'modulo-matriz' : currentView} onNavigate={handleNavigateView} />
           ) : currentView === 'ano-letivo-escolher' ? (
             <AnoLetivoEscolher
               opcoes={anosLetivos}
@@ -1235,7 +1267,7 @@ export default function App() {
           ) : currentView === 'aulas-lancamento' || currentView === 'aulas-dadas' ? (
             <AvaliacaoFrequenciaMain activeSchool={activeSchool} students={students} onShowToast={showToast} currentUser={currentUser} />
           ) : currentView === 'pedagogico-relatorios' ? (
-            <TelaEmBreve titulo="Relatórios" modulo="modulo-programa-pedagogico" moduloTitulo="Programa Pedagógico" onNavigate={handleNavigateView} />
+            <TelaEmBreve titulo="Relatórios" modulo="modulo-pedagogico" moduloTitulo="Pedagógico" onNavigate={handleNavigateView} />
           ) : currentView === 'administrativo-configuracoes' ? (
             <TelaEmBreve titulo="Configurações" modulo="modulo-administrativo" moduloTitulo="Administrativo" onNavigate={handleNavigateView} />
           ) : currentView === 'transporte-escolar' || currentView === 'transporte' ? (

@@ -378,7 +378,7 @@ export const CalendarioEscolar: React.FC<Props> = ({
         </button>
         <div>
           <span className="text-[10px] font-black uppercase text-sky-300 tracking-wider">
-            Programa Pedagógico › Ano letivo e regras › Calendário Escolar
+            Programa Curricular › Calendário Escolar
           </span>
           <h2 className="text-base md:text-lg font-black text-white uppercase tracking-wide flex items-center space-x-2">
             <CalendarDays className="w-5 h-5 text-sky-300" />

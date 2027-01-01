@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Building2, Home, School, Users, X } from 'lucide-react';
+import { BookOpen, Building2, Home, Layers3, School, Users, X } from 'lucide-react';
 import { VERSAO_ATUAL } from '../lib/versao';
 
 interface SidebarProps {
@@ -16,8 +16,9 @@ interface SidebarProps {
  */
 export const MODULOS_MENU = [
   { titulo: 'Início', icon: Home, id: 'inicio' },
-  { titulo: 'Programa Pedagógico', icon: BookOpen, id: 'modulo-programa-pedagogico' },
+  { titulo: 'Programa Curricular', icon: Layers3, id: 'modulo-matriz' },
   { titulo: 'Estudantes', icon: Users, id: 'modulo-estudantes' },
+  { titulo: 'Pedagógico', icon: BookOpen, id: 'modulo-pedagogico' },
   { titulo: 'Escola', icon: School, id: 'modulo-escola' },
   { titulo: 'Administrativo', icon: Building2, id: 'modulo-administrativo' },
 ];
@@ -25,14 +26,16 @@ export const MODULOS_MENU = [
 /** Qual módulo do menu fica marcado para cada tela aberta. */
 export const moduloDaView = (view: string): string => {
   if (view === 'inicio' || view === 'dashboard') return 'inicio';
+  if (view === 'modulo-matriz' || view === 'modulo-programa-pedagogico' || view.startsWith('matriz')) {
+    return 'modulo-matriz';
+  }
   if (
-    view === 'modulo-programa-pedagogico' || view === 'modulo-matriz' ||
     view === 'modulo-pedagogico' || view === 'modulo-aulas' ||
-    view.startsWith('matriz') || view.startsWith('pedagogico-') ||
+    view.startsWith('pedagogico-') ||
     view === 'aulas-distribuicao' || view === 'horarios-aulas' ||
     view === 'fechamento-trimestres'
   ) {
-    return 'modulo-programa-pedagogico';
+    return 'modulo-pedagogico';
   }
   if (
     view === 'modulo-estudantes' ||

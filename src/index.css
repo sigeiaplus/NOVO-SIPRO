@@ -1540,7 +1540,7 @@ button:not(:disabled) { cursor: pointer; }
   z-index: 2 !important;
 }
 
-/* ---------- Programa Pedagógico: submódulos nos cards ---------- */
+/* ---------- Módulos: submódulos nos cards ---------- */
 .sirede-submodulo { min-width: 0; }
 .sirede-submodulo-titulo {
   display: flex; align-items: center; gap: .55rem; flex-wrap: wrap;
@@ -1595,7 +1595,7 @@ button:not(:disabled) { cursor: pointer; }
 }
 
 
-/* ---------- Programa Pedagógico: tabelas viram cards de lista ---------- */
+/* ---------- Ano letivo e regras: tabelas viram cards de lista ---------- */
 .sirede-lista-cabecalho {
   display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem;
   padding: .7rem .9rem; background: #0c326f; color: #fff; border-radius: 1rem;
