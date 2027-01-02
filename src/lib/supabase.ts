@@ -1075,7 +1075,7 @@ async function buscarTurmasFromSupabase(escolaId: string): Promise<{ data: Turma
 
       return {
         id: item.id,
-        codigo: item.codigo || item.id,
+        codigo: item.codigo || '',
         nome: item.nome || 'Turma sem Nome',
         nomeSimples: item.nome_simples || undefined,
         anoLetivo: periodo?.ano_administrativo ? String(periodo.ano_administrativo) : '',
@@ -1116,7 +1116,7 @@ export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: bool
   try {
     const row = {
       id: turma.id,
-      codigo: turma.codigo,
+      codigo: turma.codigo || null,
       nome: turma.nome,
       periodo_letivo_id:
         turma.periodoLetivoId || periodoAnoLetivoSelecionado(turma.escolaId) || null,

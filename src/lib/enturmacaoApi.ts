@@ -86,8 +86,8 @@ export function validarEnturmacao(aluno: Student, turmaDestino: Turma, escolaId:
   const etapaTurma = (turmaDestino as any).etapaEnsino || turmaDestino.etapa || '';
   if (pre.etapaEnsino && etapaTurma && norm(pre.etapaEnsino) !== norm(etapaTurma) && !norm(etapaTurma).startsWith(norm(pre.etapaEnsino)))
     return { valido: false, mensagem: `Pré-enturmação é ${pre.etapaEnsino}; turma é ${etapaTurma}.` };
-  if (pre.turno && turmaDestino.turno && norm(pre.turno) !== norm(turmaDestino.turno))
-    return { valido: false, mensagem: `Pré-enturmação é ${pre.turno}; turma é ${turmaDestino.turno}.` };
+  // Turno divergente não bloqueia: ao enturmar, a matrícula herda
+  // o turno da turma (Henrique, 2027-01-02).
   const capacidade = Number((turmaDestino as any).capacidade ?? (turmaDestino as any).numeroMaximoAlunos ?? (turmaDestino as any).limiteVagas ?? 0);
   const ocupadas = current.filter((e) => e.turmaId === turmaDestino.id).length;
   if (capacidade > 0 && ocupadas >= capacidade) return { valido: false, mensagem: `Turma sem vaga: ${ocupadas}/${capacidade}.` };

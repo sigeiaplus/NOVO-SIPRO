@@ -358,10 +358,10 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
     ordem_turma: turma.ordemTurma.trim() ? maiusculasBanco(turma.ordemTurma.trim()) : null,
     status: turma.status || 'Ativo',
   };
-  // Código do Censo só entra quando existe. Turma nova ainda sem
-  // código fica com o campo vazio, sem inventar código falso e sem
-  // apagar o código de turma existente ao editar.
-  if (turma.codigo.trim()) row.codigo = turma.codigo.trim();
+  // Código da turma é campo visível e editável no formulário
+  // (Henrique, 2027-01-02): grava o que está no campo, vazio vira
+  // vazio, sem inventar código. Único no servidor quando informado.
+  row.codigo = turma.codigo.trim() || null;
   const query = turma.id
     ? client.from('turmas').update(row).eq('id', turma.id).eq('escola_id', turma.escolaId)
     : client.from('turmas').insert(row);

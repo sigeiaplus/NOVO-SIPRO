@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, Check, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import type { School } from '../../types/student';
 import type { MatrizCurricular } from '../../types/matrizCurricular';
 import { fetchMatrizesCurriculares } from '../../lib/matrizCurricularApi';
@@ -11,7 +11,7 @@ import {
   type ProgramaCurricularDetalhes, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import { fetchServidores, type Servidor } from '../../lib/servidoresUsuariosApi';
-import { iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
+import { confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { fetchAddressByCep, formatMaskedCep } from '../../utils/codeAndDateUtils';
 
@@ -283,6 +283,31 @@ export const TurmasPedagogico: React.FC<Props> = ({
     }
   };
 
+  // Código da turma igual ao antigo SIPRO (secretaria_dashboard.html,
+  // gerarCodigoTurma): primeiro dígito não-zero do código da escola
+  // + 6 dígitos aleatórios, 7 no total. Gerar só preenche o campo;
+  // salvar continua sendo da secretaria.
+  const gerarCodigo = async () => {
+    if (!form) return;
+    if (form.codigo.trim()) {
+      const resposta = await confirmarAcao({
+        mensagem: `Trocar o código ${form.codigo.trim()} por um código gerado?`,
+        rotuloConfirmar: 'Gerar novo código',
+      });
+      if (!resposta.confirmado) return;
+    }
+    const codigoEscola = (activeSchool.codeInep || '000000').toString();
+    const primeiroNaoZero = codigoEscola.split('').find((d) => d !== '0') || '0';
+    const usados = new Set(turmas.filter((t) => t.id !== form.id).map((t) => t.codigo.trim()));
+    let candidato = '';
+    for (let tentativa = 0; tentativa < 50; tentativa += 1) {
+      const resto = Math.floor(1000000 + Math.random() * 9000000).toString().slice(0, 6);
+      candidato = `${primeiroNaoZero}${resto}`.slice(0, 7);
+      if (!usados.has(candidato)) break;
+    }
+    mudar({ codigo: candidato });
+  };
+
   const mudar = (patch: Partial<TurmaPedagogico>) =>
     setForm((atual) => (atual ? limparOcultos({ ...atual, ...patch }) : atual));
 
@@ -370,6 +395,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
       && t.nomeSimples.trim().toLocaleUpperCase('pt-BR') === nomeSimples)) {
       falta(`Já existe turma com nome simples ${nomeSimples} neste ano letivo.`, 2);
     }
+    const codigoTurma = form.codigo.trim();
+    if (codigoTurma && turmas.some((t) => t.id !== form.id && t.codigo.trim() === codigoTurma)) {
+      falta(`Já existe turma com o código ${codigoTurma}. Troque o código na Estrutura.`, 2);
+    }
     if (form.coordenadorServidorId && !coordenadores.some((sv) => sv.id === form.coordenadorServidorId)) {
       falta('Coordenador(a)/Supervisor(a) precisa ser de Servidores, com esse cargo.', 0);
     }
@@ -452,7 +481,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
 
   const contagemAtual = form?.id ? contagens.get(form.id) : undefined;
   const filtradas = turmas.filter((t) =>
-    `${t.nome} ${t.nomeSimples} ${t.coordenadorNome} ${t.etapaEnsino} ${t.turno} ${t.tipoTurma}`
+    `${t.nome} ${t.nomeSimples} ${t.codigo} ${t.coordenadorNome} ${t.etapaEnsino} ${t.turno} ${t.tipoTurma}`
       .toLocaleLowerCase('pt-BR')
       .includes(busca.trim().toLocaleLowerCase('pt-BR')));
 
@@ -504,6 +533,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
                 </span>
                 <span className="mt-2 block text-[11px] font-bold text-slate-500">
                   {tipoTurmaCurto(turma.tipoTurma)} · {horas(turma.cargaSemanalMinutos)} por semana
+                  {' · '}Código: {turma.codigo || 'Não informado'}
                 </span>
                 {contagens.get(turma.id) && (
                   <span className="mt-2 flex flex-wrap gap-1 text-[11px] font-extrabold text-[#0C326F]">
@@ -597,6 +627,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
           ? [['Componentes do Programa', detalhes.componentes.map((c) => `${c.nome} (${c.cargaSemanal}/semana)`).join(' · ')] as [string, string]] : []),
         ['Nome da turma', nomeGerado || '—'],
         ['Nome simples', form.nomeSimples || '—'],
+        ['Código', form.codigo || 'Não informado'],
       ],
     },
   ];
@@ -1131,6 +1162,24 @@ export const TurmasPedagogico: React.FC<Props> = ({
                 <span className="mt-1 block text-[11px] font-semibold text-slate-500">
                   Apelido curto ao lado do nome oficial, sem substituir.
                 </span></label>
+              <div>
+                <span className={rotulo}>Código</span>
+                <div className="flex gap-2">
+                  <input className={`${campo} min-w-0 flex-1`} value={form.codigo} maxLength={20}
+                    data-preserve-case
+                    placeholder="Não informado"
+                    aria-label="Código da turma"
+                    onChange={(e) => mudar({ codigo: e.target.value.replace(/\s/g, '') })} />
+                  <button type="button" title="Gerar código" aria-label="Gerar código"
+                    onClick={() => void gerarCodigo()}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-[#0C326F] hover:bg-sky-50">
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <span className="mt-1 block text-[11px] font-semibold text-slate-500">
+                  Escreva o código ou gere um número; vazio fica sem código.
+                </span>
+              </div>
             </div>
           </section>
         )}

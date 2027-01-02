@@ -1650,3 +1650,21 @@ button:not(:disabled) { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .sirede-atualizacao-card { animation: none; }
 }
+
+/* Lupa cobrindo o texto, de novo (Henrique, 2027-01-02): a regra
+   global de campo (input com três :not) tem seletor mais forte que
+   ".sirede-enturmacao-busca > input" e vencia o padding-left, então
+   BUSCAR aparecia cortado no Enturmar. Seletor reforçado abaixo
+   vence a regra global em qualquer campo com lupa absoluta dentro,
+   com ou sem a classe relative, e na busca do Enturmar. */
+*:has(> svg.absolute.absolute.absolute) > input:not([type="checkbox"]):not([type="radio"]),
+.sirede-enturmacao-busca.sirede-enturmacao-busca.sirede-enturmacao-busca.sirede-enturmacao-busca > input {
+  padding-left: 2.75rem !important;
+}
+.sirede-enturmacao-busca > svg {
+  left: 0.85rem !important;
+  width: 1rem !important;
+  height: 1rem !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+}

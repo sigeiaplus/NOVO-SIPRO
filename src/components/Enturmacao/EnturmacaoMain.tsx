@@ -42,8 +42,8 @@ import {
  * Notas: dentro da turma não há tabela nem rolagem de lado, é um card
  * por estudante, um embaixo do outro, largura toda.
  *
- * Regras iguais às de antes: matrícula é pré-enturmação, enturmar e
- * remanejar só mesma etapa de ensino e turno, com vaga real quando a
+ * Regras: matrícula é pré-enturmação, enturmar e remanejar só mesma
+ * etapa de ensino, com vaga real quando a
  * turma tem limite cadastrado, justificativa no remanejar/cancelar e
  * encerrado não reativa. Quem manda continua sendo o servidor.
  */
@@ -224,21 +224,25 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const registrosSemEnturmacao = useMemo(() => {
     if (!selectedTurma) return [] as Array<EnturmacaoRecord & Record<string, any>>;
     const etapaTurma = selectedTurma.etapaEnsino || selectedTurma.etapa || '';
+    // Sem enturmação é pela etapa de ensino do ano. Turno antigo da
+    // matrícula não esconde ninguém: ao enturmar, ela herda o turno
+    // da turma (Henrique, 2027-01-02). Encerramento de outro ano
+    // também não esconde: quem manda é a situação da matrícula do
+    // ano selecionado, Ativa ou Pendente.
     return enturmacoes.filter((e: any) => !e.turmaId
       && ['Ativa', 'Pendente'].includes(e.situacaoMatricula || 'Ativa')
-      && !alunosEncerrados.has(e.alunoId)
       && (!e.etapaEnsino || !etapaTurma
         || normalizar(e.etapaEnsino) === normalizar(etapaTurma)
-        || normalizar(etapaTurma).startsWith(normalizar(e.etapaEnsino)))
-      && (!e.turno || !selectedTurma.turno
-        || normalizar(e.turno) === normalizar(selectedTurma.turno))) as Array<EnturmacaoRecord & Record<string, any>>;
-  }, [enturmacoes, selectedTurma, alunosEncerrados]);
+        || normalizar(etapaTurma).startsWith(normalizar(e.etapaEnsino)))) as Array<EnturmacaoRecord & Record<string, any>>;
+  }, [enturmacoes, selectedTurma]);
 
   const alunosSemEnturmacao = useMemo(
     () => ordenarAlunos(
       registrosSemEnturmacao
-        .map((e) => alunoPorId.get(e.alunoId))
-        .filter(Boolean) as Student[],
+        .map((e) => alunoPorId.get(e.alunoId) || ({
+          id: e.alunoId, nomeCompleto: e.alunoNome || '', codigoSimade: e.alunoSimade || '',
+          matricula: { turnoPreferencial: e.turno },
+        } as unknown as Student)),
     ),
     [registrosSemEnturmacao, alunoPorId],
   );
@@ -579,7 +583,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-lg font-black leading-snug break-words">
-                  {selectedTurma.codigo} - {selectedTurma.nome}
+                  {selectedTurma.nomeSimples ? `${selectedTurma.nomeSimples} - ` : ''}{selectedTurma.nome}
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-sky-200 break-words">
                   {selectedTurma.enderecoEscola || activeSchool.name}
@@ -597,6 +601,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                 ['Etapa agregada', selectedTurma.etapaAgregada || selectedTurma.nivel || '—'],
                 ['Etapa de ensino', selectedTurma.etapaEnsino || selectedTurma.etapa || '—'],
                 ['Estudantes ativos', String(alunosEnturmados.length)],
+                ['Código', selectedTurma.codigo || 'Não informado'],
               ].map(([rotulo, valor]) => (
                 <div key={rotulo} className="min-w-0 rounded-xl bg-white/10 px-3 py-2.5">
                   <dt className="text-[10px] font-black uppercase tracking-wider text-sky-200">{rotulo}</dt>
@@ -633,8 +638,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
               </label>
             </div>
 
-            <div className="sirede-enturmacao-busca">
-              <Search aria-hidden="true" />
+            <div className="sirede-enturmacao-busca relative">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0c326f]" />
               <input
                 type="search"
                 value={buscaSemEnturmacao}
@@ -648,7 +653,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
             {semEnturmacaoVisiveis.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm font-semibold text-slate-500">
                 {alunosSemEnturmacao.length === 0
-                  ? 'Nenhum estudante aguardando enturmação nesta etapa e turno.'
+                  ? 'Nenhum estudante aguardando enturmação nesta etapa.'
                   : 'Nenhum estudante encontrado para essa busca.'}
               </div>
             ) : (
@@ -685,7 +690,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                         <div className="sirede-estudante-lista-detalhes">
                           <span>Código <strong>{student.codigoSimade || 'Não informado'}</strong></span>
                           <span>Sexo <strong>{student.sexo || '—'}</strong></span>
-                          <span>Turno <strong>{registro?.turno || student.matricula?.turnoPreferencial || selectedTurma.turno || '—'}</strong></span>
+                          <span>Turno <strong>{registro?.turno || student.matricula?.turnoPreferencial || selectedTurma.turno || '—'}</strong>{registro?.turno && selectedTurma.turno && normalizar(registro.turno) !== normalizar(selectedTurma.turno) ? ` (ao enturmar vira ${selectedTurma.turno})` : ''}</span>
                           <span>Etapa <strong>{etapaPretendida}</strong></span>
                         </div>
                       </div>
@@ -718,8 +723,8 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
               </p>
             </div>
 
-            <div className="sirede-enturmacao-busca">
-              <Search aria-hidden="true" />
+            <div className="sirede-enturmacao-busca relative">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#0c326f]" />
               <input
                 type="search"
                 value={buscaEnturmados}

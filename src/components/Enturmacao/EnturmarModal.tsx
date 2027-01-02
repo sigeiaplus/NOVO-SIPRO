@@ -186,7 +186,7 @@ export const EnturmarModal: React.FC<EnturmarModalProps> = ({
                           {isSelected && <CheckCircle2 className="w-3 h-3 text-white" />}
                         </div>
                         <div>
-                          <p className="font-bold text-sm text-slate-800">{t.codigo} - {t.nome}</p>
+                          <p className="font-bold text-sm text-slate-800">{t.nomeSimples ? `${t.nomeSimples} - ` : ''}{t.nome}</p>
                           <p className="text-xs text-slate-500">
                             Etapa: {t.etapa || 'Geral'} • Turno: <strong className="text-slate-700">{t.turno}</strong>
                           </p>
