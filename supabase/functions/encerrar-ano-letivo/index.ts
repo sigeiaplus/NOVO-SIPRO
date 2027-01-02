@@ -533,6 +533,21 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
   };
 }
 
+/** Recusa com nome, quantidade e onde resolver, nunca genérica. */
+function mensagemPendencias(pendencias: Pendencia[], verbo: string): string {
+  const porTipo = new Map<string, { quantidade: number; exemplo: string; acao: string }>();
+  for (const item of pendencias) {
+    const atual = porTipo.get(item.tipo) ??
+      { quantidade: 0, exemplo: item.pendencia, acao: item.acao_label };
+    atual.quantidade += item.quantidade || 1;
+    porTipo.set(item.tipo, atual);
+  }
+  const partes = [...porTipo.values()].map((grupo) =>
+    `${grupo.exemplo} (${grupo.quantidade}) Resolver em: ${grupo.acao}.`);
+  return `Ainda há ${pendencias.length} pendência(s) na escola: ${partes.join(" ")} ` +
+    `Resolva todas antes de ${verbo} o ano letivo.`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "método não permitido" }, 405);
@@ -759,7 +774,7 @@ Deno.serve(async (req) => {
     }
     if (pendencias.length) {
       return json({
-        erro: `Ainda há ${pendencias.length} pendência(s). Resolva todas antes de fechar novamente.`,
+        erro: mensagemPendencias(pendencias, "fechar novamente"),
         pendencias, resumo: status.resumo,
       }, 409);
     }
@@ -801,7 +816,7 @@ Deno.serve(async (req) => {
     // aberta. Nada é fechado automaticamente para zerar pendência.
     if (!podeEncerrar) {
       return json({
-        erro: `Ainda há ${pendencias.length} pendência(s) na escola. Resolva todas antes de encerrar o ano letivo.`,
+        erro: mensagemPendencias(pendencias, "encerrar"),
         pendencias,
         resumo: status.resumo,
       }, 409);
@@ -812,8 +827,10 @@ Deno.serve(async (req) => {
       p_usuario_id: user.id,
     });
     if (error) {
-      const mensagem = /pendências/i.test(error.message)
-        ? "Ainda há pendências na escola. Resolva todas antes de encerrar o ano letivo."
+      // A recusa do banco já vem detalhada (qual, quantas e onde
+      // resolver): mostrar ela, nunca trocar pela genérica.
+      const mensagem = /pendência/i.test(error.message)
+        ? motivoErro(error)
         : `Não foi possível encerrar o ano letivo: ${motivoErro(error)}`;
       return json({ erro: mensagem }, 409);
     }
