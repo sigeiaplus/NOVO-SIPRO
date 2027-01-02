@@ -63,7 +63,11 @@ export function gerarPdfListaTurma(o: OpcoesListaTurma): Blob {
   const util = LARGURA - MARGEM * 2;
   // Colunas: Nº | Nome | Código de matrícula | Situação
   const colunas = [34, util - 34 - 118 - 92, 118, 92];
-  const xs = colunas.reduce<number[]>((acc, w, i) => [...acc, (acc[i] ?? MARGEM) + (i === 0 ? 0 : colunas[i - 1])], []);
+  // Posição de cada coluna: margem + soma das larguras anteriores.
+  const xs: number[] = [];
+  for (let i = 0; i < colunas.length; i += 1) {
+    xs.push(i === 0 ? MARGEM : xs[i - 1] + colunas[i - 1]);
+  }
   const paginas: string[][] = [];
   let comandos: string[] = [];
   let y = 0;
