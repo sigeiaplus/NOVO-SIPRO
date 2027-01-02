@@ -1,19 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2, ClipboardList, Copy, Eye, Link2, Play, RefreshCw,
-  RotateCcw, UserCheck, X, XCircle,
+  CalendarClock, CheckCircle2, ClipboardList, Copy, Eye, FileDown, Link2,
+  Play, RefreshCw, RotateCcw, Search, UserCheck, X, XCircle,
 } from 'lucide-react';
 import { School } from '../../types/student';
 import {
   SITUACOES_CADASTRO,
   analisarSolicitacao, dataParaExibir, desativarLinkCadastro, efetivarRenovacao,
   formatarEndereco, gerarLinkCadastro, listarSolicitacoes, mascaraCpf,
-  mascaraTelefone, previaRenovacao, statusLinkCadastro,
-  type DecisaoAnalise, type ItemPreviaRenovacao, type SolicitacaoCadastro,
+  mascaraTelefone, previaRenovacao, salvarPrazoCadastro, statusLinkCadastro,
+  type DecisaoAnalise, type ItemPreviaRenovacao, type PrazoCadastro,
+  type SolicitacaoCadastro,
 } from '../../lib/cadastroEscolarApi';
 import { fetchAnosLetivos } from '../../lib/anoLetivoApi';
 import { confirmarAcao, iniciarProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
+import { baixarFormularioCadastro } from '../../lib/formularioCadastroPdf';
 
 /**
  * Cadastro Escolar (Alunos: link público e análise das solicitações)
@@ -64,6 +66,11 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
   const [carregando, setCarregando] = useState(true);
   const [detalhe, setDetalhe] = useState<SolicitacaoCadastro | null>(null);
   const [motivo, setMotivo] = useState('');
+  const [busca, setBusca] = useState('');
+  // Prazo do Cadastro Escolar (início/fim), salvo por escola/ano.
+  const [prazoInicio, setPrazoInicio] = useState('');
+  const [prazoFim, setPrazoFim] = useState('');
+  const [prazoSalvo, setPrazoSalvo] = useState<PrazoCadastro | null>(null);
 
   const carregarCadastro = useCallback(async () => {
     setCarregando(true);
@@ -72,7 +79,17 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
       listarSolicitacoes(activeSchool.id, ano, filtroSituacao),
     ]);
     setCarregando(false);
-    if (status.data) setLinkAtivo(Boolean(status.data.ativo));
+    if (status.data) {
+      setLinkAtivo(Boolean(status.data.ativo));
+      setPrazoSalvo({
+        prazoInicio: status.data.prazoInicio ?? null,
+        prazoFim: status.data.prazoFim ?? null,
+        prazoSituacao: status.data.prazoSituacao ?? 'sem-prazo',
+        prazoMensagem: status.data.prazoMensagem ?? '',
+      });
+      setPrazoInicio(status.data.prazoInicio ?? '');
+      setPrazoFim(status.data.prazoFim ?? '');
+    }
     if (lista.error) onShowToast(lista.error, 'warning');
     else setSolicitacoes(lista.data?.solicitacoes ?? []);
   }, [activeSchool.id, ano, filtroSituacao, onShowToast]);
@@ -109,6 +126,49 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
     setLinkGerado('');
     onShowToast('Link desativado.', 'success');
   };
+
+  const prazoTexto = prazoSalvo?.prazoInicio && prazoSalvo?.prazoFim
+    ? `Prazo: ${dataParaExibir(prazoSalvo.prazoInicio)} a ${dataParaExibir(prazoSalvo.prazoFim)}`
+    : '';
+  const prazoAlterado = prazoInicio !== (prazoSalvo?.prazoInicio ?? '')
+    || prazoFim !== (prazoSalvo?.prazoFim ?? '');
+
+  const salvarPrazo = async (remover = false) => {
+    const inicio = remover ? '' : prazoInicio;
+    const fim = remover ? '' : prazoFim;
+    if (Boolean(inicio) !== Boolean(fim)) {
+      onShowToast(inicio
+        ? 'Falta preencher: data final do prazo.'
+        : 'Falta preencher: data inicial do prazo.', 'warning');
+      return;
+    }
+    if (inicio && fim && fim < inicio) {
+      onShowToast('A data final do prazo é anterior à data inicial. Confira as duas datas.', 'warning');
+      return;
+    }
+    const resposta = await confirmarAcao({
+      mensagem: remover
+        ? 'Remover o prazo? Sem prazo configurado, o link público não aceita solicitação.'
+        : `Salvar o prazo do Cadastro Escolar de ${dataParaExibir(inicio)} a ${dataParaExibir(fim)}? O link público só aceita solicitação dentro desse prazo.`,
+      variante: remover ? 'vermelho' : undefined,
+      rotuloConfirmar: remover ? 'Remover prazo' : 'Salvar prazo',
+    });
+    if (!resposta.confirmado) return;
+    iniciarProcessando();
+    const { data, error } = await salvarPrazoCadastro(
+      activeSchool.id, ano, inicio || null, fim || null);
+    if (error || !data) { onShowToast(error || 'Não foi possível salvar o prazo.', 'warning'); return; }
+    setPrazoSalvo(data as PrazoCadastro);
+    setPrazoInicio(data.prazoInicio ?? '');
+    setPrazoFim(data.prazoFim ?? '');
+    onShowToast(remover
+      ? 'Prazo removido. O link público não aceita solicitação até configurar um novo prazo.'
+      : 'Prazo salvo. O link público só aceita solicitação dentro do prazo.', 'success');
+  };
+
+  const baixarFormularioBranco = () => baixarFormularioCadastro({
+    escolaNome: activeSchool.name, anoLetivo: ano, prazoTexto,
+  });
 
   const copiar = async (texto: string) => {
     try {
@@ -263,6 +323,84 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                 </button>
               </div>
             )}
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-[#f7fafd] p-4">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-black text-slate-900">
+                <CalendarClock className="h-5 w-5 text-[#12A437]" />
+                Prazo do Cadastro Escolar
+                {prazoSalvo && (
+                  <span className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                    prazoSalvo.prazoSituacao === 'aberto'
+                      ? 'bg-green-100 text-green-800'
+                      : prazoSalvo.prazoSituacao === 'antes'
+                        ? 'bg-sky-100 text-sky-800'
+                        : prazoSalvo.prazoSituacao === 'encerrado'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {prazoSalvo.prazoSituacao === 'aberto' ? 'Aberto'
+                      : prazoSalvo.prazoSituacao === 'antes' ? 'Ainda não abriu'
+                        : prazoSalvo.prazoSituacao === 'encerrado' ? 'Prazo encerrado'
+                          : 'Sem prazo configurado'}
+                  </span>
+                )}
+              </p>
+              <p className="text-sm font-semibold text-slate-600">
+                {prazoSalvo?.prazoSituacao === 'sem-prazo'
+                  ? 'Falta configurar o prazo: sem prazo, o link público mostra o aviso e não aceita solicitação. Informe a data inicial e a data final e salve.'
+                  : prazoSalvo?.prazoMensagem}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-500">Data inicial *</span>
+                  <input
+                    type="date"
+                    value={prazoInicio}
+                    onChange={(e) => setPrazoInicio(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-[#0C326F]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-500">Data final *</span>
+                  <input
+                    type="date"
+                    value={prazoFim}
+                    onChange={(e) => setPrazoFim(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-[#0C326F]"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!prazoAlterado || !prazoInicio || !prazoFim}
+                  onClick={() => void salvarPrazo()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#12A437] px-4 py-2.5 text-sm font-extrabold text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <CalendarClock className="h-4 w-4" /> Salvar prazo
+                </button>
+                {prazoSalvo?.prazoInicio && (
+                  <button
+                    type="button"
+                    onClick={() => void salvarPrazo(true)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-2.5 text-sm font-extrabold text-red-700 cursor-pointer"
+                  >
+                    <XCircle className="h-4 w-4" /> Remover prazo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={baixarFormularioBranco}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#0C326F] bg-white px-4 py-2.5 text-sm font-extrabold text-[#0C326F] cursor-pointer"
+                >
+                  <FileDown className="h-4 w-4" /> Formulário em branco para imprimir (PDF)
+                </button>
+              </div>
+              <p className="text-xs font-semibold text-slate-500">
+                Formulário em PDF com os mesmos campos da criação, para
+                imprimir e preencher à mão. No detalhe de uma solicitação
+                dá para baixar o mesmo formulário já preenchido.
+              </p>
+            </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -296,6 +434,16 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                 <ClipboardList className="h-5 w-5 text-[#12A437]" />
                 Solicitações ({solicitacoes.length})
               </h2>
+              <div className="relative min-w-52 flex-1 sm:max-w-xs">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar por nome ou protocolo"
+                  aria-label="Buscar solicitação por nome ou protocolo"
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2 pl-10 pr-3 text-sm font-bold text-slate-800 outline-none focus:border-[#0C326F]"
+                />
+              </div>
               <select
                 value={filtroSituacao}
                 onChange={(e) => setFiltroSituacao(e.target.value)}
@@ -323,7 +471,14 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {solicitacoes.map((s) => (
+                {solicitacoes
+                  .filter((s) => {
+                    const termo = busca.trim().toLocaleLowerCase('pt-BR');
+                    return !termo
+                      || s.dados.nomeCompleto.toLocaleLowerCase('pt-BR').includes(termo)
+                      || (s.protocolo ?? '').toLocaleLowerCase('pt-BR').includes(termo);
+                  })
+                  .map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-2 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-black text-slate-900">{s.dados.nomeCompleto}</p>
@@ -476,6 +631,20 @@ export const CadastroEscolarMain: React.FC<Props> = ({ activeSchool, anoLetivo, 
                 {detalhe.dados.nomeCompleto}
               </h3>
               {seloSituacao(detalhe.situacao)}
+              <button
+                type="button"
+                onClick={() => baixarFormularioCadastro({
+                  escolaNome: activeSchool.name,
+                  anoLetivo: detalhe.anoLetivo,
+                  prazoTexto,
+                  dados: detalhe.dados,
+                  protocolo: detalhe.protocolo,
+                  responsavelEmail: detalhe.responsavelEmail,
+                })}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#0C326F] bg-white px-3 py-2 text-xs font-extrabold text-[#0C326F] cursor-pointer"
+              >
+                <FileDown className="h-4 w-4" /> Formulário preenchido (PDF)
+              </button>
               <button
                 type="button"
                 onClick={() => setDetalhe(null)}

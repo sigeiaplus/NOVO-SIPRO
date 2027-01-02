@@ -243,8 +243,23 @@ export const urlComprovanteCadastro = (protocolo: string, codigo: string) =>
   `${window.location.origin}/cadastro-escolar/comprovante`
   + `?protocolo=${encodeURIComponent(protocolo)}&codigo=${encodeURIComponent(codigo)}`;
 
+export type SituacaoPrazoCadastro = 'sem-prazo' | 'antes' | 'aberto' | 'encerrado';
+
+export interface PrazoCadastro {
+  prazoInicio: string | null;
+  prazoFim: string | null;
+  prazoSituacao: SituacaoPrazoCadastro;
+  prazoMensagem: string;
+}
+
 export const statusLinkCadastro = (escolaId: string, anoLetivo: number) =>
   chamar({ acao: 'link-status', escolaId, anoLetivo });
+
+/** Salva o prazo (início/fim AAAA-MM-DD) ou remove com os dois vazios. */
+export const salvarPrazoCadastro = (
+  escolaId: string, anoLetivo: number,
+  prazoInicio: string | null, prazoFim: string | null,
+) => chamar({ acao: 'prazo-salvar', escolaId, anoLetivo, prazoInicio, prazoFim });
 
 export const gerarLinkCadastro = (escolaId: string, anoLetivo: number) =>
   chamar({ acao: 'link-gerar', escolaId, anoLetivo });

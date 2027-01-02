@@ -2,7 +2,10 @@
 //
 // Tabelas fechadas (RLS sem policy). Ações públicas (link do
 // responsável) conferem só o token do link da escola/ano e gravam
-// solicitação Pendente — nunca matrícula. O envio exige conta do
+// solicitação Pendente — nunca matrícula. O prazo do Cadastro
+// Escolar (cadastro_escolar_config, por escola/ano) é configurado
+// na tela da secretaria: sem prazo, antes do início ou depois do
+// fim, o link mostra o aviso e não aceita solicitação. O envio exige conta do
 // responsável (e-mail + senha forte), reaproveitando
 // responsaveis_sialuno por CPF/e-mail sem duplicar: quem já tem senha
 // confirma a mesma; conta nova grava PBKDF2 igual ao SIALUNO. Cada
@@ -207,6 +210,38 @@ Deno.serve(async (req) => {
       .eq("ano_administrativo", ano).maybeSingle();
     return data?.data_inicial ?? null;
   }
+  // Prazo do Cadastro Escolar da escola/ano. Sem configuração =
+  // "sem-prazo": o link não aceita solicitação (Henrique: para
+  // funcionar, tem que colocar prazo dentro da tela).
+  function hojeSaoPaulo(): string {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date());
+  }
+  const dataBr = (iso: string) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
+  async function prazoCadastro(escolaId: string, ano: number) {
+    const { data } = await admin.from("cadastro_escolar_config")
+      .select("prazo_inicio,prazo_fim").eq("escola_id", escolaId)
+      .eq("ano_letivo", ano).maybeSingle();
+    const inicio = data?.prazo_inicio ?? null;
+    const fim = data?.prazo_fim ?? null;
+    const hoje = hojeSaoPaulo();
+    let situacao = "sem-prazo";
+    let mensagem = "O prazo do Cadastro Escolar ainda não foi configurado pela secretaria. Procure a secretaria da escola.";
+    if (inicio && fim) {
+      if (hoje < inicio) {
+        situacao = "antes";
+        mensagem = `O Cadastro Escolar abre em ${dataBr(inicio)} e vai até ${dataBr(fim)}. Volte dentro do prazo para enviar a solicitação.`;
+      } else if (hoje > fim) {
+        situacao = "encerrado";
+        mensagem = `O prazo do Cadastro Escolar terminou em ${dataBr(fim)} (era de ${dataBr(inicio)} a ${dataBr(fim)}). Procure a secretaria da escola.`;
+      } else {
+        situacao = "aberto";
+        mensagem = `Prazo do Cadastro Escolar: de ${dataBr(inicio)} a ${dataBr(fim)}.`;
+      }
+    }
+    return { prazoInicio: inicio, prazoFim: fim, prazoSituacao: situacao, prazoMensagem: mensagem };
+  }
   async function anoEncerrado(escolaId: string, ano: number): Promise<boolean> {
     const { data } = await admin.rpc("ano_letivo_encerrado_escola", {
       p_escola_id: escolaId, p_ano: ano,
@@ -252,13 +287,18 @@ Deno.serve(async (req) => {
     if (!link) return json({ erro: "Link de cadastro não encontrado ou desativado. Procure a secretaria da escola." }, 404);
     const { data: escola } = await admin.from("escolas")
       .select("nome,municipio,uf").eq("id", link.escola_id).maybeSingle();
+    const prazo = await prazoCadastro(link.escola_id, Number(link.ano_letivo));
     if (acao === "publico-info") {
       return json({
         escolaNome: escola?.nome ?? "",
         municipio: escola?.municipio ?? "",
         uf: escola?.uf ?? "",
         anoLetivo: Number(link.ano_letivo),
+        ...prazo,
       });
+    }
+    if (prazo.prazoSituacao !== "aberto") {
+      return json({ erro: prazo.prazoMensagem, ...prazo }, 409);
     }
     if (await anoEncerrado(link.escola_id, Number(link.ano_letivo))) {
       return json({ erro: "Este ano letivo já foi encerrado. Procure a secretaria da escola." }, 409);
@@ -500,7 +540,44 @@ Deno.serve(async (req) => {
     const { data } = await admin.from("cadastro_escolar_links")
       .select("id,ativo,criado_em").eq("escola_id", escolaId).eq("ano_letivo", ano)
       .order("criado_em", { ascending: false }).limit(1).maybeSingle();
-    return json({ existe: Boolean(data), ativo: Boolean(data?.ativo), criadoEm: data?.criado_em ?? null });
+    const prazo = ano ? await prazoCadastro(escolaId, ano) : null;
+    return json({
+      existe: Boolean(data), ativo: Boolean(data?.ativo),
+      criadoEm: data?.criado_em ?? null, ...(prazo ?? {}),
+    });
+  }
+
+  if (acao === "prazo-salvar") {
+    const ano = Number(body.anoLetivo) || 0;
+    if (!ano) return json({ erro: "Selecione o ano letivo." }, 400);
+    if (await anoEncerrado(escolaId, ano)) {
+      return json({ erro: `Ano letivo ${ano} encerrado: somente consulta.` }, 409);
+    }
+    const inicio = texto(body.prazoInicio) || null;
+    const fim = texto(body.prazoFim) || null;
+    if (Boolean(inicio) !== Boolean(fim)) {
+      return json({ erro: inicio
+        ? "Falta preencher: data final do prazo."
+        : "Falta preencher: data inicial do prazo." }, 400);
+    }
+    if (inicio && !dataValida(inicio)) {
+      return json({ erro: "Data inicial do prazo inválida. Confira o dia, o mês e o ano." }, 400);
+    }
+    if (fim && !dataValida(fim)) {
+      return json({ erro: "Data final do prazo inválida. Confira o dia, o mês e o ano." }, 400);
+    }
+    if (inicio && fim && fim < inicio) {
+      return json({ erro: "A data final do prazo é anterior à data inicial. Confira as duas datas." }, 400);
+    }
+    const { error } = await admin.from("cadastro_escolar_config").upsert({
+      escola_id: escolaId, ano_letivo: ano,
+      prazo_inicio: inicio, prazo_fim: fim,
+      atualizado_por_auth_uid: user.id,
+      atualizado_por_nome: autorNome || null,
+      atualizado_em: new Date().toISOString(),
+    }, { onConflict: "escola_id,ano_letivo" });
+    if (error) return json({ erro: "Não foi possível salvar o prazo agora." }, 400);
+    return json(await prazoCadastro(escolaId, ano));
   }
 
   if (acao === "link-gerar" || acao === "link-desativar") {

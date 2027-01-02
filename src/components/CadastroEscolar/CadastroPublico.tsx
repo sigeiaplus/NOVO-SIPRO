@@ -1,16 +1,18 @@
 import React, { useEffect, useId, useState } from 'react';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Info, Search, Send, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, Eye, EyeOff, FileDown, Info, Search, Send, XCircle } from 'lucide-react';
 import {
   ETAPAS_AGREGADAS, ETAPAS_ENSINO, TURNOS_CADASTRO, UFS,
   enderecoVazio, enviarCadastroPublico, erroSenhaForte, formatarEndereco,
   infoCadastroPublico, mascaraCep, mascaraCpf, mascaraData, mascaraTelefone,
   somenteDigitos,
+  dataParaExibir,
   type ComprovanteCadastro, type DadosSolicitacao,
-  type EnderecoEstruturado, type FiliacaoCadastro,
+  type EnderecoEstruturado, type FiliacaoCadastro, type PrazoCadastro,
 } from '../../lib/cadastroEscolarApi';
 import { fetchAddressByCep } from '../../utils/codeAndDateUtils';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { ComprovanteView } from './ComprovanteCadastro';
+import { baixarFormularioCadastro } from '../../lib/formularioCadastroPdf';
 
 /**
  * Formulário público do Cadastro Escolar: o responsável preenche pelo
@@ -242,7 +244,7 @@ const CampoSenha: React.FC<{
 
 export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
   const [carregando, setCarregando] = useState(true);
-  const [info, setInfo] = useState<{ escolaNome: string; anoLetivo: number } | null>(null);
+  const [info, setInfo] = useState<({ escolaNome: string; anoLetivo: number } & PrazoCadastro) | null>(null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [etapa, setEtapa] = useState<'dados' | 'conta'>('dados');
@@ -277,7 +279,12 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
       if (cancelado) return;
       setCarregando(false);
       if (error || !data) setErro(error || 'Link de cadastro não encontrado.');
-      else setInfo({ escolaNome: data.escolaNome, anoLetivo: data.anoLetivo });
+      else setInfo({
+        escolaNome: data.escolaNome, anoLetivo: data.anoLetivo,
+        prazoInicio: data.prazoInicio ?? null, prazoFim: data.prazoFim ?? null,
+        prazoSituacao: data.prazoSituacao ?? 'sem-prazo',
+        prazoMensagem: data.prazoMensagem ?? '',
+      });
     });
     return () => { cancelado = true; };
   }, [token]);
@@ -389,12 +396,44 @@ export const CadastroPublico: React.FC<{ token: string }> = ({ token }) => {
           )}
         </div>
 
+        {info && !comprovante && (
+          <div className={`space-y-3 rounded-2xl border p-4 ${
+            info.prazoSituacao === 'aberto'
+              ? 'border-green-200 bg-green-50'
+              : 'border-amber-200 bg-amber-50'
+          }`}>
+            <p className="flex items-start gap-2 text-sm font-bold text-slate-800">
+              <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-[#0C326F]" />
+              <span>{info.prazoMensagem}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => baixarFormularioCadastro({
+                escolaNome: info.escolaNome,
+                anoLetivo: info.anoLetivo,
+                prazoTexto: info.prazoInicio && info.prazoFim
+                  ? `Prazo: ${dataParaExibir(info.prazoInicio)} a ${dataParaExibir(info.prazoFim)}`
+                  : '',
+              })}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#0C326F] bg-white px-4 py-2.5 text-sm font-extrabold text-[#0C326F] cursor-pointer"
+            >
+              <FileDown className="h-4 w-4" /> Baixar formulário para imprimir e preencher à mão (PDF)
+            </button>
+          </div>
+        )}
+
         {carregando && <CarregandoPadrao tela="Cadastro Escolar" className="border-0 bg-transparent" />}
 
         {!carregando && erro && !info && caixaErro(erro)}
 
         {comprovante ? (
           <ComprovanteView comprovante={comprovante} />
+        ) : info && info.prazoSituacao !== 'aberto' ? (
+          <p className="text-center text-sm font-semibold text-slate-600">
+            {info.prazoSituacao === 'antes'
+              ? 'Volte dentro do prazo para preencher online, ou baixe o formulário acima, preencha à mão e entregue na secretaria dentro do prazo.'
+              : 'O preenchimento online está fechado. Baixe o formulário acima para preencher à mão e procure a secretaria da escola.'}
+          </p>
         ) : info && etapa === 'dados' ? (
           <div className="space-y-5">
             <fieldset className="space-y-3 rounded-2xl border border-slate-200 p-4">
