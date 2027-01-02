@@ -664,20 +664,29 @@ Deno.serve(async (req) => {
       aluno = criado;
     }
     const ativarEm = await inicioAno(escolaId, ano);
+    // Matrícula central (etapa 1): ano seguinte nasce Ativa quando o
+    // ano anterior já está concluído; sem ano anterior concluído, o
+    // Cadastro Escolar segue Pendente até o início do ano letivo.
+    const { data: anteriorConcluida } = await admin.from("matriculas")
+      .select("id").eq("aluno_id", aluno.id).eq("escola_id", escolaId)
+      .eq("ano_letivo", ano - 1).eq("situacao", "Concluída").maybeSingle();
+    const situacaoCadastro = anteriorConcluida ? "Ativa" : "Pendente";
     const { data: matricula, error: erroMatricula } = await admin.from("matriculas").insert({
       aluno_id: aluno.id, escola_id: escolaId, ano_letivo: ano, turma_id: null,
       serie: texto(d.etapaEnsino) || null, tipo_ensino: "Regular",
       etapa_agregada: texto(d.etapaAgregada) || null,
       etapa_ensino: texto(d.etapaEnsino) || null,
       turno: texto(d.turno) || null,
-      situacao: "Pendente", tipo_matricula: "Cadastro Escolar",
+      situacao: situacaoCadastro, tipo_matricula: "Cadastro Escolar",
       data_matricula: new Date().toISOString().slice(0, 10),
       escola_origem: maiusculas(d.escolaAnterior) || null,
       observacoes: maiusculas(d.observacao) || null,
-      ativar_em: ativarEm,
+      ativar_em: situacaoCadastro === "Ativa" ? null : ativarEm,
       historico: [{
-        acao: "cadastro_escolar_aprovado", situacao: "Pendente",
-        justificativa: "Solicitação pública aprovada pela secretaria; pré-enturmada, ativa no início do ano letivo.",
+        acao: "cadastro_escolar_aprovado", situacao: situacaoCadastro,
+        justificativa: situacaoCadastro === "Ativa"
+          ? "Solicitação pública aprovada pela secretaria; ano anterior concluído, matrícula já Ativa e pré-enturmada."
+          : "Solicitação pública aprovada pela secretaria; pré-enturmada, ativa no início do ano letivo.",
         autor: autorNome || null, papel, em: new Date().toISOString(),
       }],
       criado_por_auth_uid: user.id, criado_por_nome: autorNome || null,
@@ -770,6 +779,7 @@ Deno.serve(async (req) => {
       (Array.isArray(body.alunoIds) ? body.alunoIds : []).map(texto).filter(uuid));
     if (!selecionados.size) return json({ erro: "Selecione ao menos um estudante." }, 400);
     const ativarEm = await inicioAno(escolaId, anoDestino);
+    const anoOrigemEncerrado = await anoEncerrado(escolaId, anoOrigem);
     let renovados = 0;
     const naoRenovados: { alunoNome: string; motivo: string }[] = [];
     for (const item of previa) {
@@ -778,6 +788,12 @@ Deno.serve(async (req) => {
         naoRenovados.push({ alunoNome: item.alunoNome, motivo: item.motivo });
         continue;
       }
+      // Matrícula central (etapa 1): ano seguinte nasce Ativa quando
+      // o ano anterior já está concluído/encerrado, sem esperar o
+      // início do ano; renovando antes, Pendente até o encerramento
+      // (a rotina de início de ano ativa quem ainda estiver Pendente).
+      const situacaoRenovacao =
+        item.situacaoOrigem === "Concluída" || anoOrigemEncerrado ? "Ativa" : "Pendente";
       const { error } = await admin.from("matriculas").insert({
         aluno_id: item.alunoId, escola_id: escolaId, ano_letivo: anoDestino,
         turma_id: null, serie: item.etapaEnsinoDestino || null,
@@ -785,12 +801,12 @@ Deno.serve(async (req) => {
         etapa_agregada: item.etapaAgregadaDestino || null,
         etapa_ensino: item.etapaEnsinoDestino || null,
         turno: item.turno || null,
-        situacao: "Pendente", tipo_matricula: "Renovação",
+        situacao: situacaoRenovacao, tipo_matricula: "Renovação",
         data_matricula: new Date().toISOString().slice(0, 10),
-        ativar_em: ativarEm,
+        ativar_em: situacaoRenovacao === "Ativa" ? null : ativarEm,
         historico: [{
-          acao: "renovacao", situacao: "Pendente",
-          justificativa: `Renovação de ${anoOrigem} para ${anoDestino}: ${item.resultado}, pré-enturmado em ${item.etapaEnsinoDestino}.`,
+          acao: "renovacao", situacao: situacaoRenovacao,
+          justificativa: `Renovação de ${anoOrigem} para ${anoDestino}: ${item.resultado}, pré-enturmado em ${item.etapaEnsinoDestino}${situacaoRenovacao === "Ativa" ? ", já Ativa porque o ano anterior está concluído" : ", Pendente até o encerramento do ano de origem"}.`,
           autor: autorNome || null, papel, em: new Date().toISOString(),
         }],
         criado_por_auth_uid: user.id, criado_por_nome: autorNome || null,

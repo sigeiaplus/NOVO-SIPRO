@@ -199,13 +199,20 @@ Deno.serve(async (req) => {
     const { data, error } = await consulta;
     if (error) return erroBanco(error);
     const rows = data ?? [];
+    // Matrícula central (etapa 1): contagem por estudante, sem dobrar
+    // quem tem matrícula em dois anos; turma conta só quem está nela
+    // no ano (Ativa/Pendente/Concluída), nunca transferido/cancelado.
     const porTurma: Record<string, number> = {};
     for (const r of rows) {
-      if (r.turma_id) porTurma[r.turma_id] = (porTurma[r.turma_id] ?? 0) + 1;
+      if (r.turma_id && ["Ativa", "Pendente", "Concluída"].includes(r.situacao)) {
+        porTurma[r.turma_id] = (porTurma[r.turma_id] ?? 0) + 1;
+      }
     }
     return json({
       totalAlunos: new Set(rows.map((r: any) => r.aluno_id)).size,
-      matriculasAtivas: rows.filter((r: any) => r.situacao === "Ativa").length,
+      matriculasAtivas: new Set(
+        rows.filter((r: any) => r.situacao === "Ativa").map((r: any) => r.aluno_id),
+      ).size,
       totalMatriculas: rows.length,
       porTurma,
     });
@@ -345,10 +352,30 @@ Deno.serve(async (req) => {
       }
     }
 
-    const etapaEnsino = etapaEnsinoCanonica(texto(entrada.etapaEnsino) || texto(entrada.serie) || existente?.etapa_ensino || existente?.serie || turma?.ano_serie || turma?.etapa_ensino_inep || turma?.etapa_ensino || turma?.ano);
-    const tipoEnsino = tipoEnsinoCanonico(texto(entrada.tipoEnsino) || existente?.tipo_ensino || turma?.tipo_ensino_sigla);
-    const etapaAgregada = etapaAgregadaCanonica(texto(entrada.etapaAgregada) || existente?.etapa_agregada || turma?.etapa_agregada || turma?.nivel, etapaEnsino);
-    const turno = turnoCanonico(texto(entrada.turno) || existente?.turno || turma?.turno);
+    // Matrícula central (etapa 1): ao enturmar/remanejar, a turma
+    // manda — a matrícula herda turno, etapa de ensino, etapa
+    // agregada e tipo de ensino da turma, sem depender de campo
+    // solto digitado antes. Ano letivo já conferido com a turma.
+    const herdaDaTurma = Boolean(turma && existente);
+    const etapaEnsino = herdaDaTurma
+      ? etapaEnsinoCanonica(turma.ano_serie || turma.etapa_ensino_inep || turma.etapa_ensino || turma.ano)
+      : etapaEnsinoCanonica(texto(entrada.etapaEnsino) || texto(entrada.serie) || existente?.etapa_ensino || existente?.serie || turma?.ano_serie || turma?.etapa_ensino_inep || turma?.etapa_ensino || turma?.ano);
+    const tipoEnsino = herdaDaTurma
+      ? tipoEnsinoCanonico(turma.tipo_ensino_sigla) || tipoEnsinoCanonico(existente?.tipo_ensino)
+      : tipoEnsinoCanonico(texto(entrada.tipoEnsino) || existente?.tipo_ensino || turma?.tipo_ensino_sigla);
+    const etapaAgregada = herdaDaTurma
+      ? etapaAgregadaCanonica(turma.etapa_agregada || turma.nivel, etapaEnsino)
+      : etapaAgregadaCanonica(texto(entrada.etapaAgregada) || existente?.etapa_agregada || turma?.etapa_agregada || turma?.nivel, etapaEnsino);
+    const turno = herdaDaTurma
+      ? turnoCanonico(turma.turno) || turnoCanonico(existente?.turno)
+      : turnoCanonico(texto(entrada.turno) || existente?.turno || turma?.turno);
+    const camposAlinhados: string[] = [];
+    if (herdaDaTurma) {
+      if (turnoCanonico(existente.turno) !== turno) camposAlinhados.push("turno");
+      if (etapaEnsinoCanonica(existente.etapa_ensino || existente.serie) !== etapaEnsino) camposAlinhados.push("etapa_ensino");
+      if (etapaAgregadaCanonica(existente.etapa_agregada, etapaEnsino) !== etapaAgregada) camposAlinhados.push("etapa_agregada");
+      if (tipoEnsinoCanonico(existente.tipo_ensino) !== tipoEnsino) camposAlinhados.push("tipo_ensino");
+    }
     if (!existente && (!tipoEnsino || !etapaAgregada || !etapaEnsino || !turno)) {
       return { erro: "Falta: tipo de ensino, etapa agregada, etapa de ensino e turno da pré-enturmação.", status: 400 };
     }
@@ -358,15 +385,9 @@ Deno.serve(async (req) => {
     if (!existente && !["Ativa", "Pendente"].includes(situacao)) {
       return { erro: "Nova matrícula nasce Ativa ou Pendente.", status: 400 };
     }
-    // Enturmar/remanejar: só mesma etapa de ensino e turno, com vaga real.
+    // Enturmar/remanejar: divergência de turno/etapa não bloqueia,
+    // a turma manda e a matrícula é alinhada acima. Vaga continua real.
     if (turma && existente && (existente.turma_id ?? "") !== turma.id) {
-      const etapaTurma = etapaEnsinoCanonica(turma.ano_serie || turma.etapa_ensino_inep || turma.etapa_ensino || turma.ano);
-      if (etapaEnsino && etapaTurma && etapaEnsino !== etapaTurma) {
-        return { erro: `Turma é da etapa de ensino ${etapaTurma}; pré-enturmação é ${etapaEnsino}.`, status: 409 };
-      }
-      if (turno && turma.turno && turno !== turnoCanonico(turma.turno)) {
-        return { erro: `Turma é do turno ${turma.turno}; pré-enturmação é ${turno}.`, status: 409 };
-      }
       const capacidade = Number(turma.numero_maximo_alunos ?? turma.limite_vagas ?? 0);
       if (capacidade > 0) {
         const { count } = await admin.from("matriculas").select("id", { count: "exact", head: true })
@@ -405,6 +426,7 @@ Deno.serve(async (req) => {
       acao: existente ? (remanejou ? "remanejamento" : mudouSituacao ? "situacao" : "edicao") : "criacao",
       situacao, turma_id: turma?.id ?? null,
       turma_origem_id: remanejou ? existente.turma_id : null,
+      campos_alinhados_turma: camposAlinhados.length ? camposAlinhados : null,
       justificativa: justificativa || null,
       autor: autorNome || null, papel, em: new Date().toISOString(),
     });
@@ -451,6 +473,10 @@ Deno.serve(async (req) => {
       alunoUpdate.escola_id = escolaId;
       alunoUpdate.turma_id = turma?.id ?? null;
       alunoUpdate.periodo_letivo = ano;
+      if (turno) alunoUpdate.turno = turno;
+      if (etapaEnsino) alunoUpdate.etapa = etapaEnsino;
+      if (etapaAgregada) alunoUpdate.nivel_ensino = etapaAgregada;
+      if (tipoEnsino) alunoUpdate.tipo_ensino = tipoEnsino;
       if (remanejou) {
         alunoUpdate.remanejado = true;
         alunoUpdate.turma_origem_id = existente.turma_id;
