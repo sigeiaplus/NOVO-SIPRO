@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, Check, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, FileDown, FileSpreadsheet, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import type { School } from '../../types/student';
 import type { MatrizCurricular } from '../../types/matrizCurricular';
 import { fetchMatrizesCurriculares } from '../../lib/matrizCurricularApi';
@@ -11,6 +11,8 @@ import {
   type ProgramaCurricularDetalhes, type TurmaPedagogico,
 } from '../../lib/turmasPedagogicoApi';
 import { fetchServidores, type Servidor } from '../../lib/servidoresUsuariosApi';
+import { fetchEnturmacoes } from '../../lib/enturmacaoApi';
+import { baixarPdfListaTurma, baixarPlanilhaListaTurma } from '../../lib/listaTurmaExport';
 import { confirmarAcao, iniciarProcessando, mostrarToast, pararProcessando } from '../../lib/toastGlobal';
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { fetchAddressByCep, formatMaskedCep } from '../../utils/codeAndDateUtils';
@@ -204,6 +206,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
   const [contagens, setContagens] = useState<Map<string, ContagensTurma>>(new Map());
   const [erroContagens, setErroContagens] = useState<string | null>(null);
   const [enderecoEscola, setEnderecoEscola] = useState<EnderecoTurma>(enderecoVazio());
+  const [exportando, setExportando] = useState('');
 
   const carregar = useCallback(async (forcar = false) => {
     // Reabrir Turmas reusa a carga recente; depois de salvar, força.
@@ -479,6 +482,69 @@ export const TurmasPedagogico: React.FC<Props> = ({
     await carregar(true);
   };
 
+  // Exportar lista da turma vale também em ano letivo fechado/
+  // encerrado somente consulta (Henrique, 2027-01-02): lê os
+  // enturmados pela matrícula do ano selecionado, em ordem
+  // alfabética, sem gravar nada.
+  const exportarLista = async (
+    turma: { id: string; nome: string; nomeSimples: string; turno: string },
+    formato: 'pdf' | 'planilha',
+  ) => {
+    if (!turma.id || exportando) return;
+    setExportando(`${turma.id}:${formato}`);
+    try {
+      const { data, error } = await fetchEnturmacoes(
+        activeSchool.id, undefined, turma.id, { anoLetivo },
+      );
+      if (error) { mostrarToast(error, 'error'); return; }
+      const estudantes = data
+        .filter((registro) => registro.turmaId === turma.id)
+        .map((registro) => ({
+          nome: registro.alunoNome || '',
+          codigoMatricula: registro.alunoSimade || '',
+          situacao: registro.situacaoMatricula || registro.situacao || '',
+        }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+      const opcoes = {
+        escolaNome: activeSchool.name,
+        turmaNomeSimples: turma.nomeSimples,
+        turmaNomeOficial: turma.nome,
+        anoLetivo: anoLetivo ?? 0,
+        turno: turma.turno,
+        estudantes,
+      };
+      if (formato === 'pdf') baixarPdfListaTurma(opcoes);
+      else await baixarPlanilhaListaTurma(opcoes);
+      mostrarToast(
+        `Lista da turma ${turma.nomeSimples || turma.nome} exportada: ${estudantes.length} estudante(s).`,
+        'success',
+      );
+    } catch {
+      mostrarToast('Não foi possível exportar a lista da turma. Tente novamente.', 'error');
+    } finally {
+      setExportando('');
+    }
+  };
+
+  const botoesExportar = (turma: { id: string; nome: string; nomeSimples: string; turno: string }) => (
+    <>
+      <button type="button" disabled={!turma.id || Boolean(exportando)}
+        onClick={() => void exportarLista(turma, 'pdf')}
+        title="Exportar lista da turma em PDF"
+        className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0C326F] px-3 text-xs font-extrabold text-white disabled:bg-slate-300">
+        <FileDown className="h-4 w-4" />
+        {exportando === `${turma.id}:pdf` ? 'Exportando...' : 'Exportar PDF'}
+      </button>
+      <button type="button" disabled={!turma.id || Boolean(exportando)}
+        onClick={() => void exportarLista(turma, 'planilha')}
+        title="Exportar lista da turma em planilha"
+        className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-[#0C326F] bg-white px-3 text-xs font-extrabold text-[#0C326F] disabled:border-slate-300 disabled:text-slate-400">
+        <FileSpreadsheet className="h-4 w-4" />
+        {exportando === `${turma.id}:planilha` ? 'Exportando...' : 'Planilha'}
+      </button>
+    </>
+  );
+
   const contagemAtual = form?.id ? contagens.get(form.id) : undefined;
   const filtradas = turmas.filter((t) =>
     `${t.nome} ${t.nomeSimples} ${t.codigo} ${t.coordenadorNome} ${t.etapaEnsino} ${t.turno} ${t.tipoTurma}`
@@ -514,8 +580,8 @@ export const TurmasPedagogico: React.FC<Props> = ({
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filtradas.map((turma) => (
-              <button key={turma.id} type="button" onClick={() => void abrir(turma)}
-                className={`${cartao} text-left transition-colors hover:border-[#0C326F]/40`}>
+              <div key={turma.id} className={`${cartao} transition-colors hover:border-[#0C326F]/40`}>
+              <button type="button" onClick={() => void abrir(turma)} className="block w-full text-left">
                 <span className="flex items-start justify-between gap-2">
                   <span className="text-base font-black text-slate-900">
                     {turma.nome}
@@ -545,6 +611,10 @@ export const TurmasPedagogico: React.FC<Props> = ({
                   </span>
                 )}
               </button>
+              <div className="mt-3 flex gap-2 border-t border-slate-200 pt-3">
+                {botoesExportar(turma)}
+              </div>
+              </div>
             ))}
           </div>
         )}
@@ -647,6 +717,14 @@ export const TurmasPedagogico: React.FC<Props> = ({
             Preencha as etapas; o nome da turma fica no final, na Estrutura
           </p>
         </div>
+        {form.id && (
+          <div className="flex w-full gap-2 sm:w-auto">
+            {botoesExportar({
+              id: form.id, nome: nomeGerado || form.nome,
+              nomeSimples: form.nomeSimples, turno: form.turno,
+            })}
+          </div>
+        )}
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Abas da turma">

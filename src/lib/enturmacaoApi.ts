@@ -9,19 +9,19 @@ import { comCacheCarga, invalidarCacheCarga } from './cacheCarga';
 
 // Fonte única: matrícula + histórico da matrícula. Nada de tabela
 // paralela de enturmação, localStorage, alunos_ids ou JSON do aluno.
-async function dados(escolaId: string, forcar = false) {
-  const anoChave = anoLetivoSelecionado(escolaId) || 0;
+async function dados(escolaId: string, forcar = false, anoInformado?: number) {
+  const anoChave = anoInformado || anoLetivoSelecionado(escolaId) || 0;
   return comCacheCarga(
     `enturmacao:${escolaId}:${anoChave}`, 30_000,
-    () => buscarDados(escolaId),
+    () => buscarDados(escolaId, anoChave),
     forcar,
   );
 }
 
-async function buscarDados(escolaId: string) {
+async function buscarDados(escolaId: string, anoInformado?: number) {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { matriculas: [] as any[], error: 'Sistema indisponível.' };
-  const anoLetivo = anoLetivoSelecionado(escolaId) || 0;
+  const anoLetivo = anoInformado || anoLetivoSelecionado(escolaId) || 0;
   const { data, error } = await client.functions.invoke('admin-matriculas', {
     body: { acao: 'enturmacao-dados', escolaId, anoLetivo },
   });
@@ -32,9 +32,9 @@ async function buscarDados(escolaId: string) {
   }
   return { matriculas: (data?.matriculas ?? []) as any[], error: null };
 }
-export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?: string, opcoes?: { forcar?: boolean }): Promise<{ data: EnturmacaoRecord[]; error: string | null }> {
+export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?: string, opcoes?: { forcar?: boolean; anoLetivo?: number }): Promise<{ data: EnturmacaoRecord[]; error: string | null }> {
   if (!escolaId) return { data: [], error: null };
-  const { matriculas, error } = await dados(escolaId, opcoes?.forcar);
+  const { matriculas, error } = await dados(escolaId, opcoes?.forcar, opcoes?.anoLetivo);
   if (error) return { data: [], error };
   // Enturmados do ano incluem Concluída (ano encerrado): a turma continua
   // mostrando quem foi enturmado nela. Sem enturmação segue só pré-enturmação
