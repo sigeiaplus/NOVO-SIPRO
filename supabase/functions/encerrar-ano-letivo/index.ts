@@ -130,7 +130,7 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
   const [turmasBrutas, divisoesBrutas, matrizesBrutas, alunosSemTurma, recuperacoes] =
     await Promise.all([
       buscarTodos((de, ate) => admin.from("turmas")
-        .select("id,nome,codigo,status").eq("escola_id", escolaId)
+        .select("id,nome,sigla,codigo,status").eq("escola_id", escolaId)
         .eq("periodo_letivo_id", periodo.id).order("nome").range(de, ate)),
       buscarTodos((de, ate) => admin.from("divisoes")
         .select("id,nome,ordem,recuperacao_final,situacao,periodo_letivo_id").eq("escola_id", escolaId)
@@ -155,15 +155,20 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
   const turmaPorId = new Map(turmas.map((t: any) => [String(t.id), t]));
   const divisaoPorId = new Map(divisoes.map((d: any) => [String(d.id), d]));
 
-  const [tds, alunos, parametroDivisoes] = await Promise.all([
-    buscarPorIds(admin, "turma_disciplinas", "id,turma_id,disciplina_id,professor_id", "turma_id", turmaIds),
+  const [tds, alunosTurmaAtual, matriculasAno, parametroDivisoes] = await Promise.all([
+    buscarPorIds(admin, "turma_disciplinas", "id,turma_id,disciplina_id,professor_id,servidor_id", "turma_id", turmaIds),
     buscarPorIds(admin, "alunos", "id,nome_completo,turma_id", "turma_id", turmaIds),
+    // Enturmação do ano mora na matrícula: ao concluir/renovar, o
+    // alunos.turma_id atual é limpo e a turma do ano fica só aqui.
+    // Sem ler a matrícula, turma com 35 enturmados aparecia vazia.
+    buscarPorIds(admin, "matriculas", "aluno_id,turma_id,situacao", "turma_id", turmaIds,
+      (q: any) => q.eq("escola_id", escolaId).eq("ano_letivo", ano)),
     buscarPorIds(admin, "parametro_divisoes", "id,parametro_id,divisao_id,valor_divisao",
       "parametro_id", matrizes.map((m: any) => String(m.parametro_id ?? ""))),
   ]);
   const tdIds = tds.map((td: any) => String(td.id));
   const tdPorId = new Map(tds.map((td: any) => [String(td.id), td]));
-  const [disciplinas, encerramentos, fechamentos, aulasPendentes, aulasSemChamada, notas, faltasPendentes] =
+  const [disciplinas, encerramentos, fechamentos, aulasPendentes, aulasSemChamada, notas, faltasPendentes, vinculosProfessor, alunosMatriculas] =
     await Promise.all([
       buscarPorIds(admin, "disciplinas", "id,nome", "id",
         tds.map((td: any) => String(td.disciplina_id ?? ""))),
@@ -194,7 +199,44 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
       buscarTodos((de, ate) => admin.from("faltas_pendentes")
         .select("id,turma_id,turma_disciplina_id,aluno_id,divisao_id,divisao_ordem")
         .eq("escola_id", escolaId).is("aplicado_em", null).order("id").range(de, ate)),
+      // Professor do ano mora no vínculo histórico: encerrado o vínculo,
+      // turma_disciplinas.professor_id volta vazio, mas o professor que
+      // deu aula no ano continua registrado aqui.
+      buscarPorIds(admin, "vinculos_professor_turma",
+        "turma_disciplina_id,professor_id,servidor_id,data_inicio,data_fim",
+        "turma_disciplina_id", tdIds, (q: any) => q.eq("escola_id", escolaId)),
+      buscarPorIds(admin, "alunos", "id,nome_completo", "id",
+        matriculasAno.map((m: any) => String(m.aluno_id ?? ""))),
     ]);
+  // Alunos do ano: vínculo atual (alunos.turma_id) + matrícula do ano
+  // com turma (ativa ou concluída), sem duplicar quem está nos dois.
+  const nomeAlunoMatricula = new Map(alunosMatriculas.map((a: any) => [String(a.id), a.nome_completo]));
+  const alunosPorChave = new Map<string, any>();
+  for (const aluno of alunosTurmaAtual) {
+    alunosPorChave.set(`${aluno.turma_id}|${aluno.id}`, aluno);
+  }
+  for (const matricula of matriculasAno) {
+    const situacao = String(matricula.situacao ?? "").trim().toLowerCase();
+    if (situacao.startsWith("pendente") || situacao.startsWith("cancelad")) continue;
+    const chave = `${matricula.turma_id}|${matricula.aluno_id}`;
+    if (!alunosPorChave.has(chave)) {
+      alunosPorChave.set(chave, {
+        id: matricula.aluno_id,
+        turma_id: matricula.turma_id,
+        nome_completo: nomeAlunoMatricula.get(String(matricula.aluno_id)) ?? matricula.aluno_id,
+      });
+    }
+  }
+  const alunos = [...alunosPorChave.values()];
+  const tdComProfessor = new Set<string>();
+  for (const td of tds) {
+    if (td.professor_id || td.servidor_id) tdComProfessor.add(String(td.id));
+  }
+  for (const vinculo of vinculosProfessor) {
+    if (vinculo.professor_id || vinculo.servidor_id) {
+      tdComProfessor.add(String(vinculo.turma_disciplina_id));
+    }
+  }
   const disciplinaPorId = new Map(disciplinas.map((d: any) => [String(d.id), d]));
   const alunoPorId = new Map(alunos.map((a: any) => [String(a.id), a]));
   const nomeTurma = (id: unknown) => String(turmaPorId.get(String(id))?.nome ?? id ?? "—");
@@ -275,7 +317,7 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
     if ((alunosPorTurma.get(String(turma.id)) ?? []).length === 0) {
       pendencias.push(pendencia({
         id: `turma-sem-alunos|${turma.id}`, tipo: "turmas",
-        componente_curricular: "— (turma)",
+        componente_curricular: String(turma.nome),
         pendencia: `Turma ${turma.nome} sem alunos enturmados.`,
         acao_label: "Enturmar alunos", acao_view: "enturmar",
         turma_id: String(turma.id), turma_nome: String(turma.nome),
@@ -284,7 +326,7 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
     if ((tdsPorTurma.get(String(turma.id)) ?? []).length === 0) {
       pendencias.push(pendencia({
         id: `turma-sem-componentes|${turma.id}`, tipo: "turmas",
-        componente_curricular: "— (turma)",
+        componente_curricular: String(turma.nome),
         pendencia: `Turma ${turma.nome} sem componentes curriculares vinculados.`,
         acao_label: "Vincular componentes", acao_view: "matriz-componentes",
         turma_id: String(turma.id), turma_nome: String(turma.nome),
@@ -292,7 +334,7 @@ async function conferirPendencias(admin: any, escolaId: string, periodo: any) {
     }
   }
   for (const td of tds) {
-    if (!td.professor_id) {
+    if (!tdComProfessor.has(String(td.id))) {
       pendencias.push(pendencia({
         id: `professor|${td.id}`, tipo: "professores",
         componente_curricular: componenteTd(td),
