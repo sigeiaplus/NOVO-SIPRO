@@ -7,6 +7,7 @@ interface SidebarProps {
   onClose: () => void;
   currentView: string;
   onNavigate: (view: string) => void;
+  onPrefetch?: (view: string) => void;
 }
 
 /**
@@ -61,6 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
   currentView,
   onNavigate,
+  onPrefetch,
 }) => {
   const moduloAtivo = moduloDaView(currentView);
 
@@ -100,6 +102,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={item.id}
                 onClick={() => handleClick(item.id)}
+                onMouseEnter={() => onPrefetch?.(item.id)}
+                onTouchStart={() => onPrefetch?.(item.id)}
+                onFocus={() => onPrefetch?.(item.id)}
                 className={`w-full flex items-center space-x-2.5 px-3 py-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-orange-100 text-black border border-orange-300/80 shadow-2xs font-extrabold'

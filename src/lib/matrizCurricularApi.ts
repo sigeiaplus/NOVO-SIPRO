@@ -1,6 +1,7 @@
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { getSupabaseClient } from './supabase';
+import { comCacheCarga, invalidarCacheCarga } from './cacheCarga';
 import {
   PeriodoLetivo,
   Divisao,
@@ -396,7 +397,20 @@ export async function deleteParametro(id: string): Promise<{ success: boolean; e
 
 // --- 4. PROGRAMA CURRICULAR ---
 
-export async function fetchMatrizesCurriculares(escolaId?: string, periodoId?: string | null): Promise<{ data: MatrizCurricular[]; error: string | null }> {
+export async function fetchMatrizesCurriculares(
+  escolaId?: string,
+  periodoId?: string | null,
+  opcoes?: { forcar?: boolean },
+): Promise<{ data: MatrizCurricular[]; error: string | null }> {
+  if (!escolaId) return buscarMatrizesCurriculares(escolaId, periodoId);
+  return comCacheCarga(
+    `matrizes:${escolaId}:${periodoDoEscopo(escolaId, periodoId) || ''}`, 30_000,
+    () => buscarMatrizesCurriculares(escolaId, periodoId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarMatrizesCurriculares(escolaId?: string, periodoId?: string | null): Promise<{ data: MatrizCurricular[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
 
@@ -483,6 +497,7 @@ export async function saveMatrizCurricular(programa: MatrizCurricular, escolaId?
     };
     const { error } = await client.from('matrizes_curriculares').upsert(row);
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
+    invalidarCacheCarga('matrizes:');
     return { success: true, error: null };
   } catch (e: any) {
     return { success: false, error: limparMensagemTecnica(e?.message || 'Falha ao salvar programa curricular.') };
@@ -497,6 +512,7 @@ export async function deleteMatrizCurricular(id: string): Promise<{ success: boo
     await client.from('componentes_curriculares').delete().eq('matriz_id', id);
     const { error } = await client.from('matrizes_curriculares').delete().eq('id', id);
     if (error) return { success: false, error: limparMensagemTecnica(error.message) };
+    invalidarCacheCarga('matrizes:');
     return { success: true, error: null };
   } catch (e: any) {
     return { success: false, error: limparMensagemTecnica(e?.message || 'Erro ao excluir programa.') };

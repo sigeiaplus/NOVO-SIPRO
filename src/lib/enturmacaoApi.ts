@@ -5,10 +5,20 @@ import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { saveMatricula, fetchHistoricoMatriculas } from './matriculasApi';
 import { anoLetivoSelecionado } from './anoLetivoFiltro';
 import { limparMensagemTecnica } from './mensagemLimpa';
+import { comCacheCarga, invalidarCacheCarga } from './cacheCarga';
 
 // Fonte única: matrícula + histórico da matrícula. Nada de tabela
 // paralela de enturmação, localStorage, alunos_ids ou JSON do aluno.
-async function dados(escolaId: string) {
+async function dados(escolaId: string, forcar = false) {
+  const anoChave = anoLetivoSelecionado(escolaId) || 0;
+  return comCacheCarga(
+    `enturmacao:${escolaId}:${anoChave}`, 30_000,
+    () => buscarDados(escolaId),
+    forcar,
+  );
+}
+
+async function buscarDados(escolaId: string) {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { matriculas: [] as any[], error: 'Sistema indisponível.' };
   const anoLetivo = anoLetivoSelecionado(escolaId) || 0;
@@ -22,9 +32,9 @@ async function dados(escolaId: string) {
   }
   return { matriculas: (data?.matriculas ?? []) as any[], error: null };
 }
-export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?: string): Promise<{ data: EnturmacaoRecord[]; error: string | null }> {
+export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?: string, opcoes?: { forcar?: boolean }): Promise<{ data: EnturmacaoRecord[]; error: string | null }> {
   if (!escolaId) return { data: [], error: null };
-  const { matriculas, error } = await dados(escolaId);
+  const { matriculas, error } = await dados(escolaId, opcoes?.forcar);
   if (error) return { data: [], error };
   // Enturmados do ano incluem Concluída (ano encerrado): a turma continua
   // mostrando quem foi enturmado nela. Sem enturmação segue só pré-enturmação
@@ -93,6 +103,11 @@ async function mover(aluno: Student, escolaId: string, turmaId: string, turmaNom
   const atual = existentes.find((m) => Number(m.anoLetivo) === ano && ['Ativa', 'Pendente'].includes(m.situacao));
   if (!atual) return { success: false, error: 'Aluno sem pré-enturmação ativa/pendente neste ano letivo.' };
   const res = await saveMatricula({ ...atual, turmaId, turmaNome, situacao: atual.situacao, justificativa: justificativa.trim() }, escolaId, existentes);
+  if (res.success) {
+    invalidarCacheCarga(`enturmacao:${escolaId}`);
+    invalidarCacheCarga('contagens-turmas:');
+    invalidarCacheCarga('turmas:');
+  }
   return { success: res.success, error: res.error };
 }
 export async function enturmarAluno(params: any) {
@@ -116,10 +131,22 @@ export async function cancelarEnturmacao(params: any) {
   return { success: r.success, error: r.error };
 }
 export async function enturmarAlunosLote(params: any) {
+  // Antes cada estudante do lote buscava a enturmação inteira de
+  // novo no servidor. Agora busca uma vez e valida todos nela,
+  // contando quem já entrou no lote para a vaga continuar certa.
+  const { data: atuais } = await fetchEnturmacoes(params.escolaId, undefined, undefined, { forcar: true });
+  const registros = [...atuais];
   let successCount = 0; const errors: string[] = [];
   for (const aluno of params.alunos) {
-    const res = await enturmarAluno({ ...params, aluno });
-    if (res.success) successCount++; else errors.push(`${aluno.nomeCompleto}: ${res.error}`);
+    const val = validarEnturmacao(aluno, params.turma, params.escolaId, params.periodoLetivoId, registros);
+    if (!val.valido) { errors.push(`${aluno.nomeCompleto}: ${val.mensagem || 'Validação falhou.'}`); continue; }
+    const r = await mover(aluno, params.escolaId, params.turma.id, params.turma.nome, params.observacoes || 'Enturmação pela secretaria.');
+    if (r.success) {
+      successCount++;
+      registros.push({ alunoId: aluno.id, turmaId: params.turma.id } as EnturmacaoRecord);
+    } else {
+      errors.push(`${aluno.nomeCompleto}: ${r.error}`);
+    }
   }
   return { successCount, errors };
 }

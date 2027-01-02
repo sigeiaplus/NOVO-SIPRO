@@ -108,12 +108,15 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
   const userName = currentUser?.nome || 'Secretaria (SIGEIA+)';
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (forcar = false) => {
+    // Sem forçar, reusa a carga recente (Início já buscou as turmas):
+    // abrir o Enturmar não espera o servidor de novo. Depois de
+    // enturmar/remanejar/cancelar, força para mostrar o dado novo.
+    if (forcar) setLoading(true);
     try {
       const [turmasRes, entRes] = await Promise.all([
-        fetchTurmasFromSupabase(activeSchool.id),
-        fetchEnturmacoes(activeSchool.id),
+        fetchTurmasFromSupabase(activeSchool.id, { forcar }),
+        fetchEnturmacoes(activeSchool.id, undefined, undefined, { forcar }),
       ]);
       const erro = turmasRes.error || entRes.error || '';
       setErroCarga(erro);
@@ -140,18 +143,27 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     const studentsInSchool = allStudents.filter(
       (s) => s.escolaAtualId === activeSchool.id || s.escolaOriginalId === activeSchool.id || s.matricula?.escolaOrigem === activeSchool.id
     );
+    // Índices prontos: antes cada estudante varria a lista de turmas
+    // e cada turma varria os estudantes, a cada desenho da tela.
+    const turmaPorIdOuCodigo = new Map<string, Turma>();
+    const turmaPorAluno = new Map<string, Turma>();
+    turmas.forEach((t) => {
+      turmaPorIdOuCodigo.set(t.id, t);
+      if (t.codigo) turmaPorIdOuCodigo.set(t.codigo, t);
+      (t.alunosIds || []).forEach((alunoId) => turmaPorAluno.set(alunoId, t));
+    });
 
     return studentsInSchool.map((s) => {
       let turmaId = s.matricula?.turmaId;
       let turmaNome = s.matricula?.turma;
 
       if (!turmaNome && turmaId) {
-        const matched = turmas.find((t) => t.id === turmaId || t.codigo === turmaId);
+        const matched = turmaPorIdOuCodigo.get(turmaId);
         if (matched) turmaNome = matched.nome;
       }
 
       if (!turmaId || !turmaNome) {
-        const matchedTurma = turmas.find((t) => t.alunosIds?.includes(s.id));
+        const matchedTurma = turmaPorAluno.get(s.id);
         if (matchedTurma) {
           turmaId = matchedTurma.id;
           turmaNome = matchedTurma.nome;
@@ -171,6 +183,21 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
 
   const { filtradas: filteredTurmas, filtro: filtroTurmas } = useFiltroTurmas(turmas);
 
+  const enturmadosPorTurma = useMemo(() => {
+    const mapa = new Map<string, string[]>();
+    schoolStudentsWithTurma.forEach((st) => {
+      const turma = turmas.find((t) =>
+        st.matricula?.turmaId === t.id || st.matricula?.turmaId === t.codigo
+        || st.matricula?.turma === t.nome || t.alunosIds?.includes(st.id));
+      if (!turma) return;
+      const lista = mapa.get(turma.id) ?? [];
+      lista.push(st.nomeCompleto);
+      mapa.set(turma.id, lista);
+    });
+    mapa.forEach((lista) => lista.sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    return mapa;
+  }, [schoolStudentsWithTurma, turmas]);
+
   /** Ocupadas reais: enturmações gravadas, não a lista antiga da turma. */
   const ocupadasPorTurma = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -180,14 +207,19 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     return mapa;
   }, [enturmacoes]);
 
+  const alunoPorId = useMemo(
+    () => new Map(schoolStudentsWithTurma.map((x) => [x.id, x])),
+    [schoolStudentsWithTurma],
+  );
+
   const alunosEnturmados = useMemo(() => {
     if (!selectedTurma) return [];
     return ordenarAlunos(enturmacoes.filter((e) => e.turmaId === selectedTurma.id)
-      .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId) || ({
+      .map((e) => alunoPorId.get(e.alunoId) || ({
         id: e.alunoId, nomeCompleto: e.alunoNome || '', codigoSimade: e.alunoSimade || '',
         matricula: { turmaId: e.turmaId, turma: e.turmaNome },
       } as unknown as Student)));
-  }, [selectedTurma, schoolStudentsWithTurma, enturmacoes]);
+  }, [selectedTurma, alunoPorId, enturmacoes]);
 
   const registrosSemEnturmacao = useMemo(() => {
     if (!selectedTurma) return [] as Array<EnturmacaoRecord & Record<string, any>>;
@@ -205,10 +237,10 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const alunosSemEnturmacao = useMemo(
     () => ordenarAlunos(
       registrosSemEnturmacao
-        .map((e) => schoolStudentsWithTurma.find((x) => x.id === e.alunoId))
+        .map((e) => alunoPorId.get(e.alunoId))
         .filter(Boolean) as Student[],
     ),
-    [registrosSemEnturmacao, schoolStudentsWithTurma],
+    [registrosSemEnturmacao, alunoPorId],
   );
 
   const registroSemPorAluno = useMemo(
@@ -308,7 +340,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
         ]));
         await saveTurmaToSupabase({ ...turmaDestino, alunosIds: newAlunosIds });
         setSelectedSemEnturmacaoIds([]);
-        await loadData();
+        await loadData(true);
       }
       pararProcessando();
 
@@ -374,7 +406,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           const newAlunosIds = (selectedTurma.alunosIds || []).filter((id) => id !== student.id);
           await saveTurmaToSupabase({ ...selectedTurma, alunosIds: newAlunosIds });
         }
-        await loadData();
+        await loadData(true);
         pararProcessando();
         onShowToast(
           `Estudante ${student.nomeCompleto} remanejado com sucesso para ${turmaDestino.nome}!`,
@@ -425,7 +457,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
           const newAlunosIds = (selectedTurma.alunosIds || []).filter((id) => id !== student.id);
           await saveTurmaToSupabase({ ...selectedTurma, alunosIds: newAlunosIds });
         }
-        await loadData();
+        await loadData(true);
         pararProcessando();
         onShowToast(`Enturmação de ${student.nomeCompleto} cancelada com sucesso.`, 'success');
       } else {
@@ -457,7 +489,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
       <p className="text-sm font-bold text-slate-800">{erroCarga}</p>
       <button
         type="button"
-        onClick={() => void loadData()}
+        onClick={() => void loadData(true)}
         className="min-h-11 rounded-xl bg-[#12a437] px-5 py-2.5 text-xs font-extrabold text-white cursor-pointer"
       >
         Tentar de novo
@@ -512,10 +544,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                           ]}
                           onEditar={() => abrirTurma(turma)}
                           onEnturmar={() => abrirTurma(turma)}
-                          enturmados={schoolStudentsWithTurma
-                            .filter((st) => st.matricula?.turmaId === turma.id || st.matricula?.turmaId === turma.codigo || st.matricula?.turma === turma.nome || turma.alunosIds?.includes(st.id))
-                            .map((st) => st.nomeCompleto)
-                            .sort((a, b) => a.localeCompare(b, 'pt-BR'))}
+                          enturmados={enturmadosPorTurma.get(turma.id) ?? []}
                         />
                       );
                     })}

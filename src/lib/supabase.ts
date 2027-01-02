@@ -1,6 +1,7 @@
 import { ordenarAlunos, ordenarTurmas } from './ordenacao';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
+import { comCacheCarga, invalidarCacheCarga } from './cacheCarga';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { School, Student, SiproUser } from '../types/student';
 import { Turma, Disciplina } from '../types/avaliacao';
@@ -740,7 +741,14 @@ export async function fetchSchoolsFromSupabase(escolaId?: string | null): Promis
   try {
     // Try primary table 'escolas'
     if (!escolaId) return { data: [], error: null };
-    let { data, error } = await client.from('escolas').select('*').eq('id', escolaId);
+    // Só as colunas que a tela usa; se alguma não existir nesta base,
+    // volta para a consulta antiga em vez de quebrar a carga.
+    let { data, error } = await client.from('escolas')
+      .select('id,nome,codigo_inep,municipio,uf,tipo').eq('id', escolaId);
+    if (error) {
+      const completa = await client.from('escolas').select('*').eq('id', escolaId);
+      if (!completa.error) { data = completa.data; error = null; }
+    }
 
     // Fallback to 'schools' if 'escolas' table doesn't exist or returns error
     if (error) {
@@ -775,16 +783,33 @@ export async function fetchSchoolsFromSupabase(escolaId?: string | null): Promis
 }
 
 // Fetch Students from Supabase (trying 'alunos' first, fallback to 'students')
-export async function fetchStudentsFromSupabase(escolaId?: string | null): Promise<{ data: Student[]; error: string | null }> {
+export async function fetchStudentsFromSupabase(
+  escolaId?: string | null,
+  opcoes?: { forcar?: boolean },
+): Promise<{ data: Student[]; error: string | null }> {
+  if (!escolaId) return { data: [], error: null };
+  return comCacheCarga(
+    `alunos:${escolaId}`, 30_000,
+    () => buscarStudentsFromSupabase(escolaId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarStudentsFromSupabase(escolaId: string): Promise<{ data: Student[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
     return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
-    // Try primary table 'alunos'
-    if (!escolaId) return { data: [], error: null };
-    let { data, error } = await client.from('alunos').select('*').eq('escola_id', escolaId).order('nome_completo', { ascending: true });
+    // Só as colunas que o mapeamento abaixo usa: a lista de estudantes
+    // é a maior carga da abertura e vinha com a linha inteira.
+    const colunasAlunos = 'id,codigo_simade,codigo_inep,nome_completo,nome_social,data_nascimento,sexo,cor_raca,nacionalidade,uf_naturalidade,naturalidade,pais_origem,situacao_final,recebe_beneficios_programas_sociais,escola_id,turma_id,turma,remanejado,arquivo_permanente,averbado_nome,filiacao,irmaos,documentos,endereco,necessidades_especiais,matricula,cpf,nome_mae,nome_pai,nivel_ensino,etapa,turno,transporte_escolar,opcao_transporte,atendimento_hospitalar_domiciliar,poder_publico_transporte,veiculos_transporte_rodoviario,veiculos_transporte_aquaviario,necessidade_especial_opcao,transtorno_espectro_autista,altas_habilidades_superdotacao,outros_necessidades,observacoes_necessidades,exclusivo_sala_recursos,exclusivo_certificacao,created_at';
+    let { data, error } = await client.from('alunos').select(colunasAlunos).eq('escola_id', escolaId).order('nome_completo', { ascending: true });
+    if (error) {
+      const completa = await client.from('alunos').select('*').eq('escola_id', escolaId).order('nome_completo', { ascending: true });
+      if (!completa.error) { data = completa.data; error = null; }
+    }
 
     // Fallback to 'students' if 'alunos' table error
     if (error) {
@@ -938,14 +963,27 @@ export async function fetchStudentsFromSupabase(escolaId?: string | null): Promi
 // periodo_letivo, tipo_ensino, tipo_turma, situacao, disciplinas, alunos_ids).
 // Disciplinas vêm de turma_disciplinas + disciplinas e alunos de alunos.turma_id.
 // Nenhum valor fictício é usado quando o dado não existe.
-export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data: Turma[]; error: string | null }> {
+export async function fetchTurmasFromSupabase(
+  escolaId?: string,
+  opcoes?: { forcar?: boolean },
+): Promise<{ data: Turma[]; error: string | null }> {
+  if (!escolaId) return { data: [], error: null };
+  // Início, Enturmar, Aulas e Notas pedem a mesma lista: busca uma
+  // vez e reusa por 30s, sempre na chave da escola e do ano letivo.
+  return comCacheCarga(
+    `turmas:${escolaId}:${periodoAnoLetivoSelecionado(escolaId) || ''}`, 30_000,
+    () => buscarTurmasFromSupabase(escolaId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarTurmasFromSupabase(escolaId: string): Promise<{ data: Turma[]; error: string | null }> {
   const client = getSupabaseClient();
   if (!client) {
     return { data: [], error: 'Sistema indisponível no momento. Tente novamente.' };
   }
 
   try {
-    if (!escolaId) return { data: [], error: null };
     let query = client
       .from('turmas')
       .select('id,codigo,nome,nome_simples:sigla,ano,nivel,etapa_agregada,etapa_ensino,etapa_ensino_inep,ano_serie,turno,escola_id,periodo_letivo_id,numero_maximo_alunos,limite_vagas,tipo_ensino_sigla')
@@ -990,24 +1028,23 @@ export async function fetchTurmasFromSupabase(escolaId?: string): Promise<{ data
     const tdRows = (tdRes.data ?? []) as any[];
     const discIds = [...new Set(tdRows.map((td) => td.disciplina_id).filter(Boolean))];
 
-    let discNomeMap = new Map<string, string>();
-    if (discIds.length > 0) {
-      const { data: discData, error: discError } = await client
-        .from('disciplinas')
-        .select('id,nome')
-        .in('id', discIds);
-      if (discError) {
-        return { data: [], error: 'Erro ao consultar as disciplinas. Tente novamente.' };
-      }
-      discNomeMap = new Map((discData ?? []).map((d: any) => [d.id, d.nome]));
-    }
-
     const profIds = [...new Set(tdRows.map((td) => td.professor_id).filter(Boolean))];
-    const profNomeMap = new Map<string, string>();
-    if (profIds.length > 0) {
-      const { data: profData } = await client.from('professores').select('id,nome').in('id', profIds);
-      (profData ?? []).forEach((u: any) => profNomeMap.set(u.id, u.nome || u.id));
+    // Nomes de disciplina e de professor não dependem um do outro:
+    // vão juntos, uma ida a menos esperando o servidor.
+    const [discRes, profRes] = await Promise.all([
+      discIds.length > 0
+        ? client.from('disciplinas').select('id,nome').in('id', discIds)
+        : Promise.resolve({ data: [] as any[], error: null as any }),
+      profIds.length > 0
+        ? client.from('professores').select('id,nome').in('id', profIds)
+        : Promise.resolve({ data: [] as any[], error: null as any }),
+    ]);
+    if (discRes.error) {
+      return { data: [], error: 'Erro ao consultar as disciplinas. Tente novamente.' };
     }
+    const discNomeMap = new Map(((discRes.data ?? []) as any[]).map((d: any) => [d.id, d.nome]));
+    const profNomeMap = new Map<string, string>();
+    ((profRes.data ?? []) as any[]).forEach((u: any) => profNomeMap.set(u.id, u.nome || u.id));
     const discPorTurma = new Map<string, Disciplina[]>();
     tdRows.forEach((td) => {
       const list = discPorTurma.get(td.turma_id) ?? [];
@@ -1098,6 +1135,9 @@ export async function saveTurmaToSupabase(turma: Turma): Promise<{ success: bool
 
     const res = await upsertWithColumnFallback(client, 'turmas', row);
     if (!res.error) {
+      invalidarCacheCarga('turmas:');
+      invalidarCacheCarga('turmas-pedagogico:');
+      invalidarCacheCarga('contagens-turmas:');
       return { success: true, error: null };
     }
     return { success: false, error: limparMensagemTecnica(res.error.message) };
@@ -1287,6 +1327,7 @@ export async function saveStudentToSupabase(student: Student): Promise<{ success
     const alunosRes = await upsertWithColumnFallback(client, 'alunos', alunosRow);
 
     if (!alunosRes.error) {
+      invalidarCacheCarga('alunos:');
       return { success: true, error: null };
     }
 
@@ -1295,6 +1336,7 @@ export async function saveStudentToSupabase(student: Student): Promise<{ success
     const studentsRes = await upsertWithColumnFallback(client, 'students', studentsRow);
 
     if (!studentsRes.error) {
+      invalidarCacheCarga('alunos:');
       return { success: true, error: null };
     }
 
@@ -1313,7 +1355,7 @@ export async function deleteStudentFromSupabase(studentId: string): Promise<{ su
 
   try {
     const { error: err1 } = await client.from('alunos').delete().eq('id', studentId);
-    if (!err1) return { success: true, error: null };
+    if (!err1) { invalidarCacheCarga('alunos:'); return { success: true, error: null }; }
 
     const { error: err2 } = await client.from('students').delete().eq('id', studentId);
     if (!err2) return { success: true, error: null };

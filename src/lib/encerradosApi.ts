@@ -1,9 +1,22 @@
 import { getSupabaseClient } from './supabase';
+import { comCacheCarga } from './cacheCarga';
 
 /** Alunos com matrícula encerrada (encerramento do ano letivo) na escola.
  *  Fonte: encerramentos_ano_letivo. Quem está aqui mostra tag ENCERRADO,
  *  nunca Ativo. */
 export async function fetchAlunosEncerradosComErro(
+  escolaId: string,
+  opcoes?: { forcar?: boolean },
+): Promise<{ data: Set<string>; error: string | null }> {
+  if (!escolaId) return { data: new Set(), error: 'Sistema indisponível no momento. Tente novamente.' };
+  return comCacheCarga(
+    `encerrados:${escolaId}`, 30_000,
+    () => buscarAlunosEncerrados(escolaId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarAlunosEncerrados(
   escolaId: string,
 ): Promise<{ data: Set<string>; error: string | null }> {
   const client = getSupabaseClient();

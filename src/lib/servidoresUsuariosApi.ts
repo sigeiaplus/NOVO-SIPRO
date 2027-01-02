@@ -1,6 +1,7 @@
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { maiusculasBanco } from './maiusculas';
+import { comCacheCarga, invalidarCacheCarga } from './cacheCarga';
 
 // Servidores e Usuários passam pela Edge Function
 // `admin-servidores-usuarios`: as tabelas são fechadas (RLS sem
@@ -235,7 +236,15 @@ const maiusculasEndereco = (e: EnderecoPessoa): EnderecoPessoa => ({
   uf: maiusculasBanco(e.uf).slice(0, 2),
 });
 
-export async function fetchServidores(escolaId: string) {
+export async function fetchServidores(escolaId: string, opcoes?: { forcar?: boolean }) {
+  return comCacheCarga(
+    `servidores:${escolaId}`, 30_000,
+    () => buscarServidores(escolaId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarServidores(escolaId: string) {
   const { data, error } = await chamarFuncao({ acao: 'listar_servidores', escolaId });
   const servidores = ((data?.servidores ?? []) as Servidor[]).map((servidor) => ({
     ...completarNaturalidade(servidor),
@@ -265,6 +274,7 @@ export async function salvarServidor(servidor: Servidor) {
     registro: maiusculasBanco(servidor.registro),
   };
   const { data, error } = await chamarFuncao({ acao: 'salvar_servidor', escolaId: servidor.escolaId, servidor: payload });
+  if (!error) invalidarCacheCarga('servidores:');
   return { success: !error, error, servidor: (data?.servidor ?? null) as Servidor | null };
 }
 

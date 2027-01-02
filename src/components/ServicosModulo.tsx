@@ -279,9 +279,10 @@ export const MODULOS: Record<string, ModuloInfo> = {
 interface ServicosModuloProps {
   modulo: string;
   onNavigate: (view: string) => void;
+  onPrefetch?: (view: string) => void;
 }
 
-export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNavigate }) => {
+export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNavigate, onPrefetch }) => {
   const info = MODULOS[modulo];
   if (!info) return null;
 
@@ -330,6 +331,9 @@ export const ServicosModulo: React.FC<ServicosModuloProps> = ({ modulo, onNaviga
         key={`${servico.view}-${servico.titulo}`}
         type="button"
         onClick={() => onNavigate(servico.view)}
+        onMouseEnter={() => onPrefetch?.(servico.view)}
+        onTouchStart={() => onPrefetch?.(servico.view)}
+        onFocus={() => onPrefetch?.(servico.view)}
         className="sirede-servico-card text-left bg-white p-5 cursor-pointer space-y-3"
       >
         {conteudo}

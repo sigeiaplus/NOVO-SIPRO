@@ -2,6 +2,7 @@ import { ordenarTurmas } from './ordenacao';
 import { getSupabaseClient, isSupabaseReady } from './supabase';
 import { limparMensagemTecnica } from './mensagemLimpa';
 import { maiusculasBanco } from './maiusculas';
+import { comCacheCarga, invalidarCacheCarga } from './cacheCarga';
 
 export interface EnderecoTurma {
   cep: string;
@@ -206,17 +207,38 @@ function mapear(row: any): TurmaPedagogico {
   };
 }
 
-export async function fetchTurmasPedagogico(escolaId: string, periodoLetivoId: string) {
+export async function fetchTurmasPedagogico(
+  escolaId: string,
+  periodoLetivoId: string,
+  opcoes?: { forcar?: boolean },
+) {
+  return comCacheCarga(
+    `turmas-pedagogico:${escolaId}:${periodoLetivoId || ''}`, 30_000,
+    () => buscarTurmasPedagogico(escolaId, periodoLetivoId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarTurmasPedagogico(escolaId: string, periodoLetivoId: string) {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { data: [] as TurmaPedagogico[], error: 'Sistema indisponível no momento. Tente novamente.' };
-  let query = client.from('turmas').select('*').eq('escola_id', escolaId).order('nome');
-  if (periodoLetivoId) query = query.eq('periodo_letivo_id', periodoLetivoId);
-  const { data, error } = await query;
+  // Só as colunas que a tela de Turmas usa, não a linha inteira.
+  const montar = (colunas: string) => {
+    let query = client.from('turmas').select(colunas).eq('escola_id', escolaId).order('nome');
+    if (periodoLetivoId) query = query.eq('periodo_letivo_id', periodoLetivoId);
+    return query;
+  };
+  let { data, error } = await montar('id,codigo,nome,sigla,coordenador_servidor_id,coordenador_nome,descricao,escola_id,periodo_letivo_id,programa_curricular_id,calendario_letivo_id,numero_maximo_alunos,turno,mediacao_didatico_pedagogica,educacao_especial,educacao_bilingue_surdos,formacao_alternancia,endereco_tipo,endereco,local_funcionamento_diferenciado,mesmo_horario_todos_dias,dias_semana,horarios_funcionamento,carga_horaria_semanal_minutos,tipo_turma_inep,etapa_agregada,etapa_ensino_inep,etapa_ensino,forma_organizacao,organizacao_curricular,itinerario_areas,itinerario_tipo_curso,eixo_tecnologico_codigo,eixo_tecnologico_nome,curso_tecnico_codigo,curso_tecnico_nome,carga_horaria_total_curso,componentes_bncc,atividades_complementares,nivel,ano_serie,serie_sigla,etapa_sigla,tipo_ensino_sigla,ordem_turma,status');
+  if (error) ({ data, error } = await montar('*'));
   if (error) return { data: [] as TurmaPedagogico[], error: 'Erro ao carregar as turmas. Tente novamente.' };
   return { data: ordenarTurmas((data ?? []).map(mapear)), error: null };
 }
 
 export async function fetchEnderecoEscola(escolaId: string): Promise<EnderecoTurma> {
+  return comCacheCarga(`endereco-escola:${escolaId}`, 60_000, () => buscarEnderecoEscola(escolaId));
+}
+
+async function buscarEnderecoEscola(escolaId: string): Promise<EnderecoTurma> {
   const client = getSupabaseClient();
   if (!client) return enderecoVazio();
   const { data } = await client
@@ -446,6 +468,9 @@ export async function salvarTurmaPedagogico(turmaBruta: TurmaPedagogico) {
       ? limpa
       : 'O servidor recusou salvar a turma e não informou o campo. Nada foi salvo; confira Coordenador(a), Programa Curricular, turno e horários.');
   }
+  invalidarCacheCarga('turmas-pedagogico:');
+  invalidarCacheCarga('turmas:');
+  invalidarCacheCarga('contagens-turmas:');
   return { success: true, error: null };
 }
 
@@ -605,7 +630,19 @@ export interface ContagensTurma {
  * total, meninos, meninas, AEE, transporte e beneficiários.
  * Nada é digitado nem expõe aluno; papel/escola conferidos lá.
  */
-export async function fetchContagensTurmas(escolaId: string, periodoLetivoId: string) {
+export async function fetchContagensTurmas(
+  escolaId: string,
+  periodoLetivoId: string,
+  opcoes?: { forcar?: boolean },
+) {
+  return comCacheCarga(
+    `contagens-turmas:${escolaId}:${periodoLetivoId || ''}`, 30_000,
+    () => buscarContagensTurmas(escolaId, periodoLetivoId),
+    opcoes?.forcar,
+  );
+}
+
+async function buscarContagensTurmas(escolaId: string, periodoLetivoId: string) {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) {
     return { data: [] as ContagensTurma[], error: 'Sistema indisponível no momento. Tente novamente.' };

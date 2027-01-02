@@ -205,13 +205,14 @@ export const TurmasPedagogico: React.FC<Props> = ({
   const [erroContagens, setErroContagens] = useState<string | null>(null);
   const [enderecoEscola, setEnderecoEscola] = useState<EnderecoTurma>(enderecoVazio());
 
-  const carregar = useCallback(async () => {
-    setCarregando(true);
+  const carregar = useCallback(async (forcar = false) => {
+    // Reabrir Turmas reusa a carga recente; depois de salvar, força.
+    if (forcar) setCarregando(true);
     const [t, p, sv, ct, end] = await Promise.all([
-      fetchTurmasPedagogico(activeSchool.id, anoLetivoPeriodoId),
-      fetchMatrizesCurriculares(activeSchool.id, anoLetivoPeriodoId || undefined),
-      fetchServidores(activeSchool.id),
-      fetchContagensTurmas(activeSchool.id, anoLetivoPeriodoId),
+      fetchTurmasPedagogico(activeSchool.id, anoLetivoPeriodoId, { forcar }),
+      fetchMatrizesCurriculares(activeSchool.id, anoLetivoPeriodoId || undefined, { forcar }),
+      fetchServidores(activeSchool.id, { forcar }),
+      fetchContagensTurmas(activeSchool.id, anoLetivoPeriodoId, { forcar }),
       fetchEnderecoEscola(activeSchool.id),
     ]);
     setTurmas(t.data);
@@ -446,7 +447,7 @@ export const TurmasPedagogico: React.FC<Props> = ({
     if (!res.success) { mostrarToast(res.error || 'Erro ao salvar a turma.', 'error'); return; }
     mostrarToast(form.id ? `Turma ${nomeGerado} atualizada.` : `Turma ${nomeGerado} criada.`, 'success');
     setForm(null);
-    await carregar();
+    await carregar(true);
   };
 
   const contagemAtual = form?.id ? contagens.get(form.id) : undefined;

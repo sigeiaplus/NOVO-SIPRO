@@ -100,9 +100,41 @@ const PREFETCH_POR_TELA: Record<string, () => Promise<unknown>> = {
   'cadastro-escolar': carregarCadastroEscolarMain,
   'matriz-renovacao': carregarCadastroEscolarMain,
 };
+// Escola/ano atuais para o pré-carregamento de dados, sem passar
+// prop por todo o menu. Só leitura, na chave da escola conectada.
+let contextoPrefetch = { escolaId: '', anoLetivoPeriodoId: '' };
+
+const prefetchDadosTela = (viewId: string) => {
+  const { escolaId, anoLetivoPeriodoId } = contextoPrefetch;
+  if (!escolaId) return;
+  // Enturmar e Turmas são as telas que mais esperavam o servidor:
+  // ao passar o dedo/mouse no card, ou no tempo ocioso, os dados já
+  // vão para o cache curto e o clique abre com a lista pronta.
+  if (viewId === 'enturmar' || viewId === 'turma') {
+    void fetchTurmasFromSupabase(escolaId).catch(() => null);
+    void import('./lib/enturmacaoApi')
+      .then((m) => m.fetchEnturmacoes(escolaId)).catch(() => null);
+    void import('./lib/encerradosApi')
+      .then((m) => m.fetchAlunosEncerrados(escolaId)).catch(() => null);
+  }
+  if (viewId === 'pedagogico-turmas') {
+    void import('./lib/turmasPedagogicoApi').then((m) => Promise.all([
+      m.fetchTurmasPedagogico(escolaId, anoLetivoPeriodoId),
+      m.fetchContagensTurmas(escolaId, anoLetivoPeriodoId),
+      m.fetchEnderecoEscola(escolaId),
+    ])).catch(() => null);
+    void import('./lib/matrizCurricularApi')
+      .then((m) => m.fetchMatrizesCurriculares(escolaId, anoLetivoPeriodoId || undefined))
+      .catch(() => null);
+    void import('./lib/servidoresUsuariosApi')
+      .then((m) => m.fetchServidores(escolaId)).catch(() => null);
+  }
+};
+
 const prefetchTela = (viewId: string) => {
   const carregar = viewId.startsWith('matriz') ? carregarMatrizCurricularMain : PREFETCH_POR_TELA[viewId];
   if (carregar) void carregar().catch(() => {});
+  prefetchDadosTela(viewId);
 };
 
 
@@ -516,6 +548,7 @@ export default function App() {
   const [anosLetivos, setAnosLetivos] = useState<AnoLetivoOpcao[]>([]);
   const [anoLetivoPeriodoId, setAnoLetivoPeriodoId] = useState<string>('');
   const anoLetivoAtual = anosLetivos.find((a) => a.periodoId === anoLetivoPeriodoId) ?? null;
+  contextoPrefetch = { escolaId: activeSchool?.id || '', anoLetivoPeriodoId };
   const anoBloqueado = anoLetivoAtual?.encerrado ? anoLetivoAtual.ano : null;
   const currentViewRef = useRef(currentView);
   const viewAntesAnoRef = useRef<string>('inicio');
@@ -616,12 +649,13 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || !activeSchool) return;
     let cancelado = false;
-    const fila = ['avaliacao-frequencia', 'matriculas', 'pedagogico-documentos', 'pedagogico-turmas', 'pesquisar-aluno'];
+    const fila = ['enturmar', 'pedagogico-turmas', 'avaliacao-frequencia', 'matriculas', 'pedagogico-documentos', 'pesquisar-aluno'];
     const proxima = () => {
       if (cancelado) return;
       const viewId = fila.shift();
       if (!viewId) return;
       const carregar = PREFETCH_POR_TELA[viewId];
+      prefetchDadosTela(viewId);
       Promise.resolve(carregar?.()).catch(() => {}).finally(() => {
         if (!cancelado) window.setTimeout(proxima, 400);
       });
@@ -1161,6 +1195,7 @@ export default function App() {
           onClose={() => setIsSidebarOpen(false)}
           currentView={currentView}
           onNavigate={handleNavigateView}
+          onPrefetch={prefetchTela}
         />
 
         {/* Primary Content Container */}
@@ -1210,7 +1245,7 @@ export default function App() {
               dadosIniciais={inicioDados?.escolaId === activeSchool.id ? inicioDados : null}
             />
           ) : currentView.startsWith('modulo-') ? (
-            <ServicosModulo modulo={currentView === 'modulo-aulas' ? 'modulo-pedagogico' : currentView === 'modulo-programa-pedagogico' ? 'modulo-matriz' : currentView} onNavigate={handleNavigateView} />
+            <ServicosModulo modulo={currentView === 'modulo-aulas' ? 'modulo-pedagogico' : currentView === 'modulo-programa-pedagogico' ? 'modulo-matriz' : currentView} onNavigate={handleNavigateView} onPrefetch={prefetchTela} />
           ) : currentView === 'ano-letivo-escolher' ? (
             <AnoLetivoEscolher
               opcoes={anosLetivos}
