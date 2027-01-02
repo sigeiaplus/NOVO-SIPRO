@@ -26,8 +26,6 @@ import { Student, School } from '../../types/student';
 import { fetchTurmasDaEscola, SchoolTurmaOption, saveMatriculasLote, BatchMatriculaUpdates, FiltrosBuscaMatriculas } from '../../lib/matriculasApi';
 import { formatDateToDisplay, resolveTurmaName, isTurmaId } from '../../utils/codeAndDateUtils';
 import { CustomSelect } from '../ui/CustomSelect';
-import { fetchAlunosEncerradosComErro } from '../../lib/encerradosApi';
-import { situacaoMatriculaEfetiva } from '../../lib/matriculasContagem';
 import { anoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 
 
@@ -175,18 +173,6 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
     return () => { ativo = false; };
   }, [activeSchool.id, allStudents, recarregarTurmas]);
 
-  const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
-  const [erroEncerrados, setErroEncerrados] = useState<string | null>(null);
-  useEffect(() => {
-    let ativo = true;
-    fetchAlunosEncerradosComErro(activeSchool.id).then(({ data, error }) => {
-      if (!ativo) return;
-      setAlunosEncerrados(data);
-      setErroEncerrados(error);
-    });
-    return () => { ativo = false; };
-  }, [activeSchool.id, recarregarTurmas]);
-
   // Extract unique filter options dynamically from records and school turmas
   const anosLetivosDisponiveis = useMemo(() => {
     const setAnos = new Set(matriculas.map((m) => String(m.anoLetivo)));
@@ -280,8 +266,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       if (filters.tipoEnsino && filters.tipoEnsino !== 'TODOS' && tipoEnsinoCanonico(m.tipoEnsino) !== tipoEnsinoCanonico(filters.tipoEnsino)) return false;
       if (filters.etapaAgregada && filters.etapaAgregada !== 'TODAS' && !mesmaEtapaAgregada(m.etapaAgregada, filters.etapaAgregada, m.etapaEnsino || m.serie, filters.serie)) return false;
       if (filters.turno && filters.turno !== 'TODOS' && turnoCanonico(m.turno) !== turnoCanonico(filters.turno)) return false;
-      if (filters.situacao !== 'TODAS' &&
-          situacaoMatriculaEfetiva(m.situacao, alunosEncerrados.has(m.alunoId)) !== filters.situacao) {
+      if (filters.situacao !== 'TODAS' && m.situacao !== filters.situacao) {
         return false;
       }
       if (filters.nomeAluno.trim()) {
@@ -306,7 +291,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       }
       return true;
     });
-  }, [matriculas, filters , filtroNascimento, filtroFiliacao, allStudents, alunosEncerrados]);
+  }, [matriculas, filters , filtroNascimento, filtroFiliacao, allStudents]);
 
   // Paginated matrículas
   const totalPages = Math.ceil(filteredMatriculas.length / itemsPerPage) || 1;
@@ -406,9 +391,9 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
       {/* Etapas: filtro principal de Matrículas, sem cards de turma */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
         <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Etapas</h3>
-        {(erroTurmas || erroEncerrados) ? (
+        {erroTurmas ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
-            <p className="text-xs font-bold text-red-800">{erroTurmas || erroEncerrados}</p>
+            <p className="text-xs font-bold text-red-800">{erroTurmas}</p>
             <button type="button" onClick={() => setRecarregarTurmas((n) => n + 1)} className="cursor-pointer rounded-lg bg-[#0C326F] px-3 py-1.5 text-[11px] font-extrabold text-white">Tentar de novo</button>
           </div>
         ) : cardsEtapas.length === 0 ? (
@@ -771,9 +756,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                     {/* Situação */}
                     <td className="py-4 px-4 text-center">
                       <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        alunosEncerrados.has(m.alunoId)
-                          ? 'bg-slate-300 text-slate-700 border border-slate-400'
-                          : m.situacao === 'Ativa'
+                        m.situacao === 'Ativa'
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                           : m.situacao === 'Pendente'
                           ? 'bg-amber-100 text-amber-800 border border-amber-300'
@@ -781,7 +764,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                           ? 'bg-purple-100 text-purple-800 border border-purple-300'
                           : 'bg-slate-200 text-slate-700'
                       }`}>
-                        {alunosEncerrados.has(m.alunoId) ? 'ENCERRADO' : m.situacao}
+                        {m.situacao}
                       </span>
                     </td>
 
