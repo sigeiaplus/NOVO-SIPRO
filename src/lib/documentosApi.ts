@@ -264,6 +264,7 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
       data: null as {
         turma: TurmaDocumento; alunos: AlunoDocumento[]; diretor: DiretorDocumento;
         decisoesReclassificacao: DecisaoReclassificacaoDocumento[];
+        anoLetivoSituacao: string;
       } | null,
       error: error || 'Erro ao carregar os dados da emissão. Tente novamente.',
     };
@@ -299,7 +300,13 @@ export async function fetchDadosEmissao(escolaId: string, turmaId: string, anoLe
       turmaDisciplinaId: texto(d.disciplina),
       decisao: texto(d.decisao),
     }));
-  return { data: { turma, alunos, diretor, decisoesReclassificacao }, error: null };
+  return {
+    data: {
+      turma, alunos, diretor, decisoesReclassificacao,
+      anoLetivoSituacao: texto(data.anoLetivoSituacao),
+    },
+    error: null,
+  };
 }
 
 /**
@@ -953,7 +960,7 @@ export async function fetchBoletins(params: {
   urlValidacao: string;
 }): Promise<{ data: BoletimDados[]; error: string | null }> {
   const { data: consolidacao, error } = await fetchConsolidacaoAcademica(
-    params.turma.id, params.escolaId,
+    params.turma.id, params.escolaId, params.alunos.map((a) => a.id),
   );
   if (error || !consolidacao) {
     return { data: [], error: error || 'Erro ao carregar notas e frequência do boletim.' };

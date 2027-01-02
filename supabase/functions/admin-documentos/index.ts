@@ -271,51 +271,63 @@ Deno.serve(async (req) => {
   }
 
   // Painel de Documentos: cards com estudante, matrícula, turma,
-  // situação, documento e status. Só escola conectada e ano do
-  // cabeçalho; nada de outra escola.
+  // situação, documento e status. Só escola conectada; nada de
+  // outra escola. Documentos é independente do ano letivo:
+  // processo em andamento (pendente de início, em andamento ou
+  // aprovado) de qualquer ano continua aparecendo no ano seguinte;
+  // concluído, cancelado e negado seguem o ano do cabeçalho.
   if (acao === "listar_processos_documentos") {
     const anoLetivo = Number(body.anoLetivo) || 0;
     let consulta = admin.from("documentos_processos").select("*")
       .eq("escola_id", escolaId)
       .order("atualizado_em", { ascending: false }).limit(500);
-    if (anoLetivo) consulta = consulta.eq("ano_letivo", anoLetivo);
+    if (anoLetivo) {
+      consulta = consulta.or(
+        `ano_letivo.eq.${anoLetivo},status.in.(${STATUS_PROCESSO_ATIVO.join(",")})`);
+    }
     const { data: processos, error } = await consulta;
     if (error) return json({ erro: "Erro ao carregar os documentos." }, 500);
     const alunoIds = [...new Set((processos ?? []).map((x: any) => texto(x.aluno_id)))];
-    const turmaIds = [...new Set((processos ?? []).map((x: any) => texto(x.turma_id)).filter(uuid))];
     const alunosPor = new Map<string, any>();
     const turmasPor = new Map<string, any>();
+    // Situação e turma pelo ano de origem de cada processo, para o
+    // em andamento de outro ano não ler matrícula do ano errado.
     const situacaoPor = new Map<string, string>();
+    const turmaMatriculaPor = new Map<string, string>();
     if (alunoIds.length) {
       const { data: alunos } = await admin.from("alunos")
         .select("id,nome_completo,matricula,codigo_simade,turma_id")
         .eq("escola_id", escolaId).in("id", alunoIds);
       for (const a of alunos ?? []) alunosPor.set(String(a.id), a);
-      let mats = admin.from("matriculas").select("aluno_id,situacao,turma_id,atualizado_em")
+      const { data: linhasMat } = await admin.from("matriculas")
+        .select("aluno_id,ano_letivo,situacao,turma_id,atualizado_em")
         .eq("escola_id", escolaId).in("aluno_id", alunoIds)
         .order("atualizado_em", { ascending: false });
-      if (anoLetivo) mats = mats.eq("ano_letivo", anoLetivo);
-      const { data: linhasMat } = await mats;
       for (const m of linhasMat ?? []) {
-        if (!situacaoPor.has(String(m.aluno_id))) situacaoPor.set(String(m.aluno_id), texto(m.situacao));
+        const chave = `${m.aluno_id}|${Number(m.ano_letivo) || 0}`;
+        if (!situacaoPor.has(chave)) situacaoPor.set(chave, texto(m.situacao));
+        if (!turmaMatriculaPor.has(chave) && uuid(m.turma_id)) {
+          turmaMatriculaPor.set(chave, texto(m.turma_id));
+        }
       }
-      let encs = admin.from("encerramentos_ano_letivo")
-        .select("aluno_id,situacao_final,resultado_final_alterado,encerrado_em")
+      const { data: linhasEnc } = await admin.from("encerramentos_ano_letivo")
+        .select("aluno_id,ano_letivo,situacao_final,resultado_final_alterado,encerrado_em")
         .eq("escola_id", escolaId).in("aluno_id", alunoIds)
         .order("encerrado_em", { ascending: false });
-      if (anoLetivo) encs = encs.eq("ano_letivo", anoLetivo);
-      const { data: linhasEnc } = await encs;
       const vistosEnc = new Set<string>();
       for (const e of linhasEnc ?? []) {
-        const id = String(e.aluno_id);
-        if (vistosEnc.has(id)) continue;
-        vistosEnc.add(id);
+        const chave = `${e.aluno_id}|${Number(e.ano_letivo) || 0}`;
+        if (vistosEnc.has(chave)) continue;
+        vistosEnc.add(chave);
         const alterado = texto(e.resultado_final_alterado);
-        situacaoPor.set(id, /aprovado/i.test(alterado) ? "Encerrada · Aprovado"
+        situacaoPor.set(chave, /aprovado/i.test(alterado) ? "Encerrada · Aprovado"
           : /reprovado/i.test(alterado) ? "Encerrada · Reprovado"
-          : texto(e.situacao_final) || situacaoPor.get(id) || "");
+          : texto(e.situacao_final) || situacaoPor.get(chave) || "");
       }
     }
+    const turmaIdDoProcesso = (x: any) => uuid(x.turma_id) ? texto(x.turma_id)
+      : turmaMatriculaPor.get(`${x.aluno_id}|${Number(x.ano_letivo) || 0}`) ?? "";
+    const turmaIds = [...new Set((processos ?? []).map(turmaIdDoProcesso).filter(uuid))];
     if (turmaIds.length) {
       const { data: turmas } = await admin.from("turmas")
         .select("id,nome,sigla,ano_serie,etapa_ensino,turno")
@@ -325,17 +337,19 @@ Deno.serve(async (req) => {
     return json({
       processos: (processos ?? []).map((x: any) => {
         const aluno = alunosPor.get(String(x.aluno_id)) ?? {};
-        const turma = turmasPor.get(texto(x.turma_id)) ?? {};
+        const turmaId = turmaIdDoProcesso(x);
+        const turma = turmasPor.get(turmaId) ?? {};
         return {
           id: String(x.id), alunoId: String(x.aluno_id),
           estudante: texto(aluno.nome_completo),
           matricula: idMatriculaDocumento(aluno.matricula, aluno.codigo_simade),
-          turmaId: texto(x.turma_id),
+          turmaId,
           turma: texto(turma.sigla) || texto(turma.nome),
           turmaNome: texto(turma.nome),
           anoSerie: texto(turma.ano_serie) || texto(turma.etapa_ensino),
           turno: texto(turma.turno),
-          situacao: situacaoPor.get(String(x.aluno_id)) || "Sem matrícula neste ano",
+          situacao: situacaoPor.get(`${x.aluno_id}|${Number(x.ano_letivo) || 0}`)
+            || "Sem matrícula neste ano",
           documento: texto(x.documento), status: texto(x.status),
           origem: texto(x.origem), justificativa: texto(x.justificativa),
           anoLetivo: Number(x.ano_letivo) || 0,
@@ -639,13 +653,37 @@ Deno.serve(async (req) => {
     if (erroTurma) return json({ erro: "Erro ao carregar a turma." }, 500);
     if (!turma) return json({ erro: "Turma não encontrada nesta escola." }, 404);
 
-    const { data: alunos, error: erroAlunos } = await admin
-      .from("alunos")
-      .select("id,nome_completo,data_nascimento,nome_mae,nome_pai,filiacao,matricula,codigo_simade")
-      .eq("escola_id", escolaId).eq("turma_id", turmaId)
-      .order("nome_completo")
-      .limit(500);
-    if (erroAlunos) return json({ erro: "Erro ao carregar os alunos da turma." }, 500);
+    // Estudantes da turma no ano da emissão: matrícula do ano
+    // apontando para a turma, junto do vínculo atual. Processo em
+    // andamento de ano anterior continua emitindo depois da
+    // renovação, quando o vínculo atual já foi limpo.
+    const { data: matsTurma } = await admin.from("matriculas")
+      .select("aluno_id").eq("escola_id", escolaId)
+      .eq("ano_letivo", anoLetivo).eq("turma_id", turmaId).limit(500);
+    const idsMatriculaAno = [...new Set((matsTurma ?? [])
+      .map((m: any) => texto(m.aluno_id)).filter(uuid))];
+    const colunasAluno =
+      "id,nome_completo,data_nascimento,nome_mae,nome_pai,filiacao,matricula,codigo_simade";
+    const [vinculoAtual, matriculaAno] = await Promise.all([
+      admin.from("alunos").select(colunasAluno)
+        .eq("escola_id", escolaId).eq("turma_id", turmaId)
+        .order("nome_completo").limit(500),
+      idsMatriculaAno.length
+        ? admin.from("alunos").select(colunasAluno)
+          .eq("escola_id", escolaId).in("id", idsMatriculaAno)
+          .order("nome_completo").limit(500)
+        : Promise.resolve({ data: [] as any[], error: null }),
+    ]);
+    if (vinculoAtual.error || matriculaAno.error) {
+      return json({ erro: "Erro ao carregar os alunos da turma." }, 500);
+    }
+    const alunosPorId = new Map<string, any>();
+    for (const a of [...(matriculaAno.data ?? []), ...(vinculoAtual.data ?? [])]) {
+      alunosPorId.set(String(a.id), a);
+    }
+    const alunos = [...alunosPorId.values()]
+      .sort((a: any, b: any) => texto(a.nome_completo)
+        .localeCompare(texto(b.nome_completo), "pt-BR"));
     const alunoIds = (alunos ?? []).map((a: any) => a.id);
 
     const matriculas = new Map<string, string>();
@@ -752,7 +790,11 @@ Deno.serve(async (req) => {
       ? { nome: texto(gestores[0].nome), registro: texto(gestores[0].registro), gestores: 1, opcoes: opcoesDiretor }
       : { nome: "", registro: "", gestores: gestores.length, opcoes: opcoesDiretor };
 
+    const { data: periodoAno } = await admin.from("periodos_letivos")
+      .select("situacao").eq("escola_id", escolaId)
+      .eq("ano_administrativo", anoLetivo).maybeSingle();
     return json({
+      anoLetivoSituacao: texto(periodoAno?.situacao),
       turma: {
         id: turma.id,
         nome: texto(turma.nome),

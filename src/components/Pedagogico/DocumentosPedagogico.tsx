@@ -851,8 +851,17 @@ const PreviaHistoricoEscolar: React.FC<{ dados: HistoricoDados }> = ({ dados }) 
 };
 
 export const DocumentosPedagogico: React.FC<Props> = ({
-  activeSchool, anoLetivoPeriodoId, anoLetivo, anoLetivoSituacao, onShowToast,
+  activeSchool, anoLetivoPeriodoId, anoLetivo: anoLetivoSelecionado,
+  anoLetivoSituacao: situacaoAnoSelecionado, onShowToast,
 }) => {
+  // Documentos é independente do ano letivo: processo em andamento
+  // de outro ano continua no ano de origem dele, mesmo com o
+  // cabeçalho em outro ano ou o ano de origem já encerrado.
+  const [anoProcesso, setAnoProcesso] = useState<number | null>(null);
+  const [situacaoAnoProcesso, setSituacaoAnoProcesso] = useState('');
+  const anoLetivo = anoProcesso ?? anoLetivoSelecionado;
+  const anoLetivoSituacao = anoProcesso ? situacaoAnoProcesso : situacaoAnoSelecionado;
+  useEffect(() => { setAnoProcesso(null); }, [anoLetivoSelecionado]);
   const [etapa, setEtapa] = useState<Etapa>('documentos');
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
@@ -941,11 +950,12 @@ export const DocumentosPedagogico: React.FC<Props> = ({
 
   const carregarProcessos = useCallback(async () => {
     setCarregandoProcessos(true);
-    const { data, error } = await fetchProcessosDocumentos(activeSchool.id, anoLetivo);
+    const { data, error } = await fetchProcessosDocumentos(
+      activeSchool.id, anoLetivoSelecionado);
     setCarregandoProcessos(false);
     if (error) setErro(error);
     else setProcessos(data);
-  }, [activeSchool.id, anoLetivo]);
+  }, [activeSchool.id, anoLetivoSelecionado]);
 
   // Tela 1: seleção de turma, igual Turmas.
   useEffect(() => {
@@ -968,18 +978,22 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     return () => { ativo = false; };
   }, [activeSchool.id, anoLetivoPeriodoId, carregarProcessos]);
 
-  const escolherTurma = async (escolhida: TurmaPedagogico, estudanteId?: string, destino: Etapa = 'estudantes') => {
-    if (!anoLetivo) {
+  const escolherTurma = async (
+    escolhida: TurmaPedagogico, estudanteId?: string, destino: Etapa = 'estudantes',
+    anoDestino: number | undefined = anoLetivoSelecionado,
+  ) => {
+    if (!anoDestino) {
       setErro('Selecione o ano letivo no cabeçalho antes de emitir.');
       return;
     }
+    setAnoProcesso(anoDestino !== anoLetivoSelecionado ? anoDestino : null);
     setSelecionados(new Set());
     setBuscaAluno('');
     setCodigos({});
     setEtapa(destino);
     setErro('');
     setCarregando(true);
-    const { data, error } = await fetchDadosEmissao(activeSchool.id, escolhida.id, anoLetivo);
+    const { data, error } = await fetchDadosEmissao(activeSchool.id, escolhida.id, anoDestino);
     setCarregando(false);
     if (error || !data) {
       setErro(error || 'Erro ao carregar os estudantes da turma. Tente novamente.');
@@ -991,8 +1005,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
     setAlunos(data.alunos ?? []);
     if (estudanteId) setSelecionados(new Set([estudanteId]));
     setDiretor(data.diretor);
+    setSituacaoAnoProcesso(data.anoLetivoSituacao || '');
     setDecisoesReclassificacao(data.decisoesReclassificacao);
-    const proc = await fetchProcessosHistoricoPendentes(activeSchool.id, anoLetivo);
+    const proc = await fetchProcessosHistoricoPendentes(activeSchool.id, anoDestino);
     if (!proc.error) setProcessosPendentes(new Set(proc.data));
   };
 
@@ -1002,16 +1017,17 @@ export const DocumentosPedagogico: React.FC<Props> = ({
       setErro('Digite pelo menos 2 letras do nome ou da matrícula do estudante.');
       return;
     }
-    if (!anoLetivo) {
+    if (!anoLetivoSelecionado) {
       setErro('Selecione o ano letivo no cabeçalho antes de emitir.');
       return;
     }
+    setAnoProcesso(null);
     setErro('');
     setBuscandoGlobal(true);
     setBuscaGlobalFeita(false);
     try {
       const respostas = await Promise.all(turmas.map(async (t) => {
-        const { data } = await fetchDadosEmissao(activeSchool.id, t.id, anoLetivo);
+        const { data } = await fetchDadosEmissao(activeSchool.id, t.id, anoLetivoSelecionado);
         return (data?.alunos ?? [])
           .filter((a) => a.nome.toLocaleUpperCase('pt-BR').includes(termo)
             || (a.idMatricula || '').toLocaleUpperCase('pt-BR').includes(termo))
@@ -1860,14 +1876,18 @@ export const DocumentosPedagogico: React.FC<Props> = ({
   };
 
   const continuarProcesso = async (processo: ProcessoDocumento) => {
-    const escolhida = turmas.find((t) => t.id === processo.turmaId);
-    if (!escolhida) {
-      onShowToast?.('Turma do documento não encontrada neste ano letivo.', 'erro');
+    if (!processo.turmaId) {
+      onShowToast?.('Turma do documento não encontrada.', 'erro');
       return;
     }
+    // A turma pode ser de outro ano letivo: quem manda é o ano de
+    // origem do processo, não a lista de turmas do cabeçalho.
+    const escolhida = turmas.find((t) => t.id === processo.turmaId)
+      ?? ({ id: processo.turmaId } as TurmaPedagogico);
     setDocumentosSelecionados(new Set([processo.documento]));
     setMostrarNovo(false);
-    await escolherTurma(escolhida, processo.alunoId, 'emitir');
+    await escolherTurma(
+      escolhida, processo.alunoId, 'emitir', processo.anoLetivo || anoLetivoSelecionado);
   };
 
   const confirmarAcaoManual = async () => {
@@ -2138,7 +2158,9 @@ export const DocumentosPedagogico: React.FC<Props> = ({
               </p>
             </div>
             <span className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-black text-white ring-1 ring-white/25">
-              {processos.length} documento(s){anoLetivo ? ` · ${anoLetivo}` : ''}
+              {processos.length} documento(s){anoLetivoSelecionado ? ` · ${anoLetivoSelecionado}` : ''}
+              {processos.some((processo) => processo.anoLetivo !== anoLetivoSelecionado)
+                ? ' · em andamento de outros anos incluídos' : ''}
             </span>
           </div>
           <div className="grid min-w-0 grid-cols-1 gap-2 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-[minmax(0,1fr)_13rem_11rem_auto]">
@@ -2309,6 +2331,11 @@ export const DocumentosPedagogico: React.FC<Props> = ({
                             {processo.turno ? ` · ${processo.turno}` : ''}
                           </p>
                           <p className="mt-1 text-xs font-extrabold text-[#0C326F]">{processo.situacao}</p>
+                          {processo.anoLetivo !== anoLetivoSelecionado && (
+                            <p className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-black text-amber-900">
+                              Ano letivo {processo.anoLetivo} · em andamento
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="min-w-0 rounded-xl border border-sky-100 bg-sky-50/60 p-3">

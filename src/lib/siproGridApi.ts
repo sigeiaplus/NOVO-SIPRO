@@ -868,7 +868,11 @@ function roundTo(value: number, casas: number): number {
  */
 export async function fetchConsolidacaoAcademica(
   turmaId: string,
-  escolaId: string
+  escolaId: string,
+  // Documentos: estudantes selecionados da emissão, mesmo sem o
+  // vínculo atual com a turma (processo de ano anterior após a
+  // renovação). Sem a lista, vale o vínculo atual de sempre.
+  alunoIdsSelecionados?: string[]
 ): Promise<{ data: ConsolidacaoAcademica | null; error: string | null }> {
   const client = getSupabaseClient();
   if (!client || !isSupabaseReady()) return { data: null, error: 'Sistema indisponível no momento. Tente novamente.' };
@@ -879,8 +883,20 @@ export async function fetchConsolidacaoAcademica(
   }
   const parametro = parametroRes.parametro;
 
+  const alunosSelecionados = alunoIdsSelecionados?.length
+    ? await (async () => {
+      const { data, error } = await client
+        .from('alunos')
+        .select('id,nome_completo,codigo_simade,codigo_inep,data_nascimento,situacao_final,turma_id,escola_id,exclusivo_sala_recursos')
+        .eq('escola_id', escolaId)
+        .in('id', alunoIdsSelecionados)
+        .order('nome_completo', { ascending: true });
+      if (error) return { data: [] as GridAluno[], error: schemaError('consultar alunos da emissão', error.message) };
+      return { data: ordenarAlunos((data ?? []) as GridAluno[]), error: null };
+    })()
+    : null;
   const [alunosRes, discRes, turmaRes, aulasRes] = await Promise.all([
-    fetchAlunosDaTurmaGrid(turmaId, escolaId),
+    alunosSelecionados ? Promise.resolve(alunosSelecionados) : fetchAlunosDaTurmaGrid(turmaId, escolaId),
     fetchDisciplinasDaTurmaGrid(turmaId),
     client.from('turmas').select('id,codigo,nome').eq('id', turmaId).maybeSingle(),
     fetchAulasDaTurma(turmaId),
