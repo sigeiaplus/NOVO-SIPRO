@@ -28,7 +28,7 @@ import { FiltroTurmas, TurmaCardQuadrado, TurmasLayoutToggle, classeLayoutTurmas
 import { CarregandoPadrao } from '../ui/CarregandoPadrao';
 import { formatDateToDisplay } from '../../utils/codeAndDateUtils';
 import { fetchAlunosEncerrados } from '../../lib/encerradosApi';
-import { periodoAnoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
+import { anoLetivoSelecionado, periodoAnoLetivoSelecionado } from '../../lib/anoLetivoFiltro';
 import { capacidadeDaTurma, textoVagas } from '../../lib/vagasTurma';
 import {
   confirmarAcao,
@@ -80,7 +80,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
   const [turmas, setTurmas] = useState<Turma[]>([]);
   const [layoutTurmas, setLayoutTurmas] = useLayoutTurmas();
   const [alunosEncerrados, setAlunosEncerrados] = useState<Set<string>>(new Set());
-  useEffect(() => { fetchAlunosEncerrados(activeSchool.id).then(setAlunosEncerrados); }, [activeSchool.id]);
+  useEffect(() => { fetchAlunosEncerrados(activeSchool.id, anoLetivoSelecionado(activeSchool.id)).then(setAlunosEncerrados); }, [activeSchool.id]);
   const [enturmacoes, setEnturmacoes] = useState<EnturmacaoRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [erroCarga, setErroCarga] = useState<string>('');

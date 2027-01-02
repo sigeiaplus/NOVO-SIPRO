@@ -96,7 +96,7 @@ export const InicioDashboard: React.FC<InicioDashboardProps> = ({
       isSupabaseReady()
         ? fetchTurmasFromSupabase(activeSchool.id).catch(() => null)
         : Promise.resolve(null),
-      fetchAlunosEncerradosComErro(activeSchool.id).catch(() => null),
+      fetchAlunosEncerradosComErro(activeSchool.id, anoLetivoSelecionado(activeSchool.id)).catch(() => null),
       fetchResumoMatriculas(activeSchool.id, anoLetivoSelecionado(activeSchool.id)).catch(() => null),
       dadosIniciais
         ? Promise.resolve(dadosIniciais.pendEnc)

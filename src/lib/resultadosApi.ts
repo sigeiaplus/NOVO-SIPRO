@@ -41,9 +41,10 @@ export function situacaoSL(matricula: { situacao?: string | null }): SituacaoSL 
 /** SL ENCERRADA: matrícula encerrada por transferência ou encerramento do
  *  ano letivo. Não edita nada do aluno. */
 export function alunoMatriculaEncerrada(aluno: { situacao_final?: string | null; encerrado?: boolean }): boolean {
-  // Encerramento do ano letivo fica em encerramentos_ano_letivo (flag
-  // `encerrado` vinda da grade); situacao_final sozinha não basta.
-  return aluno.encerrado === true || situacaoSL({ situacao: aluno.situacao_final }) === 'ENCERRADA';
+  // Fonte única: matrícula do ano/turma (flag `encerrado` vinda da
+  // grade, lida no banco). Marca global do estudante não decide mais:
+  // renovou, a matrícula nova nasce Ativa e nada fica ENCERRADO herdado.
+  return aluno.encerrado === true;
 }
 
 /** Rótulo curto do D na planilha (pedido do Henrique): AP verde, RC amarelo,

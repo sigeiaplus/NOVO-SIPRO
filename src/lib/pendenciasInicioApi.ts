@@ -1,5 +1,5 @@
 import { getSupabaseClient, isSupabaseReady } from './supabase';
-import { periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
+import { anoLetivoSelecionado, periodoAnoLetivoSelecionado } from './anoLetivoFiltro';
 import { fetchRecuperacoes, recuperacoesPendentes } from './recuperacoesApi';
 
 /**
@@ -104,8 +104,12 @@ export async function fetchPendenciasEncerramentoInicio(
   const [alunosRes, encRes, tdRes] = await Promise.all([
     todas(client, () =>
       client.from('alunos').select('id,turma_id').eq('escola_id', escolaId).in('turma_id', turmaIds).order('id')),
-    todas(client, () =>
-      client.from('encerramentos_ano_letivo').select('turma_id,aluno_id').eq('escola_id', escolaId).order('turma_id')),
+    // Encerrado vem da matrícula do ano selecionado (fonte única
+    // no banco), nunca de encerramento de outro ano.
+    client.rpc('alunos_encerrados_ano', {
+      p_escola_id: escolaId,
+      p_ano_letivo: anoLetivoSelecionado(escolaId),
+    }).then(({ data, error }: any) => ({ data: data ?? [], error: error ? error.message : null })),
     todas(client, () =>
       client.from('turma_disciplinas').select('id,turma_id').in('turma_id', turmaIds).order('id')),
   ]);

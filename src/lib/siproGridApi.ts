@@ -29,6 +29,7 @@ import { limparMensagemTecnica } from './mensagemLimpa';
 // o SIDED+. `divisao_id` é a chave oficial usada por este módulo.
 
 import { getSupabaseClient, isSupabaseReady } from './supabase';
+import { fetchAlunosEncerradosDaTurma } from './encerradosApi';
 
 export interface GridAluno {
   id: string;
@@ -368,14 +369,9 @@ export async function fetchAlunosDaTurmaGrid(
     .order('nome_completo', { ascending: true });
 
   if (error) return { data: [], error: schemaError('consultar alunos da turma', error.message) };
-  // Encerrado vem de encerramentos_ano_letivo, não de situacao_final
-  // (lá só há Ativo/Ativa). Sem isso o bloqueio de nota/falta não pegava.
-  const { data: encs } = await client
-    .from('encerramentos_ano_letivo')
-    .select('aluno_id')
-    .eq('turma_id', turmaId)
-    .eq('escola_id', escolaId);
-  const encerrados = new Set(((encs ?? []) as any[]).map((r) => String(r.aluno_id)));
+  // Encerrado vem da matrícula na turma (fonte única no banco),
+  // não de encerramento de outro ano nem de situacao_final.
+  const encerrados = await fetchAlunosEncerradosDaTurma(turmaId);
   const alunos = ((data ?? []) as GridAluno[]).map((a) => ({
     ...a,
     encerrado: encerrados.has(String(a.id)),

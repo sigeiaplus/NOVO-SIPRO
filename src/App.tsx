@@ -36,7 +36,7 @@ import { ErrorBoundaryTela } from './components/ui/ErrorBoundaryTela';
 import { fetchPendenciasEncerramentoInicio, PendenciasEncerramentoInicio } from './lib/pendenciasInicioApi';
 import { fetchAnosLetivos } from './lib/anoLetivoApi';
 import {
-  AnoLetivoOpcao, periodoAnoLetivoSelecionado, periodoPadraoAnoLetivo,
+  AnoLetivoOpcao, anoLetivoSelecionado, periodoAnoLetivoSelecionado, periodoPadraoAnoLetivo,
   selecionarPeriodoAnoLetivo,
 } from './lib/anoLetivoFiltro';
 import { instalarGuardAnoBloqueado } from './lib/anoBloqueadoGuard';
@@ -115,7 +115,7 @@ const prefetchDadosTela = (viewId: string) => {
     void import('./lib/enturmacaoApi')
       .then((m) => m.fetchEnturmacoes(escolaId)).catch(() => null);
     void import('./lib/encerradosApi')
-      .then((m) => m.fetchAlunosEncerrados(escolaId)).catch(() => null);
+      .then((m) => m.fetchAlunosEncerrados(escolaId, anoLetivoSelecionado(escolaId))).catch(() => null);
   }
   if (viewId === 'pedagogico-turmas') {
     void import('./lib/turmasPedagogicoApi').then((m) => Promise.all([
