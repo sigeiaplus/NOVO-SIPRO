@@ -5,7 +5,8 @@
 // vinculado às turmas (calendario_turmas, uma turma segue um
 // calendário) e as datas (calendario_escolar) moram dentro dele.
 // Todas as tabelas são fechadas (RLS sem policy); aqui o servidor
-// confere sessão, papel (secretaria/diretor/admin), escola e ano
+// confere sessão, papel (secretaria/diretor/admin; professor do
+// SIDEGE só na leitura listar_turma da turma dele), escola e ano
 // encerrado antes de qualquer leitura/escrita.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -103,7 +104,7 @@ Deno.serve(async (req) => {
 
   const { data: vinculos } = await admin
     .from("perfil_usuario")
-    .select("escola_id,perfil(portal,nivel_acesso,ativo)")
+    .select("escola_id,professor_id,perfil(portal,nivel_acesso,ativo)")
     .eq("auth_uid", user.id).eq("ativo", true);
   let papel = "";
   let autorizado = (vinculos ?? []).some((v: any) => {
@@ -124,7 +125,21 @@ Deno.serve(async (req) => {
       return ok;
     });
   }
+  // SIDEGE (Henrique, 2027-01-02): professor só lê o calendário
+  // vinculado à turma dele, ação listar_turma. Editar continua
+  // secretaria/diretor/admin no SIREDE.
+  let professorId = "";
+  if (!autorizado && acao === "listar_turma") {
+    const v = (vinculos ?? []).find((x: any) =>
+      x.perfil?.ativo && x.perfil?.portal === "sidege" &&
+      ["professor", "admin"].includes(x.perfil?.nivel_acesso) &&
+      (x.perfil?.nivel_acesso === "admin" || x.escola_id === escolaId));
+    if (v) { autorizado = true; papel = v.perfil.nivel_acesso; professorId = v.professor_id || ""; }
+  }
   if (!autorizado) return json({ erro: "Sem permissão para o Calendário Escolar nesta escola." }, 403);
+  if (papel === "professor" && acao !== "listar_turma") {
+    return json({ erro: "Calendário Escolar no SIDEGE é somente visualização." }, 403);
+  }
 
   const erroBanco = (error: any) => {
     const msg = String(error?.message || "");
@@ -204,6 +219,51 @@ Deno.serve(async (req) => {
     const { data } = await admin.from("calendarios_escolares")
       .select("*").eq("id", id).maybeSingle();
     return data && data.escola_id === escolaId ? data : null;
+  }
+
+  // Leitura do SIDEGE: só o calendário vinculado a esta turma em
+  // calendario_turmas. Sem vínculo, calendario null e nenhum evento
+  // (nada de calendário solto da escola).
+  if (acao === "listar_turma") {
+    const turmaId = uuid(body.turmaId) ? texto(body.turmaId) : "";
+    if (!turmaId) return json({ erro: "Turma não informada." }, 400);
+    const { data: turma } = await admin.from("turmas")
+      .select("id,escola_id,nome,sigla,turno,periodo_letivo_id")
+      .eq("id", turmaId).maybeSingle();
+    if (!turma || turma.escola_id !== escolaId) {
+      return json({ erro: "Turma de outra escola." }, 400);
+    }
+    if (papel === "professor") {
+      if (!professorId) return json({ erro: "Vínculo de professor não encontrado." }, 403);
+      const [v1, v2, v3] = await Promise.all([
+        admin.from("vinculos_professor_turma").select("id")
+          .eq("professor_id", professorId).eq("turma_id", turmaId).limit(1),
+        admin.from("turma_disciplinas").select("id")
+          .eq("professor_id", professorId).eq("turma_id", turmaId).limit(1),
+        admin.from("professor_turmas").select("id")
+          .eq("professor_id", professorId).eq("turma_id", turmaId).limit(1),
+      ]);
+      const ligado = [v1, v2, v3].some((r: any) => (r.data ?? []).length > 0);
+      if (!ligado) return json({ erro: "Turma não vinculada a este professor." }, 403);
+    }
+    const { data: vinculo } = await admin.from("calendario_turmas")
+      .select("calendario_id").eq("turma_id", turmaId).eq("escola_id", escolaId)
+      .maybeSingle();
+    if (!vinculo?.calendario_id) return json({ calendario: null, eventos: [] });
+    const calendario = await calendarioDaEscola(vinculo.calendario_id);
+    if (!calendario) return json({ calendario: null, eventos: [] });
+    const { data, error } = await admin.from("calendario_escolar").select("*")
+      .eq("escola_id", escolaId).eq("calendario_id", calendario.id)
+      .order("data", { ascending: true });
+    if (error) return erroBanco(error);
+    const rows = data ?? [];
+    const mapa = await turmasDoEvento(rows.map((r: any) => r.id));
+    const eventos = rows.map((r: any) => mapear(r, mapa.get(r.id) ?? []))
+      .filter((e: any) => e.aplicaTodasTurmas || e.turmaIds.includes(turmaId));
+    return json({
+      calendario: mapearCalendario(calendario, [turmaId], eventos.length),
+      eventos,
+    });
   }
 
   // Base do calendário: ano, períodos (com datas dos parâmetros),
