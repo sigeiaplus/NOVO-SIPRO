@@ -350,11 +350,6 @@ export const StudentSearch: React.FC<StudentSearchProps> = ({
                               Outra Escola
                             </span>
                           )}
-                          {student.remanejado && (
-                            <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider border border-emerald-700 shadow-2xs">
-                              REMANEJADO
-                            </span>
-                          )}
                         </div>
                       </td>
 

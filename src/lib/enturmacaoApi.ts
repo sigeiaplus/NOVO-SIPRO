@@ -55,6 +55,10 @@ export async function fetchEnturmacoes(escolaId?: string, _p?: string, turmaId?:
       observacoes: m.observacoes || '', criadoEm: m.criadoEm, atualizadoEm: m.atualizadoEm,
       etapaEnsino: m.etapaEnsino || m.serie || '', etapaAgregada: m.etapaAgregada || '',
       tipoEnsino: m.tipoEnsino || '', turno: m.turno || '',
+      // Tag Remanejado mora na matrícula do ano: só aparece se o
+      // remanejamento aconteceu nesta matrícula. Renovação cria
+      // matrícula nova zerada, sem tag herdada (Henrique, 2027-01-02).
+      remanejado: (m.historico ?? []).some((h: any) => h?.acao === 'remanejamento'),
     } as EnturmacaoRecord));
   return { data: records, error };
 }

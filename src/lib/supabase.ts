@@ -804,7 +804,7 @@ async function buscarStudentsFromSupabase(escolaId: string): Promise<{ data: Stu
   try {
     // Só as colunas que o mapeamento abaixo usa: a lista de estudantes
     // é a maior carga da abertura e vinha com a linha inteira.
-    const colunasAlunos = 'id,codigo_simade,codigo_inep,nome_completo,nome_social,data_nascimento,sexo,cor_raca,nacionalidade,uf_naturalidade,naturalidade,pais_origem,situacao_final,recebe_beneficios_programas_sociais,escola_id,turma_id,turma,remanejado,arquivo_permanente,averbado_nome,filiacao,irmaos,documentos,endereco,necessidades_especiais,matricula,cpf,nome_mae,nome_pai,nivel_ensino,etapa,turno,transporte_escolar,opcao_transporte,atendimento_hospitalar_domiciliar,poder_publico_transporte,veiculos_transporte_rodoviario,veiculos_transporte_aquaviario,necessidade_especial_opcao,transtorno_espectro_autista,altas_habilidades_superdotacao,outros_necessidades,observacoes_necessidades,exclusivo_sala_recursos,exclusivo_certificacao,created_at';
+    const colunasAlunos = 'id,codigo_simade,codigo_inep,nome_completo,nome_social,data_nascimento,sexo,cor_raca,nacionalidade,uf_naturalidade,naturalidade,pais_origem,situacao_final,recebe_beneficios_programas_sociais,escola_id,turma_id,turma,arquivo_permanente,averbado_nome,filiacao,irmaos,documentos,endereco,necessidades_especiais,matricula,cpf,nome_mae,nome_pai,nivel_ensino,etapa,turno,transporte_escolar,opcao_transporte,atendimento_hospitalar_domiciliar,poder_publico_transporte,veiculos_transporte_rodoviario,veiculos_transporte_aquaviario,necessidade_especial_opcao,transtorno_espectro_autista,altas_habilidades_superdotacao,outros_necessidades,observacoes_necessidades,exclusivo_sala_recursos,exclusivo_certificacao,created_at';
     let { data, error } = await client.from('alunos').select(colunasAlunos).eq('escola_id', escolaId).order('nome_completo', { ascending: true });
     if (error) {
       const completa = await client.from('alunos').select('*').eq('escola_id', escolaId).order('nome_completo', { ascending: true });
@@ -936,7 +936,6 @@ async function buscarStudentsFromSupabase(escolaId: string): Promise<{ data: Stu
         situacaoCadastral: item.situacao_final || item.situacao_cadastral || item.situacaoCadastral || 'Ativo',
         recebeBeneficiosProgramasSociais: Boolean(item.recebe_beneficios_programas_sociais ?? item.recebeBeneficiosProgramasSociais ?? false),
         escolaAtualId: item.escola_id || item.escola_atual_id || item.escolaAtualId || '',
-        remanejado: Boolean(item.remanejado ?? item.is_remanejado ?? false),
         arquivoPermanente: item.arquivo_permanente ?? item.arquivoPermanente ?? false,
         averbadoNome: item.averbado_nome ?? item.averbadoNome ?? false,
         filiacao: filiacaoArr,
@@ -1197,7 +1196,6 @@ function studentToAlunosRow(student: Student) {
     observacoes_necessidades: ne.observacoes || null,
     exclusivo_sala_recursos: ne.exclusivoSalaRecursos || false,
     exclusivo_certificacao: ne.exclusivoCertificacao || false,
-    remanejado: student.remanejado ?? false,
   };
 }
 

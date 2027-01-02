@@ -21,6 +21,8 @@ export interface EnturmacaoRecord {
   turmaDestinoNome?: string;
   tipoMovimentacao: TipoMovimentacaoEnturmacao;
   situacao: SituacaoEnturmacao;
+  // Tag do ano: remanejamento registrado no histórico desta matrícula.
+  remanejado?: boolean;
   dataEnturmacao: string;
   dataEncerramento?: string;
   motivo?: string;

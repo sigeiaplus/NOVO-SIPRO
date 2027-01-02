@@ -252,6 +252,17 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
     [registrosSemEnturmacao],
   );
 
+  // Tag Remanejado é da matrícula do ano selecionado, nunca marca
+  // antiga do estudante: renovou, a matrícula nova nasce zerada.
+  const registroEnturmadoPorAluno = useMemo(
+    () => new Map(
+      enturmacoes
+        .filter((registro) => selectedTurma && registro.turmaId === selectedTurma.id)
+        .map((registro) => [registro.alunoId, registro]),
+    ),
+    [enturmacoes, selectedTurma],
+  );
+
   const semEnturmacaoVisiveis = useMemo(
     () => alunosSemEnturmacao.filter((student) => combinaBusca(student, buscaSemEnturmacao)),
     [alunosSemEnturmacao, buscaSemEnturmacao],
@@ -681,7 +692,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <h4 className="font-black text-slate-900 break-words">{student.nomeCompleto}</h4>
-                          {student.remanejado && (
+                          {registro?.remanejado && (
                             <span className="rounded bg-[#12a437] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
                               REMANEJADO
                             </span>
@@ -756,7 +767,7 @@ export const EnturmacaoMain: React.FC<EnturmacaoMainProps> = ({
                           <span className={`rounded px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${encerrado ? 'bg-slate-300 text-slate-700' : 'bg-[#12a437] text-white'}`}>
                             {encerrado ? 'ENCERRADO' : 'Ativo'}
                           </span>
-                          {student.remanejado && (
+                          {registroEnturmadoPorAluno.get(student.id)?.remanejado && (
                             <span className="rounded bg-[#0c326f] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
                               REMANEJADO
                             </span>

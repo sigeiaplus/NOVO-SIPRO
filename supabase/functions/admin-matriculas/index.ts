@@ -478,9 +478,10 @@ Deno.serve(async (req) => {
       if (etapaAgregada) alunoUpdate.nivel_ensino = etapaAgregada;
       if (tipoEnsino) alunoUpdate.tipo_ensino = tipoEnsino;
       if (remanejou) {
-        alunoUpdate.remanejado = true;
+        // Tag Remanejado mora no histórico desta matrícula, não é
+        // marca global do estudante: renovação cria matrícula nova
+        // zerada, sem tag herdada (Henrique, 2027-01-02).
         alunoUpdate.turma_origem_id = existente.turma_id;
-        alunoUpdate.remanejado_em = new Date().toISOString();
       }
     } else if (["Transferida", "Cancelada", "Abandono", "Falecido"].includes(situacao)) {
       if (aluno.turma_id === (existente?.turma_id ?? turma?.id)) alunoUpdate.turma_id = null;

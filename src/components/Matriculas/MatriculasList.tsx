@@ -693,7 +693,7 @@ export const MatriculasList: React.FC<MatriculasListProps> = ({
                             <p className="font-extrabold text-slate-900 group-hover:text-sky-700 transition-colors">
                               {m.alunoNome || 'Estudante Não Identificado'}
                             </p>
-                            {allStudents.find((s) => s.id === m.alunoId)?.remanejado && (
+                            {(m.historico ?? []).some((h) => h?.acao === 'remanejamento') && (
                               <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-emerald-600 text-white uppercase tracking-wider border border-emerald-700 shadow-2xs">
                                 REMANEJADO
                               </span>
